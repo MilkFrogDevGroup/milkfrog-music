@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math"
 	"math/rand/v2"
+	"os"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -11,6 +12,14 @@ import (
 
 	"netease-music-mygo/internal/lyrics"
 	"netease-music-mygo/internal/netease"
+	"netease-music-mygo/internal/unlock"
+)
+
+// songURL and findStream are netease.SongURL and unlock.Find, which tests
+// replace with fakes.
+var (
+	songURL    = netease.SongURL
+	findStream = unlock.Find
 )
 
 type RepeatMode int
@@ -30,6 +39,12 @@ type Player struct {
 	// Normalize reports whether to even out the loudness of tracks, as
 	// the settings say.
 	Normalize func() bool
+	// Unlock reports whether songs NetEase locks may play from another
+	// platform, as the settings say.
+	Unlock func() bool
+	// YouTube reports whether to search YouTube with yt-dlp, as the
+	// settings say.
+	YouTube func() bool
 	// Cache keeps the songs played, if set.
 	Cache *Cache
 	// Changed, if set, hears that what plays, where it is or whether it
@@ -631,11 +646,14 @@ func (p *Player) loadSkipping(at, skipped int, play bool, from time.Duration) {
 			if err != nil {
 				p.err = err.Error()
 				switch {
-				case err != netease.ErrUnavailable:
-				case t.ProgramID != 0:
-					p.err = "这期节目需要购买才能收听"
-				default:
-					p.err = "这首歌需要 VIP 才能播放"
+				case errors.Is(err, unlock.ErrNotFound):
+					p.err = "这首歌暂时找不到可播放的音源"
+				case errors.Is(err, netease.ErrUnavailable):
+					if t.ProgramID != 0 {
+						p.err = "这期节目需要购买才能收听"
+					} else {
+						p.err = "这首歌需要 VIP 才能播放"
+					}
 				}
 				// Skip what cannot play, unless nothing in the queue can.
 				if skipped+1 < len(p.order) {
@@ -686,11 +704,22 @@ func (p *Player) open(t netease.Track, level string) (*netease.Stream, stream, e
 	dl, info, ok := p.Cache.lookup(t.ID, level)
 	if !ok {
 		var err error
-		info, err = netease.SongURL(t.ID, level)
+		info, err = songURL(t.ID, level)
+		if err != nil && errors.Is(err, netease.ErrUnavailable) && t.ProgramID == 0 && p.Unlock != nil && p.Unlock() {
+			info, err = p.unlocked(t, level)
+		}
 		if err != nil {
 			return nil, nil, err
 		}
-		dl = p.Cache.download(t.ID, info)
+		if info.Path != "" {
+			dl, err = p.Cache.openLocal(t.ID, info, info.Path)
+			if err != nil {
+				os.Remove(info.Path)
+				return nil, nil, err
+			}
+		} else {
+			dl = p.Cache.download(t.ID, info)
+		}
 	}
 	s, err := openStream(dl, t.Duration)
 	if err != nil {
@@ -698,6 +727,25 @@ func (p *Player) open(t netease.Track, level string) (*netease.Stream, stream, e
 		return nil, nil, err
 	}
 	return info, s, nil
+}
+
+// unlocked asks another platform where t streams, as NetEase won't.
+func (p *Player) unlocked(t netease.Track, level string) (*netease.Stream, error) {
+	artists := make([]string, len(t.Artists))
+	for i, a := range t.Artists {
+		artists[i] = a.Name
+	}
+	opts := unlock.Options{Dir: p.Cache.Dir()}
+	if p.YouTube != nil {
+		opts.YouTube = p.YouTube()
+	}
+	st, err := findStream(unlock.Query{
+		Name: t.Name, Artists: artists, Duration: t.Length(),
+	}, level, opts)
+	if err != nil {
+		return nil, err
+	}
+	return &netease.Stream{URL: st.URL, Path: st.Path, Size: st.Size, Type: st.Type, Level: st.Level}, nil
 }
 
 // Session is where playback was left, to pick up again.

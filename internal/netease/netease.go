@@ -97,6 +97,15 @@ func (t *Track) Playable() bool {
 	return t.Fee != 1 && t.Fee != 4
 }
 
+// Unlockable reports whether the track is locked rather than gone: one
+// that needs VIP, or a paid album, which another platform may have.
+func (t *Track) Unlockable() bool {
+	if t.ProgramID > 0 || t.Name == "" || t.Playable() {
+		return false
+	}
+	return t.Privilege == nil || t.Privilege.St >= 0
+}
+
 func (t *Track) Length() time.Duration { return time.Duration(t.Duration) * time.Millisecond }
 
 // URL is the track's page on the NetEase website.
@@ -389,7 +398,10 @@ var ErrUnavailable = errors.New("this song isn't available to stream")
 
 // Stream is where a track streams from, and what it is.
 type Stream struct {
-	URL  string `json:"-"`
+	URL string `json:"-"`
+	// Path is where a source fetched the song, rather than a URL: the
+	// player opens it, and removes it when done.
+	Path string `json:"-"`
 	Size int64  `json:"size"` // in bytes
 	// Type is the format: mp3, or flac for the lossless levels.
 	Type string `json:"type"`

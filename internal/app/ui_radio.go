@@ -36,11 +36,11 @@ func radioLabel(name string) string {
 	return "私人 FM"
 }
 
-func playable(tracks []netease.Track) []netease.Track {
+func (a *app) playableTracks(tracks []netease.Track) []netease.Track {
 	var out []netease.Track
-	for _, t := range tracks {
-		if t.Playable() {
-			out = append(out, t)
+	for i := range tracks {
+		if a.canPlay(&tracks[i]) {
+			out = append(out, tracks[i])
 		}
 	}
 	return out
@@ -88,7 +88,7 @@ func (a *app) radioFeed(name string) func(got func([]netease.Track)) {
 				if err != nil {
 					break
 				}
-				tracks = playable(more)
+				tracks = a.playableTracks(more)
 			}
 			a.post(func() { got(tracks) })
 		}()
@@ -175,7 +175,7 @@ func (a *app) startHeartMode() {
 				liked, _ = netease.PlaylistDetail(pid)
 			}
 			if liked != nil {
-				if ok := playable(liked.Tracks); len(ok) > 0 {
+				if ok := a.playableTracks(liked.Tracks); len(ok) > 0 {
 					seed = &ok[rand.IntN(len(ok))]
 				}
 			}
@@ -194,7 +194,7 @@ func (a *app) startHeartMode() {
 				a.toast = "心动模式暂时无法开启，请稍后再试"
 				return
 			}
-			more = playable(more)
+			more = a.playableTracks(more)
 			if fromPlaying && a.pl.Current() != nil && a.pl.Current().ID == seed.ID {
 				a.pl.RadioFrom(heartRadio, more, a.radioFeed(heartRadio))
 				return

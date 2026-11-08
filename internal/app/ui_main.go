@@ -441,7 +441,7 @@ func dailyRenewed(loaded, now time.Time) bool {
 func (a *app) loadPlaylist(id int64, thenPlay bool) {
 	if pl := a.playlists[id]; pl != nil {
 		if thenPlay {
-			a.pl.PlayQueue(pl.Tracks, firstPlayable(pl.Tracks))
+			a.pl.PlayQueue(pl.Tracks, a.firstPlayable(pl.Tracks))
 		}
 		return
 	}
@@ -460,15 +460,15 @@ func (a *app) loadPlaylist(id int64, thenPlay bool) {
 			}
 			a.playlists[id] = pl
 			if thenPlay {
-				a.pl.PlayQueue(pl.Tracks, firstPlayable(pl.Tracks))
+				a.pl.PlayQueue(pl.Tracks, a.firstPlayable(pl.Tracks))
 			}
 		})
 	}()
 }
 
-func firstPlayable(tracks []netease.Track) int {
+func (a *app) firstPlayable(tracks []netease.Track) int {
 	for i := range tracks {
-		if tracks[i].Playable() {
+		if a.canPlay(&tracks[i]) {
 			return i
 		}
 	}

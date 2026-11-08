@@ -19,3 +19,23 @@ func TestPlayableFollowsPrivilege(t *testing.T) {
 		}
 	}
 }
+
+// Unlocking takes VIP songs and those of paid albums, but not songs taken
+// down, episodes, or those the listener may already play.
+func TestUnlockableKeepsGoneSongsGone(t *testing.T) {
+	tracks := []Track{
+		{ID: 1, Name: "a", Fee: 1},                                    // VIP
+		{ID: 2, Name: "b", Fee: 4},                                    // paid album
+		{ID: 3, Name: "c", Fee: 8},                                    // free
+		{ID: 4, Name: "d", Fee: 1, Privilege: &Privilege{St: -200}},   // taken down
+		{ID: 5, Name: "e", Fee: 8, Privilege: &Privilege{Pl: 0}},      // no rights
+		{ID: 6, Name: "f", Fee: 1, Privilege: &Privilege{Pl: 320000}}, // subscribed
+		{ID: 7, Name: "g", Fee: 1, ProgramID: 9},                      // an episode
+	}
+	want := []bool{true, true, false, false, true, false, false}
+	for i, tr := range tracks {
+		if got := tr.Unlockable(); got != want[i] {
+			t.Errorf("track %d: unlockable %v", tr.ID, got)
+		}
+	}
+}

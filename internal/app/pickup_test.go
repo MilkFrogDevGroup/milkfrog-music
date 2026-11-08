@@ -23,7 +23,8 @@ func TestLastStretch(t *testing.T) {
 		play(2, 30*time.Minute, "android", 0),
 		play(1, 70*time.Minute, "android", 0), // after a break
 	}
-	songs, last, ok := lastStretch(plays, now)
+	a := newTestApp()
+	songs, last, ok := a.lastStretch(plays, now)
 	var ids []int64
 	for _, s := range songs {
 		ids = append(ids, s.ID)
@@ -36,14 +37,14 @@ func TestLastStretch(t *testing.T) {
 	}
 
 	plays[1] = play(4, 6*time.Minute, "osx", 0)
-	if songs, _, _ := lastStretch(plays, now); len(songs) != 1 || songs[0].ID != 5 {
+	if songs, _, _ := a.lastStretch(plays, now); len(songs) != 1 || songs[0].ID != 5 {
 		t.Errorf("crossed devices: %v", songs)
 	}
 	plays[0] = play(5, 4, "android", 1)
-	if songs, last, _ := lastStretch(plays[:1], now); len(songs) != 0 || last.Track.ID != 0 {
+	if songs, last, _ := a.lastStretch(plays[:1], now); len(songs) != 0 || last.Track.ID != 0 {
 		t.Errorf("picked a song that may not play: %v", songs)
 	}
-	if _, _, ok := lastStretch([]netease.Play{play(1, 8*24*time.Hour, "iphone", 0)}, now); ok {
+	if _, _, ok := a.lastStretch([]netease.Play{play(1, 8*24*time.Hour, "iphone", 0)}, now); ok {
 		t.Error("picked up a week-old song")
 	}
 }

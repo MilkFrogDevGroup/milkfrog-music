@@ -6,6 +6,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+
+	"netease-music-mygo/internal/unlock"
 )
 
 // openSettings shows the settings window, opening it the first time.
@@ -42,11 +44,25 @@ func (a *app) openSettings() {
 // changed applies the settings everywhere and keeps them.
 func (a *app) changed() {
 	a.settings.save()
+	unlock.SetToolDir(a.settings.ToolDir)
 	a.settings.applyAppearance()
 	if a.notch != nil {
 		a.notch.setEnabled(a.settings.Notch)
 	}
 	a.redraw()
+}
+
+// youtubeHint says whether yt-dlp and ffmpeg are ready for the YouTube
+// source, and where they are.
+func youtubeHint() string {
+	bin := unlock.YtDlpPath()
+	if bin == "" {
+		return "未检测到 yt-dlp：安装后重启，或设置 YTDLP_PATH；酷我找不到时用 YouTube 补源"
+	}
+	if unlock.FfmpegPath() == "" {
+		return "已找到 " + bin + "，但未检测到 ffmpeg：转成 MP3 需要它"
+	}
+	return "酷我找不到时，用 yt-dlp 搜索 YouTube 并转成 MP3；已找到 " + bin
 }
 
 func (a *app) settingsView(c *ui.Context) {
@@ -138,6 +154,21 @@ func (a *app) settingsView(c *ui.Context) {
 							s.Quality = q.level
 						}
 					}
+					a.changed()
+				}
+			})
+			row("解锁灰色歌曲", "VIP 或付费专辑的歌曲，从酷我音乐寻找同一首歌播放：多为 320k，无损音质下优先 FLAC；找不到时跳过", func() {
+				if ui.Switch(c.Key("unlock"), &s.Unlock).Label("解锁灰色歌曲").Changed() {
+					a.changed()
+				}
+			})
+			row("YouTube 音源（yt-dlp）", youtubeHint(), func() {
+				if ui.Switch(c.Key("youtube"), &s.YouTube).Label("YouTube 音源").Changed() {
+					a.changed()
+				}
+			})
+			row("音源工具目录", "yt-dlp 与 ffmpeg 所在目录；留空自动查找 PATH、Nix、Homebrew、MacPorts、pip、winget、Scoop 与 Chocolatey", func() {
+				if ui.TextInput(c.Key("tool-dir"), &s.ToolDir).Placeholder("自动查找").Label("音源工具目录").Width(200).Changed() {
 					a.changed()
 				}
 			})

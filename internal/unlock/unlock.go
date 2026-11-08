@@ -1,0 +1,314 @@
+// Package unlock finds a song NetEase won't stream on another platform,
+// as UnblockNeteaseMusic does: it searches the platform by title and
+// artist, keeps the closest match, and asks it where the song streams.
+package unlock
+
+import (
+	"context"
+	"errors"
+	"sort"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"golang.org/x/text/width"
+)
+
+// ErrNotFound says no other platform has a stream of the song.
+var ErrNotFound = errors.New("unlock: no other platform has this song")
+
+// Query is the song to look for.
+type Query struct {
+	Name     string
+	Artists  []string
+	Duration time.Duration
+}
+
+// Stream is where another platform streams the song, and what it is.
+type Stream struct {
+	URL string
+	// Path is where a source fetched the song to a file, rather than
+	// found a URL: the player opens it, and removes it when done.
+	Path   string
+	Type   string // mp3, or flac
+	Size   int64  // in bytes, 0 if the platform didn't say
+	Level  string // the stream level it stands for
+	Source string // kuwo, or youtube
+	// Bitrate is what the platform says the song is, in bits a second.
+	Bitrate int
+}
+
+// Options say where a source may write, and which sources to search.
+type Options struct {
+	// Dir is where a source may write a song it fetches: the song
+	// cache's folder, which the player keeps it in.
+	Dir string
+	// YouTube searches YouTube with yt-dlp, when it is installed.
+	YouTube bool
+}
+
+// candidate is a song a platform offers for a query.
+type candidate struct {
+	id       string
+	name     string
+	artist   string
+	duration time.Duration
+	score    float64
+}
+
+type source interface {
+	name() string
+	search(ctx context.Context, q Query) ([]candidate, error)
+	stream(ctx context.Context, c candidate, lossless bool) (*Stream, error)
+}
+
+// Find searches the other platforms for q, and returns the closest stream
+// there is: flac where level is lossless and the platform has it, else
+// 320k mp3. It returns ErrNotFound if none has the song.
+func Find(q Query, level string, opts Options) (*Stream, error) {
+	// Long enough for a search and a stream, short enough that a song
+	// that won't play moves on. YouTube takes longer: yt-dlp searches,
+	// downloads, and ffmpeg makes the mp3.
+	timeout := 8 * time.Second
+	search := []source{kuwo{}}
+	if opts.YouTube {
+		if bin, ffmpeg := YtDlpPath(), FfmpegPath(); bin != "" && ffmpeg != "" {
+			search = append(search, ytDlp{bin: bin, ffmpeg: ffmpeg, dir: opts.Dir})
+			timeout = 60 * time.Second
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	return find(ctx, q, level, search)
+}
+
+func find(ctx context.Context, q Query, level string, sources []source) (*Stream, error) {
+	if strings.TrimSpace(q.Name) == "" {
+		return nil, ErrNotFound
+	}
+	lossless := level == "lossless" || level == "hires"
+	for _, src := range sources {
+		found, err := src.search(ctx, q)
+		if err != nil || len(found) == 0 {
+			continue
+		}
+		sort.SliceStable(found, func(i, j int) bool { return found[i].score > found[j].score })
+		// The closest may be one the platform only previews, or that
+		// turned out to be another song: the next may play.
+		for _, c := range found[:min(3, len(found))] {
+			if ctx.Err() != nil {
+				return nil, ErrNotFound
+			}
+			st, err := src.stream(ctx, c, lossless)
+			if err == nil {
+				st.Source = src.name()
+				return st, nil
+			}
+		}
+	}
+	return nil, ErrNotFound
+}
+
+// keyword is what to search a platform by.
+func (q Query) keyword() string {
+	if len(q.Artists) == 0 {
+		return q.Name
+	}
+	return q.Name + " " + strings.Join(q.Artists, " ")
+}
+
+// markers are what a title says of a version that the original isn't.
+var markers = []string{"伴奏", "纯音乐", "KARAOKE", "翻唱", "COVER", "DJ", "LIVE", "现场"}
+
+// scoreCandidate says how well c answers q, from 0 to 1, or false if it
+// is another song: a cover, a live take, or of another artist.
+func scoreCandidate(q Query, c candidate) (float64, bool) {
+	if hasMarker(c.name, markers) && !hasMarker(q.Name, markers) {
+		return 0, false
+	}
+	title := titleScore(q.Name, c.name)
+	artist := artistScore(q.Artists, c.artist)
+	duration, ok := durationScore(q.Duration, c.duration)
+	if !ok || title < 0.7 || artist < 0.45 {
+		return 0, false
+	}
+	// A title that only nearly matches needs the artists to, or it is
+	// another song of the same name.
+	if title < 0.9 && artist < 0.7 {
+		return 0, false
+	}
+	return 0.6*title + 0.3*artist + 0.1*duration, true
+}
+
+func hasMarker(s string, markers []string) bool {
+	s = strings.ToUpper(width.Narrow.String(s))
+	for _, m := range markers {
+		if strings.Contains(s, m) {
+			return true
+		}
+	}
+	return false
+}
+
+// titleScore says how alike two titles are, from 0 to 1: the best of their
+// parts, as "晴天 - Live" has "晴天".
+func titleScore(a, b string) float64 {
+	best := 0.0
+	for _, x := range titleParts(a) {
+		for _, y := range titleParts(b) {
+			best = max(best, dice(x, y))
+		}
+	}
+	return best
+}
+
+// titleParts are the parts of a title that name the song, without the
+// version in brackets or after a dash.
+func titleParts(s string) []string {
+	s = strings.ToUpper(width.Narrow.String(s))
+	s = stripBrackets(s)
+	var out []string
+	for _, part := range strings.FieldsFunc(s, func(r rune) bool {
+		return r == '-' || r == '–' || r == '—'
+	}) {
+		if p := letters(part); p != "" {
+			out = append(out, p)
+		}
+	}
+	if len(out) == 0 {
+		if p := letters(s); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// bracketPairs are the brackets a title may put its version in, and the
+// ones that close them.
+var bracketPairs = map[rune]rune{
+	')': '(', ']': '[', '}': '{', '>': '<',
+	'】': '【', '》': '《', '」': '「', '』': '『', '）': '（',
+}
+
+// stripBrackets drops what is in brackets, and the brackets: the ones
+// innermost first, as a version may be in another.
+func stripBrackets(s string) string {
+	for {
+		closeAt, closeRune := -1, rune(0)
+		for i, r := range s {
+			if _, ok := bracketPairs[r]; ok {
+				closeAt, closeRune = i, r
+				break
+			}
+		}
+		if closeAt < 0 {
+			break
+		}
+		open := bracketPairs[closeRune]
+		openAt := strings.LastIndexFunc(s[:closeAt], func(r rune) bool { return r == open })
+		if openAt < 0 {
+			s = s[:closeAt] + " " + s[closeAt+utf8.RuneLen(closeRune):]
+			continue
+		}
+		s = s[:openAt] + " " + s[closeAt+utf8.RuneLen(closeRune):]
+	}
+	// An opening bracket never closed takes the rest of the title with it.
+	if i := strings.IndexFunc(s, func(r rune) bool {
+		return strings.ContainsRune("([{<【《「『（", r)
+	}); i >= 0 {
+		s = s[:i]
+	}
+	return s
+}
+
+// letters keeps what names a song: its letters and digits.
+func letters(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// dice is the Sørensen–Dice coefficient of two strings' pairs of
+// characters: 1 for the same, 0 for nothing in common.
+func dice(a, b string) float64 {
+	if a == b {
+		return 1
+	}
+	if a == "" || b == "" {
+		return 0
+	}
+	ar, br := []rune(a), []rune(b)
+	if len(ar) < 2 || len(br) < 2 {
+		if strings.Contains(a, b) || strings.Contains(b, a) {
+			return 1
+		}
+		return 0
+	}
+	pairs := make(map[string]int, len(ar))
+	for i := 0; i+1 < len(ar); i++ {
+		pairs[string(ar[i:i+2])]++
+	}
+	common := 0
+	for i := 0; i+1 < len(br); i++ {
+		if pairs[string(br[i:i+2])] > 0 {
+			pairs[string(br[i:i+2])]--
+			common++
+		}
+	}
+	return 2 * float64(common) / float64(len(ar)+len(br)-2)
+}
+
+// artistScore says how well the artists of a candidate match q's, from 0
+// to 1: a candidate with more of them, as a duet, still matches one.
+func artistScore(want []string, got string) float64 {
+	if len(want) == 0 {
+		return 0.5
+	}
+	names := splitArtists(got)
+	best := 0.0
+	for _, w := range want {
+		w = letters(strings.ToUpper(width.Narrow.String(w)))
+		if w == "" {
+			continue
+		}
+		for _, n := range names {
+			n = letters(strings.ToUpper(width.Narrow.String(n)))
+			if n == "" {
+				continue
+			}
+			score := dice(w, n)
+			if len([]rune(w)) >= 2 && strings.Contains(n, w) {
+				score = 1
+			}
+			best = max(best, score)
+		}
+	}
+	return best
+}
+
+func splitArtists(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool {
+		return strings.ContainsRune("&、,，/;；|", r)
+	})
+}
+
+// durationScore says how close two durations are, and false if they are
+// too far apart to be the same version of a song.
+func durationScore(q, c time.Duration) (float64, bool) {
+	if q <= 0 || c <= 0 {
+		return 0.5, true
+	}
+	diff := q - c
+	if diff < 0 {
+		diff = -diff
+	}
+	if diff > 20*time.Second {
+		return 0, false
+	}
+	return 1 - float64(diff)/float64(max(q, c)), true
+}

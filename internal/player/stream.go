@@ -83,6 +83,15 @@ func opened(f *os.File, size int64) *download {
 	return d
 }
 
+// openedAt returns a download that has all of the file f in already, of
+// size bytes, at path: the file goes when nothing reads it, unless the
+// cache kept it.
+func openedAt(f *os.File, size int64, path string) *download {
+	d := &download{file: f, n: size, size: size, done: true, cancel: func() {}, users: 1, part: path}
+	d.cond.L = &d.mu
+	return d
+}
+
 func (d *download) run(ctx context.Context, url string) {
 	defer d.release()
 	finish := func(err error) {

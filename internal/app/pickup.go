@@ -31,7 +31,7 @@ func (a *app) pickUp(uid int64) {
 			if err != nil || a.profile == nil || a.profile.UserID != uid || a.pl.Current() != nil {
 				return
 			}
-			songs, last, ok := lastStretch(plays, time.Now())
+			songs, last, ok := a.lastStretch(plays, time.Now())
 			if !ok {
 				return
 			}
@@ -55,7 +55,7 @@ func (a *app) pickUp(uid int64) {
 // device, each song within half an hour of the next, the last in the past
 // week. Songs they may not play are left out, and songs played twice show
 // where they played last.
-func lastStretch(plays []netease.Play, now time.Time) (songs []netease.Track, last netease.Play, ok bool) {
+func (a *app) lastStretch(plays []netease.Play, now time.Time) (songs []netease.Track, last netease.Play, ok bool) {
 	if len(plays) == 0 || now.Sub(plays[0].At) > 7*24*time.Hour {
 		return nil, netease.Play{}, false
 	}
@@ -64,7 +64,7 @@ func lastStretch(plays []netease.Play, now time.Time) (songs []netease.Track, la
 		if i > 0 && (p.Device != plays[0].Device || plays[i-1].At.Sub(p.At) > 30*time.Minute) || len(songs) == 50 {
 			break
 		}
-		if !p.Track.Playable() || seen[p.Track.ID] {
+		if !a.canPlay(&p.Track) || seen[p.Track.ID] {
 			continue
 		}
 		seen[p.Track.ID] = true

@@ -9,6 +9,7 @@ import (
 
 	"netease-music-mygo/internal/netease"
 	"netease-music-mygo/internal/player"
+	"netease-music-mygo/internal/unlock"
 )
 
 type pageKind int
@@ -147,6 +148,12 @@ type app struct {
 	sessionDue   bool   // a save of the session is due
 }
 
+// canPlay reports whether the listener may play t: as NetEase lets them,
+// or else as another platform has it, when unlocking is on.
+func (a *app) canPlay(t *netease.Track) bool {
+	return t.Playable() || (a.settings.Unlock && t.Unlockable())
+}
+
 // post runs fn on the main thread and redraws both windows. Without a
 // window, as in tests, it drops fn.
 func (a *app) post(fn func()) {
@@ -204,6 +211,7 @@ func Run() error {
 	mygo.App.WhenReady(func() {
 		a.settings = loadSettings()
 		a.settings.applyAppearance()
+		unlock.SetToolDir(a.settings.ToolDir)
 		a.npPane = a.lyricsPaneChosen()
 		// Before the window: on Windows it lays out its content as it is
 		// made, and the view asks the player what plays.
@@ -211,6 +219,8 @@ func Run() error {
 		a.pl = player.New(a.post)
 		a.pl.Quality = func() string { return a.settings.Quality }
 		a.pl.Normalize = func() bool { return a.settings.Normalize }
+		a.pl.Unlock = func() bool { return a.settings.Unlock }
+		a.pl.YouTube = func() bool { return a.settings.YouTube }
 		a.pl.Cache = newSongCache(a.settings.CacheMB)
 		a.pl.Changed = func() {
 			a.keepSession()

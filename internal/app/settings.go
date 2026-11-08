@@ -26,6 +26,15 @@ type settings struct {
 	// Quality is the level of the streams: standard, higher, exhigh,
 	// lossless or hires.
 	Quality string `json:"quality"`
+	// Unlock plays songs NetEase locks to VIP or a paid album from
+	// another platform, which may have them.
+	Unlock bool `json:"unlock"`
+	// YouTube searches YouTube with yt-dlp when the other platforms have
+	// no song, and makes an mp3 of it.
+	YouTube bool `json:"youtube"`
+	// ToolDir is where yt-dlp and ffmpeg are, if not where they usually
+	// are: empty to look for them.
+	ToolDir string `json:"toolDir,omitempty"`
 	// Appearance is light, dark, or system to follow the system.
 	Appearance string `json:"appearance"`
 	// Smoke makes the progress bars comets trailing smoke as music plays,
@@ -68,7 +77,7 @@ type settings struct {
 }
 
 func defaultSettings() settings {
-	return settings{NotchActivity: true, Quality: "exhigh", Appearance: "system", Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, Captions: true}
+	return settings{NotchActivity: true, Quality: "exhigh", Unlock: true, YouTube: true, Appearance: "system", Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, Captions: true}
 }
 
 func settingsPath() (string, error) {

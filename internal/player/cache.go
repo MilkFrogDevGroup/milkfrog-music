@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +39,14 @@ func (c *Cache) SetLimit(limit int64) {
 }
 
 func cacheKey(id int64, level string) string { return fmt.Sprintf("%d-%s", id, level) }
+
+// Dir is where the cache keeps its songs, or "" without a cache.
+func (c *Cache) Dir() string {
+	if c == nil {
+		return ""
+	}
+	return c.dir
+}
 
 // keepable reports whether a song of level and type ext may be kept: they
 // name its file, so only those known, which keep it in the cache's folder.
@@ -89,6 +98,30 @@ func (c *Cache) download(id int64, st *netease.Stream) *download {
 	return startDownload(st.URL, st.Size, part, func(path string, n int64) (string, bool) {
 		return c.keep(id, st, path, n)
 	})
+}
+
+// openLocal opens the song at path, kept in the cache when it may be: a
+// source that fetched it to a file rather than found a URL.
+func (c *Cache) openLocal(id int64, st *netease.Stream, path string) (*download, error) {
+	size := st.Size
+	if info, err := os.Stat(path); err == nil {
+		size = info.Size()
+		st.Size = size
+	}
+	if c != nil {
+		if kept, ok := c.keep(id, st, path, size); ok {
+			f, err := os.Open(kept)
+			if err != nil {
+				return nil, err
+			}
+			return opened(f, size), nil
+		}
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	return openedAt(f, size, path), nil
 }
 
 // part makes a file for a song of the stream st to come into, or returns
@@ -174,6 +207,16 @@ func (c *Cache) songs() []cachedSong {
 		if ext != ".mp3" && ext != ".flac" {
 			continue
 		}
+		// Only the cache's own songs, <id>-<level>: a source may leave
+		// the file it fetched beside them.
+		base := strings.TrimSuffix(e.Name(), ext)
+		id, level, ok := strings.Cut(base, "-")
+		if !ok || !slices.Contains(netease.Levels, level) {
+			continue
+		}
+		if _, err := strconv.ParseInt(id, 10, 64); err != nil {
+			continue
+		}
 		info, err := e.Info()
 		if err != nil {
 			continue
@@ -217,6 +260,14 @@ func (c *Cache) dropParts() {
 	parts, _ := filepath.Glob(filepath.Join(c.dir, "*.part"))
 	for _, path := range parts {
 		if info, err := os.Stat(path); err == nil && time.Since(info.ModTime()) > time.Hour {
+			os.Remove(path)
+		}
+	}
+	// A source that fetched a song into the cache's folder and was quit
+	// before the player took it leaves it here.
+	fetched, _ := filepath.Glob(filepath.Join(c.dir, "yt-*"))
+	for _, path := range fetched {
+		if info, err := os.Stat(path); err == nil && time.Since(info.ModTime()) > 24*time.Hour {
 			os.Remove(path)
 		}
 	}
