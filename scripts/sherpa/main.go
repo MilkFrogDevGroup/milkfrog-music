@@ -1,12 +1,12 @@
 // Command sherpa packs sherpa-onnx's libraries, which write podcasts'
 // captions on the device, for the app to download with the model: each
-// platform's, signed for macOS with the app's Developer ID so that its
-// hardened runtime loads them, and Silero's voice activity detector, which
-// every platform shares. It writes them, gzipped, into a directory to
-// upload as the assets of the release internal/speech downloads them from,
-// and internal/speech/natives.go, which names them with their digests:
+// platform's, signed for macOS so that it loads them, and Silero's voice
+// activity detector, which every platform shares. It writes them, gzipped,
+// into a directory to upload as the assets of the release internal/speech
+// downloads them from, and internal/speech/natives.go, which names them
+// with their digests:
 //
-//	go run ./scripts/sherpa -sign "Developer ID Application: …" -out build/sherpa
+//	go run ./scripts/sherpa -sign - -out build/sherpa
 //	gh release create sherpa-onnx-2.0.1 --prerelease --latest=false build/sherpa/*
 //
 // The upstream archives are checked against their digests, and kept in the
@@ -40,7 +40,7 @@ const version = "2.0.1"
 // release is the tag of the app's release the files are uploaded to.
 const release = "sherpa-onnx-" + version
 
-const repo = "egoist/mygo-cloudmusic"
+const repo = "Beriholic/mygo-cloudmusic"
 
 // An archive of sherpa-onnx's release, and the libraries the app takes
 // from it, the C API's first.
@@ -73,11 +73,11 @@ const (
 )
 
 func main() {
-	sign := flag.String("sign", "", "the Developer ID that signs the macOS libraries")
+	sign := flag.String("sign", "", `the identity that signs the macOS libraries, "-" for ad hoc`)
 	out := flag.String("out", "build/sherpa", "where to write the files to upload")
 	flag.Parse()
 	if *sign == "" {
-		fmt.Fprintln(os.Stderr, "sherpa: -sign is required: the app's hardened runtime loads no library signed by another team")
+		fmt.Fprintln(os.Stderr, "sherpa: -sign is required: macOS loads no unsigned library, ad hoc being -")
 		os.Exit(2)
 	}
 	if err := run(*sign, *out); err != nil {
