@@ -531,6 +531,9 @@ func (p *Player) Seek(t time.Duration) {
 		p.pending = t
 		return
 	}
+	// A song a mix left behind goes: the listener has moved away from where
+	// the two crossed, and its outro is not theirs to hear now.
+	p.endLeave()
 	out := p.out
 	// Paused, it jumps at once; but a seek on its way paused it only for
 	// the jump, and this one takes its place, playing on from there.

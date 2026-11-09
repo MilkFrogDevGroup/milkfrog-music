@@ -454,3 +454,22 @@ func TestMixRearms(t *testing.T) {
 		t.Fatal("the mix was kept for a watcher that is not running")
 	}
 }
+
+// Seeking during a cross lets the song left behind go: the listener has
+// moved away from where the two crossed, and the old song played on under
+// the new one until its own outro ended.
+func TestSeekEndsLeave(t *testing.T) {
+	p := &Player{post: func(fn func()) { fn() }}
+	old := audio.NewPlayer(silence{})
+	old.Play()
+	// Paused, it jumps at once, so that the seek is done when this returns.
+	p.out = audio.NewPlayer(silence{})
+	p.leaving = old
+	f := &fader{}
+	f.attach(old, 1)
+	p.leaveFade = f
+	p.Seek(10 * time.Second)
+	if p.leaving != nil {
+		t.Error("the song left behind by the mix plays on")
+	}
+}
