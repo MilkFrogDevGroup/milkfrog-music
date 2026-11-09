@@ -54,6 +54,9 @@ type settings struct {
 	// Normalize evens out the loudness of tracks, by what NetEase
 	// measured of each.
 	Normalize bool `json:"normalize"`
+	// AutoMix mixes one song into the next at a bar line, as a DJ would:
+	// the listener turns it on.
+	AutoMix bool `json:"autoMix"`
 	// HotComments shows a song's hot comments in its quiet parts, in
 	// place of the lyrics (quietComment): the listener turns it on.
 	HotComments bool `json:"hotComments"`

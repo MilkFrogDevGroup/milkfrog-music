@@ -219,9 +219,11 @@ func Run() error {
 		a.pl = player.New(a.post)
 		a.pl.Quality = func() string { return a.settings.Quality }
 		a.pl.Normalize = func() bool { return a.settings.Normalize }
+		a.pl.AutoMix = func() bool { return a.settings.AutoMix }
 		a.pl.Unlock = func() bool { return a.settings.Unlock }
 		a.pl.YouTube = func() bool { return a.settings.YouTube }
 		a.pl.Cache = newSongCache(a.settings.CacheMB)
+		a.pl.Analyses = newAnalysisStore()
 		a.pl.Changed = func() {
 			a.keepSession()
 			a.syncCaptions()

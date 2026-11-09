@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo"
 
+	"netease-music-mygo/internal/analysis"
 	"netease-music-mygo/internal/player"
 )
 
@@ -17,6 +18,16 @@ func newSongCache(mb int) *player.Cache {
 		return nil
 	}
 	return player.NewCache(filepath.Join(dir, "songs"), int64(mb)<<20)
+}
+
+// newAnalysisStore returns where what was heard of each song is kept,
+// beside the songs, or nil without a cache directory.
+func newAnalysisStore() *analysis.Store {
+	dir, err := mygo.App.Path(mygo.PathCache)
+	if err != nil {
+		return nil
+	}
+	return analysis.NewStore(filepath.Join(dir, "analysis"))
 }
 
 // applyCacheLimit gives the cache the limit the settings say.
