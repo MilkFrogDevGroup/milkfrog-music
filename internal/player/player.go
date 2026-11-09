@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/audio"
 
+	"netease-music-mygo/internal/analysis"
 	"netease-music-mygo/internal/lyrics"
 	"netease-music-mygo/internal/netease"
 	"netease-music-mygo/internal/unlock"
@@ -18,8 +19,10 @@ import (
 // songURL and findStream are netease.SongURL and unlock.Find, which tests
 // replace with fakes.
 var (
-	songURL    = netease.SongURL
-	findStream = unlock.Find
+	songURL     = netease.SongURL
+	findStream  = unlock.Find
+	fetchCover  = netease.Fetch
+	fetchLyrics = netease.Lyrics
 )
 
 type RepeatMode int
@@ -39,6 +42,9 @@ type Player struct {
 	// Normalize reports whether to even out the loudness of tracks, as
 	// the settings say.
 	Normalize func() bool
+	// AutoMix reports whether to mix one song into the next at a bar
+	// line, as the settings say.
+	AutoMix func() bool
 	// Unlock reports whether songs NetEase locks may play from another
 	// platform, as the settings say.
 	Unlock func() bool
@@ -47,6 +53,9 @@ type Player struct {
 	YouTube func() bool
 	// Cache keeps the songs played, if set.
 	Cache *Cache
+	// Analyses keeps what was heard of songs, if set: the tempo, the bars
+	// and the key a mix between them is planned from.
+	Analyses *analysis.Store
 	// Changed, if set, hears that what plays, where it is or whether it
 	// plays changed.
 	Changed func()
@@ -76,6 +85,38 @@ type Player struct {
 	playing bool // what the listener wants: false while paused
 	err     string
 	gen     int // counts loads, to drop the results of stale ones
+
+	// hearing is the song playing being heard, and hearingNext the one
+	// after it: both on the main thread, as the queue is. fetching is the
+	// song being fetched for hearingNext, so that a mix into it does not
+	// fetch it a second time.
+	hearing     bool
+	hearingNext bool
+	fetching    int64
+
+	// plan is the mix into the next song waited for, and next that song
+	// opened and waiting for it; ready is handed to loadSkipping as the
+	// mix begins.
+	plan       *mixPlan
+	next       *incoming
+	ready      *incoming
+	preparing  bool
+	preparedAt time.Time     // when the next song began to be opened
+	prepareID  int           // counts opens, to drop the one given up on
+	mixTries   int           // how often the next song was opened for the plan
+	mixWaited  time.Time     // when waiting for the next song to be here began
+	mixSaid    time.Time     // when that was last said
+	mixSwap    time.Duration // how long the low end of the song leaving takes to go
+	split      *split        // the song playing, in its two bands
+	st         *stretch      // and its tempo, as a mix stretches it
+	mixAlive   bool          // whether the watcher of the plan is running
+	mixStop    chan struct{}
+	mixFade    time.Duration // how long the song leaving fades, as a mix begins
+	mixGain    float64       // the gain it fades from
+	mixIn      time.Duration // how long the song coming in fades in
+	// leaving is the song a mix left behind, still playing out.
+	leaving   *audio.Player
+	leaveFade *fader
 
 	lyrics       []lyrics.Line
 	lyricsLoaded bool
@@ -450,6 +491,10 @@ func (p *Player) TogglePlay() {
 	out := p.out
 	if p.playing {
 		p.playing = false
+		// A mix waits for a song that plays: it goes, and the song it was
+		// crossing into plays on alone.
+		p.disarmMix()
+		p.endLeave()
 		p.fade.fade(0, fadeOut, func() {
 			p.post(func() {
 				if p.out == out && !p.playing {
@@ -462,6 +507,7 @@ func (p *Player) TogglePlay() {
 		return
 	}
 	p.playing = true
+	p.armMix()
 	if !p.seeking && !out.Playing() {
 		if out.Position() >= out.Duration()-time.Second {
 			out.Seek(0)
@@ -491,6 +537,7 @@ func (p *Player) Seek(t time.Duration) {
 	if !out.Playing() && !p.seeking {
 		out.Seek(t)
 		p.sync()
+		p.armMix()
 		return
 	}
 	p.seekGen++
@@ -508,6 +555,7 @@ func (p *Player) Seek(t time.Duration) {
 				out.Play()
 			}
 			p.sync()
+			p.armMix()
 		})
 	})
 	p.sync()
@@ -520,12 +568,16 @@ func (p *Player) SetVolume(v float64) {
 
 // applyGain sets the volume of what plays: the listener's, which the ear
 // hears in powers, and the track's gain, if normalizing.
-func (p *Player) applyGain() {
+func (p *Player) applyGain() { p.fade.setGain(p.effectiveGain()) }
+
+// effectiveGain is the gain the song playing plays at: the listener's
+// volume, heard in powers, and the song's own, if normalizing.
+func (p *Player) effectiveGain() float64 {
 	g := p.volume * p.volume
 	if p.Normalize != nil && p.Normalize() {
 		g *= p.gain
 	}
-	p.fade.setGain(g)
+	return g
 }
 
 // normPreamp lifts normalized tracks, which NetEase brings to the quiet
@@ -573,13 +625,27 @@ func (p *Player) Levels() ([Bands]float32, bool) {
 }
 
 func (p *Player) stop() {
+	// A song left behind by an earlier mix goes now, if it still plays.
+	p.endLeave()
 	if out := p.out; out != nil {
-		// Paused first, it fades out over a few milliseconds, rather than
-		// stopping with a click.
-		out.Pause()
-		time.AfterFunc(100*time.Millisecond, out.Close)
+		if p.mixFade > 0 {
+			// A mix: the song leaving plays on under the one coming in,
+			// fading out as equal in power as it fades in, and its low
+			// end goes first, over a bar, so that its kick and bass line
+			// are out of the way of the ones arriving.
+			p.fadeOutSong(out, p.mixGain, p.mixFade)
+			if p.split != nil {
+				p.split.cut(p.mixSwap)
+			}
+		} else {
+			// Paused first, it fades out over a few milliseconds, rather
+			// than stopping with a click.
+			out.Pause()
+			time.AfterFunc(100*time.Millisecond, out.Close)
+		}
 	}
-	p.out, p.stream, p.info = nil, nil, nil
+	p.mixFade = 0
+	p.out, p.stream, p.info, p.split, p.st = nil, nil, nil, nil, nil
 	p.seeking = false
 	p.fade.attach(nil, 1)
 }
@@ -592,6 +658,15 @@ func (p *Player) load(at int) {
 // loadSkipping loads the track at order[at], to play or not, from from,
 // skipping those that cannot play: skipped of them so far.
 func (p *Player) loadSkipping(at, skipped int, play bool, from time.Duration) {
+	// A mix into this one comes ready, opened before its moment came.
+	prep := p.ready
+	p.ready = nil
+	p.disarmMix()
+	if prep != nil && prep.id != p.queue[p.order[at]].ID {
+		// Not the song this one turned out to be.
+		prep.out.Close()
+		prep = nil
+	}
 	p.stop()
 	p.gen++
 	gen := p.gen
@@ -606,7 +681,7 @@ func (p *Player) loadSkipping(at, skipped int, play bool, from time.Duration) {
 	p.refill()
 
 	go func() {
-		cover, err := netease.Fetch(netease.Sized(t.Album.PicURL, 600))
+		cover, err := fetchCover(netease.Sized(t.Album.PicURL, 600))
 		if err == nil {
 			p.post(func() {
 				if gen == p.gen {
@@ -617,7 +692,7 @@ func (p *Player) loadSkipping(at, skipped int, play bool, from time.Duration) {
 	}()
 
 	go func() {
-		lrc, trans, yrc, err := netease.Lyrics(t.ID)
+		lrc, trans, yrc, err := fetchLyrics(t.ID)
 		var lines []lyrics.Line
 		if err == nil {
 			lines = lyrics.Build(lrc, trans, yrc)
@@ -630,11 +705,18 @@ func (p *Player) loadSkipping(at, skipped int, play bool, from time.Duration) {
 		})
 	}()
 	go func() {
-		level := "exhigh"
-		if p.Quality != nil {
-			level = p.Quality()
+		var info *netease.Stream
+		var s stream
+		var err error
+		if prep != nil {
+			info, s = prep.info, prep.stream
+		} else {
+			level := "exhigh"
+			if p.Quality != nil {
+				level = p.Quality()
+			}
+			info, s, err = p.open(t, level)
 		}
-		info, s, err := p.open(t, level)
 		p.post(func() {
 			if gen != p.gen {
 				if s != nil {
@@ -644,6 +726,7 @@ func (p *Player) loadSkipping(at, skipped int, play bool, from time.Duration) {
 			}
 			p.loading = false
 			if err != nil {
+				p.mixIn, p.pending = 0, 0
 				p.err = err.Error()
 				switch {
 				case errors.Is(err, unlock.ErrNotFound):
@@ -670,10 +753,17 @@ func (p *Player) loadSkipping(at, skipped int, play bool, from time.Duration) {
 			}
 			p.stream, p.info = s, info
 			p.gain = normGain(info)
-			p.out = audio.NewPlayer(s)
-			// From its middle, as a session picked up again, it fades in.
+			if prep != nil && prep.out != nil {
+				p.out, p.split, p.st = prep.out, prep.split, prep.st
+			} else {
+				p.st = newStretch(s)
+				p.split = newSplit(p.st)
+				p.out = audio.NewPlayer(p.split)
+			}
+			// From its middle, as a session picked up again or a mix,
+			// it fades in.
 			level := 1.0
-			if p.pending > 0 {
+			if p.pending > 0 || p.mixIn > 0 {
 				level = 0
 			}
 			p.fade.attach(p.out, level)
@@ -685,15 +775,22 @@ func (p *Player) loadSkipping(at, skipped int, play bool, from time.Duration) {
 					}
 				})
 			})
-			if p.pending > 0 {
+			if p.pending > 0 && prep == nil {
 				p.out.Seek(p.pending)
-				p.pending = 0
 			}
+			p.pending = 0
 			if p.playing {
 				p.out.Play()
-				p.fade.fade(1, fadeIn, nil)
+				if p.mixIn > 0 {
+					p.fade.cross(1, p.mixIn, nil)
+					p.mixIn = 0
+				} else {
+					p.fade.fade(1, fadeIn, nil)
+				}
 			}
 			p.sync()
+			p.HearAhead()
+			p.armMix()
 		})
 	}()
 }

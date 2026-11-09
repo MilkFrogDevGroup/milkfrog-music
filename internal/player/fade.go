@@ -27,7 +27,8 @@ type fader struct {
 	to    float64
 	start time.Time
 	dur   time.Duration
-	gen   int // counts fades, to stop the goroutine of one overtaken
+	gen   int  // counts fades, to stop the goroutine of one overtaken
+	power bool // equal in power, as one song crosses into another
 }
 
 // level returns the level at now, easing in and out.
@@ -35,6 +36,12 @@ func (f *fader) level(now time.Time) float64 {
 	t := 1.0
 	if f.dur > 0 {
 		t = min(1, now.Sub(f.start).Seconds()/f.dur.Seconds())
+	}
+	if f.power {
+		// Equal power: two songs crossing neither dips where they meet,
+		// as one leaves on the cosine and the other arrives on the sine.
+		theta := math.Pi / 2 * t
+		return f.from*math.Cos(theta) + f.to*math.Sin(theta)
 	}
 	return f.from + (f.to-f.from)*(0.5-0.5*math.Cos(math.Pi*t))
 }
@@ -51,6 +58,7 @@ func (f *fader) attach(out *audio.Player, level float64) {
 	defer f.mu.Unlock()
 	f.gen++
 	f.out, f.from, f.to, f.dur = out, level, level, 0
+	f.power = false
 	f.apply(time.Now())
 }
 
@@ -67,6 +75,15 @@ func (f *fader) silent() bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.level(time.Now()) == 0
+}
+
+// cross ramps the level equal in power, as one song crosses into another:
+// together the two keep the same loudness where they meet.
+func (f *fader) cross(to float64, d time.Duration, done func()) {
+	f.mu.Lock()
+	f.power = true
+	f.mu.Unlock()
+	f.fade(to, d, done)
 }
 
 // fade ramps the level from where it is to to, over d at most, then calls
