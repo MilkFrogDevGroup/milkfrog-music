@@ -81,3 +81,69 @@ func TestSplitCut(t *testing.T) {
 		})
 	}
 }
+
+// level is how loud src reads at hz, in decibels against the tone alone:
+// the band a mix moves, measured rather than worked out from the gains.
+func level(t *testing.T, src audio.Decoder, hz float64, n int) float64 {
+	t.Helper()
+	ch, rate := src.Channels(), src.SampleRate()
+	// Let the filter settle: what it held before says nothing of what it
+	// holds now.
+	drop := make([]float32, 8192*ch)
+	for range 4 {
+		src.Read(drop)
+	}
+	buf := make([]float32, n*ch)
+	if _, err := src.Read(buf); err != nil {
+		t.Fatal(err)
+	}
+	var re, im float64
+	for i := range n {
+		w := 2 * math.Pi * hz * float64(i) / float64(rate)
+		v := float64(buf[i*ch])
+		re += v * math.Cos(w)
+		im -= v * math.Sin(w)
+	}
+	return 20 * math.Log10(2*math.Hypot(re, im)/float64(n))
+}
+
+// A mix takes the low end out of the song leaving and leaves the rest of
+// it where it was, measured by the spectrum rather than worked out from the
+// gains: no part of the song comes up as the low end goes, and the kick and
+// the bass line go under the ones arriving.
+//
+// The rest is the song less its low end, so the two do not add back to
+// quite the same thing once one of them is moved: what is left of the low
+// end at the corner lags it, and subtracting that lags the body up by
+// under a decibel. Well under the three a crossing may take.
+func TestSplitHandover(t *testing.T) {
+	const rate, n = 48000, 4096
+	// Every frequency sits on a bin of its own, so that what is measured
+	// at it is the song and not its neighbours.
+	bin := func(k int) float64 { return float64(k) * rate / n }
+	for _, tc := range []struct {
+		name string
+		k    int
+		down float64 // decibels it goes down, at least, or 0 for any
+	}{
+		{"kick", 5, 8},    // 58.6 Hz, down 9.4
+		{"bass", 10, 5},   // 117.2 Hz, down 5.9
+		{"body", 20, 0},   // 234.4 Hz, down 1.9
+		{"corner", 38, 0}, // 445.3 Hz, where the low end ends, up 0.4
+		{"voice", 85, 0},  // 996.1 Hz, up 0.6
+		{"hat", 256, 0},   // 3000 Hz, up 0.1
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newSplit(&tone{hz: bin(tc.k), rate: rate, ch: 2, n: 1 << 22})
+			whole := level(t, s, bin(tc.k), n)
+			s.cut(0)
+			d := level(t, s, bin(tc.k), n) - whole
+			if d > 3 {
+				t.Errorf("%.1f Hz came up %+.1f dB, want no more than 3", bin(tc.k), d)
+			}
+			if tc.down > 0 && -d < tc.down {
+				t.Errorf("%.1f Hz went down %+.1f dB, want %.0f at least", bin(tc.k), d, tc.down)
+			}
+		})
+	}
+}
