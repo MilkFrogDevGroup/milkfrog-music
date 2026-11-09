@@ -52,6 +52,40 @@ func key(chroma [12]float64) (name, mode string, tonic, camelot int, keyness flo
 	return noteNames[bestTonic] + " " + mode, mode, bestTonic, camelot, clamp01(best)
 }
 
+// keySure is how much a key must stand out to be told apart from its
+// neighbours: a song with no key to speak of would otherwise rub against
+// everything it is crossed with.
+const keySure = 0.3
+
+// KeyGap is how far apart two keys sit on the circle of fifths, as a DJ
+// mixes by: 0 for the same key or the relative major or minor of it, 1 for
+// a neighbour, and 2 or more for keys that rub against each other. A key
+// that was heard too faintly to tell is a neighbour, which is a crossing
+// neither helped nor hurt.
+func KeyGap(a, b Analysis) int {
+	if a.Camelot < 1 || a.Camelot > 12 || b.Camelot < 1 || b.Camelot > 12 {
+		return 1
+	}
+	if a.Keyness < keySure || b.Keyness < keySure {
+		return 1
+	}
+	d := a.Camelot - b.Camelot
+	if d < 0 {
+		d = -d
+	}
+	d = min(d, 12-d) // the wheel goes round
+	if d == 0 {
+		// The same key, or 8A and 8B: A minor and C major.
+		return 0
+	}
+	if a.Mode == b.Mode {
+		return d
+	}
+	// A step across the wheel, and from major to minor with it: the
+	// energy boost a DJ takes, not a neighbour.
+	return d + 1
+}
+
 // correlate is Pearson's: how much two sets of values move together, from
 // -1 to 1.
 func correlate(a, b []float64) float64 {

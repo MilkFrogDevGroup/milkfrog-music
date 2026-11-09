@@ -183,7 +183,7 @@ func (a *app) settingsView(c *ui.Context) {
 					a.changed()
 				}
 			})
-			row("智能过渡", "在小节线上把下一首混进来，按速度与调性对齐，像 DJ 换碟；开启后先在后台分析这一首与下一首的速度、小节与调性，混音本身还在开发", func() {
+			row("智能过渡", "在小节线上把下一首混进来，按速度与调性对齐，像 DJ 换碟；开启后先在后台听出这一首与下一首的速度、小节与调性，调性相差太远时缩短交叉", func() {
 				if ui.Switch(c.Key("automix"), &s.AutoMix).Label("智能过渡").Changed() {
 					a.changed()
 					if s.AutoMix {

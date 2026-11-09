@@ -473,3 +473,48 @@ func TestSeekEndsLeave(t *testing.T) {
 		t.Error("the song left behind by the mix plays on")
 	}
 }
+
+// Songs in keys that rub against each other cross over fewer bars, and
+// songs in keys beside each other cross over as long as their beats allow:
+// the beats are held either way, but chords a fourth apart argue for as
+// long as the two overlap.
+func TestPlanMixKeys(t *testing.T) {
+	plan := func(t *testing.T, first, second int) mixPlan {
+		t.Helper()
+		p := mixPlayer(t)
+		for _, k := range []struct {
+			id      int64
+			camelot int
+		}{{1, first}, {2, second}} {
+			a, ok := p.Analyses.Get(k.id)
+			if !ok {
+				t.Fatalf("song %d was not heard", k.id)
+			}
+			a.Camelot, a.Mode, a.Keyness = k.camelot, "minor", 0.8
+			if err := p.Analyses.Put(a); err != nil {
+				t.Fatal(err)
+			}
+		}
+		pl, why := p.planMix()
+		if why != "" {
+			t.Fatalf("no mix: %s", why)
+		}
+		return pl
+	}
+	// The same key, a neighbour, two along, and three along the wheel all
+	// cross over the eight bars of 120 that the beats allow.
+	for _, c := range []struct{ first, second int }{{8, 8}, {8, 9}, {8, 10}, {8, 5}} {
+		if pl := plan(t, c.first, c.second); pl.dur != 16*time.Second {
+			t.Errorf("keys %d and %d cross over %v, want eight bars", c.first, c.second, pl.dur)
+		}
+	}
+	// A fourth apart, or more: half as long, and the low end is swapped
+	// inside the crossing rather than over the whole of it.
+	pl := plan(t, 8, 12)
+	if pl.dur != 8*time.Second {
+		t.Errorf("keys a fourth apart cross over %v, want four bars", pl.dur)
+	}
+	if pl.swap >= pl.dur {
+		t.Errorf("the low end takes %v of a %v crossing", pl.swap, pl.dur)
+	}
+}

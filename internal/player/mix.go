@@ -46,6 +46,10 @@ const (
 	// mixSlide is how long the song leaving takes to come to the other's
 	// tempo: a jump is heard as a stumble, a slide as a hand on a fader.
 	mixSlide = 300 * time.Millisecond
+	// mixGap is how far apart two keys may sit on the circle of fifths and
+	// still cross over the whole of a long mix: a fourth is where chords
+	// start to argue.
+	mixGap = 4
 	// mixForce is how long a song coming in to be heard holds the opening
 	// of it for the mix: a mix into it beats fetching it twice, and either
 	// beats no mix at all.
@@ -201,6 +205,18 @@ func (p *Player) planMix() (mixPlan, string) {
 	}
 	for dur < 6*time.Second {
 		dur *= 2
+	}
+	// Keys that rub against each other are crossed over fewer bars: the
+	// beats are held either way, but two sets of chords a fourth or more
+	// apart would argue for as long as the songs overlap. Keys beside each
+	// other, and the relative major or minor, cross over as long as their
+	// beats allow.
+	if gap := analysis.KeyGap(a, b); gap >= mixGap {
+		if d := seconds(mixShortBars * 4 * a.Period); d < dur {
+			mixLog("the keys are %d apart, %s into %s: crossing over %v rather than %v",
+				gap, a.Key, b.Key, d, dur)
+			dur = d
+		}
 	}
 	// The song playing leaves where its outro begins, on a phrase, or
 	// early enough that the crossing ends before the song does.

@@ -244,3 +244,35 @@ func TestBandTempo(t *testing.T) {
 		}
 	}
 }
+
+// Keys are told apart the way a DJ mixes them: the same key or its
+// relative is one thing, the neighbour along the wheel another, and a
+// crossing between keys further apart is what a mix has to keep short.
+func TestKeyGap(t *testing.T) {
+	at := func(camelot int, mode string, keyness float64) Analysis {
+		return Analysis{Camelot: camelot, Mode: mode, Keyness: keyness}
+	}
+	const sure = 0.8
+	for _, c := range []struct {
+		name string
+		a, b Analysis
+		want int
+	}{
+		{"the same key", at(8, "minor", sure), at(8, "minor", sure), 0},
+		{"the relative major", at(8, "minor", sure), at(8, "major", sure), 0},
+		{"a neighbour", at(8, "minor", sure), at(9, "minor", sure), 1},
+		{"a neighbour round the wheel", at(12, "minor", sure), at(1, "minor", sure), 1},
+		{"a step across", at(8, "minor", sure), at(9, "major", sure), 2},
+		{"two along", at(8, "minor", sure), at(10, "minor", sure), 2},
+		{"across the wheel", at(8, "minor", sure), at(5, "minor", sure), 3},
+		{"a key never heard", at(0, "", 0), at(8, "minor", sure), 1},
+		{"a key heard faintly", at(8, "minor", 0.1), at(1, "minor", sure), 1},
+	} {
+		if got := KeyGap(c.a, c.b); got != c.want {
+			t.Errorf("%s: %d apart, want %d", c.name, got, c.want)
+		}
+		if got := KeyGap(c.b, c.a); got != c.want {
+			t.Errorf("%s, the other way round: %d apart, want %d", c.name, got, c.want)
+		}
+	}
+}
