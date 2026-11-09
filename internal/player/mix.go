@@ -21,6 +21,11 @@ import (
 // Both songs must have been heard, and the next one opened before the
 // moment comes. Without either, the songs play one after the other, as
 // they did before.
+//
+// While the two cross, the rest of the player keeps its own rules: seeking
+// or playing another song cuts the crossing and lets the song left behind
+// go, pausing does the same and pauses the one that came in, and a song
+// repeating itself is never crossed into.
 
 const (
 	// mixConfidence is how much of what changes in both songs must fall on
@@ -57,7 +62,19 @@ const (
 )
 
 // With NM_MIX set, what a mix does is logged: why one was not planned, and
-// when one begins. It says nothing otherwise.
+// when one begins. It says nothing otherwise. A crossing reads
+//
+//	heard 3312623223: 168 bpm, sure 0.49, 28 phrases, intro 41.5s, outro 2m40s
+//	planned into 3312623224 at 2m3s over 11.6s, it comes in at 0s
+//	crossing into 3312623224 at 2m3s over 11.6s, it comes in at 0s
+//
+// and when it does not, one of these says why: this song was not heard
+// yet, the next song was not heard yet, the beats are too unsure to mix
+// on, the phrase to begin on has passed, no room left to cross over, the
+// queue has no song after this one now, the keys are <n> apart: crossing
+// over <d> rather than <d>, <id> is not ready, opening it again, waiting
+// to cross into <id>: still opening or still being heard, or could not
+// open <id> for the mix.
 var mixDebug = os.Getenv("NM_MIX") != ""
 
 func mixLog(format string, args ...any) {
