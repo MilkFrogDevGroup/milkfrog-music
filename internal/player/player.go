@@ -711,14 +711,24 @@ func (p *Player) open(t netease.Track, level string) (*netease.Stream, stream, e
 		if err != nil {
 			return nil, nil, err
 		}
-		if info.Path != "" {
-			dl, err = p.Cache.openLocal(t.ID, info, info.Path)
-			if err != nil {
-				os.Remove(info.Path)
-				return nil, nil, err
+		// The song has the level it has, which may be under the one asked
+		// for: a copy kept of that is the same song, and fetching it again
+		// would only keep the same file.
+		if info.Path == "" && info.Level != "" {
+			if kept, _, ok := p.Cache.lookup(t.ID, info.Level); ok {
+				dl = kept
 			}
-		} else {
-			dl = p.Cache.download(t.ID, info)
+		}
+		if dl == nil {
+			if info.Path != "" {
+				dl, err = p.Cache.openLocal(t.ID, info, info.Path)
+				if err != nil {
+					os.Remove(info.Path)
+					return nil, nil, err
+				}
+			} else {
+				dl = p.Cache.download(t.ID, info)
+			}
 		}
 	}
 	s, err := openStream(dl, t.Duration)

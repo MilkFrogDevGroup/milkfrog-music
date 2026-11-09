@@ -337,3 +337,54 @@ func TestStreamSizeIsNotTrusted(t *testing.T) {
 		t.Errorf("set aside %d bytes", n)
 	}
 }
+
+// A song the server has only under the level asked for, kept already, is
+// played from the cache: a mix into it asked for a level it does not have,
+// was told it was not in the cache, and the song was never fetched again.
+func TestOpenKeepsItsOwnLevel(t *testing.T) {
+	b, err := os.ReadFile("testdata/seek.mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := decodeAll(t, b)
+	ms := int64(len(ref)/2) * 1000 / 44100
+	served := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		served++
+		w.Write(b)
+	}))
+	defer srv.Close()
+	c := NewCache(t.TempDir(), 1<<30)
+	// The song, as the server has it: standard, though exhigh was asked.
+	kept := &netease.Stream{URL: srv.URL, Size: int64(len(b)), Level: "standard", Type: "mp3"}
+	first, err := openStream(c.download(1, kept), ms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first.Close()
+	// Kept whole by then.
+	if dl, _, ok := c.lookup(1, "standard"); !ok {
+		t.Fatal("not kept")
+	} else {
+		dl.Close()
+	}
+	oldURL := songURL
+	defer func() { songURL = oldURL }()
+	songURL = func(int64, string) (*netease.Stream, error) { return kept, nil }
+	p := &Player{Cache: c}
+	info, s, err := p.open(netease.Track{ID: 1, Duration: ms}, "exhigh")
+	if err != nil {
+		t.Fatalf("not played from the cache: %v", err)
+	}
+	defer s.Close()
+	if info.Level != "standard" {
+		t.Errorf("opened as %q", info.Level)
+	}
+	if served != 1 {
+		t.Errorf("fetched %d times, want once", served)
+	}
+	buf := make([]float32, 4096)
+	if n, _ := s.Read(buf); n == 0 {
+		t.Error("no sound from the cache")
+	}
+}
