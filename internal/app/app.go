@@ -146,6 +146,7 @@ type app struct {
 	restored     bool   // playback picked up where it was left
 	savedSession string // the session as last kept
 	sessionDue   bool   // a save of the session is due
+	mediaDue     bool   // one Windows media timeline update is due
 }
 
 // canPlay reports whether the listener may play t: as NetEase lets them,
@@ -192,6 +193,10 @@ func (a *app) showMain() {
 
 // Run runs the app until it quits.
 func Run() error {
+	// Later launches activate the first window without starting another player.
+	if !mygo.App.RequestSingleInstanceLock() {
+		return nil
+	}
 	a := &app{
 		playlists:  map[int64]*netease.Playlist{},
 		loadingPl:  map[int64]bool{},
@@ -206,6 +211,7 @@ func Run() error {
 		queueAt:    -1,
 		cacheUsed:  -1,
 	}
+	mygo.App.OnSecondInstance(func([]string, string) { a.showMain() })
 	moveOldData()
 	a.useUpdater()
 	mygo.App.WhenReady(func() {
@@ -225,6 +231,7 @@ func Run() error {
 		a.pl.Cache = newSongCache(a.settings.CacheMB)
 		a.pl.Analyses = newAnalysisStore()
 		a.pl.Changed = func() {
+			a.syncSystemMedia()
 			a.keepSession()
 			a.syncCaptions()
 		}
