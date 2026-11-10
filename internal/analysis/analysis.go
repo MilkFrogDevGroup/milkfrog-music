@@ -1,20 +1,18 @@
 // Package analysis listens to a song: its tempo, where its beats and bars
-// fall, what key it is in, and how its energy rises and falls. What it
-// finds is what a mix between two songs is planned from: a bar to start
-// on, a tempo to match, and a key to stay in tune with.
+// fall, what key it is in, how its energy rises and falls, and how loud it
+// is. What it finds is what a mix between two songs is planned from: a bar
+// to start on, a tempo to match, a key to stay in tune with, and a level
+// for the two to meet at.
 //
 // It works on a song decoded into memory, mono, once: a few seconds of a
 // core for a song of a few minutes, on a goroutine of its own.
 package analysis
 
-import (
-	"errors"
-	"math"
-)
+import "errors"
 
 // Version is what the analysis means: bump it when the results change, so
 // that what was kept of an older one is made again.
-const Version = 3
+const Version = 4
 
 // ErrShort reports a song too short to hear a tempo in.
 var ErrShort = errors.New("analysis: the song is too short")
@@ -53,7 +51,7 @@ type Analysis struct {
 	OutroStart float64   `json:"outroStart"`
 
 	Duration float64 `json:"duration"` // seconds
-	Loudness float64 `json:"loudness"` // LUFS, near enough
+	Loudness float64 `json:"loudness"` // LUFS, as BS.1770 hears it
 }
 
 // Analyze hears out what a song is, from its samples, mono, at rate a
@@ -86,7 +84,7 @@ func Analyze(mono []float32, rate int) (Analysis, error) {
 	}
 	a.Key, a.Mode, a.Tonic, a.Camelot, a.Keyness = key(f.chroma)
 	a.Energy, a.IntroEnd, a.OutroStart = envelope(mono, rate)
-	a.Loudness = loudness(mono)
+	a.Loudness = loudness(mono, rate)
 	return a, nil
 }
 
@@ -112,17 +110,4 @@ func atOrBefore(times []float64, t float64) (float64, bool) {
 		}
 	}
 	return 0, false
-}
-
-// loudness is the song's loudness as LUFS measures it, near enough for one
-// song to be brought to another's.
-func loudness(mono []float32) float64 {
-	var sum float64
-	for _, s := range mono {
-		sum += float64(s) * float64(s)
-	}
-	if len(mono) == 0 {
-		return -math.Inf(1)
-	}
-	return -0.691 + 10*math.Log10(sum/float64(len(mono)))
 }

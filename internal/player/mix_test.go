@@ -581,3 +581,104 @@ func TestPlanMixKeys(t *testing.T) {
 		t.Errorf("the low end takes %v of a %v crossing", pl.swap, pl.dur)
 	}
 }
+
+// The level a song comes in at is the difference between what both were
+// heard to be, less the gain each already plays at, and no more than a few
+// decibels either way: a song lifted further would have its peaks clip.
+func TestMixTrim(t *testing.T) {
+	at := func(loudness float64) analysis.Analysis { return analysis.Analysis{Loudness: loudness} }
+	for _, c := range []struct {
+		name         string
+		a, b         analysis.Analysis
+		gainA, gainB float64
+		want         float64
+	}{
+		{"the same loudness", at(-12), at(-12), 1, 1, 1},
+		{"three under", at(-12), at(-15), 1, 1, 1.4125},
+		{"three over", at(-12), at(-9), 1, 1, 0.7079},
+		{"ten under, and no more than six", at(-12), at(-22), 1, 1, 1.9953},
+		{"level already brought by normalizing", at(-12), at(-18), 1, 2, 1},
+		{"the song leaving plays six up", at(-12), at(-12), 2, 1, 1.9953},
+		{"never heard", at(0), at(-12), 1, 1, 1},
+		{"no sound at all", at(-12), at(math.Inf(-1)), 1, 1, 1},
+	} {
+		if got := mixTrim(c.a, c.b, c.gainA, c.gainB); math.Abs(got-c.want) > 0.01 {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// A mix brings the song coming in to the loudness of the one leaving, so
+// that the two are heard at one level where they cross: a song six
+// decibels under came in weak, and the crossing sagged.
+func TestMixMeetsAtOneLoudness(t *testing.T) {
+	p, _ := mixingAt(t, 144*time.Second)
+	p.Analyses = analysis.NewStore(t.TempDir())
+	p.track = &p.queue[0]
+	first, second := heard(1, 0, 150), heard(2, 20, 190)
+	first.Loudness, second.Loudness = -12, -18
+	for _, a := range []analysis.Analysis{first, second} {
+		if err := p.Analyses.Put(a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waited := stubFetch(t)
+	if began, why := p.mixNow(); !began {
+		t.Fatalf("the mix did not begin: %s", why)
+	}
+	waited()
+	if math.Abs(p.mixTrim-1.9953) > 0.01 {
+		t.Errorf("the song coming in plays at %v of its own, want twice it", p.mixTrim)
+	}
+}
+
+// The level a song comes in at eases back to its own over the crossing: the
+// two are heard at one loudness where they meet, and the song arriving is
+// at its own by the time it takes over.
+func TestFaderTrim(t *testing.T) {
+	now := time.Now()
+	f := fader{trim: 2, from: 0, to: 1, start: now, dur: time.Second, power: true}
+	for _, c := range []struct {
+		at   time.Duration
+		want float64
+	}{
+		{0, 2},
+		{500 * time.Millisecond, 1.5},
+		{time.Second, 1},
+		{2 * time.Second, 1},
+	} {
+		if got := f.trimAt(now.Add(c.at)); math.Abs(got-c.want) > 0.01 {
+			t.Errorf("at %v the track plays at %v of its own, want %v", c.at, got, c.want)
+		}
+	}
+	out := audio.NewPlayer(silence{})
+	f = fader{trim: 2, from: 1, to: 1, start: now, dur: time.Minute, out: out, gain: 1}
+	f.apply(now)
+	if got := out.Volume(); math.Abs(got-2) > 0.01 {
+		t.Errorf("the player is set to %v, want twice the level", got)
+	}
+}
+
+// The song leaving a mix turns down with the volume while it goes: the
+// listener's volume is theirs to change, and the old song played on at the
+// one it began at, under the new one.
+func TestLeaveFollowsVolume(t *testing.T) {
+	p := &Player{post: func(fn func()) { fn() }, volume: 0.8, gain: 1}
+	old := audio.NewPlayer(silence{})
+	old.SetVolume(0)
+	old.Play()
+	p.out = old
+	p.mixFade, p.mixGain = 4*time.Second, 0.64
+	p.stop()
+	if p.leaving != old {
+		t.Fatal("the song leaving a mix does not play out")
+	}
+	if got := old.Volume(); math.Abs(got-0.64) > 0.02 {
+		t.Errorf("it plays at %v, want the gain it faded from", got)
+	}
+	p.volume = 0.4
+	p.applyGain()
+	if got := old.Volume(); math.Abs(got-0.16) > 0.02 {
+		t.Errorf("it plays at %v after the volume was turned down, want 0.16", got)
+	}
+}

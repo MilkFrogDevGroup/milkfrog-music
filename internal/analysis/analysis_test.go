@@ -276,3 +276,38 @@ func TestKeyGap(t *testing.T) {
 		}
 	}
 }
+
+// tone is hz at amp for seconds, at rate.
+func tone(hz, amp, seconds float64, rate int) []float32 {
+	out := make([]float32, int(seconds*float64(rate)))
+	add(out, 0, rate, hz, amp, 1e9, seconds)
+	return out
+}
+
+// A tone the ear hears plainly reads its level, while one it hardly hears
+// reads quieter, though both are as loud in volts: loudness is what is
+// heard, not what is there, and two songs are brought together by it.
+func TestLoudnessWeighsWhatIsHeard(t *testing.T) {
+	const rate = 11025
+	loud := loudness(tone(1000, 0.5, 4, rate), rate)
+	bass := loudness(tone(60, 0.5, 4, rate), rate)
+	if math.Abs(loud-(-9.2)) > 0.3 {
+		t.Errorf("a tone at a kilohertz reads %.1f, want about -9.2", loud)
+	}
+	if d := loud - bass; math.Abs(d-3.5) > 0.3 {
+		t.Errorf("a tone at 60 hertz reads %.1f under one at a kilohertz, want about 3.5", d)
+	}
+}
+
+// A song loud for half of it and silent for the rest reads the loudness of
+// the loud half, not the average of the two: a quiet stretch must not make
+// a song read quiet, and be brought up over the one it crosses into.
+func TestLoudnessGatesQuiet(t *testing.T) {
+	const rate = 11025
+	half := tone(1000, 0.5, 4, rate)
+	whole := append(half, make([]float32, 4*rate)...)
+	alone, mixed := loudness(half, rate), loudness(whole, rate)
+	if d := math.Abs(alone - mixed); d > 0.5 {
+		t.Errorf("half a song loud reads %.1f alone and %.1f with the silence, want the same", alone, mixed)
+	}
+}

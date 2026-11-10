@@ -114,9 +114,12 @@ type Player struct {
 	mixFade    time.Duration // how long the song leaving fades, as a mix begins
 	mixGain    float64       // the gain it fades from
 	mixIn      time.Duration // how long the song coming in fades in
-	// leaving is the song a mix left behind, still playing out.
+	mixTrim    float64       // the level it comes in at, against its own
+	// leaving is the song a mix left behind, still playing out, and
+	// leaveGain the gain of its own song, which the volume turns down.
 	leaving   *audio.Player
 	leaveFade *fader
+	leaveGain float64
 
 	lyrics       []lyrics.Line
 	lyricsLoaded bool
@@ -571,16 +574,35 @@ func (p *Player) SetVolume(v float64) {
 
 // applyGain sets the volume of what plays: the listener's, which the ear
 // hears in powers, and the track's gain, if normalizing.
-func (p *Player) applyGain() { p.fade.setGain(p.effectiveGain()) }
+func (p *Player) applyGain() {
+	p.fade.setGain(p.effectiveGain())
+	if p.leaving != nil && p.leaveFade != nil {
+		// The song leaving a mix plays at the gain of its own song, but
+		// the listener's volume is theirs to change while it goes.
+		p.leaveFade.setGain(p.volume * p.volume * p.leaveGain)
+	}
+}
 
 // effectiveGain is the gain the song playing plays at: the listener's
 // volume, heard in powers, and the song's own, if normalizing.
-func (p *Player) effectiveGain() float64 {
-	g := p.volume * p.volume
+func (p *Player) effectiveGain() float64 { return p.volume * p.volume * p.playedGain() }
+
+// playedGain is the gain a song plays at over its own, as normalizing
+// brings it: 1 when it is not normalizing.
+func (p *Player) playedGain() float64 {
 	if p.Normalize != nil && p.Normalize() {
-		g *= p.gain
+		return p.gain
 	}
-	return g
+	return 1
+}
+
+// gainFor is the gain a song would play at over its own, as normalizing
+// would bring it.
+func (p *Player) gainFor(st *netease.Stream) float64 {
+	if p.Normalize != nil && p.Normalize() {
+		return normGain(st)
+	}
+	return 1
 }
 
 // normPreamp lifts normalized tracks, which NetEase brings to the quiet
@@ -635,7 +657,10 @@ func (p *Player) stop() {
 			// A mix: the song leaving plays on under the one coming in,
 			// fading out as equal in power as it fades in, and its low
 			// end goes first, over a bar, so that its kick and bass line
-			// are out of the way of the ones arriving.
+			// are out of the way of the ones arriving. Its gain is read
+			// here, before this one's: the listener's volume turns the
+			// song leaving down as it goes.
+			p.leaveGain = p.playedGain()
 			p.fadeOutSong(out, p.mixGain, p.mixFade)
 			if p.split != nil {
 				p.split.cut(p.mixSwap)
@@ -785,8 +810,8 @@ func (p *Player) loadSkipping(at, skipped int, play bool, from time.Duration) {
 			if p.playing {
 				p.out.Play()
 				if p.mixIn > 0 {
-					p.fade.cross(1, p.mixIn, nil)
-					p.mixIn = 0
+					p.fade.cross(1, p.mixTrim, p.mixIn, nil)
+					p.mixIn, p.mixTrim = 0, 1
 				} else {
 					p.fade.fade(1, fadeIn, nil)
 				}

@@ -29,6 +29,11 @@ type fader struct {
 	dur   time.Duration
 	gen   int  // counts fades, to stop the goroutine of one overtaken
 	power bool // equal in power, as one song crosses into another
+	// trim is the level the track plays at against its own, as a song
+	// brought to the loudness of the one it crosses into comes in: it eases
+	// back to 1 over the fade, so that the song settles to its own as it
+	// takes over.
+	trim float64
 }
 
 // level returns the level at now, easing in and out.
@@ -48,8 +53,21 @@ func (f *fader) level(now time.Time) float64 {
 
 func (f *fader) apply(now time.Time) {
 	if f.out != nil {
-		f.out.SetVolume(f.gain * f.level(now))
+		f.out.SetVolume(f.gain * f.level(now) * f.trimAt(now))
 	}
+}
+
+// trimAt is the level the track plays at against its own at now, easing
+// back to 1 over the fade.
+func (f *fader) trimAt(now time.Time) float64 {
+	if f.trim == 1 {
+		return 1
+	}
+	t := 1.0
+	if f.dur > 0 {
+		t = min(1, now.Sub(f.start).Seconds()/f.dur.Seconds())
+	}
+	return f.trim + (1-f.trim)*(0.5-0.5*math.Cos(math.Pi*t))
 }
 
 // attach makes out the player faded, at level.
@@ -58,7 +76,7 @@ func (f *fader) attach(out *audio.Player, level float64) {
 	defer f.mu.Unlock()
 	f.gen++
 	f.out, f.from, f.to, f.dur = out, level, level, 0
-	f.power = false
+	f.power, f.trim = false, 1
 	f.apply(time.Now())
 }
 
@@ -78,17 +96,22 @@ func (f *fader) silent() bool {
 }
 
 // cross ramps the level equal in power, as one song crosses into another:
-// together the two keep the same loudness where they meet.
-func (f *fader) cross(to float64, d time.Duration, done func()) {
-	f.mu.Lock()
-	f.power = true
-	f.mu.Unlock()
-	f.fade(to, d, done)
+// together the two keep the same loudness where they meet. trim is the
+// level the track comes in at against its own, easing back to it.
+func (f *fader) cross(to, trim float64, d time.Duration, done func()) {
+	f.ramp(to, true, trim, d, done)
 }
 
 // fade ramps the level from where it is to to, over d at most, then calls
 // done on its goroutine, unless another fade overtook it.
 func (f *fader) fade(to float64, d time.Duration, done func()) {
+	f.ramp(to, false, 1, d, done)
+}
+
+// ramp is the one ramp both take, reading the level where it is before
+// taking the curve asked for, so that a fade beginning mid-way does not
+// jump it.
+func (f *fader) ramp(to float64, power bool, trim float64, d time.Duration, done func()) {
 	f.mu.Lock()
 	now := time.Now()
 	from := f.level(now)
@@ -99,6 +122,7 @@ func (f *fader) fade(to float64, d time.Duration, done func()) {
 		d = time.Duration(float64(d) * span)
 	}
 	f.from, f.to, f.start, f.dur = from, to, now, d
+	f.power, f.trim = power, trim
 	f.mu.Unlock()
 	go func() {
 		tick := time.NewTicker(8 * time.Millisecond)
