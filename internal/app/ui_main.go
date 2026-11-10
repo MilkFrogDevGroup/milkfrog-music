@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math/rand/v2"
 	"runtime"
 	"time"
 
@@ -441,7 +442,7 @@ func dailyRenewed(loaded, now time.Time) bool {
 func (a *app) loadPlaylist(id int64, thenPlay bool) {
 	if pl := a.playlists[id]; pl != nil {
 		if thenPlay {
-			a.pl.PlayQueue(pl.Tracks, a.firstPlayable(pl.Tracks))
+			a.playQueue(pl.Tracks)
 		}
 		return
 	}
@@ -460,7 +461,7 @@ func (a *app) loadPlaylist(id int64, thenPlay bool) {
 			}
 			a.playlists[id] = pl
 			if thenPlay {
-				a.pl.PlayQueue(pl.Tracks, a.firstPlayable(pl.Tracks))
+				a.playQueue(pl.Tracks)
 			}
 		})
 	}()
@@ -474,3 +475,32 @@ func (a *app) firstPlayable(tracks []netease.Track) int {
 	}
 	return 0
 }
+
+// playQueue plays tracks from the top, or from somewhere among them when
+// shuffle is on: the order was shuffled, but it started on the first song
+// every time, so shuffle never changed what played.
+func (a *app) playQueue(tracks []netease.Track) {
+	start := a.firstPlayable(tracks)
+	if a.pl.Shuffle() {
+		start = a.shuffledStart(tracks)
+	}
+	a.pl.PlayQueue(tracks, start)
+}
+
+// shuffledStart returns the index a shuffled queue starts on, any of those
+// that play.
+func (a *app) shuffledStart(tracks []netease.Track) int {
+	playable := make([]int, 0, len(tracks))
+	for i := range tracks {
+		if a.canPlay(&tracks[i]) {
+			playable = append(playable, i)
+		}
+	}
+	if len(playable) == 0 {
+		return 0
+	}
+	return playable[shufflePick(len(playable))]
+}
+
+// shufflePick chooses among n, as a shuffle does; tests pin it.
+var shufflePick = rand.IntN

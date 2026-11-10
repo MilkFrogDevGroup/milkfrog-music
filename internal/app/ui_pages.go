@@ -282,13 +282,13 @@ func (a *app) playlistHeader(c *ui.Context, pl *netease.Playlist) {
 					if a.pl.Shuffle() {
 						a.pl.ToggleShuffle()
 					}
-					a.pl.PlayQueue(pl.Tracks, a.firstPlayable(pl.Tracks))
+					a.playQueue(pl.Tracks)
 				}
 				if pillButton(c.Key("shuffle"), iconShuffle, "随机播放", p.hover.Over(p.bg), p.text).Clicked() {
 					if !a.pl.Shuffle() {
 						a.pl.ToggleShuffle()
 					}
-					a.pl.PlayQueue(pl.Tracks, a.firstPlayable(pl.Tracks))
+					a.playQueue(pl.Tracks)
 				}
 				if a.savable(pl) {
 					icon, label := iconPlus, "收藏"
