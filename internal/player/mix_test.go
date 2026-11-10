@@ -328,6 +328,69 @@ func TestMixWaitsForUnready(t *testing.T) {
 	}
 }
 
+// A song whose energy fills out most of the way through is entered at its
+// top, while a short intro is still skipped: the end of what was measured
+// to be its intro was a minute and a half into the next song, and the mix
+// began there, so the listener never heard its top and was left with the
+// last stretch of it.
+func TestPlanMixEntersAtTheTop(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		intro float64
+		want  time.Duration
+	}{
+		{"an intro of four bars, skipped", 24, 8 * time.Second},
+		{"an intro of two minutes, not an intro", 130, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := mixPlayer(t)
+			if err := p.Analyses.Put(heard(2, tc.intro, 190)); err != nil {
+				t.Fatal(err)
+			}
+			plan, why := p.planMix()
+			if why != "" {
+				t.Fatalf("no mix: %s", why)
+			}
+			if plan.from != tc.want {
+				t.Errorf("the next comes in at %v, want %v", plan.from, tc.want)
+			}
+		})
+	}
+}
+
+// A mix seen a fraction of a beat after its moment starts the song coming
+// in that much further into itself, so that its beats fall with the ones
+// already playing: begun on the phrase as planned, it came in a fifth of a
+// second behind them, and two kicks that far apart are heard as a stumble.
+func TestMixKeepsTheBeat(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		late time.Duration
+		want time.Duration
+	}{
+		{"a tick late", 130 * time.Millisecond, 8*time.Second + 130*time.Millisecond},
+		{"three bars late, which is the same beat", 6 * time.Second, 8 * time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, _ := mixingAt(t, 144*time.Second+tc.late)
+			p.Analyses = analysis.NewStore(t.TempDir())
+			// Four bars of half a second: a bar every two seconds.
+			if err := p.Analyses.Put(heard(2, 20, 190)); err != nil {
+				t.Fatal(err)
+			}
+			p.plan = &mixPlan{at: 1, when: 144 * time.Second, dur: 16 * time.Second, from: 8 * time.Second}
+			waited := stubFetch(t)
+			defer waited()
+			if began, why := p.mixNow(); !began {
+				t.Fatalf("the mix did not begin: %s", why)
+			}
+			if p.pending != tc.want {
+				t.Errorf("the next comes in at %v, want %v", p.pending, tc.want)
+			}
+		})
+	}
+}
+
 // Two songs' beats are brought together by stretching the one leaving, by
 // as much as their tempos differ, folded to the nearer and only a little:
 // a song dragged further is heard as a song dragged.

@@ -59,6 +59,11 @@ const (
 	// of it for the mix: a mix into it beats fetching it twice, and either
 	// beats no mix at all.
 	mixForce = 10 * time.Second
+	// mixIntro is the longest intro a mix skips. What is skipped is an
+	// intro, and an intro is short: a song whose energy takes longer than
+	// this to fill out is entered at its top instead, since the end of
+	// what it was measured to be is most of the way through the song.
+	mixIntro = 30 * time.Second
 )
 
 // With NM_MIX set, what a mix does is logged: why one was not planned, and
@@ -66,15 +71,16 @@ const (
 //
 //	heard 3312623223: 168 bpm, sure 0.49, 28 phrases, intro 41.5s, outro 2m40s
 //	planned into 3312623224 at 2m3s over 11.6s, it comes in at 0s
-//	crossing into 3312623224 at 2m3s over 11.6s, it comes in at 0s
+//	crossing into 3312623224 at 2m3s over 11.6s, it comes in at 8.13s, 130ms after the phrase
 //
 // and when it does not, one of these says why: this song was not heard
 // yet, the next song was not heard yet, the beats are too unsure to mix
 // on, the phrase to begin on has passed, no room left to cross over, the
 // queue has no song after this one now, the keys are <n> apart: crossing
-// over <d> rather than <d>, <id> is not ready, opening it again, waiting
-// to cross into <id>: still opening or still being heard, or could not
-// open <id> for the mix.
+// over <d> rather than <d>, <id> fills out <d> in, most of the way
+// through: coming in from its top, <id> is not ready, opening it again,
+// waiting to cross into <id>: still opening or still being heard, or
+// could not open <id> for the mix.
 var mixDebug = os.Getenv("NM_MIX") != ""
 
 func mixLog(format string, args ...any) {
@@ -259,8 +265,17 @@ func (p *Player) planMix() (mixPlan, string) {
 		return mixPlan{}, "not enough song left to cross over"
 	}
 	// The song coming in starts before its own full energy, on a phrase,
-	// so that its energy arrives as the other leaves.
+	// so that its energy arrives as the other leaves. What is skipped is
+	// its intro, and only that: a song that fills out a minute in has no
+	// intro to skip, and a mix into it began in the middle of the song,
+	// or near its end, where the listener never heard its top and two
+	// songs' bodies were heard at once.
 	from := math.Max(0, b.IntroEnd-dur.Seconds())
+	if b.IntroEnd > mixIntro.Seconds() {
+		mixLog("%d fills out %v in, most of the way through: coming in from its top",
+			b.ID, seconds(b.IntroEnd).Round(time.Second))
+		from = 0
+	}
 	if f, ok := b.PhraseAt(from); ok {
 		from = f
 	} else {
@@ -474,20 +489,38 @@ func (p *Player) mixNow() (bool, string) {
 	if late > mixLate {
 		mixLog("%v late, crossing over anyway", late)
 	}
-	p.startMix(*plan)
+	p.startMix(*plan, late)
 	return true, ""
 }
 
 // startMix crosses into the next song: the one playing fades out under the
 // one coming in, which takes over as what plays.
-func (p *Player) startMix(plan mixPlan) {
+func (p *Player) startMix(plan mixPlan, late time.Duration) {
 	in := p.next
 	p.next, p.plan = nil, nil
 	if p.mixStop != nil {
 		close(p.mixStop)
 		p.mixStop = nil
 	}
-	mixLog("crossing into %d at %v over %v, it comes in at %v", in.id, plan.when, plan.dur, plan.from)
+	// The moment is seen up to a tick after it came, and a tick is a fifth
+	// of a second: begun as it was found, the song coming in fell that far
+	// behind the beats of the one playing, and two kicks a tenth of a
+	// second apart are heard as a stumble. So it starts that much further
+	// into itself, where its beats fall with the ones already playing. A
+	// whole bar further in is the same beat, so only the rest of a bar is
+	// taken: the song stays where it was planned to begin.
+	from := plan.from + late
+	if b, ok := p.Analyses.Get(in.id); ok && b.Period > 0 {
+		if bar := seconds(4 * b.Period); bar > 0 {
+			from = plan.from + late%bar
+		}
+	}
+	if in.out != nil {
+		in.out.Seek(from)
+	}
+	in.from = from
+	mixLog("crossing into %d at %v over %v, it comes in at %v, %v after the phrase",
+		in.id, plan.when, plan.dur, from, late.Round(time.Millisecond))
 	// Handed to loadSkipping, which fades the song leaving under this one.
 	p.ready = in
 	if plan.stretch > 0 && p.st != nil {
@@ -496,7 +529,7 @@ func (p *Player) startMix(plan mixPlan) {
 	p.mixFade, p.mixGain = plan.dur, p.effectiveGain()
 	p.mixSwap = plan.swap
 	p.mixIn = plan.dur
-	p.loadSkipping(plan.at, 0, true, plan.from)
+	p.loadSkipping(plan.at, 0, true, from)
 }
 
 // fadeOutSong lets a song go over d, from the gain it plays at, as equal in
