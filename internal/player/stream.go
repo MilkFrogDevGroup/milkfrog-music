@@ -402,7 +402,7 @@ type mp3Stream struct {
 	dl      *download
 	dec     *gomp3.Decoder
 	rate    int
-	frames  int64 // the song's length in frames, -1 if unknown
+	frames  int64 // the song's length in decoded frames, -1 if unknown
 	start   int64 // the first audio frame's byte, after the ID3 tag
 	xing    *xing // what the first frame says of the whole file, if it does
 	pos     int64 // the frame decoded next
@@ -423,11 +423,16 @@ func openMP3Stream(dl *download, durationMs int64) (*mp3Stream, error) {
 	s.start = id3Size(dl)
 	s.frames = durationMs * int64(s.rate) / 1000
 	// The file's own header knows its length better than the API's duration
-	// does, where it carries one.
+	// does, where it carries one. It counts MPEG frames, each holding a
+	// frame of sound or half of one, while the player counts decoded frames:
+	// read as decoded frames, a five-minute song was a tenth of a second
+	// long, and its position stayed at the start.
 	if x := readXing(dl, s.start); x != nil {
 		s.xing = x
 		if x.frames > 0 {
-			s.frames = x.frames
+			if n := frameSamples(dl.peek(s.start, 4)); n > 0 {
+				s.frames = x.frames * int64(n)
+			}
 		}
 	}
 	// A song of unknown length must say so: mygo's audio reads 0 as a source
@@ -590,6 +595,21 @@ var (
 	bitratesV2 = [16]int{0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0}
 	rates      = [4]int{44100, 48000, 32000, 0}
 )
+
+// frameSamples returns how many frames of sound the MPEG layer III frame
+// whose header b starts with holds: 1152 for MPEG-1, 576 for MPEG-2 and 2.5.
+func frameSamples(b []byte) int {
+	if len(b) < 4 || b[0] != 0xff || b[1]&0xe0 != 0xe0 || (b[1]>>1)&3 != 1 {
+		return 0
+	}
+	switch (b[1] >> 3) & 3 {
+	case 3: // MPEG 1
+		return 1152
+	case 2, 0: // MPEG 2, MPEG 2.5
+		return 576
+	}
+	return 0
+}
 
 // frameSize returns the length of the MPEG layer III frame whose header b
 // starts with, or 0 if it starts with none.

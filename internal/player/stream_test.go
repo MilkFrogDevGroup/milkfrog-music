@@ -71,23 +71,54 @@ func TestMP3SeekIsClean(t *testing.T) {
 			t.Fatal(err)
 		}
 		n, _ := s.Read(buf)
-		// Where the decoder started, counted in MP3 frames from the first,
-		// and what it played from there on.
-		var at int64
-		if from := frame - preroll; from > 0 {
-			off := s.start + int64(float64(dl.size-s.start)*float64(from)/float64(s.frames))
-			off = findFrame(dl, off)
-			k := int64(0)
-			for p := s.start; p < off; p += int64(frameSize(dl.peek(p, 4))) {
-				k++
+		// Where in the song what it played is, found near where it was
+		// asked: an MP3's bytes hold no table of its samples, so a seek
+		// lands on the frame around the one asked for.
+		at, d := matchNear(ref, buf[:n], frame)
+		if d > 1e-4 || at < frame-2*1152 || at > frame+2*1152 {
+			t.Errorf("seek to frame %d: played from %d, off by up to %.3f", frame, at, d)
+		}
+	}
+}
+
+// matchNear returns where in ref the played samples start, near frame, and
+// how far apart they are at most there.
+func matchNear(ref, played []float32, frame int64) (int64, float64) {
+	lo := max(int64(0), frame-2*1152)
+	hi := min(int64(len(ref)/2), frame+2*1152)
+	best, bestD := int64(-1), math.Inf(1)
+	for at := lo; at < hi; at++ {
+		d := 0.0
+		for j := 0; j < 128 && j < len(played); j++ {
+			d = math.Max(d, math.Abs(float64(played[j]-ref[int(at)*2+j])))
+			if d >= bestD {
+				break
 			}
-			at = (k*1152 + preroll) * 2
-		} else {
-			at = frame * 2
 		}
-		if d := maxDiff(buf[:n], ref[at:]); d > 1e-4 {
-			t.Errorf("seek to frame %d: off by up to %.3f", frame, d)
+		if d < bestD {
+			bestD, best = d, at
 		}
+	}
+	return best, bestD
+}
+
+// A Xing tag counts MPEG frames, each holding a frame of sound or half of
+// one, while the player counts decoded frames: read as decoded frames, a
+// five-second song was 193 frames long, and its position stayed at the
+// start while every seek was clamped there.
+func TestXingLengthIsDecodedFrames(t *testing.T) {
+	b, err := os.ReadFile("testdata/seek.mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := decodeAll(t, b)
+	s, err := openMP3Stream(downloaded(b), int64(len(ref)/2)*1000/44100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := int64(len(ref) / 2)
+	if got := s.Len(); got < want-1152 || got > want+1152 {
+		t.Errorf("length %d decoded frames, want about %d", got, want)
 	}
 }
 

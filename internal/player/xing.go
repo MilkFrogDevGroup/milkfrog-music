@@ -11,7 +11,7 @@ import (
 // bit rate its duration would have it, and a seek read off the table lands
 // where it says it does.
 type xing struct {
-	frames int64
+	frames int64 // MPEG frames, not the frames of sound they decode to
 	bytes  int64
 	toc    []byte // 100 entries: the byte offset in 256ths of the bytes
 }
