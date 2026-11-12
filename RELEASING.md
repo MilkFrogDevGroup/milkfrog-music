@@ -22,7 +22,7 @@
    gh release delete v0.1.8 --yes
    ```
 
-4. `.github/workflows/release.yml` builds macOS, Windows and Linux, ad hoc signed without a Developer ID or notarization, and uploads them to a draft release. Wait for every job to pass:
+4. `.github/workflows/release.yml` builds macOS, Windows and Linux, ad hoc signed without a Developer ID or notarization, and uploads them to a draft release. The Linux job also builds Arch Linux packages (`.pkg.tar.zst`) for pacman. Wait for every job to pass:
 
    ```bash
    gh run watch "$(gh run list --workflow release.yml -L1 --json databaseId -q '.[0].databaseId')" --exit-status

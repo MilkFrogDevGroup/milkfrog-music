@@ -31,6 +31,16 @@ go tool mygo build   # 打包到 build/
 go test ./...        # 运行测试
 ```
 
+## Linux 安装包
+
+Release 里除了 Debian/Ubuntu 的 `.deb`，还有 Arch Linux 的 pacman 包：
+
+```bash
+sudo pacman -U ./mygo-cloudmusic-<版本>-1-x86_64.pkg.tar.zst
+```
+
+Arch Linux ARM 用 `...-aarch64.pkg.tar.zst`。包依赖 GTK3、libsecret、PulseAudio/ALSA 等；`yt-dlp` 与 `ffmpeg` 是可选依赖。
+
 ## 致谢
 
 - [MyGo](https://github.com/egoist/mygo)：原生 UI 与应用框架
