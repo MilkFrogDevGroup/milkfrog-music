@@ -31,6 +31,16 @@ go tool mygo build   # 打包到 build/
 go test ./...        # 运行测试
 ```
 
+## Linux 安装包
+
+Release 里除了 Debian/Ubuntu 的 `.deb`，还有 Arch Linux 的 pacman 包：
+
+```bash
+sudo pacman -U ./mygo-cloudmusic-<版本>-1-x86_64.pkg.tar.zst
+```
+
+Arch Linux ARM 用 `...-aarch64.pkg.tar.zst`。包依赖 GTK3、libsecret、PulseAudio/ALSA 等；`yt-dlp` 与 `ffmpeg` 是可选依赖。
+
 ## NixOS
 
 仓库带有 `flake.nix`，可以直接安装，也可以作为 NixOS 模块启用。这个仓库是私有的，Nix 取源码时需要权限：本地 clone 用 `path:` 最省事；想跟着远端更新就用 SSH，或者把 `gh auth token` 交给 Nix。
