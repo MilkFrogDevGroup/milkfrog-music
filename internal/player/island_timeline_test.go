@@ -6,9 +6,11 @@ import (
 	"time"
 )
 
-// Pending and paused 1ms seeks invalidate lyric effects even without asynchronous playback.
+// Pending and paused seeks invalidate lyric effects immediately, even when
+// the decoder jump waits for bytes off the UI thread.
 func TestIslandTimelineSeeks(t *testing.T) {
-	p := New(func(func()) {})
+	posts := make(chan func(), 4)
+	p := New(func(fn func()) { posts <- fn })
 	p.seekGen = 17
 	load, seek := p.TimelineVersion()
 	p.Seek(time.Millisecond)
@@ -21,8 +23,15 @@ func TestIslandTimelineSeeks(t *testing.T) {
 	p.out = out
 	p.Seek(2 * time.Millisecond)
 	l, s = p.TimelineVersion()
-	if l != load || s != seek+2 || p.seeking || p.seekGen != 17 {
-		t.Fatal("paused seek was invisible or became asynchronous")
+	if l != load || s != seek+2 || !p.seeking || p.seekGen != 18 || p.Position() != 2*time.Millisecond {
+		t.Fatal("paused seek was invisible while waiting for the decoder")
+	}
+	next(t, posts)
+	if p.seeking || out.Playing() {
+		t.Fatal("paused seek did not settle without starting playback")
+	}
+	if _, landed := p.TimelineVersion(); landed != s {
+		t.Fatal("landing the seek reset lyric effects a second time")
 	}
 	p.SetVolume(.3)
 	_, after := p.TimelineVersion()

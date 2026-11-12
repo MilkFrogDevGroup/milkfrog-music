@@ -296,18 +296,29 @@ func PlaylistDetail(id int64) (*Playlist, error) {
 	// Its privileges mark VIP songs as taken down that a subscriber may
 	// play, as Stan's: the songs' details say right.
 	detailPrivileges(p.Tracks)
-	// Long playlists list only their first tracks in full: the rest by id.
-	if len(p.Tracks) < len(p.TrackIDs) {
-		var ids []int64
-		for _, t := range p.TrackIDs[len(p.Tracks):min(len(p.TrackIDs), 1000)] {
-			ids = append(ids, t.ID)
-		}
+	if ids := missingIDs(p); len(ids) > 0 {
 		more, err := SongDetails(ids)
 		if err == nil {
 			p.Tracks = append(p.Tracks, more...)
 		}
 	}
 	return p, nil
+}
+
+// missingIDs returns the ids of the tracks a playlist lists by id alone:
+// long playlists give only their first tracks in full. It goes no further
+// than the 1000 the request asks for, and the bounds are worked out
+// together, as a server may send more tracks in full than that.
+func missingIDs(p *Playlist) []int64 {
+	end := min(len(p.TrackIDs), 1000)
+	if len(p.Tracks) >= end {
+		return nil
+	}
+	ids := make([]int64, 0, end-len(p.Tracks))
+	for _, t := range p.TrackIDs[len(p.Tracks):end] {
+		ids = append(ids, t.ID)
+	}
+	return ids
 }
 
 // SongDetails returns the tracks of ids, in their order. It goes through
@@ -420,31 +431,29 @@ var Levels = []string{"standard", "higher", "exhigh", "lossless", "hires"}
 // Lossless reports whether level streams FLAC.
 func Lossless(level string) bool { return level == "lossless" || level == "hires" }
 
-// SongURL returns where to stream a track, MP3 or FLAC, at level (one of
-// Levels) or the best below it the listener may play. It goes through
-// the eapi, which carries the session, so VIP songs play for subscribers.
-func SongURL(id int64, level string) (*Stream, error) {
-	var res struct {
-		Code int `json:"code"`
-		Data []struct {
-			Stream
-			URL           string          `json:"url"`
-			Peak          *float64        `json:"peak"`
-			FreeTrialInfo json.RawMessage `json:"freeTrialInfo"`
-		} `json:"data"`
+// songURL is what the song URL call answers.
+type songURL struct {
+	Code int `json:"code"`
+	Data []struct {
+		Stream
+		URL           string          `json:"url"`
+		Peak          *float64        `json:"peak"`
+		FreeTrialInfo json.RawMessage `json:"freeTrialInfo"`
+	} `json:"data"`
+}
+
+// stream returns the stream the answer holds at level. A code other than
+// 200 says why NetEase serves none, as a risk check or a login gone stale,
+// which is not the song being unplayable: the player says different things
+// of them.
+func (a *songURL) stream(level string) (*Stream, error) {
+	if a.Code != 200 {
+		return nil, fmt.Errorf("netease: song url: code %d", a.Code)
 	}
-	encode := "mp3"
-	if Lossless(level) {
-		encode = "flac"
-	}
-	data := map[string]any{"ids": fmt.Sprintf("[%d]", id), "level": level, "encodeType": encode}
-	if err := eapiPost("/api/song/enhance/player/url/v1", data, &res); err != nil {
-		return nil, err
-	}
-	if len(res.Data) == 0 || res.Data[0].URL == "" {
+	if len(a.Data) == 0 || a.Data[0].URL == "" {
 		return nil, ErrUnavailable
 	}
-	d := res.Data[0]
+	d := a.Data[0]
 	// A preview of a VIP song is no song.
 	if len(d.FreeTrialInfo) > 0 && string(d.FreeTrialInfo) != "null" {
 		return nil, ErrUnavailable
@@ -464,6 +473,22 @@ func SongURL(id int64, level string) (*Stream, error) {
 	}
 	s.URL = strings.Replace(d.URL, "http://", "https://", 1)
 	return &s, nil
+}
+
+// SongURL returns where to stream a track, MP3 or FLAC, at level (one of
+// Levels) or the best below it the listener may play. It goes through
+// the eapi, which carries the session, so VIP songs play for subscribers.
+func SongURL(id int64, level string) (*Stream, error) {
+	var res songURL
+	encode := "mp3"
+	if Lossless(level) {
+		encode = "flac"
+	}
+	data := map[string]any{"ids": fmt.Sprintf("[%d]", id), "level": level, "encodeType": encode}
+	if err := eapiPost("/api/song/enhance/player/url/v1", data, &res); err != nil {
+		return nil, err
+	}
+	return res.stream(level)
 }
 
 // Lyrics returns a track's timed lyrics, their translation if any, and

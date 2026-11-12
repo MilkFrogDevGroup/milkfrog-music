@@ -83,6 +83,8 @@ func (s *flacStream) Len() int64 {
 	return int64(s.info.NSamples)
 }
 
+func (s *flacStream) Err() error { return s.dl.Err() }
+
 // parse parses the frame r is at: its header, then its samples, taking
 // what the header leaves to the stream info from there.
 func (s *flacStream) parse(r io.Reader) (*frame.Frame, error) {

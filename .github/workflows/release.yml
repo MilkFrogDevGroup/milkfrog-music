@@ -70,3 +70,35 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
         run: go tool mygo build -platform "${{ matrix.platform }}" -sign - -upload
+      # The Linux build already has both architectures' binaries,
+      # desktop files and icons. An Arch container adds pacman packages
+      # beside the Debian ones that `mygo build` made.
+      - name: Package Arch Linux
+        if: matrix.name == 'Linux'
+        run: |
+          set -euo pipefail
+          version=$(jq -r .version mygo.json)
+          for target in amd64:x86_64 arm64:aarch64; do
+            goarch=${target%%:*}
+            arch=${target##*:}
+            docker run --rm --user "$(id -u):$(id -g)" \
+              -e HOME=/tmp \
+              -e VERSION="$version" \
+              -v "$PWD:/src:ro" \
+              -v "$PWD/build:/build" \
+              archlinux:base-devel \
+              /src/scripts/arch/build.sh "/build/linux-$goarch" "$arch" /build/arch
+          done
+      - name: Upload Arch packages
+        if: matrix.name == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          packages=(build/arch/*.pkg.tar.zst)
+          test "${#packages[@]}" -gt 0 || {
+            echo "no Arch packages were built" >&2
+            exit 1
+          }
+          gh release upload --clobber "$GITHUB_REF_NAME" "${packages[@]}"

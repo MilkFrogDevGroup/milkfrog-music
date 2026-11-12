@@ -1,0 +1,52 @@
+# Maintainer: Beriholic <hi@beriholic.cv>
+pkgname=mygo-cloudmusic
+pkgver=@pkgver@
+pkgrel=1
+pkgdesc='第三方网易云音乐桌面客户端'
+arch=('@arch@')
+url='https://github.com/Beriholic/mygo-cloudmusic'
+license=('AGPL-3.0-only')
+
+# MyGo loads these with purego at run time, so list every library the app
+# opens directly rather than relying on gtk3's transitive dependencies.
+depends=(
+  'alsa-lib'
+  'at-spi2-core'
+  'cairo'
+  'gdk-pixbuf2'
+  'glib2'
+  'gsettings-desktop-schemas'
+  'gtk3'
+  'gtk-layer-shell'
+  'hicolor-icon-theme'
+  'libayatana-appindicator'
+  'libdbusmenu-gtk3'
+  'libepoxy'
+  'libglvnd'
+  'libpulse'
+  'libsecret'
+  'libx11'
+  'pango'
+)
+
+optdepends=(
+  'ffmpeg: convert YouTube audio to MP3'
+  'gnome-keyring: keep the NetEase login session'
+  'yt-dlp: search YouTube for songs NetEase does not have'
+)
+
+source=('mygo-cloudmusic' 'mygo-cloudmusic.desktop' 'mygo-cloudmusic.png' 'LICENSE')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+# `mygo build` already strips the binary. Stripping an aarch64 binary with
+# the x86_64 toolchain, or the other way around, would fail.
+options=('!strip' '!debug')
+
+package() {
+  install -Dm755 "$srcdir/mygo-cloudmusic" "$pkgdir/usr/bin/mygo-cloudmusic"
+  install -Dm644 "$srcdir/mygo-cloudmusic.desktop" \
+    "$pkgdir/usr/share/applications/mygo-cloudmusic.desktop"
+  install -Dm644 "$srcdir/mygo-cloudmusic.png" \
+    "$pkgdir/usr/share/icons/hicolor/1024x1024/apps/mygo-cloudmusic.png"
+  install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

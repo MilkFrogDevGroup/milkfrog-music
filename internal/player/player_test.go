@@ -1,7 +1,10 @@
 package player
 
 import (
+	"errors"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -221,5 +224,53 @@ func TestEndRadio(t *testing.T) {
 	p.refill()
 	if asked != 0 {
 		t.Error("asked the radio after leaving it")
+	}
+}
+
+// A song whose bytes stopped short is picked up again from where they
+// stopped, once: loading starts afresh and took the note of the retry with
+// it, so a connection that stayed down was reloaded forever.
+func TestBrokeRetriesOnce(t *testing.T) {
+	b, err := os.ReadFile("testdata/seek.mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write(b)
+	}))
+	defer srv.Close()
+	old := songURL
+	defer func() { songURL = old }()
+	songURL = func(int64, string) (*netease.Stream, error) {
+		return &netease.Stream{URL: srv.URL, Size: int64(len(b)), Level: "exhigh", Type: "mp3"}, nil
+	}
+	waited := stubFetch(t)
+	defer waited()
+	posts := make(chan func(), 32)
+	p := &Player{post: func(fn func()) { posts <- fn }, at: 0, playing: true, volume: 0.8, gain: 1}
+	p.Cache = NewCache(t.TempDir(), 1<<30)
+	p.Quality = func() string { return "exhigh" }
+	p.Cue([]netease.Track{{ID: 1, Name: "一", Duration: 5000}})
+	p.out = audio.NewPlayer(silence{})
+	p.broke(errors.New("short"))
+	if !p.retried {
+		t.Fatal("the retry was not kept for the song after")
+	}
+	// Let the reload land before the fake goes: it reads it from its own
+	// goroutine, after this test would have put the real one back.
+	deadline := time.After(5 * time.Second)
+	for p.loading {
+		select {
+		case fn := <-posts:
+			fn()
+		case <-deadline:
+			t.Fatal("the reload never landed")
+		}
+	}
+	// Release the shared playback lease before Windows removes the cache.
+	defer p.out.Close()
+	p.broke(errors.New("short"))
+	if p.playing || p.err == "" {
+		t.Errorf("after the second stop: playing %v, %q", p.playing, p.err)
 	}
 }

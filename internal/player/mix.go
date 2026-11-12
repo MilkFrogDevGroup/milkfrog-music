@@ -60,6 +60,16 @@ const (
 	// of it for the mix: a mix into it beats fetching it twice, and either
 	// beats no mix at all.
 	mixForce = 10 * time.Second
+	// mixIntro is the longest intro a mix skips. What is skipped is an
+	// intro, and an intro is short: a song whose energy takes longer than
+	// this to fill out is entered at its top instead, since the end of
+	// what it was measured to be is most of the way through the song.
+	mixIntro = 30 * time.Second
+	// mixTrimDB is how far the song coming in is brought to meet the one
+	// leaving: beyond a few decibels the measure is more likely to be
+	// wrong than the songs are far apart, and a song lifted far would have
+	// its peaks clip.
+	mixTrimDB = 6.0
 )
 
 // With NM_MIX set, what a mix does is logged: why one was not planned, and
@@ -67,15 +77,16 @@ const (
 //
 //	heard 3312623223: 168 bpm, sure 0.49, 28 phrases, intro 41.5s, outro 2m40s
 //	planned into 3312623224 at 2m3s over 11.6s, it comes in at 0s
-//	crossing into 3312623224 at 2m3s over 11.6s, it comes in at 0s
+//	crossing into 3312623224 at 2m3s over 11.6s, it comes in at 8.13s, 130ms after the phrase
 //
 // and when it does not, one of these says why: this song was not heard
 // yet, the next song was not heard yet, the beats are too unsure to mix
 // on, the phrase to begin on has passed, no room left to cross over, the
 // queue has no song after this one now, the keys are <n> apart: crossing
-// over <d> rather than <d>, <id> is not ready, opening it again, waiting
-// to cross into <id>: still opening or still being heard, or could not
-// open <id> for the mix.
+// over <d> rather than <d>, <id> fills out <d> in, most of the way
+// through: coming in from its top, <id> is not ready, opening it again,
+// waiting to cross into <id>: still opening or still being heard, or
+// could not open <id> for the mix.
 var mixDebug = os.Getenv("NM_MIX") != ""
 
 func mixLog(format string, args ...any) {
@@ -263,8 +274,17 @@ func (p *Player) planMix() (mixPlan, string) {
 		return mixPlan{}, "not enough song left to cross over"
 	}
 	// The song coming in starts before its own full energy, on a phrase,
-	// so that its energy arrives as the other leaves.
+	// so that its energy arrives as the other leaves. What is skipped is
+	// its intro, and only that: a song that fills out a minute in has no
+	// intro to skip, and a mix into it began in the middle of the song,
+	// or near its end, where the listener never heard its top and two
+	// songs' bodies were heard at once.
 	from := math.Max(0, b.IntroEnd-dur.Seconds())
+	if b.IntroEnd > mixIntro.Seconds() {
+		mixLog("%d fills out %v in, most of the way through: coming in from its top",
+			b.ID, seconds(b.IntroEnd).Round(time.Second))
+		from = 0
+	}
 	if f, ok := b.PhraseAt(from); ok {
 		from = f
 	} else {
@@ -468,20 +488,54 @@ func (p *Player) mixNow() (bool, string) {
 	if late > mixLate {
 		mixLog("%v late, crossing over anyway", late)
 	}
-	p.startMix(*plan)
+	p.startMix(*plan, late)
 	return true, ""
 }
 
 // startMix crosses into the next song: the one playing fades out under the
 // one coming in, which takes over as what plays.
-func (p *Player) startMix(plan mixPlan) {
+func (p *Player) startMix(plan mixPlan, late time.Duration) {
 	in := p.next
 	p.next, p.plan = nil, nil
 	if p.mixStop != nil {
 		close(p.mixStop)
 		p.mixStop = nil
 	}
-	mixLog("crossing into %d at %v over %v, it comes in at %v", in.id, plan.when, plan.dur, plan.from)
+	// The moment is seen up to a tick after it came, and a tick is a fifth
+	// of a second: begun as it was found, the song coming in fell that far
+	// behind the beats of the one playing, and two kicks a tenth of a
+	// second apart are heard as a stumble. So it starts that much further
+	// into itself, where its beats fall with the ones already playing. A
+	// whole bar further in is the same beat, so only the rest of a bar is
+	// taken: the song stays where it was planned to begin.
+	b, heard := p.Analyses.Get(in.id)
+	from := plan.from + late
+	if heard && b.Period > 0 {
+		if bar := seconds(4 * b.Period); bar > 0 {
+			from = plan.from + late%bar
+		}
+	}
+	if in.out != nil {
+		in.out.Seek(from)
+	}
+	in.from = from
+	mixLog("crossing into %d at %v over %v, it comes in at %v, %v after the phrase",
+		in.id, plan.when, plan.dur, from, late.Round(time.Millisecond))
+	// Two songs meet at one loudness: what each was heard to be, and the
+	// gain each already plays at, together say how far apart they are.
+	trim := 1.0
+	// Local normalization is fixed before playback and peak-constrained. Do not
+	// add the analysis cache's approximate loudness trim on top of that gain,
+	// including when the setting changed while the outgoing song was playing.
+	if !p.normalizing && (p.Normalize == nil || !p.Normalize()) && heard && p.track != nil {
+		if a, ok := p.Analyses.Get(p.track.ID); ok {
+			trim = mixTrim(a, b, p.playedGain(), p.gainFor(in.info))
+		}
+	}
+	if trim != 1 {
+		mixLog("%d comes in %+.1f dB to meet %d, and settles to its own as it takes over",
+			in.id, 20*math.Log10(trim), p.track.ID)
+	}
 	// Handed to loadSkipping, which fades the song leaving under this one.
 	p.ready = in
 	if plan.stretch > 0 && p.st != nil {
@@ -489,8 +543,8 @@ func (p *Player) startMix(plan mixPlan) {
 	}
 	p.mixFade, p.mixGain = plan.dur, p.effectiveGain()
 	p.mixSwap = plan.swap
-	p.mixIn = plan.dur
-	p.loadSkipping(plan.at, 0, true, plan.from)
+	p.mixIn, p.mixTrim = plan.dur, trim
+	p.loadSkipping(plan.at, 0, true, from)
 }
 
 // fadeOutSong lets a song go over d, from the gain it plays at, as equal in
@@ -501,7 +555,7 @@ func (p *Player) fadeOutSong(out *audio.Player, gain float64, d time.Duration) {
 	f.attach(out, 1)
 	f.setGain(gain)
 	p.leaving, p.leaveFade = out, f
-	f.cross(0, d, func() {
+	f.cross(0, 1, d, func() {
 		out.Pause()
 		out.Close()
 		p.post(func() {
@@ -525,6 +579,21 @@ func (p *Player) endLeave() {
 		out.Close()
 	})
 }
+
+// mixTrim is the level the song coming in is brought to, so that it meets
+// the one leaving at one loudness: what each was heard to be, and the gain
+// each already plays at, together.
+func mixTrim(a, b analysis.Analysis, gainA, gainB float64) float64 {
+	if !measured(a.Loudness) || !measured(b.Loudness) || gainA <= 0 || gainB <= 0 {
+		return 1
+	}
+	db := a.Loudness - b.Loudness + 20*math.Log10(gainA/gainB)
+	return math.Pow(10, max(-mixTrimDB, min(mixTrimDB, db))/20)
+}
+
+// measured reports whether a loudness is one a song could have been heard
+// at: a song never heard reads 0, and one with no sound at all reads -Inf.
+func measured(l float64) bool { return l < 0 && !math.IsInf(l, -1) }
 
 // tempoRatio is how far apart two beats are, always at least 1, with a
 // song at twice the tempo of another counted as one at the same: a beat

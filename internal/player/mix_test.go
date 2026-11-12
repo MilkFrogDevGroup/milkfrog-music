@@ -329,6 +329,69 @@ func TestMixWaitsForUnready(t *testing.T) {
 	}
 }
 
+// A song whose energy fills out most of the way through is entered at its
+// top, while a short intro is still skipped: the end of what was measured
+// to be its intro was a minute and a half into the next song, and the mix
+// began there, so the listener never heard its top and was left with the
+// last stretch of it.
+func TestPlanMixEntersAtTheTop(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		intro float64
+		want  time.Duration
+	}{
+		{"an intro of four bars, skipped", 24, 8 * time.Second},
+		{"an intro of two minutes, not an intro", 130, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := mixPlayer(t)
+			if err := p.Analyses.Put(heard(2, tc.intro, 190)); err != nil {
+				t.Fatal(err)
+			}
+			plan, why := p.planMix()
+			if why != "" {
+				t.Fatalf("no mix: %s", why)
+			}
+			if plan.from != tc.want {
+				t.Errorf("the next comes in at %v, want %v", plan.from, tc.want)
+			}
+		})
+	}
+}
+
+// A mix seen a fraction of a beat after its moment starts the song coming
+// in that much further into itself, so that its beats fall with the ones
+// already playing: begun on the phrase as planned, it came in a fifth of a
+// second behind them, and two kicks that far apart are heard as a stumble.
+func TestMixKeepsTheBeat(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		late time.Duration
+		want time.Duration
+	}{
+		{"a tick late", 130 * time.Millisecond, 8*time.Second + 130*time.Millisecond},
+		{"three bars late, which is the same beat", 6 * time.Second, 8 * time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, _ := mixingAt(t, 144*time.Second+tc.late)
+			p.Analyses = analysis.NewStore(t.TempDir())
+			// Four bars of half a second: a bar every two seconds.
+			if err := p.Analyses.Put(heard(2, 20, 190)); err != nil {
+				t.Fatal(err)
+			}
+			p.plan = &mixPlan{at: 1, when: 144 * time.Second, dur: 16 * time.Second, from: 8 * time.Second}
+			waited := stubFetch(t)
+			defer waited()
+			if began, why := p.mixNow(); !began {
+				t.Fatalf("the mix did not begin: %s", why)
+			}
+			if p.pending != tc.want {
+				t.Errorf("the next comes in at %v, want %v", p.pending, tc.want)
+			}
+		})
+	}
+}
+
 // Two songs' beats are brought together by stretching the one leaving, by
 // as much as their tempos differ, folded to the nearer and only a little:
 // a song dragged further is heard as a song dragged.
@@ -517,5 +580,189 @@ func TestPlanMixKeys(t *testing.T) {
 	}
 	if pl.swap >= pl.dur {
 		t.Errorf("the low end takes %v of a %v crossing", pl.swap, pl.dur)
+	}
+}
+
+// The level a song comes in at is the difference between what both were
+// heard to be, less the gain each already plays at, and no more than a few
+// decibels either way: a song lifted further would have its peaks clip.
+func TestMixTrim(t *testing.T) {
+	at := func(loudness float64) analysis.Analysis { return analysis.Analysis{Loudness: loudness} }
+	for _, c := range []struct {
+		name         string
+		a, b         analysis.Analysis
+		gainA, gainB float64
+		want         float64
+	}{
+		{"the same loudness", at(-12), at(-12), 1, 1, 1},
+		{"three under", at(-12), at(-15), 1, 1, 1.4125},
+		{"three over", at(-12), at(-9), 1, 1, 0.7079},
+		{"ten under, and no more than six", at(-12), at(-22), 1, 1, 1.9953},
+		{"level already brought by normalizing", at(-12), at(-18), 1, 2, 1},
+		{"the song leaving plays six up", at(-12), at(-12), 2, 1, 1.9953},
+		{"never heard", at(0), at(-12), 1, 1, 1},
+		{"no sound at all", at(-12), at(math.Inf(-1)), 1, 1, 1},
+	} {
+		if got := mixTrim(c.a, c.b, c.gainA, c.gainB); math.Abs(got-c.want) > 0.01 {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// A mix brings the song coming in to the loudness of the one leaving, so
+// that the two are heard at one level where they cross: a song six
+// decibels under came in weak, and the crossing sagged.
+func TestMixMeetsAtOneLoudness(t *testing.T) {
+	p, _ := mixingAt(t, 144*time.Second)
+	p.Analyses = analysis.NewStore(t.TempDir())
+	p.track = &p.queue[0]
+	first, second := heard(1, 0, 150), heard(2, 20, 190)
+	first.Loudness, second.Loudness = -12, -18
+	for _, a := range []analysis.Analysis{first, second} {
+		if err := p.Analyses.Put(a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waited := stubFetch(t)
+	if began, why := p.mixNow(); !began {
+		t.Fatalf("the mix did not begin: %s", why)
+	}
+	waited()
+	if math.Abs(p.mixTrim-1.9953) > 0.01 {
+		t.Errorf("the song coming in plays at %v of its own, want twice it", p.mixTrim)
+	}
+}
+
+// The level a song comes in at eases back to its own over the crossing: the
+// two are heard at one loudness where they meet, and the song arriving is
+// at its own by the time it takes over.
+func TestFaderTrim(t *testing.T) {
+	now := time.Now()
+	f := fader{trim: 2, from: 0, to: 1, start: now, dur: time.Second, power: true}
+	for _, c := range []struct {
+		at   time.Duration
+		want float64
+	}{
+		{0, 2},
+		{500 * time.Millisecond, 1.5},
+		{time.Second, 1},
+		{2 * time.Second, 1},
+	} {
+		if got := f.trimAt(now.Add(c.at)); math.Abs(got-c.want) > 0.01 {
+			t.Errorf("at %v the track plays at %v of its own, want %v", c.at, got, c.want)
+		}
+	}
+	out := audio.NewPlayer(silence{})
+	f = fader{trim: 2, from: 1, to: 1, start: now, dur: time.Minute, out: out, gain: 1}
+	f.apply(now)
+	if got := out.Volume(); math.Abs(got-2) > 0.01 {
+		t.Errorf("the player is set to %v, want twice the level", got)
+	}
+}
+
+// The song leaving a mix turns down with the volume while it goes: the
+// listener's volume is theirs to change, and the old song played on at the
+// one it began at, under the new one.
+func TestLeaveFollowsVolume(t *testing.T) {
+	p := &Player{post: func(fn func()) { fn() }, volume: 0.8, gain: 1}
+	old := audio.NewPlayer(silence{})
+	old.SetVolume(0)
+	old.Play()
+	p.out = old
+	p.mixFade, p.mixGain = 4*time.Second, 0.64
+	p.stop()
+	if p.leaving != old {
+		t.Fatal("the song leaving a mix does not play out")
+	}
+	if got := old.Volume(); math.Abs(got-0.64) > 0.02 {
+		t.Errorf("it plays at %v, want the gain it faded from", got)
+	}
+	p.volume = 0.4
+	p.applyGain()
+	if got := old.Volume(); math.Abs(got-0.16) > 0.02 {
+		t.Errorf("it plays at %v after the volume was turned down, want 0.16", got)
+	}
+}
+
+// A load for a mix that never began leaves nothing for the song after it:
+// the fade in it brought stayed, and the next song came in under a trim
+// that was meant for another.
+func TestSupersededLoadForgetsTheMix(t *testing.T) {
+	posts := make(chan func(), 32)
+	p := &Player{post: func(fn func()) { posts <- fn }, at: 0, playing: true, volume: 0.8, gain: 1}
+	p.Cue([]netease.Track{
+		{ID: 1, Name: "one", Duration: 200000},
+		{ID: 2, Name: "two", Duration: 200000},
+	})
+	p.out = audio.NewPlayer(silence{})
+	p.next = &incoming{id: 2, at: 1, info: &netease.Stream{}, out: audio.NewPlayer(silence{})}
+	waited := stubFetch(t)
+	defer waited()
+
+	p.plan = &mixPlan{at: 1, when: 0, dur: 4 * time.Second, from: 0}
+	if began, why := p.mixNow(); !began {
+		t.Fatalf("the mix did not begin: %s", why)
+	}
+	// The song it came in at is dropped before its load lands, and nothing
+	// plays, so that only the load can have set what is asked about here.
+	p.gen++
+	p.playing = false
+	p.mixIn, p.mixTrim = 4*time.Second, 0.5
+
+	drain := time.After(5 * time.Second)
+	for range 4 { // the lyrics and the stream it posts, and room to spare
+		select {
+		case fn := <-posts:
+			fn()
+		case <-drain:
+		}
+		if p.mixIn == 0 {
+			break
+		}
+	}
+	if p.mixIn != 0 || p.mixTrim != 1 {
+		t.Errorf("the mix left %v over a trim of %v for the song after", p.mixIn, p.mixTrim)
+	}
+}
+
+// A crossfade cannot add approximate loudness trim over frozen local gains,
+// even when normalization was toggled while the outgoing song was playing.
+func TestMixPreservesFrozenNormalization(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		current, next bool
+	}{
+		{"both normalized", true, true},
+		{"switched off", true, false},
+		{"switched on", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, _ := mixingAt(t, 144*time.Second)
+			p.Analyses = analysis.NewStore(t.TempDir())
+			p.normalizing, p.gain = tc.current, .5
+			p.Normalize = func() bool { return tc.next }
+			first, second := heard(1, 0, 150), heard(2, 20, 190)
+			first.Loudness, second.Loudness = -12, -24
+			for _, a := range []analysis.Analysis{first, second} {
+				if err := p.Analyses.Put(a); err != nil {
+					t.Fatal(err)
+				}
+			}
+			waited := stubFetch(t)
+			if began, why := p.mixNow(); !began {
+				t.Fatalf("the mix did not begin: %s", why)
+			}
+			waited()
+			if p.mixTrim != 1 {
+				t.Errorf("approximate trim %v changed the frozen normalization", p.mixTrim)
+			}
+			want := 1.0
+			if tc.current {
+				want = .5
+			}
+			if p.leaveGain != want {
+				t.Errorf("outgoing gain %v, want frozen gain %v", p.leaveGain, want)
+			}
+		})
 	}
 }
