@@ -1,6 +1,7 @@
 package player
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"math"
@@ -102,6 +103,7 @@ type mixPlan struct {
 // incoming is the song after this one, opened and waiting where a mix into
 // it begins.
 type incoming struct {
+	key    preparationKey
 	id     int64
 	at     int
 	info   *netease.Stream
@@ -148,6 +150,8 @@ func (p *Player) armMix() {
 
 // disarmMix stops waiting for a mix and lets the song opened for it go.
 func (p *Player) disarmMix() {
+	p.prepareID++
+	p.preparing = false
 	if p.mixStop != nil {
 		close(p.mixStop)
 		p.mixStop = nil
@@ -278,37 +282,28 @@ func (p *Player) planMix() (mixPlan, string) {
 	}, ""
 }
 
-// prepare opens the next song and leaves it waiting where the mix into it
-// begins, so that the mix does not begin with silence. It opens it as
-// playing it would, from the cache or else fetching it: a song kept at a
-// level of its own is found there too, and one fetched for being heard is
-// waited for rather than fetched again.
-//
-// An open that never comes in is given up on by mixWait, which counts
-// opens: what comes in after that is let go, rather than kept for a plan
-// that has gone.
+// prepare leases an independent decoder of the shared next-song slot and
+// leaves it waiting at the mix's entry point. A stale result is discarded;
+// closing that decoder cannot cancel playback or background calibration.
 func (p *Player) prepare(plan mixPlan, force bool) {
 	if p.Cache == nil || p.preparing {
 		return
 	}
 	next := p.queue[p.order[plan.at]]
-	if !force && p.fetching == next.ID {
-		// Coming in for being heard: prepared once it has come in.
-		mixLog("%d is still coming in", next.ID)
-		return
-	}
-	level := "exhigh"
-	if p.Quality != nil {
-		level = p.Quality()
-	}
+	// The preparation slot, not the ID of a concurrent analyzer, owns the fetch.
+	src := p.sourceForMix(next)
+	key := p.preparationKey(next)
 	p.prepareID++
 	id := p.prepareID
 	p.preparing, p.preparedAt = true, time.Now()
 	gen := p.gen
 	go func() {
-		info, s, err := p.open(next, level)
+		ctx, cancel := context.WithTimeout(src.background, openFor)
+		defer cancel()
+		info, s, err := src.lease(ctx)
+		src.release()
 		if err != nil {
-			mixLog("could not open %d for the mix: %v", next.ID, err)
+			mixLog("could not open %d for the mix", next.ID)
 			p.post(func() {
 				if id == p.prepareID {
 					p.preparing = false
@@ -323,19 +318,18 @@ func (p *Player) prepare(plan mixPlan, force bool) {
 		out.Seek(plan.from)
 		p.post(func() {
 			if id != p.prepareID {
-				// Given up on while it came in.
 				out.Close()
 				return
 			}
 			p.preparing = false
-			if gen != p.gen || p.plan == nil || *p.plan != plan {
+			if gen != p.gen || p.plan == nil || *p.plan != plan || key != p.preparationKey(next) || p.prepared == nil || p.prepared.source != src {
 				out.Close()
 				return
 			}
 			if p.next != nil {
 				p.next.out.Close()
 			}
-			p.next = &incoming{id: next.ID, at: plan.at, info: info, stream: s, split: sp, st: st, out: out, from: plan.from}
+			p.next = &incoming{key: key, id: next.ID, at: plan.at, info: info, stream: s, split: sp, st: st, out: out, from: plan.from}
 		})
 	}()
 }
@@ -460,7 +454,7 @@ func (p *Player) mixNow() (bool, string) {
 		return false, "gone"
 	}
 	next := p.queue[p.order[plan.at]]
-	if p.next == nil || p.next.id != next.ID {
+	if p.next == nil || p.next.id != next.ID || streamOwner(p.next.stream) != nil && p.next.key != p.preparationKey(next) {
 		// The queue moved under the plan: what plays after this one is not
 		// what was opened for the mix.
 		mixLog("%d is the next song now, not the one opened", next.ID)

@@ -154,16 +154,19 @@ func (a *app) settingsView(c *ui.Context) {
 							s.Quality = q.level
 						}
 					}
+					a.pl.PlaybackSettingsChanged()
 					a.changed()
 				}
 			})
 			row("解锁灰色歌曲", "VIP 或付费专辑的歌曲，从酷我音乐寻找同一首歌播放：多为 320k，无损音质下优先 FLAC；找不到时跳过", func() {
 				if ui.Switch(c.Key("unlock"), &s.Unlock).Label("解锁灰色歌曲").Changed() {
+					a.pl.PlaybackSettingsChanged()
 					a.changed()
 				}
 			})
 			row("YouTube 音源（yt-dlp）", youtubeHint(), func() {
 				if ui.Switch(c.Key("youtube"), &s.YouTube).Label("YouTube 音源").Changed() {
+					a.pl.PlaybackSettingsChanged()
 					a.changed()
 				}
 			})
@@ -177,20 +180,16 @@ func (a *app) settingsView(c *ui.Context) {
 					a.changed()
 				}
 			})
-			row("音量均衡", "按网易云音乐测得的响度调整每首歌的音量，让歌曲听起来一样响", func() {
+			row("音量均衡", "预载下一首并按整首响度均衡音量，保留歌曲内部强弱；修改从下一首生效", func() {
 				if ui.Switch(c.Key("normalize"), &s.Normalize).Label("音量均衡").Changed() {
-					a.pl.SetVolume(a.volume)
+					a.pl.PlaybackSettingsChanged()
 					a.changed()
 				}
 			})
 			row("智能过渡", "在小节线上把下一首混进来，按速度与调性对齐，像 DJ 换碟；开启后先在后台听出这一首与下一首的速度、小节与调性，调性相差太远时缩短交叉", func() {
 				if ui.Switch(c.Key("automix"), &s.AutoMix).Label("智能过渡").Changed() {
+					a.pl.PlaybackSettingsChanged()
 					a.changed()
-					if s.AutoMix {
-						// Turned on mid-song: hear this one now, rather
-						// than from the next.
-						a.pl.HearAhead()
-					}
 				}
 			})
 		})

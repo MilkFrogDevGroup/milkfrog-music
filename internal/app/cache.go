@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo"
 
 	"netease-music-mygo/internal/analysis"
+	"netease-music-mygo/internal/loudness"
 	"netease-music-mygo/internal/player"
 )
 
@@ -28,6 +29,15 @@ func newAnalysisStore() *analysis.Store {
 		return nil
 	}
 	return analysis.NewStore(filepath.Join(dir, "analysis"))
+}
+
+// newLoudnessStore keeps exact audio-content measurements apart from beats.
+func newLoudnessStore() *loudness.Store {
+	dir, err := mygo.App.Path(mygo.PathCache)
+	if err != nil {
+		return nil
+	}
+	return loudness.NewStore(filepath.Join(dir, "loudness"))
 }
 
 // applyCacheLimit gives the cache the limit the settings say.

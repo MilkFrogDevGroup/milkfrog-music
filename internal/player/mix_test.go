@@ -194,6 +194,7 @@ func TestPrepareFetches(t *testing.T) {
 	posts := make(chan func(), 32)
 	p := &Player{post: func(fn func()) { posts <- fn }, at: 0, playing: true}
 	p.Cache = NewCache(t.TempDir(), 1<<30)
+	t.Cleanup(p.dropPreparation)
 	p.Quality = func() string { return "exhigh" }
 	p.Cue([]netease.Track{{ID: 1, Duration: ms}, {ID: 2, Duration: ms}})
 

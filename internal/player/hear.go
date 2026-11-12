@@ -1,6 +1,7 @@
 package player
 
 import (
+	"context"
 	"errors"
 	"io"
 	"math"
@@ -34,6 +35,7 @@ const (
 // the settings ask for a mix. What is heard is kept beside the songs, so
 // that a song is heard once however often it plays.
 func (p *Player) HearAhead() {
+	p.RefreshPreparation()
 	if p.Analyses == nil || p.AutoMix == nil || !p.AutoMix() || p.track == nil {
 		return
 	}
@@ -51,22 +53,25 @@ func (p *Player) hearNow() {
 	if _, ok := p.Analyses.Get(t.ID); ok {
 		return
 	}
-	src, err := p.OpenAudio()
-	if err != nil {
+	owner := streamOwner(p.stream)
+	if owner == nil {
 		return
 	}
+	owner.retain()
 	p.hearing = true
 	go func() {
-		p.hear(t, src)
+		ctx, cancel := context.WithTimeout(owner.background, hearFor)
+		defer cancel()
+		s, err := owner.completedLease(ctx)
+		owner.release()
+		if err == nil {
+			p.hearContext(ctx, t, s)
+		}
 		p.post(func() {
 			p.hearing = false
-			// Another song played while this one was heard: hear that
-			// one instead.
 			if p.track != nil && p.track.ID != t.ID {
 				p.HearAhead()
 			}
-			// What both songs are is known now: the mix between them can
-			// be planned.
 			p.armMix()
 		})
 	}()
@@ -75,66 +80,38 @@ func (p *Player) hearNow() {
 // hearNext analyzes the song after this one, which comes into the cache as
 // it is heard: the mix into it is planned from it, so it is fetched ahead.
 func (p *Player) hearNext() {
-	if p.hearingNext || p.at < 0 || p.at+1 >= len(p.order) || p.Cache == nil {
+	if p.hearingNext || p.Analyses == nil {
 		return
 	}
-	next := p.queue[p.order[p.at+1]]
-	if next.ID == 0 || next.ProgramID != 0 {
+	next, ok := p.following()
+	if !ok || next.ID == 0 || next.ProgramID != 0 {
 		return
 	}
 	if _, ok := p.Analyses.Get(next.ID); ok {
 		return
 	}
-	level := "exhigh"
-	if p.Quality != nil {
-		level = p.Quality()
-	}
-	p.hearingNext = true
-	p.fetching = next.ID
+	src := p.sourceForMix(next)
+	p.hearingNext, p.fetching = true, next.ID
+	gen := p.gen
 	go func() {
-		// Opened apart, so that a server that never answers does not hold
-		// the hearing, and every song after this one with it.
-		type opened struct {
-			s   stream
-			err error
-		}
-		ch := make(chan opened, 1)
-		go func() {
-			_, s, err := p.open(next, level)
-			ch <- opened{s, err}
-		}()
-		var o opened
-		select {
-		case o = <-ch:
-		case <-time.After(openFor):
-			mixLog("%d did not begin to come in within %v", next.ID, openFor)
-			go func() {
-				if o := <-ch; o.s != nil {
-					o.s.Close()
-				}
-			}()
-			o = opened{err: errNoAnswer}
-		}
-		if o.err != nil {
-			mixLog("could not open %d to hear it: %v", next.ID, o.err)
+		defer src.release()
+		ctx, cancel := context.WithTimeout(src.background, hearFor)
+		defer cancel()
+		s, err := src.completedLease(ctx)
+		if err != nil {
+			mixLog("could not open %d to hear it", next.ID)
 		} else {
-			p.hear(next, o.s)
+			p.hearContext(ctx, next, s)
 		}
 		p.post(func() {
-			p.hearingNext = false
-			p.fetching = 0
-			// The song after this one changed while it was fetched: fetch
-			// the one there is now.
-			if p.at >= 0 && p.at+1 < len(p.order) && p.queue[p.order[p.at+1]].ID != next.ID {
+			p.hearingNext, p.fetching = false, 0
+			if gen != p.gen || p.prepared == nil || p.prepared.source != src {
 				p.HearAhead()
 			}
 			p.armMix()
 		})
 	}()
 }
-
-// errNoAnswer is what a song that never began to come in is heard as.
-var errNoAnswer = errors.New("player: no answer")
 
 // hearing is held while a song is analyzed, so that this one and the next
 // are heard one after the other, rather than both at once beside the song
@@ -144,16 +121,20 @@ var hearing sync.Mutex
 // hear reads a song whole and keeps what it is, unless it was heard
 // already. It runs on a goroutine of its own, and lets s go.
 func (p *Player) hear(t netease.Track, s Audio) {
+	p.hearContext(context.Background(), t, s)
+}
+
+func (p *Player) hearContext(ctx context.Context, t netease.Track, s Audio) {
 	defer s.Close()
-	giveUp := time.AfterFunc(hearFor, func() { s.Close() })
-	defer giveUp.Stop()
+	ctx, cancel := context.WithTimeout(ctx, hearFor)
+	defer cancel()
 	if p.Analyses == nil {
 		return
 	}
 	if _, ok := p.Analyses.Get(t.ID); ok {
 		return
 	}
-	mono, rate, err := readMono(s)
+	mono, rate, err := readMono(&contextAudio{Audio: s, ctx: ctx})
 	if err != nil {
 		mixLog("could not read %d to hear it: %v", t.ID, err)
 		return
@@ -167,6 +148,9 @@ func (p *Player) hear(t netease.Track, s Audio) {
 	a, err := analysis.Analyze(mono, rate)
 	if err != nil {
 		mixLog("could not hear %d: %v", t.ID, err)
+		return
+	}
+	if ctx.Err() != nil {
 		return
 	}
 	a.ID = t.ID
@@ -213,4 +197,18 @@ func readMono(s Audio) ([]float32, int, error) {
 		}
 	}
 	return d.Mono(), d.Rate(), nil
+}
+
+// Context checks are per decoded chunk; background decoders only open once the
+// source is complete, so a canceled analysis never owns a blocked network read.
+type contextAudio struct {
+	Audio
+	ctx context.Context
+}
+
+func (a *contextAudio) Read(dst []float32) (int, error) {
+	if err := a.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return a.Audio.Read(dst)
 }

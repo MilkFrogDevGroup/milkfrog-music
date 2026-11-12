@@ -109,6 +109,7 @@ type app struct {
 	lyricGlide  lyricGlide
 	lyricAt     int
 	lyricTrack  int64
+	queueEdit   queueEditState
 	queueList   ui.ListState
 	queueAt     int // the row of the queue pane last scrolled to, -1 while it is hidden
 	comments    commentState
@@ -230,6 +231,7 @@ func Run() error {
 		a.pl.YouTube = func() bool { return a.settings.YouTube }
 		a.pl.Cache = newSongCache(a.settings.CacheMB)
 		a.pl.Analyses = newAnalysisStore()
+		a.pl.Loudness = newLoudnessStore()
 		a.pl.Changed = func() {
 			a.syncSystemMedia()
 			a.keepSession()
