@@ -131,11 +131,29 @@ func eapiPost(path string, data map[string]any, out any) error {
 		}
 		httpClient.Jar.SetCookies(siteURL, set)
 	}
-	body, err := io.ReadAll(res.Body)
+	body, err := eapiBody(path, res)
 	if err != nil {
 		return err
 	}
-	return json.Unmarshal(body, out)
+	// NetEase answers a refused request with HTML as often as JSON, which
+	// the decoder's error alone doesn't place.
+	if err := json.Unmarshal(body, out); err != nil {
+		return fmt.Errorf("netease: %s: %w", path, err)
+	}
+	return nil
+}
+
+// eapiBody reads the eapi's answer to path, failing with its status and the
+// start of what it sent when it serves anything but a 200.
+func eapiBody(path string, res *http.Response) ([]byte, error) {
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		return nil, err
+	}
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("netease: %s: %s: %.200s", path, res.Status, body)
+	}
+	return body, nil
 }
 
 // eapiOK calls path through the eapi with data, and fails unless NetEase
