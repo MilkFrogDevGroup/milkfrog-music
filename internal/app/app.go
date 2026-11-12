@@ -258,9 +258,8 @@ func Run() error {
 		})
 		a.setMenu()
 		a.boot()
-		// The notch player is macOS's, over its menu bar: elsewhere it would
-		// hang at the top of the screen as a black box.
-		if runtime.GOOS == "darwin" {
+		// Keep the existing menu-bar panel on macOS; Windows shares its UI.
+		if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
 			a.notch = newNotch(a)
 		}
 		// From the menu bar alone, the Dock icon shows while the window
@@ -291,6 +290,10 @@ func Run() error {
 	})
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
+		if a.notch != nil && a.notch.unwatch != nil {
+			a.notch.unwatch()
+			a.notch.unwatch = nil
+		}
 		a.settings.Volume = a.volume
 		a.settings.save()
 		a.saveSession()

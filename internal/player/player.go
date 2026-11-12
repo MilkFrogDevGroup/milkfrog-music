@@ -139,6 +139,8 @@ type Player struct {
 	seeking bool
 	seekTo  time.Duration
 	seekGen int
+	// timelineJump counts visible discontinuities without cancelling audio tasks.
+	timelineJump int
 }
 
 func New(post func(func())) *Player {
@@ -201,6 +203,7 @@ func (p *Player) announce(t *netease.Track, artwork []byte) {
 
 func (p *Player) ended() {
 	if p.repeat == RepeatOne {
+		p.timelineJump++
 		p.out.Seek(0)
 		p.out.Play()
 		return
@@ -432,6 +435,10 @@ func (p *Player) Repeat() RepeatMode { return p.repeat }
 // Lyrics returns the current track's lyrics, and whether they have loaded.
 func (p *Player) Lyrics() ([]lyrics.Line, bool) { return p.lyrics, p.lyricsLoaded }
 
+// TimelineVersion changes on a load or explicit jump, even within the same song.
+// Views use it to discard effects tied to the old audio position.
+func (p *Player) TimelineVersion() (load, seek int) { return p.gen, p.timelineJump }
+
 // Downloaded returns the share of the current track downloaded so far, or
 // false before it has started to.
 func (p *Player) Downloaded() (float64, bool) {
@@ -547,6 +554,7 @@ func (p *Player) TogglePlay() {
 	p.armMix()
 	if !p.seeking && !out.Playing() {
 		if out.Position() >= out.Duration()-time.Second {
+			p.timelineJump++
 			out.Seek(0)
 		}
 		out.Play()
@@ -564,6 +572,7 @@ const seekGap = 30 * time.Millisecond
 // which the audio player fades over a few milliseconds, rather than
 // cutting from one sound to the other with a click.
 func (p *Player) Seek(t time.Duration) {
+	p.timelineJump++
 	if p.out == nil {
 		p.pending = t
 		return

@@ -117,11 +117,16 @@ func (a *app) settingsView(c *ui.Context) {
 			})
 		}
 
-		// Only on macOS, the one with a notch player.
+		// Both platforms use the same compact/expanded player.
 		if a.notch != nil {
 			group("刘海播放器", func() {
 				row("显示刘海播放器", "在屏幕顶部的刘海处显示迷你播放器，鼠标悬停即可展开", func() {
 					if ui.Switch(c.Key("notch"), &s.Notch).Label("显示刘海播放器").Changed() {
+						a.changed()
+					}
+				})
+				row("词岛歌词", "在同一个刘海播放器中显示逐字歌词；悬停隐藏、移开恢复，macOS 仍覆盖状态栏", func() {
+					if ui.Switch(c.Key("notch-lyrics"), &s.NotchLyrics).Label("词岛歌词").Disabled(!s.Notch).Changed() {
 						a.changed()
 					}
 				})
@@ -130,11 +135,13 @@ func (a *app) settingsView(c *ui.Context) {
 						a.changed()
 					}
 				})
-				row("在无刘海的屏幕上常驻显示", "关闭时，将鼠标移至屏幕顶部中央即可唤出，不会遮挡菜单栏", func() {
-					if ui.Switch(c.Key("virtual"), &s.NotchVirtual).Label("在无刘海的屏幕上常驻显示").Disabled(!s.Notch).Changed() {
-						a.changed()
-					}
-				})
+				if runtime.GOOS == "darwin" {
+					row("在无刘海的屏幕上常驻显示", "关闭时，将鼠标移至屏幕顶部中央即可唤出，不会遮挡菜单栏", func() {
+						if ui.Switch(c.Key("virtual"), &s.NotchVirtual).Label("在无刘海的屏幕上常驻显示").Disabled(!s.Notch).Changed() {
+							a.changed()
+						}
+					})
+				}
 			})
 		}
 
