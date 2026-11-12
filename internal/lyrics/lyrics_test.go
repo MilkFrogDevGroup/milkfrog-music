@@ -25,6 +25,25 @@ func TestParseLRC(t *testing.T) {
 	}
 }
 
+// A time too big to mean anything used to overflow into a negative one and
+// sort first, which made Index return it for the whole song.
+func TestParseLRCSkipsBadTimes(t *testing.T) {
+	lines := mergeLyrics("[99999999999999:00.00]坏\n[00:10.00]好\n[00:20.00]也好\n", "")
+	if len(lines) != 2 || lines[0].Text != "好" || lines[1].Text != "也好" {
+		t.Fatalf("lines %+v", lines)
+	}
+	if i := Index(lines, 15*time.Second); i != 0 {
+		t.Errorf("index at 15s = %d", i)
+	}
+	if i := Index(lines, 25*time.Second); i != 1 {
+		t.Errorf("index at 25s = %d", i)
+	}
+	// A fraction past nanoseconds means less than the parser reads.
+	if l := mergeLyrics("[00:01.123456789012]长的小数\n", ""); len(l) != 1 || l[0].At != time.Second+123456789*time.Nanosecond {
+		t.Errorf("long fraction: %+v", l)
+	}
+}
+
 func TestParseYRC(t *testing.T) {
 	yrc := `{"t":0,"c":[{"tx":"作词: "},{"tx":"某人"}]}
 [13010,4780](13010,660,0)从(13670,670,0)不(14340,30,0) (14370,480,0)主

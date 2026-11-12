@@ -682,3 +682,44 @@ func TestLeaveFollowsVolume(t *testing.T) {
 		t.Errorf("it plays at %v after the volume was turned down, want 0.16", got)
 	}
 }
+
+// A load for a mix that never began leaves nothing for the song after it:
+// the fade in it brought stayed, and the next song came in under a trim
+// that was meant for another.
+func TestSupersededLoadForgetsTheMix(t *testing.T) {
+	posts := make(chan func(), 32)
+	p := &Player{post: func(fn func()) { posts <- fn }, at: 0, playing: true, volume: 0.8, gain: 1}
+	p.Cue([]netease.Track{
+		{ID: 1, Name: "one", Duration: 200000},
+		{ID: 2, Name: "two", Duration: 200000},
+	})
+	p.out = audio.NewPlayer(silence{})
+	p.next = &incoming{id: 2, at: 1, info: &netease.Stream{}, out: audio.NewPlayer(silence{})}
+	waited := stubFetch(t)
+	defer waited()
+
+	p.plan = &mixPlan{at: 1, when: 0, dur: 4 * time.Second, from: 0}
+	if began, why := p.mixNow(); !began {
+		t.Fatalf("the mix did not begin: %s", why)
+	}
+	// The song it came in at is dropped before its load lands, and nothing
+	// plays, so that only the load can have set what is asked about here.
+	p.gen++
+	p.playing = false
+	p.mixIn, p.mixTrim = 4*time.Second, 0.5
+
+	drain := time.After(5 * time.Second)
+	for range 4 { // the lyrics and the stream it posts, and room to spare
+		select {
+		case fn := <-posts:
+			fn()
+		case <-drain:
+		}
+		if p.mixIn == 0 {
+			break
+		}
+	}
+	if p.mixIn != 0 || p.mixTrim != 1 {
+		t.Errorf("the mix left %v over a trim of %v for the song after", p.mixIn, p.mixTrim)
+	}
+}

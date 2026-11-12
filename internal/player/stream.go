@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"math/cmplx"
@@ -127,6 +128,11 @@ func (d *download) run(ctx context.Context, url string) {
 			if d.part != "" && (d.size <= 0 || d.n == d.size) {
 				d.hand()
 			}
+			if d.size > 0 && d.n < d.size {
+				// Cut short: the song stops here, and is not the song's end.
+				finish(fmt.Errorf("player: %d of %d bytes of the song came", d.n, d.size))
+				return
+			}
 			finish(nil)
 			return
 		}
@@ -135,6 +141,28 @@ func (d *download) run(ctx context.Context, url string) {
 			return
 		}
 	}
+}
+
+// Err returns why the download stopped, unless it came whole.
+func (d *download) Err() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.err
+}
+
+// downloaded returns how many bytes have come in: all a seek may count on
+// when the song's length is not known.
+func (d *download) downloaded() int64 {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.n
+}
+
+// expected returns how many bytes the song is, if the response said.
+func (d *download) expected() int64 {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.size
 }
 
 // write adds b to what is in. Only run writes, so it reads the file and
@@ -331,6 +359,9 @@ type stream interface {
 	Close() error
 	// source returns the download decoded, and its spectrum.
 	source() (*download, *spectrum)
+	// Err returns why the song's bytes stopped short, if they did: the
+	// decoder reads that as the song's end.
+	Err() error
 }
 
 // openStream opens the song dl fetches, MP3 or FLAC, as its first bytes
@@ -371,8 +402,9 @@ type mp3Stream struct {
 	dl      *download
 	dec     *gomp3.Decoder
 	rate    int
-	frames  int64 // the song's length in frames, from its duration
+	frames  int64 // the song's length in frames, -1 if unknown
 	start   int64 // the first audio frame's byte, after the ID3 tag
+	xing    *xing // what the first frame says of the whole file, if it does
 	pos     int64 // the frame decoded next
 	skip    int   // bytes of decoded audio to drop after a seek
 	buf     []byte
@@ -388,8 +420,21 @@ func openMP3Stream(dl *download, durationMs int64) (*mp3Stream, error) {
 		return nil, err
 	}
 	s.dec, s.rate = dec, dec.SampleRate()
-	s.frames = durationMs * int64(s.rate) / 1000
 	s.start = id3Size(dl)
+	s.frames = durationMs * int64(s.rate) / 1000
+	// The file's own header knows its length better than the API's duration
+	// does, where it carries one.
+	if x := readXing(dl, s.start); x != nil {
+		s.xing = x
+		if x.frames > 0 {
+			s.frames = x.frames
+		}
+	}
+	// A song of unknown length must say so: mygo's audio reads 0 as a source
+	// with nothing in it, and would hold it at its start.
+	if s.frames <= 0 {
+		s.frames = -1
+	}
 	s.spec = newSpectrum(s.rate, s.frames)
 	return s, nil
 }
@@ -408,6 +453,7 @@ func id3Size(dl *download) int64 {
 func (s *mp3Stream) SampleRate() int { return s.rate }
 func (s *mp3Stream) Channels() int   { return 2 }
 func (s *mp3Stream) Len() int64      { return s.frames }
+func (s *mp3Stream) Err() error      { return s.dl.Err() }
 
 func (s *mp3Stream) Read(dst []float32) (int, error) {
 	n := len(dst) / 2 * 4
@@ -448,24 +494,65 @@ func (s *mp3Stream) Read(dst []float32) (int, error) {
 const preroll = 4 * 1152
 
 func (s *mp3Stream) SetPosition(frame int64) error {
-	var off int64
-	if from := frame - preroll; from > 0 && s.frames > 0 {
-		size := s.dl.size
-		if size <= 0 {
-			size = s.dl.waitFor(math.MaxInt64)
-		}
-		off = s.start + int64(float64(size-s.start)*float64(from)/float64(s.frames))
-		off = findFrame(s.dl, off)
+	frame = max(frame, 0)
+	from := frame - preroll
+	var off, landed int64
+	if from > 0 && s.frames > 0 {
+		off = findFrame(s.dl, s.byteAt(from))
+		// The bytes hold the frame the table says they hold, not the one
+		// the proportion asked for: the song plays on from where it landed.
+		landed = s.frameAt(off)
 	}
 	dec, err := gomp3.NewDecoder(&downloadReader{d: s.dl, pos: off})
 	if err != nil {
 		return err
 	}
-	s.dec, s.pos = dec, frame
-	// Drop what comes before frame: the preroll, or near the start, all
-	// of it from there.
-	s.skip = int(min(frame, preroll)) * 4
+	s.dec = dec
+	// Drop what comes before frame: the preroll, or near the start, all of
+	// it from there.
+	s.pos, s.skip = landed+min(frame, preroll), int(min(frame, preroll))*4
 	return nil
+}
+
+// end returns the byte the song's audio ends at: as far as a seek may go.
+func (s *mp3Stream) end() int64 {
+	if s.xing != nil && s.xing.bytes > 0 {
+		return s.start + s.xing.bytes
+	}
+	if size := s.dl.expected(); size > s.start {
+		return size
+	}
+	// Not known: what has come in is all a seek may count on, and waiting
+	// for the rest of the song would stop the thread that asks.
+	return s.dl.downloaded()
+}
+
+// byteAt returns the byte the frame at is likely to be at: where the file's
+// own table says, else in proportion to the bytes and the frames.
+func (s *mp3Stream) byteAt(frame int64) int64 {
+	end := s.end()
+	if s.xing != nil {
+		return s.xing.offsetAt(frame, s.frames, s.start, end)
+	}
+	if end <= s.start || s.frames <= 0 {
+		return 0
+	}
+	off := s.start + int64(float64(end-s.start)*float64(frame)/float64(s.frames))
+	return min(off, end-4)
+}
+
+// frameAt returns the frame the byte off holds: the table read backwards,
+// else in proportion. A song that is no VBR stays where it was sought.
+func (s *mp3Stream) frameAt(off int64) int64 {
+	end := s.end()
+	if s.xing != nil {
+		return s.xing.frameAt(off, s.frames, s.start, end)
+	}
+	if end <= s.start || s.frames <= 0 {
+		return 0
+	}
+	f := int64(float64(s.frames) * float64(off-s.start) / float64(end-s.start))
+	return max(min(f, s.frames), 0)
 }
 
 func (s *mp3Stream) source() (*download, *spectrum) { return s.dl, s.spec }

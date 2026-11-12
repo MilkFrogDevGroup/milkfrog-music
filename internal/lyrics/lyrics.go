@@ -43,12 +43,28 @@ func parseLRC(lrc string) []Line {
 		}
 		text := strings.TrimSpace(raw[times[len(times)-1][1]:])
 		for _, m := range times {
-			min, _ := strconv.Atoi(raw[m[2]:m[3]])
-			sec, _ := strconv.Atoi(raw[m[4]:m[5]])
+			// A time no song runs to, or one that doesn't parse, would
+			// overflow the sum below and put every line out of order.
+			min, err := strconv.Atoi(raw[m[2]:m[3]])
+			if err != nil || min > 100000 {
+				continue
+			}
+			sec, err := strconv.Atoi(raw[m[4]:m[5]])
+			if err != nil || sec > 3600 {
+				continue
+			}
 			var frac time.Duration
 			if m[6] >= 0 {
 				f := raw[m[6]:m[7]]
-				n, _ := strconv.Atoi(f)
+				// Past these digits a fraction is less than a nanosecond,
+				// and multiplying it by a second overflows.
+				if len(f) > 9 {
+					f = f[:9]
+				}
+				n, err := strconv.Atoi(f)
+				if err != nil {
+					continue
+				}
 				frac = time.Duration(n) * time.Second
 				for range len(f) {
 					frac /= 10
