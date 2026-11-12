@@ -5,6 +5,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -84,7 +85,8 @@ type Player struct {
 	loading bool
 	playing bool // what the listener wants: false while paused
 	err     string
-	gen     int // counts loads, to drop the results of stale ones
+	gen     int  // counts loads, to drop the results of stale ones
+	retried bool // the song broke once, and was carried on from there
 
 	// hearing is the song playing being heard, and hearingNext the one
 	// after it: both on the main thread, as the queue is. fetching is the
@@ -131,6 +133,20 @@ type Player struct {
 	seeking bool
 	seekTo  time.Duration
 	seekGen int
+	// The seek itself waits for the bytes, off the thread that draws, and
+	// one at a time: seeks asked for meanwhile leave the last one's target,
+	// so that the jump that lands last is the one asked for last.
+	seekMu   sync.Mutex
+	seekJob  *seekJob
+	seekBusy bool
+}
+
+// seekJob is a jump asked for, kept until the bytes for it are there.
+type seekJob struct {
+	t      time.Duration
+	gen    int
+	out    *audio.Player
+	paused bool
 }
 
 func New(post func(func())) *Player {
@@ -189,6 +205,25 @@ func (p *Player) announce(t *netease.Track, artwork []byte) {
 		State:    state,
 		Commands: mygo.MediaPlay | mygo.MediaPause | mygo.MediaNext | mygo.MediaPrevious | mygo.MediaSeek,
 	})
+}
+
+// broke carries on from where a song's bytes stopped short: once, from the
+// position reached, and then it says so, rather than going on to the next
+// song as if the song had ended.
+func (p *Player) broke(err error) {
+	from := p.Position()
+	if p.track != nil && p.track.Length() > 0 {
+		from = min(from, p.track.Length()-time.Second)
+	}
+	if !p.retried && from >= 0 {
+		p.loadSkipping(p.at, 0, p.playing, from)
+		// Loading starts afresh, and takes this with it.
+		p.retried = true
+		return
+	}
+	p.err = "网络断了，这首歌没能播完"
+	p.playing = false
+	p.sync()
 }
 
 func (p *Player) ended() {
@@ -540,31 +575,54 @@ func (p *Player) Seek(t time.Duration) {
 	out := p.out
 	// Paused, it jumps at once; but a seek on its way paused it only for
 	// the jump, and this one takes its place, playing on from there.
-	if !out.Playing() && !p.seeking {
-		out.Seek(t)
-		p.sync()
-		p.armMix()
-		return
-	}
+	paused := !out.Playing() && !p.seeking
 	p.seekGen++
 	gen := p.seekGen
 	p.seeking, p.seekTo = true, t
-	out.Pause()
-	time.AfterFunc(seekGap, func() {
+	if !paused {
+		out.Pause()
+	}
+	p.seekMu.Lock()
+	busy := p.seekBusy
+	p.seekJob, p.seekBusy = &seekJob{t: t, gen: gen, out: out, paused: paused}, true
+	p.seekMu.Unlock()
+	if !busy {
+		go p.seeks()
+	}
+	p.sync()
+}
+
+// seeks lands the jumps asked for, one at a time, as the bytes for them
+// come: a stream still coming in holds a jump for as long as the download
+// takes, and not the thread that draws.
+func (p *Player) seeks() {
+	for {
+		p.seekMu.Lock()
+		job := p.seekJob
+		p.seekJob = nil
+		if job == nil {
+			p.seekBusy = false
+			p.seekMu.Unlock()
+			return
+		}
+		p.seekMu.Unlock()
+		if !job.paused {
+			time.Sleep(seekGap)
+		}
+		job.out.Seek(job.t)
 		p.post(func() {
-			if gen != p.seekGen || p.out != out {
+			// Asked again meanwhile: that jump has the song from here on.
+			if job.gen != p.seekGen || p.out != job.out {
 				return
 			}
 			p.seeking = false
-			out.Seek(t)
-			if p.playing || !p.fade.silent() {
-				out.Play()
+			if !job.paused && (p.playing || !p.fade.silent()) {
+				job.out.Play()
 			}
 			p.sync()
 			p.armMix()
 		})
-	})
-	p.sync()
+	}
 }
 
 func (p *Player) SetVolume(v float64) {
@@ -702,6 +760,7 @@ func (p *Player) loadSkipping(at, skipped int, play bool, from time.Duration) {
 	t := p.queue[p.order[at]]
 	p.track = &t
 	p.loading, p.playing, p.err = true, play, ""
+	p.retried = false
 	p.awaiting = false
 	p.lyrics, p.lyricsLoaded = nil, false
 	p.pending = from
@@ -747,6 +806,9 @@ func (p *Player) loadSkipping(at, skipped int, play bool, from time.Duration) {
 		}
 		p.post(func() {
 			if gen != p.gen {
+				// What this one brought into the next song goes with it: a
+				// mix that never began must not fade the song after in.
+				p.mixIn, p.mixTrim = 0, 1
 				if s != nil {
 					s.Close()
 				}
@@ -798,9 +860,16 @@ func (p *Player) loadSkipping(at, skipped int, play bool, from time.Duration) {
 			p.applyGain()
 			p.out.OnEnd(func() {
 				p.post(func() {
-					if gen == p.gen {
-						p.ended()
+					if gen != p.gen {
+						return
 					}
+					// The bytes stopping short is not the song ending: the
+					// decoder reads both alike, and only this tells them.
+					if err := s.Err(); err != nil {
+						p.broke(err)
+						return
+					}
+					p.ended()
 				})
 			})
 			if p.pending > 0 && prep == nil {

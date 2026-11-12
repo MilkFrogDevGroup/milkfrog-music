@@ -388,3 +388,48 @@ func TestOpenKeepsItsOwnLevel(t *testing.T) {
 		t.Error("no sound from the cache")
 	}
 }
+
+// A song the server stops sending short of the bytes it said says so: the
+// decoder reads a song cut short and a song that ended as the same, and the
+// player went on to the next one without a word.
+func TestStreamCutShortIsAnError(t *testing.T) {
+	b, err := os.ReadFile("testdata/seek.mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write(b[:len(b)/2])
+	}))
+	defer srv.Close()
+	dl := startDownload(srv.URL, int64(len(b)), nil, nil)
+	defer dl.Close()
+	s, err := openMP3Stream(dl, 5000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dl.waitFor(math.MaxInt64)
+	if err := s.Err(); err == nil {
+		t.Fatal("a song cut short read as one that played to its end")
+	}
+}
+
+// A song whose length nothing says has none: mygo's audio reads a length of
+// 0 as a source with nothing in it, so the position stayed at the start and
+// every seek was clamped to it.
+func TestUnknownLengthReadsAsNone(t *testing.T) {
+	b, err := os.ReadFile("testdata/seek.mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The tag in this one says how long it is; a song from a source that
+	// writes none has only its duration to go by, and sometimes not that.
+	tagless := append([]byte(nil), b...)
+	copy(tagless[0x24:], "____")
+	s, err := openMP3Stream(downloaded(tagless), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := s.Len(); n != -1 {
+		t.Errorf("length %d, want -1 for a song of unknown length", n)
+	}
+}
