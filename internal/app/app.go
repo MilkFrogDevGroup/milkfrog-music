@@ -109,6 +109,7 @@ type app struct {
 	lyricGlide  lyricGlide
 	lyricAt     int
 	lyricTrack  int64
+	queueEdit   queueEditState
 	queueList   ui.ListState
 	queueAt     int // the row of the queue pane last scrolled to, -1 while it is hidden
 	comments    commentState
@@ -146,6 +147,7 @@ type app struct {
 	restored     bool   // playback picked up where it was left
 	savedSession string // the session as last kept
 	sessionDue   bool   // a save of the session is due
+	mediaDue     bool   // one Windows media timeline update is due
 }
 
 // canPlay reports whether the listener may play t: as NetEase lets them,
@@ -192,6 +194,10 @@ func (a *app) showMain() {
 
 // Run runs the app until it quits.
 func Run() error {
+	// Later launches activate the first window without starting another player.
+	if !mygo.App.RequestSingleInstanceLock() {
+		return nil
+	}
 	a := &app{
 		playlists:  map[int64]*netease.Playlist{},
 		loadingPl:  map[int64]bool{},
@@ -206,6 +212,7 @@ func Run() error {
 		queueAt:    -1,
 		cacheUsed:  -1,
 	}
+	mygo.App.OnSecondInstance(func([]string, string) { a.showMain() })
 	moveOldData()
 	a.useUpdater()
 	mygo.App.WhenReady(func() {
@@ -224,7 +231,9 @@ func Run() error {
 		a.pl.YouTube = func() bool { return a.settings.YouTube }
 		a.pl.Cache = newSongCache(a.settings.CacheMB)
 		a.pl.Analyses = newAnalysisStore()
+		a.pl.Loudness = newLoudnessStore()
 		a.pl.Changed = func() {
+			a.syncSystemMedia()
 			a.keepSession()
 			a.syncCaptions()
 		}
@@ -249,9 +258,8 @@ func Run() error {
 		})
 		a.setMenu()
 		a.boot()
-		// The notch player is macOS's, over its menu bar: elsewhere it would
-		// hang at the top of the screen as a black box.
-		if runtime.GOOS == "darwin" {
+		// Keep the existing menu-bar panel on macOS; Windows shares its UI.
+		if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
 			a.notch = newNotch(a)
 		}
 		// From the menu bar alone, the Dock icon shows while the window
@@ -282,6 +290,10 @@ func Run() error {
 	})
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
+		if a.notch != nil && a.notch.unwatch != nil {
+			a.notch.unwatch()
+			a.notch.unwatch = nil
+		}
 		a.settings.Volume = a.volume
 		a.settings.save()
 		a.saveSession()

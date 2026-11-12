@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"netease-music-mygo/internal/island"
 	"netease-music-mygo/internal/netease"
 	"netease-music-mygo/internal/player"
 )
@@ -36,8 +37,9 @@ type notch struct {
 	active     bool   // the app is active, when they go unseen over the menu bar
 	polling    bool   // a poll is due
 
-	bars  barState
-	scrub scrubState
+	lyrics notchLyrics
+	bars   barState
+	scrub  scrubState
 }
 
 const (
@@ -49,9 +51,9 @@ const (
 func newNotch(a *app) *notch {
 	n := &notch{a: a}
 	n.measure()
-	n.winW, n.winH = notchOpenW+60, 240
+	n.winW, n.winH = 800, 260
 	n.place()
-	n.win = mygo.NewWindow(mygo.WindowOptions{
+	n.win = newNotchWindow(a, mygo.WindowOptions{
 		Title:         mygo.App.Name() + "迷你播放器",
 		Panel:         true,
 		Hidden:        true,
@@ -71,6 +73,8 @@ func newNotch(a *app) *notch {
 			e.PreventDefault()
 		}
 	})
+	n.win.SetAlwaysOnTop(true)
+	n.win.SetBounds(mygo.Rectangle{X: int(n.screenX), Y: int(n.screenY), Width: int(n.winW), Height: int(n.winH)})
 	raiseAboveMenuBar(n.win.NativeHandle())
 	n.win.SetIgnoreMouseEvents(true)
 	n.passing = true
@@ -81,6 +85,7 @@ func newNotch(a *app) *notch {
 	mygo.Screen.OnDisplaysChanged(func() {
 		n.measure()
 		n.place()
+		n.win.SetBounds(mygo.Rectangle{X: int(n.screenX), Y: int(n.screenY), Width: int(n.winW), Height: int(n.winH)})
 		pinToTop(n.win.NativeHandle(), float64(n.winW), float64(n.winH))
 	})
 	// The pointer's moves wake the notch: it polls only while one may
@@ -132,6 +137,9 @@ func (n *notch) place() {
 // setEnabled shows the notch player, or hides it for good, as the
 // settings say.
 func (n *notch) setEnabled(on bool) {
+	if !on || !n.a.settings.NotchLyrics {
+		n.lyrics = notchLyrics{}
+	}
 	if n.win == nil {
 		return // as in tests
 	}
@@ -228,7 +236,10 @@ func (n *notch) target() (w, h float32) {
 		return notchOpenW, n.h0 + 178
 	case n.hello && tr != nil:
 		return notchHelloW, n.h0 + 58
-	case !n.real && !s.NotchVirtual:
+	case n.lyricsShown():
+		width, height := n.lyrics.size()
+		return width, n.lyricsTop() + height
+	case runtime.GOOS == "darwin" && !n.real && !s.NotchVirtual:
 		// Over a menu bar without a notch, it would hide the menus and
 		// icons there: nothing shows until the pointer asks for it.
 		return 0, 0
@@ -246,24 +257,34 @@ var cursorPoint = func() mygo.Point { return mygo.Screen.CursorScreenPoint() }
 
 // poll follows the pointer, which the window cannot always see: it lets
 // clicks through where it draws nothing, and opens while over it.
-func (n *notch) poll() {
-	if !n.a.settings.Notch && !n.hello {
+func (n *notch) poll() { n.pollAt(time.Now()) }
+
+// pollAt keeps pointer transitions testable without waiting on wall-clock timers.
+func (n *notch) pollAt(now time.Time) {
+	if n.a.quitting || (!n.a.settings.Notch && !n.hello) {
 		return
 	}
-	pt := cursorPoint()
+	pt := notchCursorPoint(n)
 	w, h := n.target()
 	x := n.screenX + (n.winW-w)/2
 	px, py := float32(pt.X), float32(pt.Y)
 	slack := float32(6)
 	inside := px >= x-slack && px <= x+w+slack && py >= n.screenY-slack && py <= n.screenY+h+slack
-	if !n.real && !n.a.settings.NotchVirtual && !n.open && !n.hello {
+	if runtime.GOOS == "darwin" && !n.real && !n.a.settings.NotchVirtual && !n.open && !n.hello {
 		// Without a notch, the pointer pressed against the top edge of
 		// the screen, about its middle, opens it.
 		cx := n.screenX + n.winW/2
 		inside = px >= cx-n.w0/2 && px <= cx+n.w0/2 && py <= n.screenY+1
 	}
-	now := time.Now()
 	changed := false
+	lyricsOn := n.lyricsShown()
+	if lyricsOn && n.open {
+		n.open, changed = false, true
+	}
+	if lyricsOn && n.lyrics.model != nil {
+		n.lyrics.model.Pointer(inside, now)
+		changed = n.lyrics.model.Animating(now) || changed
+	}
 	if inside {
 		if n.lastInside.IsZero() || now.Sub(n.lastInside) > 100*time.Millisecond {
 			n.enteredAt = now
@@ -272,13 +293,14 @@ func (n *notch) poll() {
 		// A pointer passing by to the menu bar does not open it: one that
 		// rests there does. While it greets it stays as it is, the pointer
 		// on its button.
-		if !n.open && !n.hello && now.Sub(n.enteredAt) >= 300*time.Millisecond {
+		if !lyricsOn && !n.open && !n.hello && now.Sub(n.enteredAt) >= 300*time.Millisecond {
 			n.open, changed = true, true
 		}
 	} else if n.open && now.Sub(n.lastInside) > 300*time.Millisecond {
 		n.open, changed = false, true
 	}
-	pass := !inside
+	// Lyrics-only hover is a visual hide, never a control panel or click target.
+	pass := lyricsOn || !inside
 	if n.win == nil {
 		n.passing = pass
 		return // as in tests
@@ -340,6 +362,23 @@ func (n *notch) view(c *ui.Context) {
 	pl := a.pl
 	tr := pl.Current()
 	c.Root().Background(ui.Transparent)
+	now := c.Now()
+	n.syncLyrics(now)
+	lyricsOn := n.lyricsShown()
+	if lyricsOn {
+		n.open = false // Switching from the legacy panel must not leave it expanded.
+	}
+	var lyricVisual island.Visual
+	var lyricLevelsLive bool
+	if lyricsOn {
+		lyricVisual = n.lyrics.renderer.Visual(n.lyrics.model, now)
+		lv, live := pl.Levels()
+		lyricLevelsLive = live || n.bars.group(0, player.Bands) > .01
+		n.bars.step(now, lv, live)
+		for i := range lyricVisual.Levels {
+			lyricVisual.Levels[i] = n.bars.group(i*player.Bands/4, (i+1)*player.Bands/4)
+		}
+	}
 
 	tw, th := n.target()
 	spring := ui.Animation{Spring: ui.SpringOptions{Duration: 520 * time.Millisecond, Bounce: 0.28}}
@@ -359,6 +398,13 @@ func (n *notch) view(c *ui.Context) {
 	foot := 10 + 18*open
 	flare := 6 + 8*open
 	cx := n.winW / 2
+	if lyricsOn {
+		// Line folding owns its width; a second spring would delay and soften it.
+		w = lyricVisual.Width*(1-open) + w*open
+		if (n.lyrics.model.Animating(now) || lyricLevelsLive) && lyricVisual.Hidden < 1 {
+			c.AnimationFrame()
+		}
+	}
 
 	stage.Draw(func(p *ui.Painter, r ui.Rect) {
 		if w < 1 || h < 1 {
@@ -368,7 +414,16 @@ func (n *notch) view(c *ui.Context) {
 		if open > 0.05 {
 			p.Shadow(ui.Rect{X: r.X + cx - w/2, Y: r.Y + h - 40, W: w, H: 40}, foot, 0, 14, 30, -6, ui.RGBA(0, 0, 0, 0.45*open))
 		}
-		p.FillPath(path, ui.RGB(0, 0, 0))
+		alpha := float32(1)
+		if lyricsOn {
+			alpha = 1 - lyricVisual.Hidden*(1-open)
+		}
+		p.FillPath(path, ui.RGB(0, 0, 0).Alpha(alpha))
+		if lyricsOn {
+			v := lyricVisual
+			v.Alpha *= 1 - open
+			n.lyrics.renderer.Draw(p, ui.Rect{X: r.X, Y: r.Y + n.lyricsTop(), W: r.W, H: r.H - n.lyricsTop()}, v, n.lyrics.model.Lines)
+		}
 	})
 	stage.Children(func() {
 		body := ui.Box(c).Absolute().Top(0).Left(cx-w/2).Size(w, h).Radius(0, 0, foot, foot).Clip().TextColor(white)
@@ -377,7 +432,7 @@ func (n *notch) view(c *ui.Context) {
 				n.idle(c, open, (w-notchIdleW)/2)
 				return
 			}
-			if a.settings.NotchActivity || !a.settings.Notch {
+			if !lyricsOn && (a.settings.NotchActivity || !a.settings.Notch) {
 				n.compact(c, tr, 1-open)
 			}
 			n.helloRow(c, hello*(1-open), (w-notchHelloW)/2)

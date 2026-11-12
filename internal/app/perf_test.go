@@ -102,3 +102,42 @@ func TestBackdropFadeEnds(t *testing.T) {
 		t.Error("the last song's backdrop still fades after the fade")
 	}
 }
+
+// Paused and disabled compact lyrics settle instead of requesting perpetual redraws.
+func TestIslandFrameBudget(t *testing.T) {
+	a, n := lyricNotch()
+	a.pl.SetLyrics(lyrics.Build("[00:00.00]静かな歌\n[00:10.00]下一句", "", ""))
+	tt := ui.NewTester(n.view, 800, 260)
+	tt.Frame()
+	tt.Advance(3 * time.Second)
+	tt.Frame()
+	count := func() int {
+		asked := 0
+		for range 60 {
+			tt.Advance(time.Second / 60)
+			if tt.FramePending() {
+				asked++
+				tt.Frame()
+			}
+		}
+		return asked
+	}
+	if frames := count(); frames > 3 {
+		t.Errorf("paused lyrics asked for %d frames", frames)
+	}
+	a.pl.SetLyrics(nil)
+	a.pl.Hold(0)
+	tt.Frame()
+	tt.Advance(3 * time.Second)
+	tt.Frame()
+	if frames := count(); frames > 3 {
+		t.Errorf("missing lyrics with no live spectrum asked for %d frames", frames)
+	}
+	a.settings.NotchLyrics = false
+	tt.Frame()
+	tt.Advance(3 * time.Second)
+	tt.Frame()
+	if frames := count(); frames > 3 {
+		t.Errorf("disabled lyrics asked for %d frames", frames)
+	}
+}

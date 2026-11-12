@@ -194,6 +194,7 @@ func TestPrepareFetches(t *testing.T) {
 	posts := make(chan func(), 32)
 	p := &Player{post: func(fn func()) { posts <- fn }, at: 0, playing: true}
 	p.Cache = NewCache(t.TempDir(), 1<<30)
+	t.Cleanup(p.dropPreparation)
 	p.Quality = func() string { return "exhigh" }
 	p.Cue([]netease.Track{{ID: 1, Duration: ms}, {ID: 2, Duration: ms}})
 
@@ -721,5 +722,47 @@ func TestSupersededLoadForgetsTheMix(t *testing.T) {
 	}
 	if p.mixIn != 0 || p.mixTrim != 1 {
 		t.Errorf("the mix left %v over a trim of %v for the song after", p.mixIn, p.mixTrim)
+	}
+}
+
+// A crossfade cannot add approximate loudness trim over frozen local gains,
+// even when normalization was toggled while the outgoing song was playing.
+func TestMixPreservesFrozenNormalization(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		current, next bool
+	}{
+		{"both normalized", true, true},
+		{"switched off", true, false},
+		{"switched on", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, _ := mixingAt(t, 144*time.Second)
+			p.Analyses = analysis.NewStore(t.TempDir())
+			p.normalizing, p.gain = tc.current, .5
+			p.Normalize = func() bool { return tc.next }
+			first, second := heard(1, 0, 150), heard(2, 20, 190)
+			first.Loudness, second.Loudness = -12, -24
+			for _, a := range []analysis.Analysis{first, second} {
+				if err := p.Analyses.Put(a); err != nil {
+					t.Fatal(err)
+				}
+			}
+			waited := stubFetch(t)
+			if began, why := p.mixNow(); !began {
+				t.Fatalf("the mix did not begin: %s", why)
+			}
+			waited()
+			if p.mixTrim != 1 {
+				t.Errorf("approximate trim %v changed the frozen normalization", p.mixTrim)
+			}
+			want := 1.0
+			if tc.current {
+				want = .5
+			}
+			if p.leaveGain != want {
+				t.Errorf("outgoing gain %v, want frozen gain %v", p.leaveGain, want)
+			}
+		})
 	}
 }

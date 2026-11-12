@@ -267,6 +267,8 @@ func TestBrokeRetriesOnce(t *testing.T) {
 			t.Fatal("the reload never landed")
 		}
 	}
+	// Release the shared playback lease before Windows removes the cache.
+	defer p.out.Close()
 	p.broke(errors.New("short"))
 	if p.playing || p.err == "" {
 		t.Errorf("after the second stop: playing %v, %q", p.playing, p.err)

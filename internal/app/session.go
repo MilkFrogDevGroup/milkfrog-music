@@ -15,7 +15,7 @@ import (
 // directory: on quitting, and every little while as it plays, in case the
 // app does not get to quit.
 
-func sessionPath() (string, error) {
+var sessionPath = func() (string, error) {
 	dir, err := mygo.App.Path(mygo.PathUserData)
 	if err != nil {
 		return "", err
@@ -27,7 +27,13 @@ func sessionPath() (string, error) {
 func (a *app) saveSession() {
 	s, ok := a.pl.Session()
 	if !ok {
-		return
+		// Nothing has been queued in this process yet; leave restoration alone.
+		if a.pl.QueueRevision() == 0 {
+			return
+		}
+		// An explicitly emptied queue must replace the saved one, or deleting
+		// its final entry would resurrect all songs on the next launch.
+		s = player.Session{Shuffle: a.pl.Shuffle(), Repeat: a.pl.Repeat()}
 	}
 	b, err := json.Marshal(s)
 	if err != nil || string(b) == a.savedSession {

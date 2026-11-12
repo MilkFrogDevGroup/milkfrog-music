@@ -14,6 +14,8 @@ type settings struct {
 	// Notch shows the quick player around the notch: the listener turns
 	// it on.
 	Notch bool `json:"notch"`
+	// NotchLyrics replaces compact activity with synchronized lyrics in the same housing.
+	NotchLyrics bool `json:"notchLyrics,omitempty"`
 	// NotchActivity shows the cover and the music's levels beside the
 	// notch while music plays, which hides the menu bar there.
 	NotchActivity bool `json:"notchActivity"`

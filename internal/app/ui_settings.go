@@ -117,11 +117,16 @@ func (a *app) settingsView(c *ui.Context) {
 			})
 		}
 
-		// Only on macOS, the one with a notch player.
+		// Both platforms use the same compact/expanded player.
 		if a.notch != nil {
 			group("刘海播放器", func() {
 				row("显示刘海播放器", "在屏幕顶部的刘海处显示迷你播放器，鼠标悬停即可展开", func() {
 					if ui.Switch(c.Key("notch"), &s.Notch).Label("显示刘海播放器").Changed() {
+						a.changed()
+					}
+				})
+				row("词岛歌词", "在同一个刘海播放器中显示逐字歌词；悬停隐藏、移开恢复，macOS 仍覆盖状态栏", func() {
+					if ui.Switch(c.Key("notch-lyrics"), &s.NotchLyrics).Label("词岛歌词").Disabled(!s.Notch).Changed() {
 						a.changed()
 					}
 				})
@@ -130,11 +135,13 @@ func (a *app) settingsView(c *ui.Context) {
 						a.changed()
 					}
 				})
-				row("在无刘海的屏幕上常驻显示", "关闭时，将鼠标移至屏幕顶部中央即可唤出，不会遮挡菜单栏", func() {
-					if ui.Switch(c.Key("virtual"), &s.NotchVirtual).Label("在无刘海的屏幕上常驻显示").Disabled(!s.Notch).Changed() {
-						a.changed()
-					}
-				})
+				if runtime.GOOS == "darwin" {
+					row("在无刘海的屏幕上常驻显示", "关闭时，将鼠标移至屏幕顶部中央即可唤出，不会遮挡菜单栏", func() {
+						if ui.Switch(c.Key("virtual"), &s.NotchVirtual).Label("在无刘海的屏幕上常驻显示").Disabled(!s.Notch).Changed() {
+							a.changed()
+						}
+					})
+				}
 			})
 		}
 
@@ -154,16 +161,19 @@ func (a *app) settingsView(c *ui.Context) {
 							s.Quality = q.level
 						}
 					}
+					a.pl.PlaybackSettingsChanged()
 					a.changed()
 				}
 			})
 			row("解锁灰色歌曲", "VIP 或付费专辑的歌曲，从酷我音乐寻找同一首歌播放：多为 320k，无损音质下优先 FLAC；找不到时跳过", func() {
 				if ui.Switch(c.Key("unlock"), &s.Unlock).Label("解锁灰色歌曲").Changed() {
+					a.pl.PlaybackSettingsChanged()
 					a.changed()
 				}
 			})
 			row("YouTube 音源（yt-dlp）", youtubeHint(), func() {
 				if ui.Switch(c.Key("youtube"), &s.YouTube).Label("YouTube 音源").Changed() {
+					a.pl.PlaybackSettingsChanged()
 					a.changed()
 				}
 			})
@@ -177,20 +187,16 @@ func (a *app) settingsView(c *ui.Context) {
 					a.changed()
 				}
 			})
-			row("音量均衡", "按网易云音乐测得的响度调整每首歌的音量，让歌曲听起来一样响", func() {
+			row("音量均衡", "预载下一首并按整首响度均衡音量，保留歌曲内部强弱；修改从下一首生效", func() {
 				if ui.Switch(c.Key("normalize"), &s.Normalize).Label("音量均衡").Changed() {
-					a.pl.SetVolume(a.volume)
+					a.pl.PlaybackSettingsChanged()
 					a.changed()
 				}
 			})
 			row("智能过渡", "在小节线上把下一首混进来，按速度与调性对齐，像 DJ 换碟；开启后先在后台听出这一首与下一首的速度、小节与调性，调性相差太远时缩短交叉", func() {
 				if ui.Switch(c.Key("automix"), &s.AutoMix).Label("智能过渡").Changed() {
+					a.pl.PlaybackSettingsChanged()
 					a.changed()
-					if s.AutoMix {
-						// Turned on mid-song: hear this one now, rather
-						// than from the next.
-						a.pl.HearAhead()
-					}
 				}
 			})
 		})
