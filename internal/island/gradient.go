@@ -18,9 +18,10 @@ func Fragment(dst vec4, pos vec2) vec4 {
         d := pos.x-Axis
         t := clamp(abs(d)/Radius, 0, 1)
         spread := 1-t*t*(3-2*t)
-        brightness = spread
-        if d <= 0 { brightness = 1-.1*(1-Progress)*(1-spread) }
-        brightness = clamp(brightness + Shine*.25*spread*(1-spread), 0, 1)
+        onset := smoothstep(0, .08, Progress)
+        brightness = spread*onset
+        if d <= 0 { brightness = 1-.1*(1-Progress)*(1-spread*onset) }
+        brightness = clamp(brightness + Shine*.25*spread*(1-spread)*onset, 0, 1)
     }
     color := mix(vec3(98.0/255,99.0/255,106.0/255),vec3(1),brightness)
     if Active > 0 && Shine > 0 {

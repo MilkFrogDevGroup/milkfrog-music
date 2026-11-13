@@ -90,6 +90,7 @@ func TestIslandExpandedControls(t *testing.T) {
 // Hover used to reopen controls over the fading lyrics and steal underlying clicks.
 func TestIslandHoverHidesWithoutOpening(t *testing.T) {
 	a, n := lyricNotch()
+	a.pl.Hold(0)
 	now := time.Unix(1000, 0)
 	a.pl.SetLyrics(lyrics.Build("[00:00.00]当前歌词", "[00:00.00]翻译", ""))
 	n.syncLyrics(now)
@@ -103,7 +104,7 @@ func TestIslandHoverHidesWithoutOpening(t *testing.T) {
 		n.pollAt(now.Add(time.Duration(i) * 33 * time.Millisecond))
 	}
 	if n.open || !n.passing || n.lyrics.model.Hidden(n.lyrics.model.Now) != 1 {
-		t.Fatal("hover reopened controls, captured clicks or failed to hide")
+		t.Fatalf("hover reopened controls, captured clicks or failed to hide: open=%v passing=%v hidden=%v paused=%v playing=%v inside=%v", n.open, n.passing, n.lyrics.model.Hidden(n.lyrics.model.Now), n.pausedLyrics(), a.pl.Playing(), inside)
 	}
 	if w, h := n.target(); w != width || h != height {
 		t.Fatal("hidden housing shrank the retained pointer region")
@@ -179,6 +180,27 @@ func TestIslandReviewFrames(t *testing.T) {
 	tt.Advance(250 * time.Millisecond)
 	tt.Frame()
 	save("island-fold")
+	// Paused fixtures render the same lifecycle without desktop windows or real timers.
+	a.pl = newTestApp().pl
+	a.pl.Cue([]netease.Track{{ID: 7, Name: "paused review", Duration: 200000}})
+	a.pl.SetLyrics(lyrics.Build("[01:20.00]随着柔光向前走", "[01:20.00]光とともに進もう", ""))
+	a.pl.Seek(80 * time.Second)
+	tt.Frame()
+	save("island-pause-start")
+	tt.Advance(110 * time.Millisecond)
+	tt.Frame()
+	save("island-pause-half")
+	tt.Advance(110 * time.Millisecond)
+	tt.Frame()
+	save("island-paused-hidden")
+	a.pl.Hold(80200 * time.Millisecond)
+	tt.Frame()
+	tt.Advance(150 * time.Millisecond)
+	tt.Frame()
+	save("island-resume-half")
+	tt.Advance(150 * time.Millisecond)
+	tt.Frame()
+	save("island-resumed")
 	a.settings.NotchLyrics = false
 	n.open = true
 	tt.Advance(2 * time.Second)

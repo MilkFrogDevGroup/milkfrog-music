@@ -2,6 +2,7 @@ package app
 
 import (
 	"runtime"
+	"strconv"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -63,6 +64,21 @@ func youtubeHint() string {
 		return "已找到 " + bin + "，但未检测到 ffmpeg：转成 MP3 需要它"
 	}
 	return "酷我找不到时，用 yt-dlp 搜索 YouTube 并转成 MP3；已找到 " + bin
+}
+
+type lyricSourceDrag struct{ id string }
+
+func moveLyricSource(s []lyricSourceSetting, from, to int) {
+	if from < 0 || to < 0 || from >= len(s) || to >= len(s) || from == to {
+		return
+	}
+	v := s[from]
+	if from < to {
+		copy(s[from:to], s[from+1:to+1])
+	} else {
+		copy(s[to+1:from+1], s[to:from])
+	}
+	s[to] = v
 }
 
 func (a *app) settingsView(c *ui.Context) {
@@ -177,6 +193,8 @@ func (a *app) settingsView(c *ui.Context) {
 				}
 			})
 		}
+
+		group("歌词来源", func() { a.lyricSourcesView(c, p) })
 
 		group("播放", func() {
 			row("音质", "无损与 Hi-Res 需要黑胶 VIP，没有时播放所能播放的最高音质；下一首歌曲开始生效", func() {
@@ -344,4 +362,76 @@ func (a *app) settingsView(c *ui.Context) {
 			})
 		}
 	})
+}
+
+// lyricSourcesView uses stable provider IDs for rows and drag payloads. Mutations
+// commit after rendering so moving one row cannot duplicate the other row's key.
+func (a *app) lyricSourcesView(c *ui.Context, p palette) {
+	ui.Box(c).Padding(12, 16, 8, 16).Children(func() {
+		ui.Text(c, "按顺序使用第一个可用词源；不会自动优先选择逐字歌词").FontSize(12).TextColor(p.muted)
+	})
+	var commit func()
+	indexOf := func(id string) int {
+		for i, s := range a.settings.LyricsSources {
+			if s.ID == id {
+				return i
+			}
+		}
+		return -1
+	}
+	for i, src := range a.settings.LyricsSources {
+		name := map[string]string{"netease": "网易云音乐", "qqmusic": "QQ 音乐"}[src.ID]
+		row := ui.Row(c.Key("lyric-row-"+src.ID)).Padding(12, 16).Gap(12).AlignItems(ui.Center).MinHeight(56).Label("歌词来源" + name)
+		drag, over := ui.DragOver[lyricSourceDrag](row)
+		drop, didDrop := ui.Drop[lyricSourceDrag](row)
+		_, y, _ := row.PointerPosition()
+		after := y >= row.LayoutBounds().H/2
+		row.Children(func() {
+			handle := ui.ButtonBase(c.Key("lyric-drag-"+src.ID)).Size(30, 32).Radius(7).FocusRing(false).Label("拖动调整" + name + "优先级").Drag(lyricSourceDrag{id: src.ID})
+			handle.Children(func() { ui.Text(c, "⠿").FontSize(16).TextColor(p.muted) })
+			ui.Column(c).Grow(1).Gap(3).Children(func() {
+				ui.Text(c, name).FontSize(13.5).FontWeight(500)
+				ui.Text(c, "优先级 "+strconv.Itoa(i+1)).FontSize(12).TextColor(p.muted)
+			})
+			enabled := src.Enabled
+			if ui.Switch(c.Key("lyric-source-"+src.ID), &enabled).Label("启用" + name + "歌词").Changed() {
+				commit = func() { a.settings.LyricsSources[i].Enabled = enabled }
+			}
+			up := ui.ButtonBase(c.Key("lyric-up-"+src.ID)).Size(32, 32).Radius(8).FocusRing(false).Label("提高" + name + "优先级").Disabled(i == 0)
+			up.Children(func() { ui.Text(c, "↑").FontSize(16) })
+			if up.Clicked() {
+				commit = func() { moveLyricSource(a.settings.LyricsSources, i, i-1) }
+			}
+			down := ui.ButtonBase(c.Key("lyric-down-"+src.ID)).Size(32, 32).Radius(8).FocusRing(false).Label("降低" + name + "优先级").Disabled(i == len(a.settings.LyricsSources)-1)
+			down.Children(func() { ui.Text(c, "↓").FontSize(16) })
+			if down.Clicked() {
+				commit = func() { moveLyricSource(a.settings.LyricsSources, i, i+1) }
+			}
+			if over && drag.id != src.ID {
+				marker := ui.Box(c).Absolute().Left(12).Right(12).Height(2).Background(p.accent)
+				if after {
+					marker.Bottom(0)
+				} else {
+					marker.Top(0)
+				}
+			}
+		})
+		if didDrop && drop.id != src.ID {
+			from := indexOf(drop.id)
+			to := i
+			if after {
+				to++
+			}
+			if from >= 0 && from < to {
+				to--
+			}
+			if from >= 0 && from != to {
+				commit = func() { moveLyricSource(a.settings.LyricsSources, from, to) }
+			}
+		}
+	}
+	if commit != nil {
+		commit()
+		a.lyricSourcesChanged()
+	}
 }

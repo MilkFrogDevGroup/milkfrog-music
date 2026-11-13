@@ -1,0 +1,8 @@
+QRC cipher compatibility is adapted in Go from the publicly open-source
+Lyricify Lyrics Helper by WXRIW and contributors (Apache License 2.0).
+Original: Lyricify.Lyrics.Helper/Decrypter/Qrc/DESHelper.cs
+https://github.com/WXRIW/Lyricify-Lyrics-Helper
+The full upstream license is included as LICENSE.Lyricify.
+Modifications: Go port, bounded decoding, context cancellation, parser validation.
+Protocol and QRC format reference: the same project's Providers/Web/QQMusic
+and Parsers/QrcParser.cs. No closed-source Fusion code is included.

@@ -66,6 +66,10 @@ type Player struct {
 	gainStarted      bool
 	normalizing      bool // frozen along with gain before this song can sound
 	calibrationTimer calibrationTimer
+	// ResolveLyrics selects an ordered lyric provider without touching audio playback.
+	ResolveLyrics func(context.Context, netease.Track) ([]lyrics.Line, error)
+	lyricCancel   context.CancelFunc
+	lyricRequest  uint64
 	// Changed, if set, hears that what plays, where it is or whether it
 	// plays changed.
 	Changed func()
@@ -754,6 +758,11 @@ func (p *Player) Levels() ([Bands]float32, bool) {
 }
 
 func (p *Player) stop() {
+	if p.lyricCancel != nil {
+		p.lyricCancel()
+		p.lyricCancel = nil
+		p.lyricRequest++
+	}
 	// A song left behind by an earlier mix goes now, if it still plays.
 	p.endLeave()
 	if out := p.out; out != nil {
@@ -782,7 +791,58 @@ func (p *Player) stop() {
 	p.fade.attach(nil, 1)
 }
 
-// load plays the track at order[at], skipping those that cannot play.
+// startLyrics runs the selected source chain for this track and drops stale results.
+func (p *Player) startLyrics(t netease.Track, gen int) {
+	if p.lyricCancel != nil {
+		p.lyricCancel()
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	p.lyricCancel = cancel
+	p.lyricRequest++
+	req := p.lyricRequest
+	track := p.track
+	resolve := p.ResolveLyrics
+	go func() {
+		var lines []lyrics.Line
+		var err error
+		if resolve != nil {
+			lines, err = resolve(ctx, t)
+		} else {
+			var lrc, trans, yrc string
+			lrc, trans, yrc, err = fetchLyrics(t.ID)
+			if err == nil {
+				lines = lyrics.Build(lrc, trans, yrc)
+			}
+		}
+		p.post(func() {
+			defer cancel()
+			if gen == p.gen && req == p.lyricRequest && p.track == track && ctx.Err() == nil {
+				if err != nil {
+					lines = nil
+				}
+				p.lyrics = lines
+				p.lyricsLoaded = true
+				p.lyricCancel = nil
+			}
+		})
+	}()
+}
+
+// RefreshLyrics re-runs provider selection for the current track without reloading audio.
+func (p *Player) RefreshLyrics() {
+	if p.track == nil {
+		if p.lyricCancel != nil {
+			p.lyricCancel()
+			p.lyricCancel = nil
+		}
+		p.lyricRequest++
+		p.lyrics = nil
+		p.lyricsLoaded = true
+		return
+	}
+	p.startLyrics(*p.track, p.gen)
+}
+
 func (p *Player) load(at int) {
 	p.loadWith(at, 0, true, 0, true)
 }
@@ -849,19 +909,7 @@ func (p *Player) loadWith(at, skipped int, play bool, from time.Duration, manual
 		}
 	}()
 
-	go func() {
-		lrc, trans, yrc, err := fetchLyrics(t.ID)
-		var lines []lyrics.Line
-		if err == nil {
-			lines = lyrics.Build(lrc, trans, yrc)
-		}
-		p.post(func() {
-			if gen == p.gen {
-				p.lyrics = lines
-				p.lyricsLoaded = true
-			}
-		})
-	}()
+	p.startLyrics(t, gen)
 	go func() {
 		if src != nil {
 			defer src.release()

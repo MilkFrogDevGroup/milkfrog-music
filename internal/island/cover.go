@@ -5,7 +5,11 @@ import "github.com/egoist/mygo/ui"
 // SetArtwork reuses the player's decoded cover and palette. No network or
 // image decoding work is started by the island renderer.
 func (r *Renderer) SetArtwork(cover *ui.Bitmap, tint ui.Color) {
-	r.cover, r.particleTint = cover, tint
+	r.cover = cover
+	if !r.tintSet || r.artworkTint != tint {
+		r.artworkTint, r.tintSet = tint, true
+		r.particleTint = particleColor(tint)
+	}
 }
 func (r *Renderer) drawAlbumCover(p *ui.Painter, b ui.Rect, a float32) {
 	if r.cover == nil {
