@@ -1,32 +1,74 @@
 package island
 
 import (
-	_ "embed"
 	"fmt"
 	"sync"
 
 	"github.com/egoist/mygo/ui"
 )
 
-// Register this private, embedded copy before any retained layouts are shaped.
-// Latin uses JetBrains Mono; Chinese/Japanese fall through to bundled WenKai.
-const appFontFamily = "JetBrains Mono, LXGW WenKai, Microsoft YaHei UI, Segoe UI"
+// The lyrics are set in the listener's own font: PingFang SC on macOS,
+// YaHei on Windows. They may download a handwritten one instead, which the
+// app registers (Register): it is not in the app, which embedding it made
+// 13 MB bigger to download.
+const systemFamily = "PingFang SC, Microsoft YaHei UI, Noto Sans CJK SC, Microsoft YaHei, Segoe UI"
 
-//go:embed assets/fonts/JetBrainsMono-Regular.ttf
-var jetBrainsMonoRegular []byte
+// extendedFamily is the family the downloaded font is registered under, and
+// the first of the list while it is in use.
+const extendedFamily = "LXGW WenKai"
 
-//go:embed assets/fonts/LXGWWenKai-Regular.ttf
-var wenKaiRegular []byte
+// ExtendedFamily is the family the downloaded font is registered under: what
+// the app offers and keeps track of it by.
+func ExtendedFamily() string { return extendedFamily }
 
-var fontOnce sync.Once
+var fonts struct {
+	sync.Mutex
+	registered bool // the text system has the downloaded font
+	inUse      bool // it comes first, for what it has
+}
 
-func registerFonts() {
-	fontOnce.Do(func() {
-		if err := ui.RegisterFont(jetBrainsMonoRegular, "JetBrains Mono"); err != nil {
-			panic(fmt.Errorf("register bundled JetBrains Mono: %w", err))
+// registerFont is ui.RegisterFont; the tests replace it.
+var registerFont = ui.RegisterFont
+
+// Register sets the lyrics in the downloaded font, for what it has: the
+// system's families come after it for the rest. It must run before a
+// Renderer shapes its lines, which Family is what they are shaped with.
+func Register(data []byte) error {
+	fonts.Lock()
+	defer fonts.Unlock()
+	if !fonts.registered {
+		if err := registerFont(data, extendedFamily); err != nil {
+			return fmt.Errorf("register %s: %w", extendedFamily, err)
 		}
-		if err := ui.RegisterFont(wenKaiRegular, "LXGW WenKai"); err != nil {
-			panic(fmt.Errorf("register bundled LXGW WenKai: %w", err))
-		}
-	})
+		fonts.registered = true
+	}
+	fonts.inUse = true
+	return nil
+}
+
+// Release sets the lyrics in the system's font again. The text system has
+// no way to forget a font, so the downloaded one stays registered, unused.
+func Release() {
+	fonts.Lock()
+	defer fonts.Unlock()
+	fonts.inUse = false
+}
+
+// InUse reports whether the lyrics are set in the downloaded font.
+func InUse() bool {
+	fonts.Lock()
+	defer fonts.Unlock()
+	return fonts.inUse
+}
+
+// Family is the list of families the lyrics are shaped with: the downloaded
+// font for what it has, the listener's system fonts for the rest, or the
+// system's alone.
+func Family() string {
+	fonts.Lock()
+	defer fonts.Unlock()
+	if fonts.inUse {
+		return extendedFamily + ", " + systemFamily
+	}
+	return systemFamily
 }

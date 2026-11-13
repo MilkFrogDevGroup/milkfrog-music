@@ -10,7 +10,7 @@ import (
 
 // User-supplied sprite, authorized for inclusion in this public repository.
 // Preserve its alpha and animation frames; do not replace it with blurred blobs.
-// See assets/README.md for provenance and the recorded permission scope.
+// See docs/lyrics-island.md for its provenance and the recorded permission.
 //
 //go:embed assets/glow-atlas.png
 var glowAtlasBytes []byte

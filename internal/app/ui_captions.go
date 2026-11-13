@@ -129,7 +129,8 @@ func megabytes(n int64) string {
 	if n >= 1<<30 {
 		return fmt.Sprintf("%.2f GB", float64(n)/(1<<30))
 	}
-	return fmt.Sprintf("%d MB", n>>20)
+	// Rounded, not cut short: the 25,928,940-byte font is one of 25 MB.
+	return fmt.Sprintf("%d MB", (n+(1<<19))>>20)
 }
 
 // captionSettings are the settings' rows for captions.

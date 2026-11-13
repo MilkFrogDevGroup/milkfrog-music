@@ -51,7 +51,11 @@ func (n *notch) syncLyrics(now time.Time) {
 	load, seek := pl.TimelineVersion()
 	l := &n.lyrics
 	playing := pl.Playing() && !pl.Loading()
-	changed := l.model == nil || tr != l.track || load != l.loadVersion || source != l.source || loaded != l.loaded
+	// A font that came in, or went, is shaped into the lines by a new
+	// renderer alone.
+	family := n.a.islandFamily()
+	changed := l.model == nil || l.renderer == nil || l.renderer.Family() != family ||
+		tr != l.track || load != l.loadVersion || source != l.source || loaded != l.loaded
 	if changed {
 		l.model = island.NewModel(now)
 		l.model.SetLines(lines, pl.Position(), playing, now)
