@@ -141,3 +141,41 @@ func TestIslandFrameBudget(t *testing.T) {
 		t.Errorf("disabled lyrics asked for %d frames", frames)
 	}
 }
+
+// A fully hidden paused island must not keep its lyric, waveform or particle animation loop alive.
+func TestIslandPausedFrameBudget(t *testing.T) {
+	a, n := lyricNotch()
+	a.pl.Hold(0)
+	tt := ui.NewTester(n.view, 800, 260)
+	tt.Advance(time.Second)
+	tt.Frame()
+	// Replace with a fixture-only paused transport, avoiding real fade timers.
+	a.pl = newTestApp().pl
+	a.pl.Cue([]netease.Track{{ID: 8, Name: "paused", Duration: 180000}})
+	tt.Frame()
+	tt.Advance(220 * time.Millisecond)
+	tt.Frame()
+	if alpha, moving := n.presence.value(tt.Now()); alpha != 0 || moving {
+		t.Fatalf("not hidden: %v %v", alpha, moving)
+	}
+	for range 60 {
+		tt.Advance(time.Second / 60)
+		if tt.FramePending() {
+			t.Fatal("paused island still asks for frames")
+		}
+	}
+	a.pl.Hold(time.Second)
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	if alpha, moving := n.presence.value(tt.Now()); alpha != 1 || moving {
+		t.Fatalf("resume: %v %v", alpha, moving)
+	}
+	a.settings.Notch = false
+	tt.Frame()
+	a.pl.Hold(2 * time.Second)
+	tt.Frame()
+	if n.lyricsMode() || n.lyrics.model != nil {
+		t.Fatal("resume reopened a disabled island")
+	}
+}

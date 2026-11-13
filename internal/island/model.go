@@ -73,6 +73,8 @@ type Model struct {
 	trails                                                  []wordParticle
 	trailAt                                                 time.Time
 	trailSerial                                             uint32
+	wordWidths                                              [][]float32
+	wind                                                    wordWind
 	waves                                                   map[wordID]time.Time
 	wavePosition                                            time.Duration
 }
@@ -86,6 +88,7 @@ func NewModel(now time.Time) *Model {
 // SetLines snapshots the player's lyrics once per load. Ranges use actual text
 // offsets, including whitespace and surrogate pairs, rather than rune indices.
 func (m *Model) SetLines(source []lyrics.Line, pos time.Duration, playing bool, now time.Time) {
+	m.wordWidths = nil // New lyrics must not reuse the preceding layout.
 	m.Lines = make([]Line, 0, len(source))
 	for _, l := range source {
 		words := l.Words
@@ -311,4 +314,20 @@ func (m *Model) CurrentText() string {
 		return "间奏 · 等待下一句"
 	}
 	return m.Lines[m.Index].Text
+}
+
+// Resume discards suspended effects and shows the authoritative transport time,
+// reconstructing only the still-active word wave, never old particle emissions.
+func (m *Model) Resume(pos time.Duration, now time.Time) {
+	m.Playing = true
+	m.Seek(pos, now)
+	m.wavePosition = pos - wordWaveTime
+	m.updateWaves(now, pos)
+}
+
+// InheritHover keeps stationary-pointer hiding across asynchronous lyric replacement.
+// Transport and effect state still belong exclusively to the new lyrics.
+func (m *Model) InheritHover(previous *Model) {
+	m.hoverTarget, m.hoverFrom = previous.hoverTarget, previous.hoverFrom
+	m.hoverAt, m.leavingAt = previous.hoverAt, previous.leavingAt
 }

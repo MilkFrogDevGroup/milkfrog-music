@@ -19,10 +19,12 @@ type notchLyrics struct {
 	loadVersion, seekVersion int
 }
 
-func (n *notch) lyricsShown() bool {
+func (n *notch) lyricsMode() bool {
 	s := n.a.settings
-	return s.Notch && s.NotchLyrics && n.a.pl.Current() != nil && !n.hello &&
-		(runtime.GOOS != "darwin" || n.real || s.NotchVirtual)
+	return s.Notch && s.NotchLyrics && !n.hello && (runtime.GOOS != "darwin" || n.real || s.NotchVirtual)
+}
+func (n *notch) lyricsShown() bool {
+	return n.lyricsMode() && (n.a.pl.Current() != nil || n.lyrics.renderer != nil)
 }
 func (n *notch) lyricsTop() float32 {
 	if runtime.GOOS == "darwin" && n.real {
@@ -50,13 +52,24 @@ func (n *notch) syncLyrics(now time.Time) {
 	}
 	load, seek := pl.TimelineVersion()
 	l := &n.lyrics
+	if tr == nil && l.model != nil {
+		l.model.Update(l.model.Position(now), false, false, now)
+		return
+	}
 	playing := pl.Playing() && !pl.Loading()
 	changed := l.model == nil || tr != l.track || load != l.loadVersion || source != l.source || loaded != l.loaded
 	if changed {
+		previous := l.model
 		l.model = island.NewModel(now)
 		l.model.SetLines(lines, pl.Position(), playing, now)
+		if previous != nil {
+			l.model.InheritHover(previous)
+		}
 		l.renderer = island.NewRenderer(l.model.Lines)
+		l.model.SetWordWidths(l.renderer.WordWidths())
 		l.source, l.loaded, l.track = source, loaded, tr
+	} else if playing && !l.model.Playing {
+		l.model.Resume(pl.Position(), now)
 	} else {
 		l.model.Update(pl.Position(), playing, seek != l.seekVersion, now)
 	}

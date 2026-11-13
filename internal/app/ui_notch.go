@@ -37,9 +37,10 @@ type notch struct {
 	active     bool   // the app is active, when they go unseen over the menu bar
 	polling    bool   // a poll is due
 
-	lyrics notchLyrics
-	bars   barState
-	scrub  scrubState
+	lyrics   notchLyrics
+	presence islandPresence
+	bars     barState
+	scrub    scrubState
 }
 
 const (
@@ -102,7 +103,7 @@ func newNotch(a *app) *notch {
 // greeting. Otherwise it lets them be: each, anywhere on the screen, would
 // wake the app for nothing.
 func (n *notch) watch() {
-	on := n.a.settings.Notch || n.hello
+	on := (n.a.settings.Notch || n.hello) && !n.pausedLyrics()
 	switch {
 	case on && n.unwatch == nil:
 		n.unwatch, n.watched = watchPointer(n.poll)
@@ -226,8 +227,15 @@ func (n *notch) keep() {
 }
 
 // target returns the size the shape goes to.
+func (n *notch) pausedLyrics() bool {
+	return n.lyricsMode() && (n.a.pl.Current() == nil || !n.a.pl.Playing())
+}
+
 func (n *notch) target() (w, h float32) {
 	tr := n.a.pl.Current()
+	if n.pausedLyrics() {
+		return 0, 0
+	}
 	s := n.a.settings
 	switch {
 	case n.open && tr == nil:
@@ -264,6 +272,16 @@ func (n *notch) pollAt(now time.Time) {
 	if n.a.quitting || (!n.a.settings.Notch && !n.hello) {
 		return
 	}
+	if n.pausedLyrics() {
+		n.watch()
+		n.open = false
+		if n.win != nil {
+			n.win.SetIgnoreMouseEvents(true)
+		}
+		n.passing = true
+		return // Paused lyric islands neither hit-test nor poll for hover.
+	}
+	n.watch()
 	pt := notchCursorPoint(n)
 	w, h := n.target()
 	x := n.screenX + (n.winW-w)/2
@@ -365,18 +383,28 @@ func (n *notch) view(c *ui.Context) {
 	now := c.Now()
 	n.syncLyrics(now)
 	lyricsOn := n.lyricsShown()
+	lyricMode := n.lyricsMode()
+	pausedLyrics := n.pausedLyrics()
+	if pausedLyrics {
+		n.open = false
+	}
 	if lyricsOn {
 		n.open = false // Switching from the legacy panel must not leave it expanded.
+	}
+	if lyricMode && n.win != nil && n.presence.initialized && n.presence.shown == pausedLyrics {
+		n.pollAt(now)
 	}
 	var lyricVisual island.Visual
 	var lyricLevelsLive bool
 	if lyricsOn {
 		lyricVisual = n.lyrics.renderer.Visual(n.lyrics.model, now)
-		lv, live := pl.Levels()
-		lyricLevelsLive = live || n.bars.group(0, player.Bands) > .01
-		n.bars.step(now, lv, live)
-		for i := range lyricVisual.Levels {
-			lyricVisual.Levels[i] = n.bars.group(i*player.Bands/4, (i+1)*player.Bands/4)
+		if !pausedLyrics {
+			lv, live := pl.Levels()
+			lyricLevelsLive = live || n.bars.group(0, player.Bands) > .01
+			n.bars.step(now, lv, live)
+			for i := range lyricVisual.Levels {
+				lyricVisual.Levels[i] = n.bars.group(i*player.Bands/4, (i+1)*player.Bands/4)
+			}
 		}
 	}
 
@@ -386,46 +414,62 @@ func (n *notch) view(c *ui.Context) {
 		spring.Spring.Bounce = 0.12
 	}
 	stage := ui.Box(c).Fill()
-	// A spring overshoots: never below nothing.
-	w := max(0, stage.AnimateTo("w", tw, spring))
-	h := max(0, stage.AnimateTo("h", th, spring))
-	opened := float32(0)
-	if n.open {
-		opened = 1
+	pauseAlpha := float32(1)
+	if lyricMode {
+		var moving bool
+		pauseAlpha, moving = n.presence.update(!pausedLyrics, now)
+		if moving {
+			c.AnimationFrame()
+		}
+	} else {
+		n.presence = islandPresence{}
 	}
-	open := stage.AnimateTo("open", opened, spring)
-	hello := stage.AnimateTo("hello", b2f(n.hello), spring)
+	var w, h, open, hello float32
+	if lyricMode {
+		w, h = tw, th
+		if lyricsOn {
+			w = lyricVisual.Width
+			_, h = n.lyrics.size()
+			h += n.lyricsTop()
+			if !pausedLyrics && (n.lyrics.model.Animating(now) || lyricLevelsLive) && lyricVisual.Hidden < 1 {
+				c.AnimationFrame()
+			}
+		}
+	} else {
+		w = max(0, stage.AnimateTo("w", tw, spring))
+		h = max(0, stage.AnimateTo("h", th, spring))
+		open = stage.AnimateTo("open", b2f(n.open), spring)
+		hello = stage.AnimateTo("hello", b2f(n.hello), spring)
+	}
 	foot := 10 + 18*open
 	flare := 6 + 8*open
 	cx := n.winW / 2
-	if lyricsOn {
-		// Line folding owns its width; a second spring would delay and soften it.
-		w = lyricVisual.Width*(1-open) + w*open
-		if (n.lyrics.model.Animating(now) || lyricLevelsLive) && lyricVisual.Hidden < 1 {
-			c.AnimationFrame()
-		}
-	}
 
 	stage.Draw(func(p *ui.Painter, r ui.Rect) {
-		if w < 1 || h < 1 {
+		if w < 1 || h < 1 || pauseAlpha <= 0 {
 			return
 		}
-		path := shape(r.X+cx, w, h, flare, foot)
-		if open > 0.05 {
-			p.Shadow(ui.Rect{X: r.X + cx - w/2, Y: r.Y + h - 40, W: w, H: 40}, foot, 0, 14, 30, -6, ui.RGBA(0, 0, 0, 0.45*open))
-		}
-		alpha := float32(1)
-		if lyricsOn {
-			alpha = 1 - lyricVisual.Hidden*(1-open)
-		}
-		p.FillPath(path, ui.RGB(0, 0, 0).Alpha(alpha))
-		if lyricsOn {
-			v := lyricVisual
-			v.Alpha *= 1 - open
-			n.lyrics.renderer.Draw(p, ui.Rect{X: r.X, Y: r.Y + n.lyricsTop(), W: r.W, H: r.H - n.lyricsTop()}, v, n.lyrics.model.Lines)
-		}
+		p.Transform(ui.Scaling(pauseAlpha, pauseAlpha), r.X+cx, r.Y, func() {
+			path := shape(r.X+cx, w, h, flare, foot)
+			if open > 0.05 {
+				p.Shadow(ui.Rect{X: r.X + cx - w/2, Y: r.Y + h - 40, W: w, H: 40}, foot, 0, 14, 30, -6, ui.RGBA(0, 0, 0, 0.45*open))
+			}
+			alpha := pauseAlpha
+			if lyricsOn {
+				alpha = (1 - lyricVisual.Hidden*(1-open)) * pauseAlpha
+			}
+			p.FillPath(path, ui.RGB(0, 0, 0).Alpha(alpha))
+			if lyricsOn {
+				v := lyricVisual
+				v.Alpha *= (1 - open) * pauseAlpha
+				n.lyrics.renderer.Draw(p, ui.Rect{X: r.X, Y: r.Y + n.lyricsTop(), W: r.W, H: r.H - n.lyricsTop()}, v, n.lyrics.model.Lines)
+			}
+		})
 	})
 	stage.Children(func() {
+		if lyricMode {
+			return
+		}
 		body := ui.Box(c).Absolute().Top(0).Left(cx-w/2).Size(w, h).Radius(0, 0, foot, foot).Clip().TextColor(white)
 		body.Children(func() {
 			if tr == nil {
@@ -588,6 +632,9 @@ func (a *app) syncWindows() {
 	if sig != a.sig {
 		a.sig = sig
 		a.redraw()
+		if a.notch != nil && a.notch.win != nil {
+			a.notch.poll()
+		}
 		if sig.playing && !sig.loading && a.notch != nil {
 			a.notch.greet()
 		}

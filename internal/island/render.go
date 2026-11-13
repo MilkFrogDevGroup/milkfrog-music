@@ -21,7 +21,7 @@ var panel = ui.Hex("#151b28")
 // Retained text geometry is safe across frames; Elements and Contexts are never retained.
 type lineLayout struct {
 	text, translation *ui.TextLayout
-	words             [][]ui.Rect
+	words             []wordGeometry
 	width             float32
 }
 type Renderer struct {
@@ -33,6 +33,8 @@ type Renderer struct {
 	glowSprites  *ui.Bitmap
 	cover        *ui.Bitmap
 	particleTint ui.Color
+	artworkTint  ui.Color
+	tintSet      bool
 }
 
 func NewRenderer(lines []Line) *Renderer {
@@ -58,7 +60,7 @@ func NewRenderer(lines []Line) *Renderer {
 		}
 		ll := lineLayout{text: layout, translation: sub, width: min(730, max(330, max(w, sw)+140))}
 		for _, word := range l.Words {
-			ll.words = append(ll.words, layout.SelectionRects(ui.TextInputRange{Start: word.From, End: word.To}))
+			ll.words = append(ll.words, newWordGeometry(layout.SelectionRects(ui.TextInputRange{Start: word.From, End: word.To}), font.Size))
 		}
 		r.lines = append(r.lines, ll)
 	}
@@ -183,10 +185,11 @@ func (r *Renderer) Draw(p *ui.Painter, area ui.Rect, v Visual, lines []Line) {
 						if v.Lift {
 							lift = v.WaveOffsets[i]
 						}
-						axis := wordAxis(ll.words[i], v.WordLights[i].fraction)
+						geometry := ll.words[i]
+						axis := geometry.axis(v.WordLights[i].fraction)
 						drawGlyph := func() {
-							for _, sel := range ll.words[i] {
-								r.drawWord(p, ll.text, sel, tx, ty, th, axis, v.WordLights[i], a, v.Shine)
+							for _, sel := range geometry.rects {
+								r.drawWord(p, ll.text, sel, tx, ty, th, axis, geometry.radius(), v.WordLights[i], a, v.Shine)
 							}
 						}
 						if lift == 0 {
@@ -229,22 +232,6 @@ func lightAt(w Word, pos time.Duration) wordLight {
 	return wordLight{active: true, fraction: progress(pos, w.Start, w.End)}
 }
 
-// Shared layout-local axis for glyph shading and particle birth, including
-// shaped selections with multiple pieces. Never restart the axis in each piece.
-func wordAxis(rects []ui.Rect, fraction float32) float32 {
-	width := float32(0)
-	for _, part := range rects {
-		width += part.W
-	}
-	distance := width * clamp(fraction)
-	for i, part := range rects {
-		if distance <= part.W || i == len(rects)-1 {
-			return part.X + min(part.W, distance)
-		}
-		distance -= part.W
-	}
-	return 0
-}
 func lineTextOrigin(ll lineLayout, b ui.Rect, translation bool) (tx, ty, th float32) {
 	tw, th := ll.text.Size()
 	tx, ty = b.X+b.W/2-tw/2, b.Y+(b.H-th)/2
@@ -258,7 +245,7 @@ func lineTextOrigin(ll lineLayout, b ui.Rect, translation bool) (tx, ty, th floa
 
 // Draw one native glyph mask. Only the active character receives a soft axis;
 // its selection clips the effect before it can reach adjacent characters.
-func (r *Renderer) drawWord(p *ui.Painter, layout *ui.TextLayout, sel ui.Rect, tx, ty, th, axis float32, light wordLight, alpha float32, shine bool) {
+func (r *Renderer) drawWord(p *ui.Painter, layout *ui.TextLayout, sel ui.Rect, tx, ty, th, axis, radius float32, light wordLight, alpha float32, shine bool) {
 	if sel.W <= 0 {
 		return
 	}
@@ -277,7 +264,7 @@ func (r *Renderer) drawWord(p *ui.Painter, layout *ui.TextLayout, sel ui.Rect, t
 		complete = 1
 	}
 	values := r.gradient.Float(gradientAxis, axis).
-		Float(gradientRadius, max(1, sel.W*.65)).Float(gradientProgress, light.fraction).
+		Float(gradientRadius, radius).Float(gradientProgress, light.fraction).
 		Float(gradientActive, active).Float(gradientComplete, complete).
 		Float(gradientAlpha, alpha).Float(gradientShine, glow)
 	p.Clip(clip, 0, func() {
