@@ -1,12 +1,15 @@
 package app
 
 import (
+	"context"
 	"runtime"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"netease-music-mygo/internal/lyrics"
+	"netease-music-mygo/internal/lyricsource"
 	"netease-music-mygo/internal/netease"
 	"netease-music-mygo/internal/player"
 	"netease-music-mygo/internal/unlock"
@@ -40,12 +43,13 @@ type route struct {
 // app is the state both windows show. Everything in it is read and changed
 // on the main thread: by the views, and by goroutines through post.
 type app struct {
-	win   *mygo.Window
-	notch *notch
-	tray  *mygo.Tray // the icon in the menu bar or notification area, while it shows
-	art   *artCache
-	pl    *player.Player
-	pal   palette
+	win            *mygo.Window
+	notch          *notch
+	tray           *mygo.Tray // the icon in the menu bar or notification area, while it shows
+	art            *artCache
+	pl             *player.Player
+	lyricsResolver *lyricsource.Resolver
+	pal            palette
 
 	route   route
 	history []route
@@ -224,6 +228,7 @@ func Run() error {
 		// made, and the view asks the player what plays.
 		a.art = newArtCache(a.post)
 		a.pl = player.New(a.post)
+		a.configureLyricSources()
 		a.pl.Quality = func() string { return a.settings.Quality }
 		a.pl.Normalize = func() bool { return a.settings.Normalize }
 		a.pl.AutoMix = func() bool { return a.settings.AutoMix }
@@ -311,4 +316,33 @@ func Run() error {
 	mygo.App.OnWindowAllClosed(func() {})
 	mygo.App.OnActivate(func(bool) { a.showMain() })
 	return mygo.App.Run()
+}
+
+// configureLyricSources snapshots preferences before starting background requests.
+func (a *app) configureLyricSources() {
+	if a.lyricsResolver == nil {
+		a.lyricsResolver = lyricsource.New()
+	}
+	var order []string
+	for _, src := range a.settings.LyricsSources {
+		if src.Enabled {
+			order = append(order, src.ID)
+		}
+	}
+	a.pl.ResolveLyrics = func(ctx context.Context, t netease.Track) ([]lyrics.Line, error) {
+		meta := lyricsource.Metadata{ID: t.ID, Title: t.Name, Album: t.Album.Name, Duration: t.Length()}
+		for _, ar := range t.Artists {
+			meta.Artists = append(meta.Artists, ar.Name)
+		}
+		got, err := a.lyricsResolver.Resolve(ctx, meta, order)
+		return got.Lines, err
+	}
+}
+
+func (a *app) lyricSourcesChanged() {
+	a.configureLyricSources()
+	// Source ordering does not change appearance, audio or overlay-window settings.
+	a.settings.save()
+	a.redraw()
+	a.pl.RefreshLyrics()
 }

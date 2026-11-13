@@ -1,6 +1,7 @@
 package netease
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -169,11 +170,15 @@ type apiError struct {
 }
 
 func get(path string, query url.Values, out any) error {
+	return getContext(context.Background(), path, query, out)
+}
+
+func getContext(ctx context.Context, path string, query url.Values, out any) error {
 	u := apiBase + path
 	if len(query) > 0 {
 		u += "?" + query.Encode()
 	}
-	req, err := http.NewRequest("GET", u, nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
 	if err != nil {
 		return err
 	}
@@ -495,28 +500,67 @@ func SongURL(id int64, level string) (*Stream, error) {
 // its word-timed lyrics (YRC) where NetEase has them, which only the
 // desktop client's API serves.
 func Lyrics(id int64) (lrc, translation, yrc string, err error) {
-	var res struct {
-		Lrc struct {
-			Lyric string `json:"lyric"`
-		} `json:"lrc"`
-		Tlyric struct {
-			Lyric string `json:"lyric"`
-		} `json:"tlyric"`
+	return LyricsContext(context.Background(), id)
+}
+
+// LyricsContext is Lyrics with cancellation propagated to both lyric requests.
+func LyricsContext(ctx context.Context, id int64) (lrc, translation, yrc string, err error) {
+	type reply struct {
+		lrc, trans, yrc string
+		err             error
 	}
-	q := url.Values{"id": {strconv.FormatInt(id, 10)}, "lv": {"1"}, "tv": {"-1"}}
-	if err = get("/api/song/lyric", q, &res); err != nil {
-		return "", "", "", err
+	// Independent requests let a working LRC/YRC endpoint survive failure or
+	// timeout of the other one, within the same provider budget.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	replies := make(chan reply, 2)
+	go func() {
+		var res struct {
+			Lrc struct {
+				Lyric string `json:"lyric"`
+			} `json:"lrc"`
+			Tlyric struct {
+				Lyric string `json:"lyric"`
+			} `json:"tlyric"`
+		}
+		q := url.Values{"id": {strconv.FormatInt(id, 10)}, "lv": {"1"}, "tv": {"-1"}}
+		e := getContext(ctx, "/api/song/lyric", q, &res)
+		replies <- reply{lrc: res.Lrc.Lyric, trans: res.Tlyric.Lyric, err: e}
+	}()
+	go func() {
+		var res struct {
+			Yrc struct {
+				Lyric string `json:"lyric"`
+			} `json:"yrc"`
+		}
+		data := map[string]any{"id": strconv.FormatInt(id, 10), "cp": false, "tv": 0, "lv": 0, "rv": 0, "kv": 0, "yv": 0, "ytv": 0, "yrv": 0}
+		e := eapiPostContext(ctx, "/api/song/lyric/v1", data, &res)
+		replies <- reply{yrc: res.Yrc.Lyric, err: e}
+	}()
+	for range 2 {
+		select {
+		case r := <-replies:
+			if r.err == nil {
+				if r.lrc != "" {
+					lrc, translation = r.lrc, r.trans
+				}
+				if r.yrc != "" {
+					yrc = r.yrc
+				}
+			} else {
+				err = r.err
+			}
+		case <-ctx.Done():
+			if lrc != "" || yrc != "" {
+				return lrc, translation, yrc, nil
+			}
+			return "", "", "", ctx.Err()
+		}
 	}
-	var words struct {
-		Yrc struct {
-			Lyric string `json:"lyric"`
-		} `json:"yrc"`
+	if lrc != "" || yrc != "" {
+		err = nil
 	}
-	data := map[string]any{"id": strconv.FormatInt(id, 10), "cp": false, "tv": 0, "lv": 0, "rv": 0, "kv": 0, "yv": 0, "ytv": 0, "yrv": 0}
-	if eapiPost("/api/song/lyric/v1", data, &words) == nil {
-		yrc = words.Yrc.Lyric
-	}
-	return res.Lrc.Lyric, res.Tlyric.Lyric, yrc, nil
+	return
 }
 
 // Sized asks the image CDN for a picture of n×n pixels.

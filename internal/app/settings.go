@@ -10,6 +10,11 @@ import (
 
 // settings are the listener's choices, kept in settings.json in the user
 // data directory.
+type lyricSourceSetting struct {
+	ID      string `json:"id"`
+	Enabled bool   `json:"enabled"`
+}
+
 type settings struct {
 	// Notch shows the quick player around the notch: the listener turns
 	// it on.
@@ -75,6 +80,8 @@ type settings struct {
 	// CacheMB is how many megabytes the songs kept on disk may take; 0
 	// keeps none.
 	CacheMB int `json:"cacheMB"`
+	// LyricsSources is ordered by priority; disabling a provider keeps its position.
+	LyricsSources []lyricSourceSetting `json:"lyricsSources,omitempty"`
 	// SearchHistory keeps submitted keywords, most recent first.
 	SearchHistory []string `json:"searchHistory,omitempty"`
 
@@ -82,7 +89,7 @@ type settings struct {
 }
 
 func defaultSettings() settings {
-	return settings{NotchActivity: true, Quality: "exhigh", Unlock: true, YouTube: true, Appearance: "system", Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, Captions: true}
+	return settings{LyricsSources: defaultLyricSources(), NotchActivity: true, Quality: "exhigh", Unlock: true, YouTube: true, Appearance: "system", Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, Captions: true}
 }
 
 func settingsPath() (string, error) {
@@ -131,6 +138,28 @@ func moveDir(old, dir string) {
 }
 
 // loadSettings reads the settings, or returns the defaults.
+func defaultLyricSources() []lyricSourceSetting {
+	return []lyricSourceSetting{{ID: "netease", Enabled: true}, {ID: "qqmusic", Enabled: true}}
+}
+
+func normalizeLyricSources(in []lyricSourceSetting) []lyricSourceSetting {
+	allowed := map[string]bool{"netease": true, "qqmusic": true}
+	seen := map[string]bool{}
+	out := make([]lyricSourceSetting, 0, 2)
+	for _, x := range in {
+		if allowed[x.ID] && !seen[x.ID] {
+			out = append(out, x)
+			seen[x.ID] = true
+		}
+	}
+	for _, id := range []string{"netease", "qqmusic"} {
+		if !seen[id] {
+			out = append(out, lyricSourceSetting{ID: id, Enabled: true})
+		}
+	}
+	return out
+}
+
 func loadSettings() settings {
 	s := defaultSettings()
 	if path, err := settingsPath(); err == nil {
@@ -139,6 +168,7 @@ func loadSettings() settings {
 		}
 		s.path = path
 	}
+	s.LyricsSources = normalizeLyricSources(s.LyricsSources)
 	return s
 }
 

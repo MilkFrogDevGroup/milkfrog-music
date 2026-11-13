@@ -1,0 +1,195 @@
+package lyricsource
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"netease-music-mygo/internal/lyrics"
+	"netease-music-mygo/internal/netease"
+)
+
+const (
+	NetEase = "netease"
+	QQMusic = "qqmusic"
+	budget  = 10 * time.Second
+)
+
+type Metadata struct {
+	ID       int64
+	Title    string
+	Artists  []string
+	Album    string
+	Duration time.Duration
+}
+type Result struct {
+	Source   string
+	SourceID string
+	Lines    []lyrics.Line
+	Verbatim bool
+}
+type Provider interface {
+	Name() string
+	Lookup(context.Context, Metadata) (Result, error)
+}
+type Resolver struct {
+	Providers map[string]Provider
+	mu        sync.Mutex
+	cache     map[string]Result
+}
+
+func New() *Resolver {
+	return &Resolver{Providers: map[string]Provider{NetEase: NetEaseProvider{}, QQMusic: QQProvider{}}, cache: map[string]Result{}}
+}
+func (r *Resolver) Resolve(ctx context.Context, m Metadata, sources []string) (Result, error) {
+	if len(sources) == 0 {
+		return Result{}, errors.New("no lyric source enabled")
+	}
+	var partial Result
+	for _, name := range sources {
+		if err := ctx.Err(); err != nil {
+			return Result{}, err
+		}
+		p := r.Providers[name]
+		if p == nil {
+			continue
+		}
+		key := cacheKey(name, m)
+		r.mu.Lock()
+		cached, ok := r.cache[key]
+		r.mu.Unlock()
+		got := Result{}
+		var err error
+		if ok {
+			logf("cache source=%s", name)
+			got = cached
+		} else {
+			c, cancel := context.WithTimeout(ctx, budget)
+			got, err = p.Lookup(c, m)
+			cancel()
+		}
+		if ctx.Err() != nil {
+			return Result{}, ctx.Err()
+		}
+		if err == nil && usableLines(got.Lines) {
+			got.Source = name
+			if !ok {
+				r.mu.Lock()
+				if len(r.cache) >= 128 {
+					for k := range r.cache {
+						delete(r.cache, k)
+						break
+					}
+				}
+				if r.cache == nil {
+					r.cache = make(map[string]Result)
+				}
+				r.cache[key] = got
+				r.mu.Unlock()
+			}
+			// QQ can provide synchronized original lyrics while its separate
+			// translation payload is missing or unparsable. Give lower-priority
+			// sources a chance to supply a translated, same-source lyric result;
+			// if none can, retain the higher-priority QQ original/QRC timeline.
+			if name == QQMusic && !hasTranslation(got.Lines) {
+				if partial.Lines == nil {
+					partial = got
+				}
+				logf("fallback source=%s reason=translation-unavailable", name)
+				continue
+			}
+			if partial.Lines != nil && !hasTranslation(got.Lines) {
+				continue
+			}
+			logf("selected source=%s lines=%d verbatim=%v", name, len(got.Lines), got.Verbatim)
+			return got, nil
+		}
+		reason := "unavailable"
+		if errors.Is(err, context.DeadlineExceeded) {
+			reason = "timeout"
+		}
+		logf("fallback source=%s reason=%s", name, reason)
+	}
+	if partial.Lines != nil {
+		logf("selected source=%s lines=%d verbatim=%v fallback=translation-unavailable", partial.Source, len(partial.Lines), partial.Verbatim)
+		return partial, nil
+	}
+	return Result{}, errors.New("no synchronized lyrics")
+}
+
+func hasTranslation(lines []lyrics.Line) bool {
+	for _, line := range lines {
+		if strings.TrimSpace(line.Translation) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// Keys retain the full identity: punctuation and artist boundaries must not alias versions.
+func cacheKey(source string, m Metadata) string {
+	b, _ := json.Marshal(struct {
+		Source string
+		Track  Metadata
+	}{source, m})
+	return string(b)
+}
+
+func usableLines(lines []lyrics.Line) bool {
+	usable := false
+	var last time.Duration
+	for _, l := range lines {
+		if l.At < 0 || l.At > maxLyricTime || l.At < last || l.End < l.At || l.End > maxLyricTime {
+			return false
+		}
+		last = l.At
+		if strings.TrimSpace(l.Text) != "" {
+			usable = true
+		}
+		for _, w := range l.Words {
+			if w.Start < l.At || w.End < w.Start || w.End > maxLyricTime {
+				return false
+			}
+		}
+	}
+	return usable
+}
+func logf(f string, a ...any) {
+	if os.Getenv("NM_LYRICS") == "1" {
+		log.Printf("lyrics: "+f, a...)
+	}
+}
+
+type NetEaseProvider struct{}
+
+func (NetEaseProvider) Name() string { return NetEase }
+func (NetEaseProvider) Lookup(ctx context.Context, m Metadata) (Result, error) {
+	if m.ID <= 0 {
+		return Result{}, errors.New("netease track id missing")
+	}
+	lrc, tr, yrc, err := netease.LyricsContext(ctx, m.ID)
+	if err != nil && lrc == "" && yrc == "" {
+		return Result{}, err
+	}
+	lines := lyrics.Build(lrc, tr, yrc)
+	if !usableLines(lines) && yrc != "" {
+		lines = lyrics.Build(lrc, tr, "")
+	}
+	if !usableLines(lines) {
+		return Result{}, errors.New("no parseable netease lyrics")
+	}
+	verbatim := false
+	for _, line := range lines {
+		if line.Timed {
+			verbatim = true
+			break
+		}
+	}
+	return Result{Source: NetEase, SourceID: fmt.Sprint(m.ID), Lines: lines, Verbatim: verbatim}, nil
+}
