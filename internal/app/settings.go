@@ -25,6 +25,9 @@ type settings struct {
 	// NotchGreeted says the notch showed itself, once, as the first song
 	// played (greet).
 	NotchGreeted bool `json:"notchGreeted"`
+	// IslandFont is the font the notch's lyrics are set in: "system" or
+	// empty for the listener's own, "wenkai" for the downloaded one.
+	IslandFont string `json:"islandFont,omitempty"`
 	// Quality is the level of the streams: standard, higher, exhigh,
 	// lossless or hires.
 	Quality string `json:"quality"`

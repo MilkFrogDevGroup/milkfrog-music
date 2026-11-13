@@ -47,6 +47,8 @@ type app struct {
 	pl    *player.Player
 	pal   palette
 
+	islandFont islandFontState // the notch's lyrics font, if downloaded
+
 	route   route
 	history []route
 	forward []route // the pages gone back from, the last first to go to

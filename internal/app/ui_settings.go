@@ -130,6 +130,39 @@ func (a *app) settingsView(c *ui.Context) {
 						a.changed()
 					}
 				})
+				row("词岛字体", a.islandFontDesc(), func() {
+					i := 0
+					if s.IslandFont == "wenkai" {
+						i = 1
+					}
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+						if segmented(c.Key("island-font"), &i, "系统字体", extendedIslandFont.name) {
+							s.IslandFont = "system"
+							if i == 1 {
+								s.IslandFont = "wenkai"
+							}
+							// Not a.changed: the font changes nothing the
+							// windows are themed by.
+							s.save()
+							a.applyIslandFont()
+							a.redraw()
+						}
+						switch a.islandFontAction() {
+						case "取消":
+							if ui.Button(c.Key("island-font-cancel"), "取消").Clicked() {
+								a.cancelIslandFontDownload()
+							}
+						case "删除":
+							if ui.Button(c.Key("island-font-delete"), "删除").Clicked() {
+								a.deleteIslandFont()
+							}
+						case "重试":
+							if ui.Button(c.Key("island-font-retry"), "重试").Clicked() {
+								a.startIslandFontDownload()
+							}
+						}
+					})
+				})
 				row("播放时显示实时活动", "在刘海两侧显示封面与音频波形，可能遮挡刘海旁的菜单栏图标", func() {
 					if ui.Switch(c.Key("activity"), &s.NotchActivity).Label("播放时显示实时活动").Disabled(!s.Notch).Changed() {
 						a.changed()

@@ -27,6 +27,7 @@ type lineLayout struct {
 type Renderer struct {
 	Idle         string
 	lines        []lineLayout
+	family       string // what the lines were shaped with
 	gradient     *shader.Values
 	halo         *ui.Bitmap
 	sprites      *ui.Bitmap
@@ -36,11 +37,13 @@ type Renderer struct {
 }
 
 func NewRenderer(lines []Line) *Renderer {
-	registerFonts()
-	r := &Renderer{Idle: "间奏 · 等待下一句", gradient: lyricGradient.NewValues(), sprites: particleAtlas(), glowSprites: glowAtlas(), halo: particleHalo()}
+	// A new renderer is what a font change needs: the lines below keep the
+	// family they were shaped with.
+	family := Family()
+	r := &Renderer{Idle: "间奏 · 等待下一句", family: family, gradient: lyricGradient.NewValues(), sprites: particleAtlas(), glowSprites: glowAtlas(), halo: particleHalo()}
 	r.SetArtwork(nil, ui.RGB(205, 212, 222))
 	for _, l := range lines {
-		font := ui.Font{Family: appFontFamily, Size: 23, Weight: 400}
+		font := ui.Font{Family: family, Size: 23, Weight: 400}
 		layout := ui.ShapeText(l.Text, font, 0)
 		w, _ := layout.Size()
 		if w > 560 {
@@ -48,7 +51,7 @@ func NewRenderer(lines []Line) *Renderer {
 			layout = ui.ShapeText(l.Text, font, 0)
 			w, _ = layout.Size()
 		}
-		subFont := ui.Font{Family: appFontFamily, Size: 15, Weight: 400}
+		subFont := ui.Font{Family: family, Size: 15, Weight: 400}
 		sub := ui.ShapeText(l.Translation, subFont, 0)
 		sw, _ := sub.Size()
 		if sw > 560 {
@@ -64,6 +67,10 @@ func NewRenderer(lines []Line) *Renderer {
 	}
 	return r
 }
+
+// Family is what the lines were shaped with: shaped again only by a new
+// Renderer, so a font that came in needs one.
+func (r *Renderer) Family() string { return r.family }
 
 type Visual struct {
 	Levels                                                     [4]float32 // Actual player spectrum, not a synthetic transport animation.
