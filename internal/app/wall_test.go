@@ -141,12 +141,13 @@ func TestWallShowsTheSongPlaying(t *testing.T) {
 	if !in("歌250") {
 		t.Fatal("the wall opened away from the song playing")
 	}
+	target := a.pl.Queue()[20].Name
 	a.pl.Jump(20)
 	tt.Frame()
 	tt.Advance(2 * time.Second)
 	tt.Frame()
-	if !in("歌020") {
-		t.Error("the wall stayed away from the song played next")
+	if !in(target) {
+		t.Errorf("the wall stayed away from %q (current=%+v)", target, a.pl.Current())
 	}
 }
 

@@ -64,3 +64,34 @@ func TestWordSweepReviewFrames(t *testing.T) {
 		}
 	}
 }
+
+// Plain LRC renders one complete bright line with no synthetic word sweep or lift.
+func TestUntimedIslandReviewFrame(t *testing.T) {
+	dir := os.Getenv("NM_FRAMES")
+	if dir == "" {
+		t.Skip("set NM_FRAMES to save review images")
+	}
+	now := time.Unix(1000, 0)
+	m := NewModel(now)
+	m.SetLines(lyrics.Build("[00:01.00]Extraordinary 光の歌\n[00:06.00]下一句", "[00:01.00]非逐字歌词整句展示", ""), time.Second, true, now)
+	r := NewRenderer(m.Lines)
+	m.SetWordWidths(r.WordWidths())
+	m.Update(2200*time.Millisecond, true, false, now.Add(1200*time.Millisecond))
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Fill().Draw(func(p *ui.Painter, area ui.Rect) {
+			p.Fill(area, ui.RGB(25, 28, 34), 0)
+			v := r.Visual(m, m.Now)
+			p.Fill(frameRect(v, area), ui.RGB(0, 0, 0), 20)
+			r.Draw(p, area, v, m.Lines)
+		})
+	}, 800, 140)
+	tt.Frame()
+	f, err := os.Create(filepath.Join(dir, "island-plain-lrc.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err = png.Encode(f, tt.Image()); err != nil {
+		t.Fatal(err)
+	}
+}

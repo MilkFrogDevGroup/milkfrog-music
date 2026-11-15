@@ -91,16 +91,18 @@ func (m *Model) SetLines(source []lyrics.Line, pos time.Duration, playing bool, 
 	m.wordWidths = nil // New lyrics must not reuse the preceding layout.
 	m.Lines = make([]Line, 0, len(source))
 	for _, l := range source {
-		words := l.Words
-		if len(words) == 0 {
-			words = lyrics.SpreadWords(l.Text, l.At, l.End)
-		}
 		line := Line{At: l.At, End: l.End, Text: l.Text, Translation: l.Translation}
-		line.Words = mapWords(l.Text, words)
-		if line.Words == nil && strings.TrimSpace(l.Text) != "" {
-			// Inconsistent YRC text must not silently omit glyphs. Use the same
-			// approximate LRC timing as the main player for this line only.
-			line.Words = mapWords(l.Text, lyrics.SpreadWords(l.Text, l.At, l.End))
+		if l.Timed {
+			line.Words = mapWords(l.Text, l.Words)
+			// Invalid or missing true word ranges render as a plain whole line.
+			// Never manufacture timing to drive waves, sweep or emitters.
+			var text strings.Builder
+			for _, w := range l.Words {
+				text.WriteString(w.Text)
+			}
+			if strings.Join(strings.Fields(text.String()), "") != strings.Join(strings.Fields(l.Text), "") {
+				line.Words = nil
+			}
 		}
 		m.Lines = append(m.Lines, line)
 	}

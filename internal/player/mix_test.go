@@ -1,6 +1,7 @@
 package player
 
 import (
+	"context"
 	"errors"
 	"math"
 	"net/http"
@@ -133,7 +134,7 @@ func TestMixTakesOver(t *testing.T) {
 
 	in := audio.NewPlayer(silence{})
 	in.SetVolume(0)
-	p.next = &incoming{id: 2, at: 1, info: &netease.Stream{}, out: in}
+	p.next = &incoming{entryID: p.queueIDs[1], id: 2, at: 1, info: &netease.Stream{}, out: in}
 
 	// What the network and the lyrics would say, were they asked.
 	waited := stubFetch(t)
@@ -159,8 +160,11 @@ func TestMixTakesOver(t *testing.T) {
 	if p.out != in {
 		t.Error("the song coming in does not play")
 	}
-	if p.at != 1 {
-		t.Errorf("at %d, want 1", p.at)
+	if p.at != 0 || len(p.queue) == 0 || p.queue[0].ID != 2 {
+		t.Errorf("current-first queue after mix: at=%d head=%v, want track 2 at row zero", p.at, p.queue)
+	}
+	if len(p.history) != 1 || p.history[0].Track.ID != 1 {
+		t.Errorf("mix did not record outgoing track in history: %+v", p.history)
 	}
 	if p.ready != nil || p.next != nil {
 		t.Error("the song prepared for the mix was not taken")
@@ -188,7 +192,7 @@ func TestPrepareFetches(t *testing.T) {
 	defer srv.Close()
 	oldURL := songURL
 	defer func() { songURL = oldURL }()
-	songURL = func(int64, string) (*netease.Stream, error) {
+	songURL = func(context.Context, int64, string) (*netease.Stream, error) {
 		return &netease.Stream{URL: srv.URL, Size: int64(len(b)), Level: "exhigh", Type: "mp3"}, nil
 	}
 	posts := make(chan func(), 32)
@@ -254,7 +258,7 @@ func mixingAt(t *testing.T, at time.Duration) (*Player, *audio.Player) {
 	p.out = old
 	in := audio.NewPlayer(silence{})
 	in.SetVolume(0)
-	p.next = &incoming{id: 2, at: 1, info: &netease.Stream{}, out: in}
+	p.next = &incoming{entryID: p.queueIDs[1], id: 2, at: 1, info: &netease.Stream{}, out: in}
 	p.plan = &mixPlan{at: 1, when: 144 * time.Second, dur: 16 * time.Second}
 	// Pinned where the song plays, rather than at the wall clock's.
 	p.seeking, p.seekTo = true, at
@@ -464,7 +468,7 @@ func TestPlanMixNoStretch(t *testing.T) {
 func TestMixNextChanged(t *testing.T) {
 	p := mixPlayer(t)
 	p.plan = &mixPlan{at: 1, when: 100 * time.Second, dur: 8 * time.Second}
-	p.next = &incoming{id: 2, at: 1}
+	p.next = &incoming{entryID: p.queueIDs[1], id: 2, at: 1}
 	p.Cue([]netease.Track{
 		{ID: 1, Name: "one", Duration: 200000},
 		{ID: 3, Name: "three", Duration: 200000},
@@ -684,49 +688,33 @@ func TestLeaveFollowsVolume(t *testing.T) {
 	}
 }
 
-// A load for a mix that never began leaves nothing for the song after it:
-// the fade in it brought stayed, and the next song came in under a trim
-// that was meant for another.
-func TestSupersededLoadForgetsTheMix(t *testing.T) {
+// An old mix load releases its decoder but cannot overwrite the new load's fade.
+func TestSupersededLoadPreservesNewMix(t *testing.T) {
 	posts := make(chan func(), 32)
 	p := &Player{post: func(fn func()) { posts <- fn }, at: 0, playing: true, volume: 0.8, gain: 1}
-	p.Cue([]netease.Track{
-		{ID: 1, Name: "one", Duration: 200000},
-		{ID: 2, Name: "two", Duration: 200000},
-	})
+	p.Cue([]netease.Track{{ID: 1, Duration: 200000}, {ID: 2, Duration: 200000}})
 	p.out = audio.NewPlayer(silence{})
-	p.next = &incoming{id: 2, at: 1, info: &netease.Stream{}, out: audio.NewPlayer(silence{})}
+	in := audio.NewPlayer(silence{})
+	defer in.Close()
+	p.next = &incoming{entryID: p.queueIDs[1], id: 2, at: 1, info: &netease.Stream{}, out: in}
 	waited := stubFetch(t)
 	defer waited()
-
-	p.plan = &mixPlan{at: 1, when: 0, dur: 4 * time.Second, from: 0}
+	p.plan = &mixPlan{at: 1, dur: 4 * time.Second}
 	if began, why := p.mixNow(); !began {
-		t.Fatalf("the mix did not begin: %s", why)
+		t.Fatal(why)
 	}
-	// The song it came in at is dropped before its load lands, and nothing
-	// plays, so that only the load can have set what is asked about here.
 	p.gen++
 	p.playing = false
 	p.mixIn, p.mixTrim = 4*time.Second, 0.5
-
-	drain := time.After(5 * time.Second)
-	for range 4 { // the lyrics and the stream it posts, and room to spare
-		select {
-		case fn := <-posts:
-			fn()
-		case <-drain:
-		}
-		if p.mixIn == 0 {
-			break
-		}
+	// The old load completion is one of the two posts (lyrics and audio).
+	next(t, posts)
+	next(t, posts)
+	if p.mixIn != 4*time.Second || p.mixTrim != 0.5 {
+		t.Fatal("stale load altered new mix")
 	}
-	if p.mixIn != 0 || p.mixTrim != 1 {
-		t.Errorf("the mix left %v over a trim of %v for the song after", p.mixIn, p.mixTrim)
-	}
+	p.endLeave()
 }
 
-// A crossfade cannot add approximate loudness trim over frozen local gains,
-// even when normalization was toggled while the outgoing song was playing.
 func TestMixPreservesFrozenNormalization(t *testing.T) {
 	for _, tc := range []struct {
 		name          string

@@ -11,7 +11,9 @@ import (
 	"math/cmplx"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/egoist/mygo/audio"
 	gomp3 "github.com/hajimehoshi/go-mp3"
@@ -26,15 +28,16 @@ import (
 // app's memory, as much again as the song. Songs the cache would not keep
 // come into memory.
 type download struct {
-	mu     sync.Mutex
-	cond   sync.Cond
-	file   *os.File // where the song is, or nil: then data
-	data   []byte
-	n      int64 // the bytes in so far
-	size   int64 // expected, or 0 if unknown
-	done   bool
-	err    error
-	cancel context.CancelFunc
+	traceOp uint64 // immutable diagnostic identity; no URL or credentials
+	mu      sync.Mutex
+	cond    sync.Cond
+	file    *os.File // where the song is, or nil: then data
+	data    []byte
+	n       int64 // the bytes in so far
+	size    int64 // expected, or 0 if unknown
+	done    bool
+	err     error
+	cancel  context.CancelFunc
 	// part is the file's path until the cache keeps it, which keep does
 	// once the song has all come in: the path it is at then.
 	part string
@@ -50,7 +53,7 @@ type download struct {
 // that keep keeps once it has all come in: or into memory, without one.
 func startDownload(url string, size int64, part *os.File, keep func(string, int64) (string, bool)) *download {
 	ctx, cancel := context.WithCancel(context.Background())
-	d := &download{size: size, cancel: cancel, users: 2}
+	d := &download{size: size, cancel: cancel, users: 2, traceOp: playbackOperation.Add(1)}
 	d.cond.L = &d.mu
 	switch {
 	case part != nil:
@@ -94,12 +97,16 @@ func openedAt(f *os.File, size int64, path string) *download {
 }
 
 func (d *download) run(ctx context.Context, url string) {
+	op := d.traceOp
+	started := time.Now()
 	defer d.release()
 	finish := func(err error) {
 		d.mu.Lock()
 		d.done, d.err = true, err
 		d.cond.Broadcast()
+		got, expected := d.n, d.size
 		d.mu.Unlock()
+		playbackLog("download op=%d elapsed_ms=%d bytes=%d expected=%d %s", op, time.Since(started).Milliseconds(), got, expected, safePlaybackError(err))
 	}
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
@@ -113,8 +120,18 @@ func (d *download) run(ctx context.Context, url string) {
 		return
 	}
 	defer res.Body.Close()
+	kind := "other"
+	switch {
+	case strings.HasPrefix(res.Header.Get("Content-Type"), "audio/"):
+		kind = "audio"
+	case strings.HasPrefix(res.Header.Get("Content-Type"), "application/json"):
+		kind = "json"
+	case strings.HasPrefix(res.Header.Get("Content-Type"), "text/html"):
+		kind = "html"
+	}
+	playbackLog("download op=%d stage=response http_status=%d content_kind=%s length=%d", op, res.StatusCode, kind, res.ContentLength)
 	if res.StatusCode != http.StatusOK {
-		finish(errors.New(res.Status))
+		finish(&playbackHTTPError{res.StatusCode})
 		return
 	}
 	buf := make([]byte, 64<<10)

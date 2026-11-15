@@ -123,7 +123,16 @@ func (a *app) stage(c *ui.Context, tr *netease.Track, accent ui.Color) {
 		if a.settings.StageStyle == "tilt" {
 			lead = tiltLead
 		}
-		stageNextFrame(c, lines, cur, pos, lead)
+		if cur >= 0 && !lines[cur].Timed {
+			// Only line changes/crossfades need frames without word timing.
+			if pos < lines[cur].At+400*time.Millisecond {
+				c.AnimationFrame()
+			} else if cur+1 < len(lines) {
+				c.After(lines[cur+1].At - pos)
+			}
+		} else {
+			stageNextFrame(c, lines, cur, pos, lead)
+		}
 	}
 
 	box.Children(func() {
@@ -196,6 +205,12 @@ func stageNextFrame(c *ui.Context, lines []lyrics.Line, cur int, pos, lead time.
 // stageLine shows the words of l as they are at pos, the whole line at
 // opacity fade.
 func (a *app) stageLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, w, h, fade float32, accent ui.Color) {
+	if !l.Timed {
+		ui.Column(c.Key(l.At)).Absolute().Top(0).Left(0).Right(0).Bottom(0).Padding(0, w*0.1).Center().Opacity(fade).PassThrough().Children(func() {
+			ui.Text(c, l.Text).FontSize(f).FontWeight(700).TextColor(white).TextAlign(ui.Center)
+		})
+		return
+	}
 	switch a.settings.StageStyle {
 	case "partita":
 		a.partitaLine(c, l, pos, f, h, fade, accent)

@@ -82,6 +82,7 @@ func moveLyricSource(s []lyricSourceSetting, from, to int) {
 }
 
 func (a *app) settingsView(c *ui.Context) {
+	a.applyAppFont(c)
 	t := *c.Theme()
 	p := paletteFor(&t)
 	t.Accent, t.AccentText = p.accent, p.onAccent
@@ -148,15 +149,15 @@ func (a *app) settingsView(c *ui.Context) {
 				})
 				row("词岛字体", a.islandFontDesc(), func() {
 					i := 0
-					if s.IslandFont == "wenkai" {
+					if s.IslandFont == "system" {
 						i = 1
 					}
+					if s.IslandFont == "wenkai" {
+						i = 2
+					}
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						if segmented(c.Key("island-font"), &i, "系统字体", extendedIslandFont.name) {
-							s.IslandFont = "system"
-							if i == 1 {
-								s.IslandFont = "wenkai"
-							}
+						if segmented(c.Key("island-font"), &i, "跟随全局", "系统字体", extendedIslandFont.name) {
+							s.IslandFont = []string{"", "system", "wenkai"}[i]
 							// Not a.changed: the font changes nothing the
 							// windows are themed by.
 							s.save()
@@ -284,6 +285,7 @@ func (a *app) settingsView(c *ui.Context) {
 		})
 
 		group("外观", func() {
+			row("全局字体", "主界面、设置与歌词统一使用；词岛可单独覆盖，缺少的字形自动回退", func() { a.appFontPicker(c) })
 			row("外观", "", func() {
 				modes := []string{"system", "light", "dark"}
 				i := 0

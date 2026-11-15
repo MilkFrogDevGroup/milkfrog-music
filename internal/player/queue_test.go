@@ -1,6 +1,7 @@
 package player
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"sync"
@@ -20,177 +21,205 @@ func queueFixture() *Player {
 	return p
 }
 
-func queueIDs(p *Player) []int64 {
-	ids := make([]int64, len(p.order))
-	for r, i := range p.order {
-		ids[r] = p.queue[i].ID
+func visibleTrackIDs(p *Player) []int64 {
+	ids := make([]int64, len(p.queue))
+	for i := range p.queue {
+		ids[i] = p.queue[i].ID
 	}
 	return ids
 }
 
-// Scheduling another song moves an existing occurrence, without restarting the audible entry.
-func TestQueuePlayNext(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		current int
-		track   netease.Track
-		want    []int64
-		at      int
-	}{
-		{"new", 0, netease.Track{ID: 5}, []int64{1, 5, 2, 3, 4}, 0},
-		{"future", 0, netease.Track{ID: 4}, []int64{1, 4, 2, 3}, 0},
-		{"already next", 0, netease.Track{ID: 2}, []int64{1, 2, 3, 4}, 0},
-		{"history", 2, netease.Track{ID: 1}, []int64{2, 3, 1, 4}, 1},
-		{"current repeat", 0, netease.Track{ID: 1}, []int64{1, 1, 2, 3, 4}, 0},
-		{"episode identity", 0, netease.Track{ID: 2, ProgramID: 99}, []int64{1, 2, 2, 3, 4}, 0},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			p := queueFixture()
-			p.at = tc.current
-			p.track = &p.queue[p.order[p.at]]
-			current := p.track
-			gen := p.gen
-			p.PlayNext(tc.track)
-			if got := queueIDs(p); !slices.Equal(got, tc.want) {
-				t.Fatalf("order %v want %v", got, tc.want)
-			}
-			if p.at != tc.at || p.track != current || p.gen != gen || p.Position() != 37*time.Second || p.gain != 0.72 || !p.playing {
-				t.Fatal("changed audible playback")
-			}
-		})
+func requireQueue(t *testing.T, p *Player, want ...int64) {
+	t.Helper()
+	if got := visibleTrackIDs(p); !slices.Equal(got, want) {
+		t.Fatalf("queue=%v want=%v", got, want)
+	}
+	order, at := p.PlayOrder()
+	if at != 0 || len(order) != len(want) {
+		t.Fatalf("cursor/order=%d/%v", at, order)
+	}
+	for i, row := range order {
+		if i != row {
+			t.Fatalf("non-identity visible order %v", order)
+		}
 	}
 }
 
-// Moving rows edits actual play order, including shuffle, while retaining playback and pause intent.
-func TestQueueMovePreservesPlayback(t *testing.T) {
-	for _, tc := range []struct {
-		name     string
-		from, to int
-		want     []int64
-		at       int
-		changed  bool
-	}{
-		{"down", 1, 4, []int64{1, 3, 4, 2}, 0, true},
-		{"up", 3, 1, []int64{1, 4, 2, 3}, 0, true},
-		{"current to end", 0, 4, []int64{2, 3, 4, 1}, 3, true},
-		{"before current", 3, 0, []int64{4, 1, 2, 3}, 1, true},
-		{"same", 1, 1, []int64{1, 2, 3, 4}, 0, false},
-		{"next boundary", 1, 2, []int64{1, 2, 3, 4}, 0, false},
-		{"negative", -1, 2, []int64{1, 2, 3, 4}, 0, false},
-		{"past end", 1, 5, []int64{1, 2, 3, 4}, 0, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			for _, playing := range []bool{false, true} {
-				p := queueFixture()
-				p.playing = playing
-				rev, gen, current := p.QueueRevision(), p.gen, p.track
-				changed := p.MoveQueue(tc.from, tc.to)
-				if changed != tc.changed || !slices.Equal(queueIDs(p), tc.want) {
-					t.Fatalf("changed=%v order=%v", changed, queueIDs(p))
-				}
-				if p.at != tc.at || p.track != current || p.gen != gen || p.Position() != 37*time.Second || p.playing != playing || p.gain != 0.72 {
-					t.Fatal("changed audible playback")
-				}
-				if (p.QueueRevision() > rev) != tc.changed {
-					t.Fatal("revision did not follow actual edit")
-				}
-			}
-		})
+func TestQueueCurrentFirstHistoryAndJump(t *testing.T) {
+	p := queueFixture()
+	p.Next()
+	requireQueue(t, p, 2, 3, 4)
+	p.Next()
+	requireQueue(t, p, 3, 4)
+	if len(p.history) != 2 || p.history[0].Track.ID != 1 || p.history[1].Track.ID != 2 {
+		t.Fatalf("history=%v", p.history)
 	}
+	p.Prev()
+	requireQueue(t, p, 2, 3, 4)
+	p.Next()
+	requireQueue(t, p, 3, 4)
+	oldID := p.history[0].ID
+	if !p.JumpEntry(oldID) {
+		t.Fatal("could not select a history occurrence")
+	}
+	requireQueue(t, p, 1, 4)
+}
+
+func TestQueueJumpKeepsSkippedEntriesAndStableDuplicates(t *testing.T) {
+	p := queueFixture()
+	// Duplicate song IDs are distinct queue occurrences.
+	p.queue[1].ID, p.queue[2].ID = 1, 1
+	currentID := p.queueIDs[0]
+	p.Jump(3)
+	requireQueue(t, p, 4, 1, 1)
+	if len(p.history) != 1 || p.history[0].ID != currentID {
+		t.Fatal("departed occurrence not recorded")
+	}
+	if slices.Contains(p.QueueEntryIDs(), currentID) {
+		t.Fatal("departed current occurrence was duplicated in upcoming queue")
+	}
+}
+
+func TestQueuePlayNextAndMoveOnlyUpcoming(t *testing.T) {
+	p := queueFixture()
+	p.PlayNext(p.queue[3])
+	requireQueue(t, p, 1, 4, 2, 3)
+	if !p.MoveQueue(3, 1) {
+		t.Fatal("moving an upcoming row to the next slot failed")
+	}
+	requireQueue(t, p, 1, 3, 4, 2)
+	if p.MoveQueue(0, 4) || p.MoveQueue(2, 0) {
+		t.Fatal("current row was movable")
+	}
+	if !p.RemoveQueue(2) {
+		t.Fatal("failed to remove upcoming row")
+	}
+	requireQueue(t, p, 1, 3, 2)
+}
+
+func TestQueueRemoveCurrentAdvancesAndRecordsHistory(t *testing.T) {
+	p := queueFixture()
+	p.playing = false
+	if !p.RemoveQueue(0) {
+		t.Fatal("failed to remove current")
+	}
+	requireQueue(t, p, 2, 3, 4)
+	if len(p.history) != 1 || p.history[0].Track.ID != 1 {
+		t.Fatal("removed current not added to history")
+	}
+}
+
+func TestQueueShuffleIsFixedAndModeChangeClearsHistory(t *testing.T) {
 	p := queueFixture()
 	p.shuffle = true
-	p.order = []int{0, 3, 1, 2}
-	p.MoveQueue(3, 1)
-	s, ok := p.Session()
-	if !ok || !s.Shuffle || !slices.Equal(s.Order, []int{0, 2, 3, 1}) {
-		t.Fatal("edited shuffle order not persisted")
+	p.PlayQueue([]netease.Track{{ID: 1}, {ID: 2}, {ID: 3}, {ID: 4}}, 0)
+	if len(p.queue) != 4 || p.queue[0].ID != 1 {
+		t.Fatalf("shuffled queue not fully initialized: %v", visibleTrackIDs(p))
+	}
+	fixed := slices.Clone(p.queueIDs)
+	p.Next()
+	p.Next()
+	if !slices.Equal(fixed[2:], p.queueIDs) {
+		t.Fatalf("shuffle order changed during playback: %v -> %v", fixed, p.queueIDs)
+	}
+	current := p.queue[0].ID
+	p.ToggleShuffle()
+	if len(p.history) != 0 || p.queue[0].ID != current {
+		t.Fatal("mode change did not pin current and clear history")
 	}
 }
 
-// Removing other rows preserves the current physical entry, including duplicated song IDs.
-func TestQueueRemoveOther(t *testing.T) {
-	for _, remove := range []int{0, 2, 3} {
-		p := queueFixture()
-		p.at = 1
-		p.track = &p.queue[1]
-		p.playing = false
-		// All IDs can be identical; physical indexes must still identify entries.
-		for i := range p.queue {
-			p.queue[i].ID = 1
-		}
-		current, gen := p.track, p.gen
-		rev := p.QueueRevision()
-		if !p.RemoveQueue(remove) {
-			t.Fatal("not removed")
-		}
-		if len(p.queue) != 3 || len(p.order) != 3 || p.track != current || p.queue[p.order[p.at]].Name != "two" || p.gen != gen || p.Position() != 37*time.Second || p.playing || p.gain != 0.72 {
-			t.Fatal("removed wrong duplicate or interrupted playback")
-		}
-		if p.QueueRevision() <= rev {
-			t.Fatal("revision unchanged")
-		}
-		for i, k := range p.order {
-			if i != k {
-				t.Fatal("physical indexes not compacted")
-			}
-		}
-		if p.RemoveQueue(-1) || p.RemoveQueue(99) {
-			t.Fatal("invalid removal accepted")
-		}
-	}
-}
-
-// Removing the final entry cancels old work and leaves no playback or restorable queue.
-func TestQueueRemoveFinal(t *testing.T) {
+func TestQueueModeChangeStartsAConsistentCurrentFirstRound(t *testing.T) {
 	p := queueFixture()
-	p.queue = p.queue[:1]
-	p.order = p.order[:1]
-	cancelled := false
-	p.loadCancel = func() { cancelled = true }
-	p.loading = true
-	gen, rev := p.gen, p.QueueRevision()
-	if !p.RemoveQueue(0) || !cancelled || p.gen <= gen || p.QueueRevision() <= rev {
-		t.Fatal("did not invalidate old work")
+	p.Next()
+	p.Next()
+	p.CycleRepeat()
+	requireQueue(t, p, 3, 1, 2, 4)
+	if len(p.history) != 0 || !slices.Equal(p.round, p.queueIDs) || p.roundAt != 0 {
+		t.Fatal("mode change did not rebuild the round from current-first queue")
 	}
-	if p.Current() != nil || p.Playing() || p.Loading() || p.Position() != 0 || len(p.Queue()) != 0 || len(p.order) != 0 || p.at != -1 {
-		t.Fatal("playback not cleared")
+	p.Next()
+	requireQueue(t, p, 1, 2, 4)
+}
+
+func TestRemovingOnlyRepeatAllEntryClearsPlayback(t *testing.T) {
+	p := queueFixture()
+	p.Cue([]netease.Track{{ID: 1}})
+	p.repeat = RepeatAll
+	if !p.RemoveQueue(0) {
+		t.Fatal("failed to remove only queue item")
 	}
-	if _, ok := p.Session(); ok {
-		t.Fatal("empty queue still restorable")
+	if len(p.queue) != 0 || p.Current() != nil || p.playing {
+		t.Fatalf("removing sole item left playback state: queue=%v current=%v playing=%v", p.queue, p.Current(), p.playing)
 	}
 }
 
-// Removing the current entry opens its successor, retains pause intent, and wraps at the final row.
-func TestQueueRemoveCurrent(t *testing.T) {
-	for _, last := range []bool{false, true} {
-		for _, playing := range []bool{false, true} {
-			t.Run(fmtQueueCase(last, playing), func(t *testing.T) {
-				p, posts, _ := preloadFixture(t)
-				p.Normalize = func() bool { return false } // Queue selection does not exercise calibration grace.
-				wait := stubFetch(t)
-				p.repeat = RepeatOne
-				p.playing = playing
-				row, want := 0, int64(2)
-				if last {
-					row, want = 2, 1
-				}
-				p.at = row
-				p.track = &p.queue[row]
-				p.RemoveQueue(row)
-				if p.Current().ID != want || p.playing != playing || !p.loading {
-					t.Fatal("wrong successor or pause intent")
-				}
-				// Toggle a pending start back to paused before output is created, avoiding a real audio clock.
-				p.playing = false
-				for p.loading {
-					next(t, posts)
-				}
-				wait()
-				if p.Err() != "" || p.Current().ID != want || p.Position() != 0 {
-					t.Fatalf("successor failed: %s", p.Err())
-				}
-			})
+func TestQueueRepeatPolicies(t *testing.T) {
+	t.Run("repeat one", func(t *testing.T) {
+		p := queueFixture()
+		p.repeat = RepeatOne
+		p.ended()
+		requireQueue(t, p, 1, 2, 3, 4)
+		if len(p.history) != 0 {
+			t.Fatal("repeat-one added history")
 		}
+	})
+	t.Run("repeat all", func(t *testing.T) {
+		p := queueFixture()
+		p.repeat = RepeatAll
+		p.Next()
+		p.Next()
+		p.Next()
+		p.Next()
+		requireQueue(t, p, 1, 2, 3, 4)
+		if len(p.history) != 4 {
+			t.Fatalf("history length=%d", len(p.history))
+		}
+	})
+	t.Run("repeat off", func(t *testing.T) {
+		p := queueFixture()
+		p.Next()
+		p.Next()
+		p.Next()
+		p.ended()
+		requireQueue(t, p, 4)
+		if p.playing {
+			t.Fatal("repeat-off played past tail")
+		}
+	})
+}
+
+func TestQueueSessionRoundTripAndLegacy(t *testing.T) {
+	p := queueFixture()
+	p.Next()
+	p.Next()
+	s, ok := p.Session()
+	if !ok {
+		t.Fatal("session missing")
+	}
+	q := New(func(func()) {})
+	q.Restore(s)
+	requireQueue(t, q, 3, 4)
+	if len(q.history) != 2 || q.history[1].Track.ID != 2 {
+		t.Fatalf("history did not persist: %v", q.history)
+	}
+	legacy := Session{Queue: []netease.Track{{ID: 1}, {ID: 2}, {ID: 3}}, Order: []int{2, 0, 1}, At: 1}
+	r := New(func(func()) {})
+	r.Restore(legacy)
+	requireQueue(t, r, 1, 2)
+	if len(r.history) != 0 {
+		t.Fatal("legacy session should start with empty history")
+	}
+}
+
+func TestQueueRevisionRejectsStaleActions(t *testing.T) {
+	p := queueFixture()
+	ids, rev := p.QueueEntryIDs(), p.QueueRevision()
+	if !p.MoveQueueEntry(ids[3], 1, rev) {
+		t.Fatal("valid move rejected")
+	}
+	if p.RemoveQueueEntry(ids[2], rev) {
+		t.Fatal("stale remove accepted")
 	}
 }
 
@@ -227,7 +256,7 @@ func TestQueueEditRefreshesPreparation(t *testing.T) {
 	if n, err := active.Read(b); n == 0 || err != nil {
 		t.Fatalf("audible read: %d %v", n, err)
 	}
-	p.RemoveQueue(2)
+	p.RemoveQueue(1)
 	if p.prepared.key.id != 2 {
 		t.Fatal("removed next song still prepared")
 	}
@@ -248,24 +277,24 @@ func TestQueueMoveWhileLoadingFailure(t *testing.T) {
 		defer fetched.Done()
 		return "", "", "", errors.New("none")
 	}
-	songURL = func(id int64, level string) (*netease.Stream, error) {
+	songURL = func(ctx context.Context, id int64, level string) (*netease.Stream, error) {
 		if id == 1 {
 			close(entered)
 			<-release
 			return nil, netease.ErrUnavailable
 		}
-		return originalURL(id, level)
+		return originalURL(ctx, id, level)
 	}
 	t.Cleanup(func() { songURL, fetchCover, fetchLyrics = originalURL, cover, lyrics })
-	p.loadWith(0, 0, false, 0, true)
+	p.loadWith(0, 0, false, 0, false)
 	<-entered
-	p.MoveQueue(0, 3) // [2,3,1]: failure of 1 must wrap to 2, not select 3.
+	p.MoveQueue(2, 1) // [1,3,2]: failure must follow the edited next entry by identity.
 	close(release)
 	for p.loading {
 		next(t, posts)
 	}
 	fetched.Wait()
-	if p.Current().ID != 2 || p.Err() != "" || p.playing {
+	if p.Current().ID != 3 || p.Err() != "" || p.playing {
 		t.Fatalf("wrong successor after edit: %v, %s", p.Current(), p.Err())
 	}
 }

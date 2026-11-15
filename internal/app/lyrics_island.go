@@ -69,7 +69,7 @@ func (n *notch) syncLyrics(now time.Time) {
 		if previous != nil {
 			l.model.InheritHover(previous)
 		}
-		l.renderer = island.NewRenderer(l.model.Lines)
+		l.renderer = island.NewRendererWithFamily(l.model.Lines, family)
 		l.model.SetWordWidths(l.renderer.WordWidths())
 		l.source, l.loaded, l.track = source, loaded, tr
 	} else if playing && !l.model.Playing {

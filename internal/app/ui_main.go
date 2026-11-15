@@ -14,6 +14,7 @@ import (
 const sidebarWidth = 232
 
 func (a *app) view(c *ui.Context) {
+	a.applyAppFont(c)
 	t := *c.Theme()
 	a.pal = paletteFor(&t)
 	p := a.pal

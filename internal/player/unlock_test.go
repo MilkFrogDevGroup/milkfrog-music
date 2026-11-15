@@ -1,6 +1,7 @@
 package player
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -28,7 +29,7 @@ func TestOpenUnlocksASongNetEaseLocks(t *testing.T) {
 
 	oldURL, oldFind := songURL, findStream
 	defer func() { songURL, findStream = oldURL, oldFind }()
-	songURL = func(int64, string) (*netease.Stream, error) { return nil, netease.ErrUnavailable }
+	songURL = func(context.Context, int64, string) (*netease.Stream, error) { return nil, netease.ErrUnavailable }
 	asked := 0
 	findStream = func(q unlock.Query, level string, opts unlock.Options) (*unlock.Stream, error) {
 		asked++
@@ -114,7 +115,7 @@ func TestOpenPlaysAFetchedFile(t *testing.T) {
 	}
 	oldURL, oldFind := songURL, findStream
 	defer func() { songURL, findStream = oldURL, oldFind }()
-	songURL = func(int64, string) (*netease.Stream, error) { return nil, netease.ErrUnavailable }
+	songURL = func(context.Context, int64, string) (*netease.Stream, error) { return nil, netease.ErrUnavailable }
 	findStream = func(unlock.Query, string, unlock.Options) (*unlock.Stream, error) {
 		return &unlock.Stream{Path: path, Type: "mp3", Level: "exhigh", Size: int64(len(audio))}, nil
 	}
@@ -147,7 +148,7 @@ func TestOpenKeepsAFetchedFile(t *testing.T) {
 	}
 	oldURL, oldFind := songURL, findStream
 	defer func() { songURL, findStream = oldURL, oldFind }()
-	songURL = func(int64, string) (*netease.Stream, error) { return nil, netease.ErrUnavailable }
+	songURL = func(context.Context, int64, string) (*netease.Stream, error) { return nil, netease.ErrUnavailable }
 	asked := 0
 	findStream = func(unlock.Query, string, unlock.Options) (*unlock.Stream, error) {
 		asked++

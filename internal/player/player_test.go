@@ -1,6 +1,7 @@
 package player
 
 import (
+	"context"
 	"errors"
 	"math"
 	"net/http"
@@ -211,14 +212,15 @@ func TestCache(t *testing.T) {
 func TestEndRadio(t *testing.T) {
 	p := &Player{at: -1}
 	p.Cue([]netease.Track{{ID: 1}, {ID: 2}, {ID: 3}, {ID: 4}})
-	p.at, p.track = 1, &p.queue[1]
+	p.setCurrentFirst(1)
+	p.track = &p.queue[0]
 	asked := 0
 	p.AttachRadio("heart", func(got func([]netease.Track)) { asked++ })
 	p.EndRadio()
 	if p.Radio() != "" || p.Current().ID != 2 {
 		t.Fatalf("radio %q, current %v", p.Radio(), p.Current())
 	}
-	if q := p.Queue(); len(q) != 2 || q[0].ID != 1 || q[1].ID != 2 {
+	if q := p.Queue(); len(q) != 1 || q[0].ID != 2 {
 		t.Fatalf("queue %v", q)
 	}
 	p.refill()
@@ -241,7 +243,7 @@ func TestBrokeRetriesOnce(t *testing.T) {
 	defer srv.Close()
 	old := songURL
 	defer func() { songURL = old }()
-	songURL = func(int64, string) (*netease.Stream, error) {
+	songURL = func(context.Context, int64, string) (*netease.Stream, error) {
 		return &netease.Stream{URL: srv.URL, Size: int64(len(b)), Level: "exhigh", Type: "mp3"}, nil
 	}
 	waited := stubFetch(t)

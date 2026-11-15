@@ -1,6 +1,7 @@
 package player
 
 import (
+	"context"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -388,8 +389,13 @@ func TestOpenKeepsItsOwnLevel(t *testing.T) {
 	c := NewCache(t.TempDir(), 1<<30)
 	// The song, as the server has it: standard, though exhigh was asked.
 	kept := &netease.Stream{URL: srv.URL, Size: int64(len(b)), Level: "standard", Type: "mp3"}
-	first, err := openStream(c.download(1, kept), ms)
+	dl := c.download(1, kept)
+	first, err := openStream(dl, ms)
 	if err != nil {
+		t.Fatal(err)
+	}
+	// Opening a streaming decoder does not mean the cache writer has finished.
+	if err := dl.complete(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	first.Close()
@@ -401,7 +407,7 @@ func TestOpenKeepsItsOwnLevel(t *testing.T) {
 	}
 	oldURL := songURL
 	defer func() { songURL = oldURL }()
-	songURL = func(int64, string) (*netease.Stream, error) { return kept, nil }
+	songURL = func(context.Context, int64, string) (*netease.Stream, error) { return kept, nil }
 	p := &Player{Cache: c}
 	info, s, err := p.open(netease.Track{ID: 1, Duration: ms}, "exhigh")
 	if err != nil {

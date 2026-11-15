@@ -89,6 +89,7 @@ func TestPrevGoesBackASong(t *testing.T) {
 	a.settings = defaultSettings()
 	a.pl.Cue([]netease.Track{{ID: 1, Name: "一", Duration: 200000}, {ID: 2, Name: "二", Duration: 200000}})
 	a.pl.SetLyrics(nil)
+	a.pl.Next() // establish a departed entry in playback history
 	a.pl.Hold(30 * time.Second)
 	a.nowPlaying = true
 	tt := ui.NewTester(a.view, 1200, 800)
@@ -99,8 +100,8 @@ func TestPrevGoesBackASong(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if id := a.pl.Current().ID; id != 2 {
-		t.Errorf("playing %d, want the one before, 2", id)
+	if id := a.pl.Current().ID; id != 1 {
+		t.Errorf("playing %d, want the previous entry, 1", id)
 	}
 }
 

@@ -69,14 +69,16 @@ func (p *Player) RefreshPreparation() {
 	loudLog("preload queued track=%d quality=%s (after current download)", t.ID, key.quality)
 }
 func (p *Player) prepareSource(t netease.Track, key preparationKey, gate *download) *preparedSource {
-	return newPreparedSource(gate, t.Duration, key.normalize, p.Loudness, func() (*netease.Stream, stream, error) {
+	return newPreparedSource(gate, t.Duration, key.normalize, p.Loudness, func(ctx context.Context) (*netease.Stream, stream, error) {
 		loudLog("opening track=%d quality=%s", t.ID, key.quality)
-		return p.openOptions(t, key.quality, key.unlock, key.youtube)
+		return p.openOptionsContext(ctx, t, key.quality, key.unlock, key.youtube)
 	})
 }
 
 // sourceForMix borrows the exact same prepared download as normal playback and
-// loudness analysis. Tests with no playing stream may prepare directly.
+// loudness analysis. Background callers retain a failed slot instead of
+// repeatedly reopening it; a manual selection explicitly retries in loadWith.
+// Tests with no playing stream may prepare directly.
 func (p *Player) sourceForMix(t netease.Track) *preparedSource {
 	p.RefreshPreparation()
 	key := p.preparationKey(t)

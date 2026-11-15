@@ -143,7 +143,7 @@ func TestLyricSourcesSettingsRefreshCurrent(t *testing.T) {
 	fn := <-posts
 	fn()
 	lines, _ := a.pl.Lyrics()
-	if len(lines) != 1 || lines[0].Text != "qqmusic" {
+	if len(lines) != 1 || lines[0].Text != "qqmusic" || a.pl.LyricsSource() != lyricsource.QQMusic {
 		t.Fatalf("lyrics not replaced: %+v", lines)
 	}
 	if err := tt.Click("启用QQ 音乐歌词"); err != nil {
@@ -154,13 +154,16 @@ func TestLyricSourcesSettingsRefreshCurrent(t *testing.T) {
 	}
 	fn = <-posts
 	fn()
+	if a.pl.LyricsSource() != lyricsource.NetEase {
+		t.Fatal("source label retained disabled QQ provider")
+	}
 	if err := tt.Click("启用网易云音乐歌词"); err != nil {
 		t.Fatal(err)
 	}
 	fn = <-posts
 	fn()
 	lines, loaded := a.pl.Lyrics()
-	if len(lines) != 0 || !loaded {
+	if len(lines) != 0 || !loaded || a.pl.LyricsSource() != "" {
 		t.Fatal("disabling all sources did not clear lyrics")
 	}
 	select {

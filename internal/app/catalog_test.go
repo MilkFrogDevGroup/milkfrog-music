@@ -323,7 +323,7 @@ func TestPlayEpisode(t *testing.T) {
 		t.Fatal(err)
 	}
 	cur := a.pl.Current()
-	if cur == nil || cur.ID != 13 || cur.ProgramID != 3 || cur.PodcastID != 5 || len(a.pl.Queue()) != 2 {
+	if cur == nil || cur.ID != 13 || cur.ProgramID != 3 || cur.PodcastID != 5 || len(a.pl.Queue()) != 1 {
 		t.Fatalf("playing %+v of %d", cur, len(a.pl.Queue()))
 	}
 	a.pl.SetLyrics(nil)

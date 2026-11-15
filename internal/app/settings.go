@@ -30,8 +30,8 @@ type settings struct {
 	// NotchGreeted says the notch showed itself, once, as the first song
 	// played (greet).
 	NotchGreeted bool `json:"notchGreeted"`
-	// IslandFont is the font the notch's lyrics are set in: "system" or
-	// empty for the listener's own, "wenkai" for the downloaded one.
+	// IslandFont overrides the global font: empty follows it, "system" uses
+	// the platform font, and "wenkai" uses the downloaded one.
 	IslandFont string `json:"islandFont,omitempty"`
 	// Quality is the level of the streams: standard, higher, exhigh,
 	// lossless or hires.
@@ -47,6 +47,8 @@ type settings struct {
 	ToolDir string `json:"toolDir,omitempty"`
 	// Appearance is light, dark, or system to follow the system.
 	Appearance string `json:"appearance"`
+	// FontFamily replaces the font in every app window; empty follows the system.
+	FontFamily string `json:"fontFamily,omitempty"`
 	// Smoke makes the progress bars comets trailing smoke as music plays,
 	// for a few percent of a core: the listener turns it on.
 	Smoke bool `json:"smoke"`

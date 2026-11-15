@@ -17,7 +17,7 @@ func TestWordSweepGeometry(t *testing.T) {
 		t.Run(text, func(t *testing.T) {
 			now := time.Unix(1000, 0)
 			m := NewModel(now)
-			m.SetLines([]lyrics.Line{{Text: text, At: time.Second, End: 9 * time.Second}}, time.Second, true, now)
+			m.SetLines([]lyrics.Line{{Text: text, At: time.Second, End: 9 * time.Second, Timed: true, Words: lyrics.SpreadWords(text, time.Second, 9*time.Second)}}, time.Second, true, now)
 			r := NewRenderer(m.Lines)
 			m.SetWordWidths(r.WordWidths())
 			v := r.Visual(m, now)

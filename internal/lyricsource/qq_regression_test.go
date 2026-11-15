@@ -95,16 +95,16 @@ func TestQQSearchBusinessErrors(t *testing.T) {
 	}
 }
 
-// The complete lyrics-plus-translation operation may finish after six seconds within its ten-second window.
-func TestResolverTenSecondSequentialWindows(t *testing.T) {
+// QQ gets its full retry envelope after NetEase exhausts its independent ten-second window.
+func TestResolverSequentialSourceWindows(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		first := lookupFunc(func(ctx context.Context, _ Metadata) (Result, error) { <-ctx.Done(); return Result{}, ctx.Err() })
 		second := lookupFunc(func(ctx context.Context, _ Metadata) (Result, error) {
 			deadline, ok := ctx.Deadline()
-			if !ok || time.Until(deadline) != 10*time.Second {
+			if !ok || time.Until(deadline) != qqTotalBudget {
 				t.Errorf("wrong fresh provider window: %v", time.Until(deadline))
 			}
-			time.Sleep(9 * time.Second)
+			time.Sleep(11 * time.Second)
 			if err := ctx.Err(); err != nil {
 				return Result{}, err
 			}
@@ -113,7 +113,7 @@ func TestResolverTenSecondSequentialWindows(t *testing.T) {
 		r := &Resolver{Providers: map[string]Provider{NetEase: first, QQMusic: second}}
 		start := time.Now()
 		result, err := r.Resolve(context.Background(), Metadata{}, []string{NetEase, QQMusic})
-		if err != nil || result.Source != QQMusic || result.Lines[0].Translation != "translation" || time.Since(start) != 19*time.Second {
+		if err != nil || result.Source != QQMusic || result.Lines[0].Translation != "translation" || time.Since(start) != 21*time.Second {
 			t.Fatalf("sequential windows: %+v %v elapsed=%v", result, err, time.Since(start))
 		}
 	})

@@ -376,6 +376,7 @@ func shape(cx, w, h, flare, foot float32) *ui.Path {
 }
 
 func (n *notch) view(c *ui.Context) {
+	n.a.applyAppFont(c)
 	a := n.a
 	pl := a.pl
 	tr := pl.Current()

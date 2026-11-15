@@ -89,7 +89,7 @@ func TestBackdropFadeEnds(t *testing.T) {
 	a.art.art[netease.Sized("a", 600)+"#backdrop"] = &artwork{tint: ui.RGB(200, 40, 40)}
 	a.art.art[netease.Sized("b", 600)+"#backdrop"] = &artwork{tint: ui.RGB(40, 40, 200)}
 	q := a.pl.Queue()
-	q[1].Album.PicURL, q[2].Album.PicURL = "a", "b"
+	q[0].Album.PicURL, q[1].Album.PicURL = "a", "b"
 	tt.Frame()
 	a.pl.Next()
 	tt.Frame()

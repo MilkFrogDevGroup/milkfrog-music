@@ -28,6 +28,12 @@ func newNotchWindow(a *app, opts mygo.WindowOptions) *mygo.Window {
 			nudgeNotch(w, opts.Width, opts.Height)
 		}
 	})
+	// Keep native z-order independent of lyric animation frames and focus.
+	guard := &notchTopmostGuard{hwnd: w.NativeHandle()}
+	w.OnShow(guard.start)
+	w.OnHide(guard.stop)
+	w.OnClosed(guard.close)
+	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { guard.close() })
 	return w
 }
 func nudgeNotch(w *mygo.Window, width, height int) {

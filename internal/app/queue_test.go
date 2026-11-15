@@ -129,7 +129,7 @@ func TestQueueDragReorders(t *testing.T) {
 				want = []int64{1, 4, 2, 3, 5}
 			case "current":
 				from, target = 1, 4
-				want = []int64{2, 3, 4, 1, 5}
+				want = []int64{1, 2, 3, 4, 5}
 			case "last":
 				from, target = 2, 5
 				want = []int64{1, 3, 4, 5, 2}

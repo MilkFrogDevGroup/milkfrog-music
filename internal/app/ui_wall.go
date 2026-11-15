@@ -188,8 +188,8 @@ func (a *app) wall(c *ui.Context, y, w, h, top, foot, frost float32) {
 	queue := pl.Queue()
 	l := layWall(len(queue), w, h, top, foot)
 	playing := -1
-	if order, at := pl.PlayOrder(); at >= 0 && at < len(order) {
-		playing = order[at]
+	if tr := pl.Current(); tr != nil && len(queue) > 0 {
+		playing = 0 // the player keeps its current occurrence at the queue head
 	}
 	// Shown, the wall brings the song playing to its middle; after, it
 	// glides to the next as little as shows it, unless held.

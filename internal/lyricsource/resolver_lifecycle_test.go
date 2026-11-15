@@ -87,3 +87,23 @@ func TestResolverCacheBoundAndIdentity(t *testing.T) {
 		t.Fatalf("distinct metadata aliased: calls=%d", f.calls)
 	}
 }
+
+// A temporarily missing QQ translation must not be pinned in the session cache.
+func TestResolverRetriesPartialQQResult(t *testing.T) {
+	qq := &fakeProvider{result: Result{Lines: []lyrics.Line{{Text: "original"}}}}
+	r := &Resolver{Providers: map[string]Provider{QQMusic: qq}}
+	m := Metadata{ID: 123, Title: "track"}
+	if _, err := r.Resolve(context.Background(), m, []string{QQMusic}); err != nil {
+		t.Fatal(err)
+	}
+	qq.result = Result{Lines: []lyrics.Line{{Text: "original", Translation: "translated"}}}
+	for range 2 {
+		got, err := r.Resolve(context.Background(), m, []string{QQMusic})
+		if err != nil || !hasTranslation(got.Lines) {
+			t.Fatalf("translation did not recover: %+v %v", got, err)
+		}
+	}
+	if qq.calls != 2 {
+		t.Fatalf("complete result not cached: calls=%d", qq.calls)
+	}
+}
