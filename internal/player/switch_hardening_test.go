@@ -71,7 +71,7 @@ func TestManualLoadFailureKeepsTarget(t *testing.T) {
 				if p.track.ID != target || p.queueIDs[0] != entry || !reflect.DeepEqual(p.queueIDs, order) || len(p.history) != history {
 					t.Fatalf("failed selection jumped: target=%d actual=%d queue=%v", target, p.track.ID, p.queueIDs)
 				}
-				if p.playing || p.err == "" || requests.Load() != 1 {
+				if p.playing || p.err == "" || requests.Load() != 3 {
 					t.Fatalf("failure state playing=%t err=%q requests=%d", p.playing, p.err, requests.Load())
 				}
 			})

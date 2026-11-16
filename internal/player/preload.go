@@ -69,9 +69,10 @@ func (p *Player) RefreshPreparation() {
 	loudLog("preload queued track=%d quality=%s (after current download)", t.ID, key.quality)
 }
 func (p *Player) prepareSource(t netease.Track, key preparationKey, gate *download) *preparedSource {
+	lookup := snapshotSourceLookup()
 	return newPreparedSource(gate, t.Duration, key.normalize, p.Loudness, func(ctx context.Context) (*netease.Stream, stream, error) {
 		loudLog("opening track=%d quality=%s", t.ID, key.quality)
-		return p.openOptionsContext(ctx, t, key.quality, key.unlock, key.youtube)
+		return p.openSourceContext(ctx, t, key.quality, key.unlock, key.youtube, lookup)
 	})
 }
 

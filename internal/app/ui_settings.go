@@ -7,8 +7,6 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-
-	"netease-music-mygo/internal/unlock"
 )
 
 // openSettings shows the settings window, opening it the first time.
@@ -45,7 +43,7 @@ func (a *app) openSettings() {
 // changed applies the settings everywhere and keeps them.
 func (a *app) changed() {
 	a.settings.save()
-	unlock.SetToolDir(a.settings.ToolDir)
+	a.configureSourceTools()
 	a.settings.applyAppearance()
 	if a.notch != nil {
 		a.notch.setEnabled(a.settings.Notch)
@@ -56,14 +54,11 @@ func (a *app) changed() {
 // youtubeHint says whether yt-dlp and ffmpeg are ready for the YouTube
 // source, and where they are.
 func youtubeHint() string {
-	bin := unlock.YtDlpPath()
-	if bin == "" {
-		return "未检测到 yt-dlp：安装后重启，或设置 YTDLP_PATH；酷我找不到时用 YouTube 补源"
+	t := detectSourceTools()
+	if len(t.Missing()) > 0 {
+		return "酷我找不到时用 YouTube 补源；请在下方检测或安装缺失工具"
 	}
-	if unlock.FfmpegPath() == "" {
-		return "已找到 " + bin + "，但未检测到 ffmpeg：转成 MP3 需要它"
-	}
-	return "酷我找不到时，用 yt-dlp 搜索 YouTube 并转成 MP3；已找到 " + bin
+	return "工具已就绪；酷我找不到时，搜索 YouTube 并转换为 MP3"
 }
 
 type lyricSourceDrag struct{ id string }
@@ -229,11 +224,12 @@ func (a *app) settingsView(c *ui.Context) {
 					a.changed()
 				}
 			})
-			row("音源工具目录", "yt-dlp 与 ffmpeg 所在目录；留空自动查找 PATH、Nix、Homebrew、MacPorts、pip、winget、Scoop 与 Chocolatey", func() {
+			row("音源工具目录", "系统未找到工具时，再从此目录查找 yt-dlp、FFmpeg、ffprobe 与 Deno / Node", func() {
 				if ui.TextInput(c.Key("tool-dir"), &s.ToolDir).Placeholder("自动查找").Label("音源工具目录").Width(200).Changed() {
 					a.changed()
 				}
 			})
+			a.sourceToolsView(c, p)
 			row("间奏时显示热评", "前奏、间奏与尾奏时，歌词处换成这首歌的热门评论", func() {
 				if ui.Switch(c.Key("hot-comments"), &s.HotComments).Label("间奏时显示热评").Changed() {
 					a.changed()

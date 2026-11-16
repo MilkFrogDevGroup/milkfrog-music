@@ -11,7 +11,6 @@ import (
 	"netease-music-mygo/internal/lyricsource"
 	"netease-music-mygo/internal/netease"
 	"netease-music-mygo/internal/player"
-	"netease-music-mygo/internal/unlock"
 )
 
 type pageKind int
@@ -146,6 +145,7 @@ type app struct {
 
 	settings    settings
 	settingsWin *mygo.Window
+	sourceTools sourceToolsState
 	cacheUsed   int64 // the bytes the song cache takes, -1 until measured
 	updates     bool  // the update plugin is used (useUpdater)
 
@@ -223,7 +223,7 @@ func Run() error {
 	mygo.App.WhenReady(func() {
 		a.settings = loadSettings()
 		a.settings.applyAppearance()
-		unlock.SetToolDir(a.settings.ToolDir)
+		a.configureSourceTools()
 		a.npPane = a.lyricsPaneChosen()
 		// Before the window: on Windows it lays out its content as it is
 		// made, and the view asks the player what plays.
@@ -296,6 +296,7 @@ func Run() error {
 	})
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
+		a.cancelSourceToolsInstall()
 		if a.notch != nil && a.notch.unwatch != nil {
 			a.notch.unwatch()
 			a.notch.unwatch = nil

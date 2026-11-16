@@ -270,6 +270,7 @@ func TestQueueMoveWhileLoadingFailure(t *testing.T) {
 	p.repeat = RepeatOne
 	originalURL, cover, lyrics := songURL, fetchCover, fetchLyrics
 	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
 	var fetched sync.WaitGroup
 	fetched.Add(4) // two cover/lyrics pairs: the failed song and its successor
 	fetchCover = func(string) ([]byte, error) { defer fetched.Done(); return nil, errors.New("none") }
@@ -279,7 +280,7 @@ func TestQueueMoveWhileLoadingFailure(t *testing.T) {
 	}
 	songURL = func(ctx context.Context, id int64, level string) (*netease.Stream, error) {
 		if id == 1 {
-			close(entered)
+			once.Do(func() { close(entered) })
 			<-release
 			return nil, netease.ErrUnavailable
 		}

@@ -34,6 +34,24 @@ type SongURLRetryError struct {
 func (e *SongURLRetryError) Error() string { return e.Err.Error() }
 func (e *SongURLRetryError) Unwrap() error { return e.Err }
 
+// SongURLOnceContext makes one two-second request. Playback owns cross-source
+// retries, so a temporary refusal must yield to the other sources immediately.
+func SongURLOnceContext(ctx context.Context, id int64, level string) (*Stream, error) {
+	requestCtx, stop := context.WithTimeout(ctx, 2*time.Second)
+	defer stop()
+	if err := requestCtx.Err(); err != nil {
+		return nil, err
+	}
+	info, err := songURLAttempt(requestCtx, id, level)
+	if requestCtx.Err() != nil {
+		return nil, requestCtx.Err()
+	}
+	if err == nil {
+		info.URLAttempts = 1
+	}
+	return info, err
+}
+
 // SongURLContext makes at most five attempts for the same song. Each request
 // has two seconds to respond; a timed-out request is canceled before retrying.
 // Caller cancellation stops all retries. Permissions, previews and unsupported

@@ -43,25 +43,25 @@ func TestParseYtDlp(t *testing.T) {
 	}
 }
 
-// A tools folder set in the settings is looked in first, and looked in
-// again once it changes.
+// Configured tools fill gaps but never replace an existing system installation.
 func TestToolDir(t *testing.T) {
 	dir := t.TempDir()
-	for _, name := range []string{"yt-dlp", "yt-dlp.exe", "ffmpeg", "ffmpeg.exe"} {
-		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+	for _, name := range []string{"yt-dlp.exe", "ffmpeg.exe", "ffprobe.exe", "deno.exe"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	SetToolDir(dir)
-	defer SetToolDir("")
-	if got := YtDlpPath(); got != filepath.Join(dir, "yt-dlp") {
-		t.Errorf("yt-dlp at %q", got)
+	system := func(name, _ string) string {
+		if name == "ffmpeg" || name == "node" {
+			return "system-" + name
+		}
+		return ""
 	}
-	if got := FfmpegPath(); got != filepath.Join(dir, "ffmpeg") {
-		t.Errorf("ffmpeg at %q", got)
+	got := detectTools(system, dir, "")
+	if got.YtDlp != filepath.Join(dir, "yt-dlp.exe") || got.FFmpeg != "system-ffmpeg" || got.Runtime != "system-node" {
+		t.Fatalf("wrong discovery order: %+v", got)
 	}
-	SetToolDir("")
-	if got := YtDlpPath(); got == filepath.Join(dir, "yt-dlp") {
-		t.Errorf("still the old folder: %q", got)
+	if len(got.Missing()) != 0 {
+		t.Fatalf("configured tools not discovered: %+v", got)
 	}
 }

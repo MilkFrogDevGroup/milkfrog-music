@@ -190,3 +190,58 @@ func TestSongURLNetworkRetry(t *testing.T) {
 		}
 	})
 }
+
+// A playback turn performs exactly one request, even for timeout, risk refusal, or unavailable audio.
+func TestSongURLOnceDoesNotRetry(t *testing.T) {
+	for _, mode := range []string{"timeout", "temporary", "unavailable", "success", "canceled", "late-success"} {
+		t.Run(mode, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				calls := 0
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				mockLyricsHTTP(t, func(r *http.Request) (*http.Response, error) {
+					calls++
+					switch mode {
+					case "timeout":
+						<-r.Context().Done()
+						return nil, r.Context().Err()
+					case "temporary":
+						return lyricResponse(200, `{"code":-460}`), nil
+					case "unavailable":
+						return lyricResponse(200, `{"code":200,"data":[]}`), nil
+					case "late-success":
+						cancel()
+					}
+					return lyricResponse(200, `{"code":200,"data":[{"url":"https://example.invalid/audio.mp3","type":"mp3","level":"exhigh"}]}`), nil
+				})
+				if mode == "canceled" {
+					cancel()
+				}
+				start := time.Now()
+				info, err := SongURLOnceContext(ctx, 1, "exhigh")
+				if mode == "canceled" {
+					if calls != 0 || !errors.Is(err, context.Canceled) {
+						t.Fatalf("calls=%d err=%T", calls, err)
+					}
+					return
+				}
+				if calls != 1 {
+					t.Fatalf("nested retries: %d", calls)
+				}
+				if mode == "success" {
+					if err != nil || info == nil || info.URLAttempts != 1 {
+						t.Fatalf("info=%v err=%T", info, err)
+					}
+				} else if info != nil || err == nil {
+					t.Fatal("published failed request")
+				}
+				if mode == "timeout" && (!errors.Is(err, context.DeadlineExceeded) || time.Since(start) != 2*time.Second) {
+					t.Fatalf("elapsed=%v err=%T", time.Since(start), err)
+				}
+				if mode == "late-success" && !errors.Is(err, context.Canceled) {
+					t.Fatal("late success won cancellation")
+				}
+			})
+		})
+	}
+}
