@@ -1,0 +1,311 @@
+package player
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"netease-music-mygo/internal/netease"
+	"netease-music-mygo/internal/unlock"
+)
+
+func stubSourceOrder(t *testing.T) {
+	t.Helper()
+	oldURL, oldFind, oldNames := songURL, findStream, sourceNames
+	t.Cleanup(func() { songURL, findStream, sourceNames = oldURL, oldFind, oldNames })
+	sourceNames = func(opts unlock.Options) []string {
+		if opts.YouTube {
+			return []string{unlock.SourceKuwo, unlock.SourceYouTube}
+		}
+		return []string{unlock.SourceKuwo}
+	}
+}
+
+// Each provider gets one turn per round, and success at any of the nine turns stops all later requests.
+func TestSourceRotationOrderAndSuccess(t *testing.T) {
+	for success := 0; success <= 9; success++ {
+		t.Run(fmt.Sprint(success), func(t *testing.T) {
+			stubSourceOrder(t)
+			var calls []string
+			visit := func(name string) bool { calls = append(calls, name); return success != 0 && len(calls) == success }
+			songURL = func(_ context.Context, id int64, level string) (*netease.Stream, error) {
+				if id != 42 || level != "exhigh" {
+					t.Fatal("changed target")
+				}
+				if visit("netease") {
+					return &netease.Stream{URL: "audio"}, nil
+				}
+				return nil, &netease.SongURLStatusError{Code: -460}
+			}
+			findStream = func(_ context.Context, q unlock.Query, level string, opts unlock.Options) (*unlock.Stream, error) {
+				if q.Name != "Song" || !reflect.DeepEqual(q.Artists, []string{"Artist"}) || q.Duration != 10*time.Second || level != "exhigh" {
+					t.Fatal("changed match identity")
+				}
+				if visit(opts.Source) {
+					return &unlock.Stream{URL: "audio"}, nil
+				}
+				return nil, unlock.ErrNotFound
+			}
+			p := &Player{}
+			info, err := p.resolveSource(context.Background(), netease.Track{ID: 42, Name: "Song", Artists: []netease.Artist{{Name: "Artist"}}, Duration: 10000}, "exhigh", true, true, 1)
+			want := []string{"netease", "kuwo", "youtube", "netease", "kuwo", "youtube", "netease", "kuwo", "youtube"}
+			if success != 0 {
+				want = want[:success]
+			}
+			if !reflect.DeepEqual(calls, want) || (err == nil) != (success != 0) || (info != nil) != (success != 0) {
+				t.Fatalf("calls=%v info=%v err=%T", calls, info, err)
+			}
+			if success != 0 && want[len(want)-1] == "netease" && info.URLAttempts != (success+2)/3 {
+				t.Fatal("wrong primary attempt count")
+			}
+			if success == 0 {
+				var status *netease.SongURLStatusError
+				var retry *netease.SongURLRetryError
+				if !errors.As(err, &status) || status.Code != -460 || !errors.As(err, &retry) || retry.Attempts != 3 || errors.Is(err, unlock.ErrNotFound) {
+					t.Fatal("temporary failures may not skip the target")
+				}
+			}
+		})
+	}
+}
+
+// Disabled fallbacks, unavailable tools and paid radio programs never invoke an inapplicable source.
+func TestSourceRotationSkipsDisabled(t *testing.T) {
+	for _, mode := range []string{"unlock-off", "youtube-off", "tools-missing", "radio"} {
+		t.Run(mode, func(t *testing.T) {
+			stubSourceOrder(t)
+			if mode == "tools-missing" {
+				sourceNames = func(unlock.Options) []string { return []string{unlock.SourceKuwo} }
+			}
+			var calls []string
+			songURL = func(context.Context, int64, string) (*netease.Stream, error) {
+				calls = append(calls, "netease")
+				return nil, netease.ErrUnavailable
+			}
+			findStream = func(_ context.Context, _ unlock.Query, _ string, opts unlock.Options) (*unlock.Stream, error) {
+				calls = append(calls, opts.Source)
+				return nil, unlock.ErrNotFound
+			}
+			tr := netease.Track{ID: 1}
+			if mode == "radio" {
+				tr.ProgramID = 9
+			}
+			p := &Player{}
+			_, err := p.resolveSource(context.Background(), tr, "exhigh", mode != "unlock-off", mode != "youtube-off", 1)
+			want := []string{"netease", "netease", "netease"}
+			if mode == "youtube-off" || mode == "tools-missing" {
+				want = []string{"netease", "kuwo", "netease", "kuwo", "netease", "kuwo"}
+			}
+			wantErr := netease.ErrUnavailable
+			if mode == "youtube-off" || mode == "tools-missing" {
+				wantErr = unlock.ErrNotFound
+			}
+			if !reflect.DeepEqual(calls, want) || !errors.Is(err, wantErr) {
+				t.Fatalf("calls=%v err=%T", calls, err)
+			}
+		})
+	}
+}
+
+// Canceling any provider stops rotation immediately, and late files are discarded instead of reaching playback.
+func TestSourceRotationCancellation(t *testing.T) {
+	for _, target := range []string{"netease", "kuwo", "youtube"} {
+		t.Run(target, func(t *testing.T) {
+			stubSourceOrder(t)
+			path := filepath.Join(t.TempDir(), "late.mp3")
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				entered := make(chan struct{})
+				var calls []string
+				visit := func(name string) bool {
+					calls = append(calls, name)
+					if name != target {
+						return false
+					}
+					close(entered)
+					<-ctx.Done()
+					if err := os.WriteFile(path, []byte("late"), 0600); err != nil {
+						t.Error(err)
+					}
+					return true
+				}
+				songURL = func(context.Context, int64, string) (*netease.Stream, error) {
+					if visit("netease") {
+						return &netease.Stream{Path: path}, nil
+					}
+					return nil, netease.ErrUnavailable
+				}
+				findStream = func(_ context.Context, _ unlock.Query, _ string, opts unlock.Options) (*unlock.Stream, error) {
+					if visit(opts.Source) {
+						return &unlock.Stream{Path: path}, nil
+					}
+					return nil, unlock.ErrNotFound
+				}
+				done := make(chan error, 1)
+				go func() {
+					_, err := (&Player{}).resolveSource(ctx, netease.Track{ID: 1}, "exhigh", true, true, 1)
+					done <- err
+				}()
+				<-entered
+				cancel()
+				if err := <-done; !errors.Is(err, context.Canceled) {
+					t.Fatalf("err=%T", err)
+				}
+				if calls[len(calls)-1] != target || len(calls) > 3 {
+					t.Fatalf("continued after cancellation: %v", calls)
+				}
+				if _, err := os.Stat(path); !os.IsNotExist(err) {
+					t.Fatal("late source file leaked")
+				}
+			})
+		})
+	}
+}
+
+// A primary timeout yields to Kuwo, whose separate budget is not limited to two seconds.
+func TestSourceRotationIndependentBudget(t *testing.T) {
+	stubSourceOrder(t)
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		songURL = func(parent context.Context, _ int64, _ string) (*netease.Stream, error) {
+			one, stop := context.WithTimeout(parent, 2*time.Second)
+			defer stop()
+			<-one.Done()
+			return nil, one.Err()
+		}
+		var calls []string
+		findStream = func(parent context.Context, _ unlock.Query, _ string, opts unlock.Options) (*unlock.Stream, error) {
+			calls = append(calls, opts.Source)
+			if parent != ctx {
+				t.Fatal("provider did not inherit playback context")
+			}
+			time.Sleep(3 * time.Second)
+			return &unlock.Stream{URL: "audio"}, parent.Err()
+		}
+		start := time.Now()
+		info, err := (&Player{}).resolveSource(ctx, netease.Track{ID: 1}, "exhigh", true, true, 1)
+		if err != nil || info == nil || time.Since(start) != 5*time.Second || !reflect.DeepEqual(calls, []string{"kuwo"}) {
+			t.Fatalf("calls=%v elapsed=%v err=%T", calls, time.Since(start), err)
+		}
+	})
+}
+
+// A malformed successful response is still a failed lookup, not permission to stop the fallback chain.
+func TestSourceRotationRejectsEmptySuccess(t *testing.T) {
+	stubSourceOrder(t)
+	songURL = func(context.Context, int64, string) (*netease.Stream, error) { return nil, nil }
+	var calls []string
+	findStream = func(_ context.Context, _ unlock.Query, _ string, opts unlock.Options) (*unlock.Stream, error) {
+		calls = append(calls, opts.Source)
+		if opts.Source == unlock.SourceKuwo {
+			return &unlock.Stream{}, nil
+		}
+		return &unlock.Stream{URL: "audio"}, nil
+	}
+	info, err := (&Player{}).resolveSource(context.Background(), netease.Track{ID: 1}, "exhigh", true, true, 1)
+	if err != nil || info == nil || !reflect.DeepEqual(calls, []string{"kuwo", "youtube"}) {
+		t.Fatalf("calls=%v err=%T", calls, err)
+	}
+}
+
+// Transient primary failures now reach another source and its audio decoder, rather than stopping before fallback.
+func TestOpenTemporaryFailureFallsBack(t *testing.T) {
+	p, _, _ := preloadFixture(t)
+	stubSourceOrder(t)
+	playable := songURL
+	songURL = func(context.Context, int64, string) (*netease.Stream, error) {
+		return nil, &netease.SongURLStatusError{Code: -460}
+	}
+	var calls []string
+	findStream = func(ctx context.Context, _ unlock.Query, level string, opts unlock.Options) (*unlock.Stream, error) {
+		calls = append(calls, opts.Source)
+		if opts.Source == unlock.SourceKuwo {
+			return nil, errors.New("test unavailable network")
+		}
+		info, err := playable(ctx, 99, level)
+		if err != nil {
+			return nil, err
+		}
+		return &unlock.Stream{URL: info.URL, Type: info.Type, Level: info.Level, Size: info.Size}, nil
+	}
+	_, s, err := p.openOptionsContext(context.Background(), netease.Track{ID: 99, Duration: 5000}, "exhigh", true, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if !reflect.DeepEqual(calls, []string{"kuwo", "youtube"}) {
+		t.Fatalf("calls=%v", calls)
+	}
+	buf := make([]float32, 128)
+	if n, err := s.Read(buf); n == 0 || err != nil {
+		t.Fatalf("fallback audio unavailable: %d %v", n, err)
+	}
+}
+
+// Replacing an obsolete preparation cancels an in-flight fallback, not merely the NetEase request.
+func TestAbandonedFallbackCancelsLookup(t *testing.T) {
+	p, _, _ := preloadFixture(t)
+	stubSourceOrder(t)
+	p.Normalize = func() bool { return false }
+	p.Unlock = func() bool { return true }
+	p.YouTube = func() bool { return true }
+	entered, stopped := make(chan struct{}), make(chan struct{})
+	songURL = func(context.Context, int64, string) (*netease.Stream, error) { return nil, netease.ErrUnavailable }
+	findStream = func(ctx context.Context, _ unlock.Query, _ string, opts unlock.Options) (*unlock.Stream, error) {
+		if opts.Source == unlock.SourceKuwo {
+			return nil, unlock.ErrNotFound
+		}
+		if opts.Source != unlock.SourceYouTube {
+			t.Error("wrong fallback after Kuwo")
+		}
+		close(entered)
+		<-ctx.Done()
+		close(stopped)
+		return nil, ctx.Err()
+	}
+	tr := p.queue[1]
+	src := p.prepareSource(tr, p.preparationKey(tr), nil)
+	<-entered
+	src.abandon()
+	<-stopped
+	<-src.ready
+	if !errors.Is(src.err, context.Canceled) {
+		t.Fatalf("err=%T", src.err)
+	}
+}
+
+// A gated preparation retains its original lookups even when another task replaces the package test hooks.
+func TestPreparationRetainsSourceLookup(t *testing.T) {
+	stubSourceOrder(t)
+	gate := downloaded([]byte{1})
+	gate.done = false
+	defer gate.Close()
+	var calls int
+	originalFailure := errors.New("original lookup")
+	songURL = func(context.Context, int64, string) (*netease.Stream, error) {
+		calls++
+		return nil, originalFailure
+	}
+	p := &Player{}
+	track := netease.Track{ID: 1}
+	src := p.prepareSource(track, p.preparationKey(track), gate)
+	defer src.abandon()
+	songURL = func(context.Context, int64, string) (*netease.Stream, error) {
+		t.Error("preparation used a later lookup")
+		return nil, errors.New("replacement lookup")
+	}
+	src.promote()
+	<-src.ready
+	<-src.measured
+	if calls != 3 || !errors.Is(src.err, originalFailure) {
+		t.Fatalf("calls=%d err=%v", calls, src.err)
+	}
+}

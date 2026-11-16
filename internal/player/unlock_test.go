@@ -2,6 +2,7 @@ package player
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -31,7 +32,7 @@ func TestOpenUnlocksASongNetEaseLocks(t *testing.T) {
 	defer func() { songURL, findStream = oldURL, oldFind }()
 	songURL = func(context.Context, int64, string) (*netease.Stream, error) { return nil, netease.ErrUnavailable }
 	asked := 0
-	findStream = func(q unlock.Query, level string, opts unlock.Options) (*unlock.Stream, error) {
+	findStream = func(_ context.Context, q unlock.Query, level string, opts unlock.Options) (*unlock.Stream, error) {
 		asked++
 		if q.Name != "富士山下" || len(q.Artists) != 1 || q.Artists[0] != "陈奕迅" || q.Duration.Milliseconds() != 20000 {
 			t.Errorf("asked for %+v", q)
@@ -54,7 +55,7 @@ func TestOpenUnlocksASongNetEaseLocks(t *testing.T) {
 	}
 
 	p.Unlock = func() bool { return false }
-	if _, _, err := p.open(tr, "exhigh"); err != netease.ErrUnavailable {
+	if _, _, err := p.open(tr, "exhigh"); !errors.Is(err, netease.ErrUnavailable) {
 		t.Errorf("with unlocking off: %v", err)
 	}
 }
@@ -116,7 +117,7 @@ func TestOpenPlaysAFetchedFile(t *testing.T) {
 	oldURL, oldFind := songURL, findStream
 	defer func() { songURL, findStream = oldURL, oldFind }()
 	songURL = func(context.Context, int64, string) (*netease.Stream, error) { return nil, netease.ErrUnavailable }
-	findStream = func(unlock.Query, string, unlock.Options) (*unlock.Stream, error) {
+	findStream = func(context.Context, unlock.Query, string, unlock.Options) (*unlock.Stream, error) {
 		return &unlock.Stream{Path: path, Type: "mp3", Level: "exhigh", Size: int64(len(audio))}, nil
 	}
 	p := New(func(func()) {})
@@ -150,7 +151,7 @@ func TestOpenKeepsAFetchedFile(t *testing.T) {
 	defer func() { songURL, findStream = oldURL, oldFind }()
 	songURL = func(context.Context, int64, string) (*netease.Stream, error) { return nil, netease.ErrUnavailable }
 	asked := 0
-	findStream = func(unlock.Query, string, unlock.Options) (*unlock.Stream, error) {
+	findStream = func(context.Context, unlock.Query, string, unlock.Options) (*unlock.Stream, error) {
 		asked++
 		return &unlock.Stream{Path: path, Type: "mp3", Level: "exhigh", Size: int64(len(audio))}, nil
 	}

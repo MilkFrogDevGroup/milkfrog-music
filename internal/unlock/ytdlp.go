@@ -46,7 +46,7 @@ func (y ytDlp) search(ctx context.Context, q Query) ([]candidate, error) {
 	if y.bin == "" {
 		return nil, ErrNotFound
 	}
-	cmd := exec.CommandContext(ctx, y.bin,
+	cmd := youtubeCommand(ctx, y.bin,
 		"--flat-playlist", "--dump-json", "--no-warnings", "--ignore-errors",
 		fmt.Sprintf("ytsearch%d:%s", ytDlpSearchLimit, q.keyword()),
 	)
@@ -54,7 +54,10 @@ func (y ytDlp) search(ctx context.Context, q Query) ([]candidate, error) {
 	var out, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &stderr
 	// Some entries may fail; the others are still worth having.
-	_ = cmd.Run()
+	runErr := cmd.Run()
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 
 	var found []candidate
 	seen := make(map[string]bool)
@@ -81,6 +84,9 @@ func (y ytDlp) search(ctx context.Context, q Query) ([]candidate, error) {
 			duration: time.Duration(e.Duration * float64(time.Second)),
 			score:    score,
 		})
+	}
+	if len(found) == 0 && runErr != nil {
+		return nil, fmt.Errorf("unlock: yt-dlp search: %w", runErr)
 	}
 	return found, nil
 }
@@ -164,11 +170,11 @@ func (y ytDlp) stream(ctx context.Context, c candidate, lossless bool) (*Stream,
 		"--no-playlist", "--no-warnings", "--quiet",
 		"-o", filepath.Join(dir, name+".%(ext)s"),
 	}
-	if y.ffmpeg != "" {
+	if t := DetectTools(); y.ffmpeg != "" && (t.FFprobe == "" || filepath.Dir(t.FFprobe) == filepath.Dir(y.ffmpeg)) {
 		args = append([]string{"--ffmpeg-location", y.ffmpeg}, args...)
 	}
 	args = append(args, c.id)
-	cmd := exec.CommandContext(ctx, y.bin, args...)
+	cmd := youtubeCommand(ctx, y.bin, args...)
 	cmd.Env = toolEnv(y.bin, y.ffmpeg)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -190,59 +196,101 @@ func (y ytDlp) stream(ctx context.Context, c candidate, lossless bool) (*Stream,
 
 var ytSeq atomic.Uint64
 
-var (
-	toolMu       sync.Mutex
-	toolDir      string
-	ytDlpBin     string
-	ytDlpCached  bool
-	ffmpegBin    string
-	ffmpegCached bool
-)
-
-// SetToolDir says where yt-dlp and ffmpeg are, as the settings say: a
-// folder holding both, looked in before the usual places. An empty dir
-// goes back to looking for them.
-func SetToolDir(dir string) {
-	toolMu.Lock()
-	toolDir = dir
-	ytDlpCached, ffmpegCached = false, false
-	toolMu.Unlock()
+// ToolPaths records the tools actually selected, not merely ones installed by MyGo.
+type ToolPaths struct {
+	YtDlp, FFmpeg, FFprobe string
+	Runtime, RuntimeName   string
 }
 
-// YtDlpPath is where yt-dlp is, or "" if it is not installed: in the
-// tools' folder, on the PATH, or where Nix, Homebrew, MacPorts, pip,
-// winget, Scoop and Chocolatey put it.
-func YtDlpPath() string {
-	toolMu.Lock()
-	defer toolMu.Unlock()
-	if !ytDlpCached {
-		ytDlpBin, ytDlpCached = findTool(toolDir, "yt-dlp", "YTDLP_PATH"), true
-	}
-	return ytDlpBin
-}
-
-// FfmpegPath is where ffmpeg is, or "" if it is not installed: yt-dlp
-// needs it to make the mp3.
-func FfmpegPath() string {
-	toolMu.Lock()
-	defer toolMu.Unlock()
-	if !ffmpegCached {
-		ffmpegBin, ffmpegCached = findTool(toolDir, "ffmpeg", "FFMPEG_PATH"), true
-	}
-	return ffmpegBin
-}
-
-// findTool looks in dir, then where env says, on the PATH, and where the
-// package managers of each system put a tool: a window opened from the
-// Dock has few folders.
-func findTool(dir, name, env string) string {
-	if dir != "" {
-		for _, path := range []string{filepath.Join(dir, name), filepath.Join(dir, name+".exe")} {
-			if fileExists(path) {
-				return path
-			}
+func (t ToolPaths) Missing() []string {
+	var missing []string
+	for _, tool := range []struct{ name, path string }{{"yt-dlp", t.YtDlp}, {"ffmpeg", t.FFmpeg}, {"ffprobe", t.FFprobe}, {"JavaScript 运行时", t.Runtime}} {
+		if tool.path == "" {
+			missing = append(missing, tool.name)
 		}
 	}
+	return missing
+}
+
+var (
+	toolMu                  sync.Mutex
+	toolDir, managedToolDir string
+	toolsCached             bool
+	cachedTools             ToolPaths
+)
+
+// SetToolDir configures a fallback after the system's existing installations.
+func SetToolDir(dir string) {
+	toolMu.Lock()
+	defer toolMu.Unlock()
+	toolDir, toolsCached = dir, false
+}
+
+// SetManagedToolDir registers MyGo's private online-install directory.
+func SetManagedToolDir(dir string) {
+	toolMu.Lock()
+	defer toolMu.Unlock()
+	managedToolDir, toolsCached = dir, false
+}
+
+// DetectTools always prefers system tools, then the configured directory, then
+// MyGo's private installation. No probing process or network request is started.
+func DetectTools() ToolPaths {
+	toolMu.Lock()
+	defer toolMu.Unlock()
+	if !toolsCached {
+		cachedTools = detectTools(findSystemTool, toolDir, managedToolDir)
+		toolsCached = true
+	}
+	return cachedTools
+}
+
+func detectTools(system func(string, string) string, configured, managed string) ToolPaths {
+	find := func(name, env string) string {
+		if path := system(name, env); path != "" {
+			return path
+		}
+		if path := toolInDir(configured, name); path != "" {
+			return path
+		}
+		return managedToolPath(managed, name)
+	}
+	t := ToolPaths{YtDlp: find("yt-dlp", "YTDLP_PATH"), FFmpeg: find("ffmpeg", "FFMPEG_PATH"), FFprobe: find("ffprobe", "FFPROBE_PATH")}
+	// Any existing supported system runtime wins over a private runtime.
+	for _, name := range []string{"deno", "node"} {
+		if path := system(name, strings.ToUpper(name)+"_PATH"); path != "" {
+			t.Runtime, t.RuntimeName = path, name
+			return t
+		}
+	}
+	for _, name := range []string{"deno", "node"} {
+		if path := toolInDir(configured, name); path != "" {
+			t.Runtime, t.RuntimeName = path, name
+			return t
+		}
+	}
+	if path := managedToolPath(managed, "deno"); path != "" {
+		t.Runtime, t.RuntimeName = path, "deno"
+	}
+	return t
+}
+
+func YtDlpPath() string  { return DetectTools().YtDlp }
+func FfmpegPath() string { return DetectTools().FFmpeg }
+
+func toolInDir(dir, name string) string {
+	if dir == "" {
+		return ""
+	}
+	for _, path := range []string{filepath.Join(dir, name), filepath.Join(dir, name+".exe")} {
+		if fileExists(path) {
+			return path
+		}
+	}
+	return ""
+}
+
+func findSystemTool(name, env string) string {
 	if path := os.Getenv(env); path != "" && fileExists(path) {
 		return path
 	}
@@ -257,12 +305,28 @@ func findTool(dir, name, env string) string {
 	return ""
 }
 
+// youtubeCommand explicitly enables the detected JS runtime and ignores user
+// yt-dlp configuration, so it cannot change MyGo's output paths or format.
+func youtubeCommand(ctx context.Context, bin string, args ...string) *exec.Cmd {
+	options := []string{"--ignore-config", "--no-plugin-dirs"}
+	if t := DetectTools(); t.Runtime != "" {
+		options = append(options, "--js-runtimes", t.RuntimeName+":"+t.Runtime)
+	}
+	cmd := exec.CommandContext(ctx, bin, append(options, args...)...)
+	hideToolWindow(cmd)
+	// A killed downloader's child may briefly hold stderr open. Do not let it
+	// prevent cancellation from returning to the playback task.
+	cmd.WaitDelay = time.Second
+	return cmd
+}
+
 func toolCandidates(name string) []string {
 	var paths []string
 	if home, err := os.UserHomeDir(); err == nil {
 		paths = append(paths,
 			filepath.Join(home, ".nix-profile/bin", name),
 			filepath.Join(home, ".local/bin", name),
+			filepath.Join(home, ".deno/bin", name),
 			filepath.Join(home, "bin", name),
 			filepath.Join(home, ".linuxbrew/bin", name),
 			filepath.Join(home, ".pyenv/shims", name),
@@ -343,6 +407,9 @@ func toolEnv(bin, ffmpeg string) []string {
 	}
 	if ffmpeg != "" {
 		dirs = append(dirs, filepath.Dir(ffmpeg))
+	}
+	if t := DetectTools(); t.FFprobe != "" {
+		dirs = append(dirs, filepath.Dir(t.FFprobe))
 	}
 	dirs = append(dirs,
 		"/run/current-system/sw/bin",

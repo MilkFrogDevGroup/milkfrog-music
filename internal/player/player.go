@@ -21,11 +21,11 @@ import (
 	"netease-music-mygo/internal/unlock"
 )
 
-// songURL and findStream are netease.SongURLContext and unlock.Find, which tests
+// songURL and findStream are netease.SongURLOnceContext and unlock.FindContext, which tests
 // replace with fakes.
 var (
-	songURL     = netease.SongURLContext
-	findStream  = unlock.Find
+	songURL     = netease.SongURLOnceContext
+	findStream  = unlock.FindContext
 	fetchCover  = netease.Fetch
 	fetchLyrics = netease.Lyrics
 )
@@ -1085,7 +1085,7 @@ func (p *Player) loadWith(at, skipped int, play bool, from time.Duration, manual
 				p.err = "这首歌加载失败，请重试（启用 NM_QUEUE 可记录诊断）"
 				switch {
 				case isSongURLTemporary(err):
-					p.err = "网易云音源请求暂时失败，已重试，请稍后重试"
+					p.err = "音源请求暂时失败，已重试，请稍后重试"
 				case errors.Is(err, unlock.ErrNotFound):
 					p.err = "这首歌暂时找不到可播放的音源"
 				case errors.Is(err, netease.ErrUnavailable):
@@ -1177,6 +1177,10 @@ func (p *Player) openOptions(t netease.Track, level string, unlockEnabled, youtu
 	return p.openOptionsContext(context.Background(), t, level, unlockEnabled, youtube)
 }
 func (p *Player) openOptionsContext(ctx context.Context, t netease.Track, level string, unlockEnabled, youtube bool) (*netease.Stream, stream, error) {
+	return p.openSourceContext(ctx, t, level, unlockEnabled, youtube, snapshotSourceLookup())
+}
+
+func (p *Player) openSourceContext(ctx context.Context, t netease.Track, level string, unlockEnabled, youtube bool, lookup sourceLookup) (*netease.Stream, stream, error) {
 	op := playbackOperation.Add(1)
 	started := time.Now()
 	stage := func(name string, err error) {
@@ -1188,17 +1192,13 @@ func (p *Player) openOptionsContext(ctx context.Context, t netease.Track, level 
 	} else {
 		stage("cache-miss", nil)
 		var err error
-		info, err = songURL(ctx, t.ID, level)
-		stage("song-url", err)
+		info, err = lookup.resolve(ctx, p, t, level, unlockEnabled, youtube, op)
+		stage("source-resolve", err)
 		if err == nil {
 			err = ctx.Err()
 		}
 		if err == nil && info != nil {
 			playbackLog("source op=%d track=%d stage=source-ready attempts=%d", op, t.ID, info.URLAttempts)
-		}
-		if err != nil && errors.Is(err, netease.ErrUnavailable) && t.ProgramID == 0 && unlockEnabled {
-			info, err = p.unlockedOptions(t, level, youtube)
-			stage("unlock", err)
 		}
 		if err != nil {
 			if err == netease.ErrUnavailable || err == unlock.ErrNotFound {
@@ -1249,26 +1249,6 @@ func (p *Player) openOptionsContext(ctx context.Context, t netease.Track, level 
 	stage("decoder-ready", nil)
 	playbackLog("source op=%d track=%d rate=%d channels=%d frames=%d", op, t.ID, s.SampleRate(), s.Channels(), s.Len())
 	return info, s, nil
-}
-
-// unlocked asks another platform where t streams, as NetEase won't.
-func (p *Player) unlocked(t netease.Track, level string) (*netease.Stream, error) {
-	return p.unlockedOptions(t, level, p.YouTube != nil && p.YouTube())
-}
-func (p *Player) unlockedOptions(t netease.Track, level string, youtube bool) (*netease.Stream, error) {
-	artists := make([]string, len(t.Artists))
-	for i, a := range t.Artists {
-		artists[i] = a.Name
-	}
-	opts := unlock.Options{Dir: p.Cache.Dir()}
-	opts.YouTube = youtube
-	st, err := findStream(unlock.Query{
-		Name: t.Name, Artists: artists, Duration: t.Length(),
-	}, level, opts)
-	if err != nil {
-		return nil, err
-	}
-	return &netease.Stream{URL: st.URL, Path: st.Path, Size: st.Size, Type: st.Type, Level: st.Level}, nil
 }
 
 // Session is where playback was left, to pick up again.

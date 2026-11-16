@@ -42,8 +42,8 @@ type settings struct {
 	// YouTube searches YouTube with yt-dlp when the other platforms have
 	// no song, and makes an mp3 of it.
 	YouTube bool `json:"youtube"`
-	// ToolDir is where yt-dlp and ffmpeg are, if not where they usually
-	// are: empty to look for them.
+	// ToolDir supplies missing source tools after system detection, before
+	// the private online-install directory; empty uses automatic discovery.
 	ToolDir string `json:"toolDir,omitempty"`
 	// Appearance is light, dark, or system to follow the system.
 	Appearance string `json:"appearance"`

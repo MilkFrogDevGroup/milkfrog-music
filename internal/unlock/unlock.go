@@ -6,6 +6,7 @@ package unlock
 import (
 	"context"
 	"errors"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -46,6 +47,23 @@ type Options struct {
 	Dir string
 	// YouTube searches YouTube with yt-dlp, when it is installed.
 	YouTube bool
+	// Source selects one provider for the player's round-robin scheduler.
+	// Empty preserves the legacy Kuwo-then-YouTube lookup.
+	Source string
+}
+
+const (
+	SourceYouTube = "youtube"
+	SourceKuwo    = "kuwo"
+)
+
+// SourceNames lists usable fallbacks in playback order, without starting I/O.
+func SourceNames(opts Options) []string {
+	names := []string{SourceKuwo}
+	if opts.YouTube && YtDlpPath() != "" && FfmpegPath() != "" {
+		names = append(names, SourceYouTube)
+	}
+	return names
 }
 
 // candidate is a song a platform offers for a query.
@@ -67,20 +85,33 @@ type source interface {
 // there is: flac where level is lossless and the platform has it, else
 // 320k mp3. It returns ErrNotFound if none has the song.
 func Find(q Query, level string, opts Options) (*Stream, error) {
-	// Long enough for a search and a stream, short enough that a song
-	// that won't play moves on. YouTube takes longer: yt-dlp searches,
-	// downloads, and ffmpeg makes the mp3.
+	return FindContext(context.Background(), q, level, opts)
+}
+
+// FindContext shares cancellation with playback, but gives each provider its
+// own budget. In particular, NetEase's two-second deadline never reaches yt-dlp.
+func FindContext(ctx context.Context, q Query, level string, opts Options) (*Stream, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	timeout := 8 * time.Second
-	search := []source{kuwo{}}
-	if opts.YouTube {
+	var sources []source
+	switch opts.Source {
+	case "", SourceKuwo:
+		sources = append(sources, kuwo{})
+	case SourceYouTube:
+	default:
+		return nil, ErrNotFound
+	}
+	if opts.Source != SourceKuwo && opts.YouTube {
 		if bin, ffmpeg := YtDlpPath(), FfmpegPath(); bin != "" && ffmpeg != "" {
-			search = append(search, ytDlp{bin: bin, ffmpeg: ffmpeg, dir: opts.Dir})
+			sources = append(sources, ytDlp{bin: bin, ffmpeg: ffmpeg, dir: opts.Dir})
 			timeout = 60 * time.Second
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	lookupCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	return find(ctx, q, level, search)
+	return find(lookupCtx, q, level, sources)
 }
 
 func find(ctx context.Context, q Query, level string, sources []source) (*Stream, error) {
@@ -88,9 +119,22 @@ func find(ctx context.Context, q Query, level string, sources []source) (*Stream
 		return nil, ErrNotFound
 	}
 	lossless := level == "lossless" || level == "hires"
+	var failure error
 	for _, src := range sources {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		found, err := src.search(ctx, q)
-		if err != nil || len(found) == 0 {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if err != nil {
+			if !errors.Is(err, ErrNotFound) {
+				failure = err
+			}
+			continue
+		}
+		if len(found) == 0 {
 			continue
 		}
 		sort.SliceStable(found, func(i, j int) bool { return found[i].score > found[j].score })
@@ -98,14 +142,29 @@ func find(ctx context.Context, q Query, level string, sources []source) (*Stream
 		// turned out to be another song: the next may play.
 		for _, c := range found[:min(3, len(found))] {
 			if ctx.Err() != nil {
-				return nil, ErrNotFound
+				return nil, ctx.Err()
 			}
 			st, err := src.stream(ctx, c, lossless)
-			if err == nil {
+			if ctx.Err() != nil {
+				if st != nil && st.Path != "" {
+					os.Remove(st.Path)
+				}
+				return nil, ctx.Err()
+			}
+			if err == nil && st != nil {
 				st.Source = src.name()
 				return st, nil
 			}
+			if err != nil && !errors.Is(err, ErrNotFound) {
+				failure = err
+			}
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if failure != nil {
+		return nil, failure
 	}
 	return nil, ErrNotFound
 }

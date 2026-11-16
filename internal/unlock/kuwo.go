@@ -40,10 +40,15 @@ func (k kuwo) search(ctx context.Context, q Query) ([]candidate, error) {
 		keywords = append(keywords, strings.TrimSpace(q.Name+" "+q.Artists[0]))
 	}
 	var found []candidate
+	var failure error
 	seen := make(map[string]bool)
 	for _, keyword := range keywords {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		list, err := k.searchOne(ctx, keyword)
 		if err != nil {
+			failure = err
 			continue
 		}
 		for _, c := range list {
@@ -59,6 +64,9 @@ func (k kuwo) search(ctx context.Context, q Query) ([]candidate, error) {
 		if len(found) > 0 {
 			break
 		}
+	}
+	if len(found) == 0 && failure != nil {
+		return nil, failure
 	}
 	return found, nil
 }
