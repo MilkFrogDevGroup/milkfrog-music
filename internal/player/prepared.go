@@ -38,7 +38,7 @@ type preparedSource struct {
 	measureErr       error
 }
 
-func newPreparedSource(gate *download, duration int64, normalize bool, store *loudness.Store, open func() (*netease.Stream, stream, error)) *preparedSource {
+func newPreparedSource(gate *download, duration int64, normalize bool, store *loudness.Store, open func(context.Context) (*netease.Stream, stream, error)) *preparedSource {
 	ctx, cancel := context.WithCancel(context.Background())
 	measureCtx, measureCancel := context.WithCancel(ctx)
 	background, cancelBackground := context.WithCancel(ctx)
@@ -60,7 +60,7 @@ func newPreparedSource(gate *download, duration int64, normalize bool, store *lo
 		var root stream
 		err := ctx.Err()
 		if err == nil {
-			info, root, err = open()
+			info, root, err = open(ctx)
 		}
 		s.mu.Lock()
 		if s.refs == 0 {
@@ -91,6 +91,16 @@ func newPreparedSource(gate *download, duration int64, normalize bool, store *lo
 		}
 	}()
 	return s
+}
+
+// A failed preload is not a reusable source: selecting it gets a fresh attempt.
+func (s *preparedSource) failed() bool {
+	select {
+	case <-s.ready:
+		return s.err != nil
+	default:
+		return false
+	}
 }
 
 func (s *preparedSource) promote() { s.promoteOnce.Do(func() { close(s.promoted) }) }
@@ -138,7 +148,7 @@ func (s *preparedSource) lease(ctx context.Context) (*netease.Stream, stream, er
 	decoder, err := openShared(dl, s.duration)
 	if err != nil {
 		s.release()
-		return nil, nil, err
+		return nil, nil, &playbackStageError{"decoder-lease", err}
 	}
 	switch d := decoder.(type) {
 	case *mp3Stream:

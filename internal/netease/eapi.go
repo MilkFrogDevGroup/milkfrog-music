@@ -149,14 +149,14 @@ func eapiPostContext(ctx context.Context, path string, data map[string]any, out 
 }
 
 // eapiBody reads the eapi's answer to path, failing with its status and the
-// start of what it sent when it serves anything but a 200.
+// path when it serves anything but a 200. Response bodies may contain secrets.
 func eapiBody(path string, res *http.Response) ([]byte, error) {
 	body, err := io.ReadAll(res.Body)
 	if err != nil {
 		return nil, err
 	}
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("netease: %s: %s: %.200s", path, res.Status, body)
+		return nil, &HTTPStatusError{Status: res.StatusCode, path: path}
 	}
 	return body, nil
 }

@@ -13,6 +13,9 @@ import (
 // 13 MB bigger to download.
 const systemFamily = "PingFang SC, Microsoft YaHei UI, Noto Sans CJK SC, Microsoft YaHei, Segoe UI"
 
+// SystemFamily is the platform fallback list, independent of the island override.
+func SystemFamily() string { return systemFamily }
+
 // extendedFamily is the family the downloaded font is registered under, and
 // the first of the list while it is in use.
 const extendedFamily = "LXGW WenKai"

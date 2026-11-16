@@ -90,6 +90,7 @@ const (
 var mixDebug = os.Getenv("NM_MIX") != ""
 
 func mixLog(format string, args ...any) {
+	playbackLog("mix: "+format, args...)
 	if mixDebug {
 		log.Printf("mix: "+format, args...)
 	}
@@ -114,15 +115,16 @@ type mixPlan struct {
 // incoming is the song after this one, opened and waiting where a mix into
 // it begins.
 type incoming struct {
-	key    preparationKey
-	id     int64
-	at     int
-	info   *netease.Stream
-	stream stream
-	split  *split
-	st     *stretch
-	out    *audio.Player
-	from   time.Duration
+	entryID uint64 // stable occurrence, including repeated copies of one song
+	key     preparationKey
+	id      int64
+	at      int
+	info    *netease.Stream
+	stream  stream
+	split   *split
+	st      *stretch
+	out     *audio.Player
+	from    time.Duration
 }
 
 // armMix plans the mix into the next song and waits for its moment. It
@@ -302,11 +304,24 @@ func (p *Player) planMix() (mixPlan, string) {
 	}, ""
 }
 
+// mixEntry validates the immediate successor before any asynchronous mix work.
+func (p *Player) mixEntry(plan mixPlan) (uint64, bool) {
+	if p.at != 0 || plan.at != 1 || plan.at >= len(p.order) {
+		return 0, false
+	}
+	row := p.order[plan.at]
+	if row < 0 || row >= len(p.queue) || row >= len(p.queueIDs) {
+		return 0, false
+	}
+	return p.queueIDs[row], true
+}
+
 // prepare leases an independent decoder of the shared next-song slot and
 // leaves it waiting at the mix's entry point. A stale result is discarded;
 // closing that decoder cannot cancel playback or background calibration.
 func (p *Player) prepare(plan mixPlan, force bool) {
-	if p.Cache == nil || p.preparing {
+	entryID, valid := p.mixEntry(plan)
+	if p.Cache == nil || p.preparing || !valid {
 		return
 	}
 	next := p.queue[p.order[plan.at]]
@@ -324,6 +339,7 @@ func (p *Player) prepare(plan mixPlan, force bool) {
 		src.release()
 		if err != nil {
 			mixLog("could not open %d for the mix", next.ID)
+			playbackLog("mix-open-failed gen=%d entry=%d track=%d %s", gen, entryID, next.ID, safePlaybackError(err))
 			p.post(func() {
 				if id == p.prepareID {
 					p.preparing = false
@@ -342,14 +358,15 @@ func (p *Player) prepare(plan mixPlan, force bool) {
 				return
 			}
 			p.preparing = false
-			if gen != p.gen || p.plan == nil || *p.plan != plan || key != p.preparationKey(next) || p.prepared == nil || p.prepared.source != src {
+			currentEntry, valid := p.mixEntry(plan)
+			if !valid || currentEntry != entryID || gen != p.gen || p.plan == nil || *p.plan != plan || key != p.preparationKey(next) || p.prepared == nil || p.prepared.source != src {
 				out.Close()
 				return
 			}
 			if p.next != nil {
 				p.next.out.Close()
 			}
-			p.next = &incoming{key: key, id: next.ID, at: plan.at, info: info, stream: s, split: sp, st: st, out: out, from: plan.from}
+			p.next = &incoming{entryID: entryID, key: key, id: next.ID, at: plan.at, info: info, stream: s, split: sp, st: st, out: out, from: plan.from}
 		})
 	}()
 }
@@ -374,17 +391,29 @@ func (p *Player) watchMix(stop <-chan struct{}, gen int) {
 		case <-tick.C:
 		}
 		done := make(chan bool, 1)
-		p.post(func() {
-			if gen != p.gen {
-				done <- true
+		p.post(func() { done <- p.mixWatchTick(stop, gen) })
+		select {
+		case <-stop:
+			return
+		case finished := <-done:
+			if finished {
 				return
 			}
-			done <- p.mixTick()
-		})
-		if <-done {
-			return
 		}
 	}
+}
+
+// A tick already posted before disarming must not drive the replacement plan.
+func (p *Player) mixWatchTick(stop <-chan struct{}, gen int) bool {
+	if gen != p.gen || stop == nil || stop != p.mixStop {
+		return true
+	}
+	select {
+	case <-stop:
+		return true
+	default:
+	}
+	return p.mixTick()
 }
 
 // mixTick does what the mix needs doing now: opens the next song, begins
@@ -395,7 +424,8 @@ func (p *Player) mixTick() bool {
 	if plan == nil {
 		return true
 	}
-	if plan.at >= len(p.order) {
+	entryID, valid := p.mixEntry(*plan)
+	if !valid {
 		// The queue has no song after this one any more.
 		mixLog("the queue has no song after this one now")
 		return true
@@ -406,7 +436,7 @@ func (p *Player) mixTick() bool {
 		return false
 	}
 	next := p.queue[p.order[plan.at]]
-	if p.next == nil || p.next.id != next.ID {
+	if p.next == nil || p.next.entryID != entryID || p.next.id != next.ID {
 		p.mixOpen(*plan, next)
 		return false
 	}
@@ -470,11 +500,15 @@ func (p *Player) mixOpen(plan mixPlan, next netease.Track) {
 // as long as the song lasts the crossing.
 func (p *Player) mixNow() (bool, string) {
 	plan := p.plan
-	if plan == nil || plan.at >= len(p.order) {
+	if plan == nil {
+		return false, "gone"
+	}
+	entryID, valid := p.mixEntry(*plan)
+	if !valid {
 		return false, "gone"
 	}
 	next := p.queue[p.order[plan.at]]
-	if p.next == nil || p.next.id != next.ID || streamOwner(p.next.stream) != nil && p.next.key != p.preparationKey(next) {
+	if p.next == nil || p.next.entryID != entryID || p.next.id != next.ID || streamOwner(p.next.stream) != nil && p.next.key != p.preparationKey(next) {
 		// The queue moved under the plan: what plays after this one is not
 		// what was opened for the mix.
 		mixLog("%d is the next song now, not the one opened", next.ID)
@@ -495,6 +529,12 @@ func (p *Player) mixNow() (bool, string) {
 // startMix crosses into the next song: the one playing fades out under the
 // one coming in, which takes over as what plays.
 func (p *Player) startMix(plan mixPlan, late time.Duration) {
+	entryID, valid := p.mixEntry(plan)
+	if !valid || p.next == nil || p.next.entryID != entryID {
+		p.queueTrace("mix-rejected-stale-target", entryID, 0)
+		p.disarmMix()
+		return
+	}
 	in := p.next
 	p.next, p.plan = nil, nil
 	if p.mixStop != nil {
@@ -544,7 +584,17 @@ func (p *Player) startMix(plan mixPlan, late time.Duration) {
 	p.mixFade, p.mixGain = plan.dur, p.effectiveGain()
 	p.mixSwap = plan.swap
 	p.mixIn, p.mixTrim = plan.dur, trim
-	p.loadSkipping(plan.at, 0, true, from)
+	// The queue is current-first: the incoming song must become its head
+	// before loading, just as it does for an ordinary next transition. Keeping
+	// the outgoing song at row zero makes the queue disagree with playback
+	// after a mix and can make the next user action select the wrong entry.
+	if len(p.queue) > 1 && plan.at > 0 && plan.at < len(p.queue) {
+		p.rememberCurrent()
+		p.dropQueueHead()
+		p.queueRevision++
+		p.queueTrace("mix-promote", p.queueIDs[0], p.queue[0].ID)
+	}
+	p.loadSkipping(0, 0, true, from)
 }
 
 // fadeOutSong lets a song go over d, from the gain it plays at, as equal in

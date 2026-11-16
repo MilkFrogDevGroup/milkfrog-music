@@ -8,7 +8,7 @@ import (
 
 func testLines() []lyrics.Line {
 	return []lyrics.Line{
-		{At: 70 * time.Second, End: 74 * time.Second, Text: "一二", Words: []lyrics.Word{{Text: "一", Start: 70 * time.Second, End: 71 * time.Second}, {Text: "二", Start: 71 * time.Second, End: 74 * time.Second}}},
+		{At: 70 * time.Second, End: 74 * time.Second, Text: "一二", Timed: true, Words: []lyrics.Word{{Text: "一", Start: 70 * time.Second, End: 71 * time.Second}, {Text: "二", Start: 71 * time.Second, End: 74 * time.Second}}},
 		{At: 75 * time.Second, End: 80 * time.Second, Text: "次の句"},
 	}
 }
@@ -36,7 +36,7 @@ func TestAuthoritativeTimeline(t *testing.T) {
 func TestWordRangesAndMalformedFallback(t *testing.T) {
 	now := time.Unix(1000, 0)
 	m := NewModel(now)
-	m.SetLines([]lyrics.Line{{At: 0, End: 5 * time.Second, Text: "A 😀 日 日", Words: []lyrics.Word{{Text: " A "}, {Text: "😀 "}, {Text: "日 "}, {Text: "日"}}}}, 0, false, now)
+	m.SetLines([]lyrics.Line{{At: 0, End: 5 * time.Second, Text: "A 😀 日 日", Timed: true, Words: []lyrics.Word{{Text: " A "}, {Text: "😀 "}, {Text: "日 "}, {Text: "日"}}}}, 0, false, now)
 	want := [][2]int{{0, 1}, {2, 4}, {5, 6}, {7, 8}}
 	for i, w := range m.Lines[0].Words {
 		if [2]int{w.From, w.To} != want[i] {
@@ -46,9 +46,9 @@ func TestWordRangesAndMalformedFallback(t *testing.T) {
 	if len(m.Lines[0].Words) != len(want) {
 		t.Fatal("lost glyphs")
 	}
-	m.SetLines([]lyrics.Line{{At: 0, End: 5 * time.Second, Text: "完整歌词", Words: []lyrics.Word{{Text: "错误数据"}}}}, 0, false, now)
-	if len(m.Lines[0].Words) != 4 {
-		t.Fatal("malformed YRC silently omitted visible text")
+	m.SetLines([]lyrics.Line{{At: 0, End: 5 * time.Second, Text: "完整歌词", Timed: true, Words: []lyrics.Word{{Text: "错误数据"}}}}, 0, false, now)
+	if len(m.Lines[0].Words) != 0 || m.Lines[0].Text != "完整歌词" {
+		t.Fatal("malformed YRC should render its complete plain text")
 	}
 }
 
@@ -152,5 +152,38 @@ func TestIslandRetainsLineThroughGap(t *testing.T) {
 	m.SetLines(nil, 82*time.Second, false, m.Now)
 	if m.Index != -1 {
 		t.Fatal("empty replacement retained a previous song's lyric")
+	}
+}
+
+// LRC still has estimated word data upstream, but must stay bright and motionless within a line.
+func TestUntimedLyricsDoNotAnimateWords(t *testing.T) {
+	now := time.Unix(1000, 0)
+	source := lyrics.Build("[00:01.00]Extraordinary 光の歌\n[00:05.00]下一句", "[00:01.00]整句翻译", "")
+	if len(source[0].Words) == 0 {
+		t.Fatal("regression fixture must contain estimated timings")
+	}
+	m := NewModel(now)
+	m.SetLines(source, time.Second, true, now)
+	r := NewRenderer(m.Lines)
+	m.SetWordWidths(r.WordWidths())
+	for i := 0; i < 80; i++ {
+		pos := time.Second + time.Duration(i)*40*time.Millisecond
+		m.Update(pos, true, false, now.Add(time.Duration(i)*40*time.Millisecond))
+		v := r.Visual(m, m.Now)
+		if len(m.Lines[0].Words) != 0 || len(v.WordLights) != 0 || len(v.WaveOffsets) != 0 || len(v.TrailPoses) != 0 || len(m.waves) != 0 {
+			t.Fatal("untimed lyrics acquired sweep, lift or word particles")
+		}
+	}
+	if len(source[0].Words) == 0 || m.Lines[0].Text != source[0].Text || m.Lines[0].Translation != source[0].Translation {
+		t.Fatal("presentation rewrote the player's lyrics")
+	}
+	timed := lyrics.Build("", "", "[5000,2000](5000,1000,0)真(6000,1000,0)实")
+	source = append(source[:1], timed...)
+	m.SetLines(source, 5*time.Second, true, m.Now)
+	r = NewRenderer(m.Lines)
+	m.SetWordWidths(r.WordWidths())
+	m.Update(5100*time.Millisecond, true, false, m.Now.Add(100*time.Millisecond))
+	if len(m.Lines[1].Words) != 2 || len(r.Visual(m, m.Now).WordLights) != 2 || len(m.trails) == 0 {
+		t.Fatal("real timed line lost word effects after an untimed line")
 	}
 }

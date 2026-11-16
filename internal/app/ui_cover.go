@@ -104,9 +104,12 @@ func (a *app) npCover(c *ui.Context, tr *netease.Track, art *artwork, size float
 	// Another song, not flung to, comes in from the side it is on in the
 	// play order, and the cover before goes off the other way.
 	var enter *ui.Motion
-	if order, at := pl.PlayOrder(); cs.track != tr.ID {
+	if _, at := pl.PlayOrder(); cs.track != tr.ID {
 		if cs.exit != nil && !entering {
-			dir := float32(stepDir(cs.at, at, len(order)))
+			dir := float32(pl.TransitionDirection())
+			if dir == 0 {
+				dir = 1
+			}
 			// Its copy leaves from this frame on, which first knows the way.
 			cs.exit.X = -dir * size * 0.5
 			enter = &ui.Motion{X: dir * size * 0.5, Scale: 0.92}

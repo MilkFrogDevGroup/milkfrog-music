@@ -39,9 +39,16 @@ type Renderer struct {
 }
 
 func NewRenderer(lines []Line) *Renderer {
+	return NewRendererWithFamily(lines, Family())
+}
+
+// NewRendererWithFamily shapes retained geometry with an explicit window font.
+func NewRendererWithFamily(lines []Line, family string) *Renderer {
 	// A new renderer is what a font change needs: the lines below keep the
 	// family they were shaped with.
-	family := Family()
+	if family == "" {
+		family = Family()
+	}
 	r := &Renderer{Idle: "间奏 · 等待下一句", family: family, gradient: lyricGradient.NewValues(), sprites: particleAtlas(), glowSprites: glowAtlas(), halo: particleHalo()}
 	r.SetArtwork(nil, ui.RGB(205, 212, 222))
 	for _, l := range lines {
@@ -187,6 +194,9 @@ func (r *Renderer) Draw(p *ui.Painter, area ui.Rect, v Visual, lines []Line) {
 				// spring; old text compresses toward the same stationary center.
 				p.Clip(ui.Rect{X: center - span*v.Reveal/2, Y: b.Y, W: span * v.Reveal, H: b.H}, 0, func() {
 
+					if len(lines[v.Index].Words) == 0 {
+						p.TextLayout(ll.text, tx, ty, ink.Alpha(a))
+					}
 					for i := range lines[v.Index].Words {
 						lift := float32(0)
 						if v.Lift {

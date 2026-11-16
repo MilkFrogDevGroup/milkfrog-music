@@ -32,7 +32,7 @@ func TestResolverUsesFirstAvailableSourceNotMostVerbatim(t *testing.T) {
 }
 func TestResolverFallsBackAndCachesOnlySuccess(t *testing.T) {
 	a := &fakeProvider{name: NetEase, err: errors.New("offline")}
-	b := &fakeProvider{name: QQMusic, result: Result{Lines: []lyrics.Line{{Text: "ok"}}}}
+	b := &fakeProvider{name: QQMusic, result: Result{Lines: []lyrics.Line{{Text: "ok", Translation: "translated"}}}}
 	r := &Resolver{Providers: map[string]Provider{NetEase: a, QQMusic: b}, cache: map[string]Result{}}
 	m := Metadata{ID: 4, Title: "title", Artists: []string{"singer"}, Duration: time.Minute}
 	got, e := r.Resolve(context.Background(), m, []string{NetEase, QQMusic})

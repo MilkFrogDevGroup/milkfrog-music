@@ -374,7 +374,7 @@ func (a *app) dailyPicks(c *ui.Context, songs []netease.Track, ours bool) {
 				})
 			})
 			if row.Clicked() {
-				a.pl.PlayQueue(songs, i)
+				a.pl.PlayQueueTrack(songs, i)
 			}
 		}
 	})

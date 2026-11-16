@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"netease-music-mygo/internal/lyrics"
+	"netease-music-mygo/internal/lyricsource"
 	"netease-music-mygo/internal/netease"
 )
 
@@ -174,6 +175,9 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *netease.Track, art *artwork, acc
 						}
 						ui.Text(c, tr.Name).FontSize(22).FontWeight(700).LetterSpacing(-0.3).SingleLine()
 						a.artistLinks(c, tr, white.Alpha(0.6), white, true).FontSize(15).SingleLine()
+						if tr.ProgramID == 0 {
+							ui.Text(c.Key("lyric-source"), a.lyricSourceLabel()).FontSize(12).TextColor(white.Alpha(0.6)).SingleLine()
+						}
 					})
 					a.likeButton(c.Key("like"), tr, 22, white.Alpha(0.7))
 					a.songMenu(c.Key("more"), tr, 22, white.Alpha(0.7)).Margin(0, -8, 0, 0)
@@ -416,6 +420,25 @@ func (a *app) paneTab(c *ui.Context, i int, label string) {
 	}
 }
 
+// lyricSourceLabel describes the displayed result, not the preferred provider.
+func (a *app) lyricSourceLabel() string {
+	lines, loaded := a.pl.Lyrics()
+	if !loaded {
+		return "歌词来源：获取中…"
+	}
+	if len(lines) == 0 {
+		return "歌词来源：暂无歌词"
+	}
+	switch a.pl.LyricsSource() {
+	case lyricsource.NetEase:
+		return "歌词来源：网易云音乐"
+	case lyricsource.QQMusic:
+		return "歌词来源：QQ 音乐"
+	default:
+		return "歌词来源：未知"
+	}
+}
+
 func (a *app) lyricsPane(c *ui.Context, tr *netease.Track, h float32) {
 	pl := a.pl
 	lines, loaded := pl.Lyrics()
@@ -504,7 +527,7 @@ func (a *app) timedLines(c *ui.Context, scroll ui.Element, lines []lyrics.Line, 
 					text := ui.Column(c).AlignItems(ui.Start).Gap(6)
 					text.AnimatePose(ui.Pose{Fade: 1 - alpha}, ui.Animation{Duration: 380 * time.Millisecond})
 					text.Children(func() {
-						if on && len(l.Words) > 0 {
+						if on && len(l.Words) > 0 && (l.Timed || pl.Current() != nil && pl.Current().ProgramID != 0) {
 							// The line sung lights up word by word as it is sung.
 							ui.RichText(c.Key("words")).FontSize(st.size).FontWeight(st.weight).LineHeight(st.lineHeight).LetterSpacing(-0.4).Children(func() {
 								for wi, wd := range l.Words {

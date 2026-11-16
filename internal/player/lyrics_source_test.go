@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"netease-music-mygo/internal/lyrics"
+	"netease-music-mygo/internal/lyricsource"
 	"netease-music-mygo/internal/netease"
 	"testing"
 	"testing/synctest"
@@ -20,10 +21,10 @@ func lyricsBarrier(p *Player) (chan lyricJob, chan func()) {
 	jobs := make(chan lyricJob, 10)
 	posts := make(chan func(), 10)
 	p.post = func(fn func()) { posts <- fn }
-	p.ResolveLyrics = func(ctx context.Context, tr netease.Track) ([]lyrics.Line, error) {
+	p.ResolveLyrics = func(ctx context.Context, tr netease.Track) (lyricsource.Result, error) {
 		j := lyricJob{ctx, tr, make(chan []lyrics.Line, 1)}
 		jobs <- j
-		return <-j.finish, nil // Deliberately ignore cancellation to exercise the commit guards.
+		return lyricsource.Result{Source: tr.Name, Lines: <-j.finish}, nil // Deliberately ignore cancellation to exercise the commit guards.
 	}
 	return jobs, posts
 }
@@ -80,7 +81,7 @@ func TestLyricsSourceSupersededJobs(t *testing.T) {
 			(<-posts)()
 		}
 		lines, _ = p.Lyrics()
-		if lines[0].Text != "final A" {
+		if lines[0].Text != "final A" || p.LyricsSource() != "new A identity" {
 			t.Fatal("old identity overwrote A")
 		}
 	})
@@ -105,13 +106,15 @@ func TestLyricsSourceClearAndFailure(t *testing.T) {
 			t.Fatal("late request resurrected empty queue lyrics")
 		}
 		p.Cue([]netease.Track{{ID: 2}})
-		p.SetLyrics(lyrics.Build("[00:00.00]disabled", "", ""))
-		p.ResolveLyrics = func(context.Context, netease.Track) ([]lyrics.Line, error) { return nil, errors.New("all unavailable") }
+		p.SetLyricsResult(lyricsource.Result{Source: lyricsource.QQMusic, Lines: lyrics.Build("[00:00.00]disabled", "", "")})
+		p.ResolveLyrics = func(context.Context, netease.Track) (lyricsource.Result, error) {
+			return lyricsource.Result{}, errors.New("all unavailable")
+		}
 		p.RefreshLyrics()
 		synctest.Wait()
 		(<-posts)()
 		lines, loaded := p.Lyrics()
-		if len(lines) != 0 || !loaded {
+		if len(lines) != 0 || !loaded || p.LyricsSource() != "" {
 			t.Fatal("all-fail did not clear disabled lyrics")
 		}
 	})

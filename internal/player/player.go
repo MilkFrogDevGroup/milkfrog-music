@@ -6,6 +6,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
@@ -15,14 +16,15 @@ import (
 	"netease-music-mygo/internal/analysis"
 	"netease-music-mygo/internal/loudness"
 	"netease-music-mygo/internal/lyrics"
+	"netease-music-mygo/internal/lyricsource"
 	"netease-music-mygo/internal/netease"
 	"netease-music-mygo/internal/unlock"
 )
 
-// songURL and findStream are netease.SongURL and unlock.Find, which tests
+// songURL and findStream are netease.SongURLContext and unlock.Find, which tests
 // replace with fakes.
 var (
-	songURL     = netease.SongURL
+	songURL     = netease.SongURLContext
 	findStream  = unlock.Find
 	fetchCover  = netease.Fetch
 	fetchLyrics = netease.Lyrics
@@ -67,17 +69,25 @@ type Player struct {
 	normalizing      bool // frozen along with gain before this song can sound
 	calibrationTimer calibrationTimer
 	// ResolveLyrics selects an ordered lyric provider without touching audio playback.
-	ResolveLyrics func(context.Context, netease.Track) ([]lyrics.Line, error)
+	ResolveLyrics func(context.Context, netease.Track) (lyricsource.Result, error)
 	lyricCancel   context.CancelFunc
 	lyricRequest  uint64
 	// Changed, if set, hears that what plays, where it is or whether it
 	// plays changed.
 	Changed func()
 
-	queue         []netease.Track
-	queueRevision uint64 // invalidates queued UI actions after structural edits
-	order         []int  // the queue's indices in play order: shuffled or not
-	at            int    // where in order the current track is, -1 for none
+	queue         []netease.Track // current track first, followed by upcoming tracks
+	queueIDs      []uint64        // stable identity for each occurrence, including duplicates
+	queueRevision uint64          // invalidates queued UI actions after structural edits
+	order         []int           // identity mapping for compatibility; always [0..len(queue))
+	at            int             // always zero while a track is queued; -1 when empty
+	nextQueueID   uint64
+	source        []netease.Track // source playlist, retained to recognize selections from it
+	sourceIDs     []uint64
+	round         []uint64 // fixed order for RepeatAll; shuffled only when the queue is rebuilt
+	roundAt       int      // current position in round
+	history       []queueHistoryEntry
+	transitionDir int // -1 for history navigation, +1 for forward navigation
 	shuffle       bool
 	repeat        RepeatMode
 	volume        float64
@@ -138,6 +148,7 @@ type Player struct {
 	leaveFade *fader
 	leaveGain float64
 
+	lyricSource  string
 	lyrics       []lyrics.Line
 	lyricsLoaded bool
 
@@ -156,6 +167,11 @@ type Player struct {
 	seekMu   sync.Mutex
 	seekJob  *seekJob
 	seekBusy bool
+}
+
+type queueHistoryEntry struct {
+	ID    uint64        `json:"id"`
+	Track netease.Track `json:"track"`
 }
 
 // seekJob is a jump asked for, kept until the bytes for it are there.
@@ -228,6 +244,7 @@ func (p *Player) announce(t *netease.Track, artwork []byte) {
 // position reached, and then it says so, rather than going on to the next
 // song as if the song had ended.
 func (p *Player) broke(err error) {
+	playbackLog("playback-interrupted gen=%d retried=%t %s", p.gen, p.retried, safePlaybackError(err))
 	from := p.Position()
 	if p.track != nil && p.track.Length() > 0 {
 		from = min(from, p.track.Length()-time.Second)
@@ -244,25 +261,29 @@ func (p *Player) broke(err error) {
 }
 
 func (p *Player) ended() {
+	p.queueTrace("ended", 0, 0)
 	if p.repeat == RepeatOne {
 		p.timelineJump++
-		p.out.Seek(0)
-		p.out.Play()
+		if p.out != nil {
+			p.out.Seek(0)
+			p.out.Play()
+		}
 		return
 	}
-	if p.at+1 >= len(p.order) && p.feed != nil {
+	if len(p.queue) <= 1 && p.feed != nil {
 		p.awaitFeed(false)
 		return
 	}
-	if p.at+1 >= len(p.order) && p.repeat == RepeatOff {
+	if len(p.queue) <= 1 && p.repeat == RepeatOff {
 		p.playing = false
 		p.sync()
 		return
 	}
-	p.advance(false)
+	p.advanceToNext(false)
 }
 
-// PlayQueue replaces the queue with tracks and plays the one at start.
+// PlayQueue replaces the queue and starts at the selected row. The selected
+// entry becomes the first item; prior rows are retained only for a RepeatAll round.
 func (p *Player) PlayQueue(tracks []netease.Track, start int) {
 	if len(tracks) == 0 {
 		return
@@ -271,17 +292,32 @@ func (p *Player) PlayQueue(tracks []netease.Track, start int) {
 	p.dropPreparation()
 	start = min(max(start, 0), len(tracks)-1)
 	p.queueRevision++
-	p.queue = append([]netease.Track(nil), tracks...)
-	p.order = make([]int, len(p.queue))
-	for i := range p.order {
-		p.order[i] = i
+	p.source = slices.Clone(tracks)
+	p.sourceIDs = make([]uint64, len(tracks))
+	for i := range p.sourceIDs {
+		p.sourceIDs[i] = p.newQueueID()
 	}
+	p.round = slices.Clone(p.sourceIDs)
 	if p.shuffle {
-		p.shuffleOrder(start)
-		p.load(0)
-		return
+		rand.Shuffle(len(p.round), func(i, j int) { p.round[i], p.round[j] = p.round[j], p.round[i] })
+		if at := slices.Index(p.round, p.sourceIDs[start]); at > 0 {
+			p.round[0], p.round[at] = p.round[at], p.round[0]
+		}
+	} else if start > 0 {
+		p.round = append(slices.Clone(p.sourceIDs[start:]), p.sourceIDs[:start]...)
 	}
-	p.load(start)
+	p.roundAt = 0
+	p.queue, p.queueIDs = nil, nil
+	for _, id := range p.round {
+		if p.shuffle || slices.Index(p.sourceIDs, id) >= start {
+			// In normal mode, selection starts at the chosen track and proceeds
+			// to the end. In shuffle mode, round already begins with it.
+			p.appendQueueEntry(id)
+		}
+	}
+	p.history = nil
+	p.identityOrder()
+	p.loadWith(0, 0, true, 0, true)
 }
 
 // PlayRadio plays tracks in their order, then goes on with those feed
@@ -308,8 +344,11 @@ func (p *Player) RadioFrom(name string, tracks []netease.Track, feed func(got fu
 		return
 	}
 	p.queueRevision++
-	p.queue, p.order, p.at = []netease.Track{*p.track}, []int{0}, 0
+	p.queue, p.queueIDs = nil, nil
+	p.source, p.sourceIDs, p.round, p.history = nil, nil, nil, nil
+	p.appendQueueTrack(*p.track)
 	p.appendTracks(tracks)
+	p.identityOrder()
 	p.AttachRadio(name, feed)
 }
 
@@ -331,16 +370,13 @@ func (p *Player) EndRadio() {
 	p.disarmMix()
 	awaiting := p.awaiting
 	p.endRadio()
-	if p.at >= 0 && p.at+1 < len(p.order) {
-		kept := make([]netease.Track, p.at+1)
-		for i, k := range p.order[:p.at+1] {
-			kept[i] = p.queue[k]
-		}
+	if len(p.queue) > 1 {
 		p.queueRevision++
-		p.queue, p.order = kept, make([]int, len(kept))
-		for i := range p.order {
-			p.order[i] = i
-		}
+		p.queue, p.queueIDs = p.queue[:1], p.queueIDs[:1]
+		p.source, p.sourceIDs, p.round = slices.Clone(p.queue), slices.Clone(p.queueIDs), slices.Clone(p.queueIDs)
+		p.roundAt = 0
+		p.identityOrder()
+		p.history = nil
 	}
 	if awaiting {
 		// At its end, waiting for more: nothing plays on.
@@ -359,7 +395,7 @@ func (p *Player) Radio() string { return p.radio }
 
 // refill asks the radio for more once the queue is near its end.
 func (p *Player) refill() {
-	if p.feed == nil || p.feeding || p.at < len(p.order)-2 {
+	if p.feed == nil || p.feeding || len(p.queue) > 2 {
 		return
 	}
 	p.feeding = true
@@ -372,10 +408,10 @@ func (p *Player) refill() {
 		p.appendTracks(more)
 		switch {
 		case !p.awaiting:
-		case p.at+1 < len(p.order):
+		case len(p.queue) > 1:
 			manual := p.awaitManual
 			p.awaiting, p.awaitManual = false, false
-			p.loadWith(p.at+1, 0, true, 0, manual)
+			p.advanceToNext(manual)
 		default:
 			// The radio has nothing more: it stops at its end.
 			p.awaiting, p.playing, p.awaitManual = false, false, false
@@ -392,61 +428,148 @@ func (p *Player) awaitFeed(manual bool) {
 	p.refill()
 }
 
-// appendTracks adds tracks to the end of the queue, but those in it.
+// appendTracks adds new radio results in feed order, without duplicating tracks.
 func (p *Player) appendTracks(tracks []netease.Track) {
-	before := len(p.queue)
-	defer func() {
-		if len(p.queue) != before {
-			p.queueRevision++
-		}
-	}()
-	defer p.RefreshPreparation()
-	in := make(map[int64]bool, len(p.queue))
-	for _, t := range p.queue {
-		in[t.ID] = true
-	}
 	for _, t := range tracks {
-		if !in[t.ID] {
-			in[t.ID] = true
-			p.order = append(p.order, len(p.queue))
-			p.queue = append(p.queue, t)
+		found := false
+		for _, existing := range p.source {
+			if sameTrack(existing, t) {
+				found = true
+				break
+			}
 		}
+		if !found {
+			p.appendQueueTrack(t)
+		}
+	}
+	p.identityOrder()
+	p.RefreshPreparation()
+}
+
+func (p *Player) appendQueueTrack(t netease.Track) uint64 {
+	id := p.newQueueID()
+	p.queue = append(p.queue, t)
+	p.queueIDs = append(p.queueIDs, id)
+	p.source = append(p.source, t)
+	p.sourceIDs = append(p.sourceIDs, id)
+	p.round = append(p.round, id)
+	return id
+}
+
+func (p *Player) appendQueueEntry(id uint64) {
+	if i := p.sourceIDIndex(id); i >= 0 {
+		p.queue = append(p.queue, p.source[i])
+		p.queueIDs = append(p.queueIDs, id)
 	}
 }
 
-// shuffleOrder shuffles the order, with first first.
-func (p *Player) shuffleOrder(first int) {
-	rand.Shuffle(len(p.order), func(i, j int) { p.order[i], p.order[j] = p.order[j], p.order[i] })
-	for i, v := range p.order {
-		if v == first {
-			p.order[0], p.order[i] = p.order[i], p.order[0]
+func (p *Player) rebuildForMode() {
+	if len(p.queue) == 0 {
+		p.history = nil
+		return
+	}
+	current := p.queueIDs[0]
+	p.history = nil
+	p.queue, p.queueIDs = nil, nil
+	p.appendQueueEntry(current)
+	for _, id := range p.round {
+		if id != current {
+			p.appendQueueEntry(id)
 		}
 	}
+	// A mode change starts a new round from the visible current-first order.
+	// Keeping the old round here can make its prefix reappear ahead of the
+	// current track and can duplicate IDs when the queue suffix is synchronized.
+	p.round = slices.Clone(p.queueIDs)
+	p.roundAt = 0
+	p.identityOrder()
+	p.queueRevision++
+}
+
+func (p *Player) restoreRound() {
+	p.queue, p.queueIDs = nil, nil
+	for _, id := range p.round {
+		p.appendQueueEntry(id)
+	}
+	p.roundAt = 0
+	p.identityOrder()
+}
+
+func (p *Player) advanceToNext(manual bool) {
+	p.queueTrace("advance-next", 0, 0)
+	if len(p.queue) == 0 {
+		return
+	}
+	if len(p.queue) == 1 {
+		if p.feed != nil {
+			if manual {
+				p.stop()
+			}
+			p.awaitFeed(manual)
+			return
+		}
+		if p.repeat == RepeatAll {
+			p.rememberCurrent()
+			p.restoreRound()
+			p.queueRevision++
+			p.loadWith(0, 0, true, 0, manual)
+			return
+		}
+		if manual {
+			p.stop()
+			p.playing = false
+			p.sync()
+		}
+		return
+	}
+	p.rememberCurrent()
+	p.dropQueueHead()
+	p.transitionDir = 1
+	p.queueRevision++
+	p.loadWith(0, 0, true, 0, manual)
+}
+
+// shuffleOrder shuffles the round while keeping its first entry fixed.
+func (p *Player) shuffleOrder(first uint64) {
+	if len(p.round) < 2 {
+		return
+	}
+	start := slices.Index(p.round, first)
+	if start < 0 {
+		start = 0
+	}
+	p.round[0], p.round[start] = p.round[start], p.round[0]
+	rand.Shuffle(len(p.round)-1, func(i, j int) {
+		i++
+		j++
+		p.round[i], p.round[j] = p.round[j], p.round[i]
+	})
 }
 
 func (p *Player) ToggleShuffle() {
 	defer p.RefreshPreparation()
 	defer p.disarmMix()
 	p.shuffle = !p.shuffle
-	if len(p.order) == 0 {
+	if len(p.queue) == 0 {
+		p.history = nil
 		return
 	}
-	p.queueRevision++
-	cur := p.order[max(p.at, 0)]
+	current := p.queueIDs[0]
 	if p.shuffle {
-		p.shuffleOrder(cur)
-		p.at = 0
+		p.shuffleOrder(current)
 	} else {
-		for i := range p.order {
-			p.order[i] = i
+		p.round = slices.Clone(p.sourceIDs)
+		if at := slices.Index(p.round, current); at > 0 {
+			p.round = append(slices.Clone(p.round[at:]), p.round[:at]...)
 		}
-		p.at = cur
 	}
+	p.rebuildForMode()
 }
 
 func (p *Player) CycleRepeat() {
 	p.repeat = (p.repeat + 1) % 3
 	p.disarmMix()
+	p.rebuildForMode()
 	p.RefreshPreparation()
 }
 
@@ -476,6 +599,9 @@ func (p *Player) Repeat() RepeatMode { return p.repeat }
 
 // Lyrics returns the current track's lyrics, and whether they have loaded.
 func (p *Player) Lyrics() ([]lyrics.Line, bool) { return p.lyrics, p.lyricsLoaded }
+
+// LyricsSource is committed atomically with Lyrics, including after fallback.
+func (p *Player) LyricsSource() string { return p.lyricSource }
 
 // TimelineVersion changes on a load or explicit jump, even within the same song.
 // Views use it to discard effects tied to the old audio position.
@@ -515,51 +641,41 @@ func (p *Player) OpenAudio() (Audio, error) {
 	return openShared(dl, p.track.Duration)
 }
 
-// PlayOrder returns the queue's indices in play order, and where the
-// current track is among them, -1 for none.
+// PlayOrder returns visible queue indices; the current track is always row zero.
 func (p *Player) PlayOrder() ([]int, int) { return p.order, p.at }
 
-func (p *Player) Next() { p.advance(true) }
-
-func (p *Player) advance(manual bool) {
-	if len(p.order) == 0 {
-		return
-	}
-	at := p.at + 1
-	if at >= len(p.order) {
-		if p.feed != nil {
-			p.stop()
-			p.awaitFeed(manual)
-			return
-		}
-		at = 0
-	}
-	p.loadWith(at, 0, true, 0, manual)
+func (p *Player) Next() {
+	p.queueTrace("next-request", 0, 0)
+	p.advanceToNext(true)
 }
 
-// Prev plays the track before this one, however far this one has played:
-// once a few seconds in, going back to its start only kept the listener
-// pressing twice.
+// Prev restores the last departed entry and makes the current entry the next one.
 func (p *Player) Prev() {
-	if len(p.order) == 0 {
+	p.queueTrace("previous-request", 0, 0)
+	if len(p.queue) == 0 {
 		return
 	}
-	at := p.at - 1
-	if at < 0 {
-		at = len(p.order) - 1
+	if len(p.history) == 0 {
+		p.loadWith(0, 0, true, 0, true)
+		return
 	}
-	p.load(at)
+	previous := p.history[len(p.history)-1]
+	p.history = p.history[:len(p.history)-1]
+	current, currentID := p.queue[0], p.queueIDs[0]
+	p.queue = slices.Delete(p.queue, 0, 1)
+	p.queueIDs = slices.Delete(p.queueIDs, 0, 1)
+	p.queue = slices.Insert(p.queue, 0, previous.Track, current)
+	p.queueIDs = slices.Insert(p.queueIDs, 0, previous.ID, currentID)
+	p.identityOrder()
+	p.syncRoundSuffix()
+	p.transitionDir = -1
+	p.queueRevision++
+	p.disarmMix()
+	p.loadWith(0, 0, true, 0, true)
 }
 
-// Jump plays the queue's track i.
-func (p *Player) Jump(i int) {
-	for k, v := range p.order {
-		if v == i {
-			p.load(k)
-			return
-		}
-	}
-}
+// TransitionDirection returns the most recent navigation direction for cover motion.
+func (p *Player) TransitionDirection() int { return p.transitionDir }
 
 // TogglePlay pauses, fading out, or plays, fading in.
 func (p *Player) TogglePlay() {
@@ -803,24 +919,24 @@ func (p *Player) startLyrics(t netease.Track, gen int) {
 	track := p.track
 	resolve := p.ResolveLyrics
 	go func() {
-		var lines []lyrics.Line
+		var result lyricsource.Result
 		var err error
 		if resolve != nil {
-			lines, err = resolve(ctx, t)
+			result, err = resolve(ctx, t)
 		} else {
 			var lrc, trans, yrc string
 			lrc, trans, yrc, err = fetchLyrics(t.ID)
 			if err == nil {
-				lines = lyrics.Build(lrc, trans, yrc)
+				result = lyricsource.Result{Source: lyricsource.NetEase, Lines: lyrics.Build(lrc, trans, yrc)}
 			}
 		}
 		p.post(func() {
 			defer cancel()
 			if gen == p.gen && req == p.lyricRequest && p.track == track && ctx.Err() == nil {
 				if err != nil {
-					lines = nil
+					result = lyricsource.Result{}
 				}
-				p.lyrics = lines
+				p.lyrics, p.lyricSource = result.Lines, result.Source
 				p.lyricsLoaded = true
 				p.lyricCancel = nil
 			}
@@ -836,7 +952,7 @@ func (p *Player) RefreshLyrics() {
 			p.lyricCancel = nil
 		}
 		p.lyricRequest++
-		p.lyrics = nil
+		p.lyrics, p.lyricSource = nil, ""
 		p.lyricsLoaded = true
 		return
 	}
@@ -854,9 +970,16 @@ func (p *Player) loadSkipping(at, skipped int, play bool, from time.Duration) {
 }
 
 func (p *Player) loadWith(at, skipped int, play bool, from time.Duration, manual bool) {
+	if at < 0 || at >= len(p.order) || p.order[at] < 0 || p.order[at] >= len(p.queue) || p.order[at] >= len(p.queueIDs) {
+		p.queueTrace("load-rejected-invalid-index", 0, 0)
+		return
+	}
 	ctx := p.gainContext()
 	budget := p.loadBudget(manual)
 	t := p.queue[p.order[at]]
+	entryID := p.queueIDs[p.order[at]]
+	started := time.Now()
+	p.queueTrace("load-start", entryID, t.ID)
 	key := p.preparationKey(t)
 	normalized := key.normalize
 	timer := p.calibrationTimer
@@ -864,10 +987,17 @@ func (p *Player) loadWith(at, skipped int, play bool, from time.Duration, manual
 	prep := p.ready
 	p.ready = nil
 	p.disarmMix()
-	if prep != nil && (prep.id != t.ID || streamOwner(prep.stream) != nil && prep.key != key) {
+	if prep != nil && (prep.entryID != entryID || prep.id != t.ID || streamOwner(prep.stream) != nil && prep.key != key) {
 		// Not the song this one turned out to be.
 		prep.out.Close()
 		prep = nil
+	}
+	if prep == nil {
+		p.mixIn, p.mixTrim = 0, 1
+	}
+	if p.prepared != nil && p.prepared.key == key && p.prepared.source.failed() {
+		p.queueTrace("failed-preload-reopen", entryID, t.ID)
+		p.dropPreparation()
 	}
 	var src *preparedSource
 	if p.prepared != nil && p.prepared.key == key {
@@ -893,7 +1023,7 @@ func (p *Player) loadWith(at, skipped int, play bool, from time.Duration, manual
 	p.loading, p.playing, p.err = true, play, ""
 	p.retried = false
 	p.awaiting, p.awaitManual = false, false
-	p.lyrics, p.lyricsLoaded = nil, false
+	p.lyrics, p.lyricsLoaded, p.lyricSource = nil, false, ""
 	p.pending = from
 	p.announce(&t, nil)
 	p.refill()
@@ -928,21 +1058,34 @@ func (p *Player) loadWith(at, skipped int, play bool, from time.Duration, manual
 			gain = freezeGain(ctx, src, info, normalized, budget, timer)
 			loudLog("frozen track=%d normalized=%v gain=%.5f", t.ID, normalized, gain)
 		}
+		if err == nil {
+			err = ctx.Err()
+		}
 		p.post(func() {
-			if gen != p.gen {
-				// What this one brought into the next song goes with it: a
-				// mix that never began must not fade the song after in.
-				p.mixIn, p.mixTrim = 0, 1
-				if s != nil {
+			if gen != p.gen || p.queueIDIndex(entryID) < 0 || at == 0 && (len(p.queueIDs) == 0 || p.queueIDs[0] != entryID) {
+				p.queueTrace("load-result-stale", entryID, t.ID)
+				// This result owns only its decoder, never the new generation's mix.
+				if prep != nil && prep.out != nil {
+					prep.out.Close()
+				} else if s != nil {
 					s.Close()
 				}
 				return
 			}
 			p.loading = false
 			if err != nil {
+				p.queueTrace("load-failed-"+playbackErrorKind(err), entryID, t.ID)
+				playbackLog("load-outcome gen=%d entry=%d track=%d manual=%t elapsed_ms=%d %s", gen, entryID, t.ID, manual, time.Since(started).Milliseconds(), safePlaybackError(err))
+				if prep != nil && prep.out != nil {
+					prep.out.Close()
+				} else if s != nil {
+					s.Close()
+				}
 				p.mixIn, p.pending = 0, 0
-				p.err = err.Error()
+				p.err = "这首歌加载失败，请重试（启用 NM_QUEUE 可记录诊断）"
 				switch {
+				case isSongURLTemporary(err):
+					p.err = "网易云音源请求暂时失败，已重试，请稍后重试"
 				case errors.Is(err, unlock.ErrNotFound):
 					p.err = "这首歌暂时找不到可播放的音源"
 				case errors.Is(err, netease.ErrUnavailable):
@@ -952,20 +1095,25 @@ func (p *Player) loadWith(at, skipped int, play bool, from time.Duration, manual
 						p.err = "这首歌需要 VIP 才能播放"
 					}
 				}
-				// Skip what cannot play, unless nothing in the queue can.
-				if skipped+1 < len(p.order) {
-					next := p.at + 1
-					if next >= len(p.order) {
-						next = 0
-					}
-					p.loadWith(next, skipped+1, p.playing, 0, manual)
+				// A manual selection must never silently play a different song. Network,
+				// API and decoder failures are not evidence that a song is unavailable.
+				unavailable := errors.Is(err, netease.ErrUnavailable) || errors.Is(err, unlock.ErrNotFound)
+				if !manual && !p.retried && unavailable && len(p.queue) > 1 {
+					p.queueTrace("load-failure-skip", entryID, t.ID)
+					p.rememberCurrent()
+					p.dropQueueHead()
+					p.queueRevision++
+					p.loadWith(0, skipped+1, p.playing, 0, manual)
 				} else {
+					p.queueTrace("load-failure-hold-target", entryID, t.ID)
 					p.playing = false
 					p.sync()
 				}
 				return
 			}
+			playbackLog("load-outcome gen=%d entry=%d track=%d manual=%t elapsed_ms=%d result=ready", gen, entryID, t.ID, manual, time.Since(started).Milliseconds())
 			p.stream, p.info = s, info
+			p.queueTrace("load-ready", entryID, t.ID)
 			p.gain, p.normalizing = gain, normalized
 			if prep != nil && prep.out != nil {
 				p.out, p.split, p.st = prep.out, prep.split, prep.st
@@ -982,9 +1130,11 @@ func (p *Player) loadWith(at, skipped int, play bool, from time.Duration, manual
 			}
 			p.fade.attach(p.out, level)
 			p.applyGain()
-			p.out.OnEnd(func() {
+			out := p.out
+			out.OnEnd(func() {
 				p.post(func() {
-					if gen != p.gen {
+					if gen != p.gen || p.out != out {
+						playbackLog("end-discarded gen=%d entry=%d track=%d", gen, entryID, t.ID)
 						return
 					}
 					// The bytes stopping short is not the song ending: the
@@ -993,6 +1143,7 @@ func (p *Player) loadWith(at, skipped int, play bool, from time.Duration, manual
 						p.broke(err)
 						return
 					}
+					playbackLog("audio-end gen=%d entry=%d track=%d position_ms=%d duration_ms=%d", gen, entryID, t.ID, p.Position().Milliseconds(), t.Duration)
 					p.ended()
 				})
 			})
@@ -1023,41 +1174,80 @@ func (p *Player) open(t netease.Track, level string) (*netease.Stream, stream, e
 	return p.openOptions(t, level, p.Unlock != nil && p.Unlock(), p.YouTube != nil && p.YouTube())
 }
 func (p *Player) openOptions(t netease.Track, level string, unlockEnabled, youtube bool) (*netease.Stream, stream, error) {
+	return p.openOptionsContext(context.Background(), t, level, unlockEnabled, youtube)
+}
+func (p *Player) openOptionsContext(ctx context.Context, t netease.Track, level string, unlockEnabled, youtube bool) (*netease.Stream, stream, error) {
+	op := playbackOperation.Add(1)
+	started := time.Now()
+	stage := func(name string, err error) {
+		playbackLog("source op=%d track=%d stage=%s elapsed_ms=%d %s", op, t.ID, name, time.Since(started).Milliseconds(), safePlaybackError(err))
+	}
 	dl, info, ok := p.Cache.lookup(t.ID, level)
-	if !ok {
+	if ok {
+		stage("cache-hit", nil)
+	} else {
+		stage("cache-miss", nil)
 		var err error
-		info, err = songURL(t.ID, level)
+		info, err = songURL(ctx, t.ID, level)
+		stage("song-url", err)
+		if err == nil {
+			err = ctx.Err()
+		}
+		if err == nil && info != nil {
+			playbackLog("source op=%d track=%d stage=source-ready attempts=%d", op, t.ID, info.URLAttempts)
+		}
 		if err != nil && errors.Is(err, netease.ErrUnavailable) && t.ProgramID == 0 && unlockEnabled {
 			info, err = p.unlockedOptions(t, level, youtube)
+			stage("unlock", err)
 		}
 		if err != nil {
-			return nil, nil, err
+			if err == netease.ErrUnavailable || err == unlock.ErrNotFound {
+				return nil, nil, err
+			}
+			return nil, nil, &playbackStageError{"source-url", err}
 		}
-		// The song has the level it has, which may be under the one asked
-		// for: a copy kept of that is the same song, and fetching it again
-		// would only keep the same file.
+		if info == nil {
+			return nil, nil, &playbackStageError{"source-url", errors.New("empty stream response")}
+		}
+		// Reuse the actual available level, which may be below the requested one.
 		if info.Path == "" && info.Level != "" {
 			if kept, _, ok := p.Cache.lookup(t.ID, info.Level); ok {
 				dl = kept
+				stage("actual-level-cache-hit", nil)
 			}
 		}
 		if dl == nil {
 			if info.Path != "" {
 				dl, err = p.Cache.openLocal(t.ID, info, info.Path)
+				stage("local-open", err)
 				if err != nil {
 					os.Remove(info.Path)
-					return nil, nil, err
+					return nil, nil, &playbackStageError{"local-open", err}
 				}
 			} else {
+				stage("download-start", nil)
 				dl = p.Cache.download(t.ID, info)
+				playbackLog("source op=%d track=%d download_op=%d", op, t.ID, dl.traceOp)
 			}
 		}
 	}
 	s, err := openStream(dl, t.Duration)
 	if err != nil {
+		// A decoder often returns EOF for an HTTP failure. Preserve the download's
+		// actual error, rather than misdiagnosing the HTTP response as bad MP3.
+		dl.mu.Lock()
+		if dl.err != nil {
+			err = dl.err
+		}
+		got, expected := dl.n, dl.size
+		dl.mu.Unlock()
+		stage("decode-open", err)
+		playbackLog("source op=%d track=%d stage=decode-input bytes=%d expected=%d", op, t.ID, got, expected)
 		dl.Close()
-		return nil, nil, err
+		return nil, nil, &playbackStageError{"decode-open", err}
 	}
+	stage("decoder-ready", nil)
+	playbackLog("source op=%d track=%d rate=%d channels=%d frames=%d", op, t.ID, s.SampleRate(), s.Channels(), s.Len())
 	return info, s, nil
 }
 
@@ -1083,13 +1273,19 @@ func (p *Player) unlockedOptions(t netease.Track, level string, youtube bool) (*
 
 // Session is where playback was left, to pick up again.
 type Session struct {
-	Queue    []netease.Track `json:"queue"`
-	Order    []int           `json:"order"`
-	At       int             `json:"at"`
-	Shuffle  bool            `json:"shuffle"`
-	Repeat   RepeatMode      `json:"repeat"`
-	Position int64           `json:"position"` // milliseconds
-	Radio    string          `json:"radio,omitempty"`
+	Queue     []netease.Track     `json:"queue"`
+	Order     []int               `json:"order"`
+	At        int                 `json:"at"`
+	QueueIDs  []uint64            `json:"queue_ids,omitempty"`
+	Source    []netease.Track     `json:"source,omitempty"`
+	SourceIDs []uint64            `json:"source_ids,omitempty"`
+	Round     []uint64            `json:"round,omitempty"`
+	RoundAt   int                 `json:"round_at,omitempty"`
+	History   []queueHistoryEntry `json:"history,omitempty"`
+	Shuffle   bool                `json:"shuffle"`
+	Repeat    RepeatMode          `json:"repeat"`
+	Position  int64               `json:"position"` // milliseconds
+	Radio     string              `json:"radio,omitempty"`
 }
 
 // Session returns where playback is, or false with nothing queued.
@@ -1098,18 +1294,16 @@ func (p *Player) Session() (Session, bool) {
 		return Session{}, false
 	}
 	return Session{
-		Queue:    p.queue,
-		Order:    p.order,
-		At:       p.at,
-		Shuffle:  p.shuffle,
-		Repeat:   p.repeat,
-		Position: p.Position().Milliseconds(),
-		Radio:    p.radio,
+		Queue: slices.Clone(p.queue), Order: slices.Clone(p.order), At: p.at,
+		QueueIDs: slices.Clone(p.queueIDs), Source: slices.Clone(p.source),
+		SourceIDs: slices.Clone(p.sourceIDs), Round: slices.Clone(p.round),
+		RoundAt: p.roundAt, History: slices.Clone(p.history),
+		Shuffle: p.shuffle, Repeat: p.repeat,
+		Position: p.Position().Milliseconds(), Radio: p.radio,
 	}, true
 }
 
-// Restore picks up a session where it was left, paused, and loads its
-// track to play at once when asked.
+// Restore picks up a session where it was left, paused, and loads its current entry.
 func (p *Player) Restore(s Session) {
 	n := len(s.Queue)
 	if n == 0 || len(s.Order) != n || s.At < 0 || s.At >= n {
@@ -1124,7 +1318,38 @@ func (p *Player) Restore(s Session) {
 	}
 	p.dropPreparation()
 	p.queueRevision++
-	p.queue, p.order = s.Queue, s.Order
 	p.shuffle, p.repeat = s.Shuffle, s.Repeat%3
-	p.loadSkipping(s.At, 0, false, time.Duration(s.Position)*time.Millisecond)
+	p.history = slices.Clone(s.History)
+	if len(s.QueueIDs) == n && len(s.Source) > 0 && len(s.SourceIDs) == len(s.Source) && len(s.Round) > 0 {
+		p.queue, p.queueIDs = slices.Clone(s.Queue), slices.Clone(s.QueueIDs)
+		p.source, p.sourceIDs = slices.Clone(s.Source), slices.Clone(s.SourceIDs)
+		p.round, p.roundAt = slices.Clone(s.Round), s.RoundAt
+		for _, id := range append(slices.Clone(p.queueIDs), p.sourceIDs...) {
+			p.nextQueueID = max(p.nextQueueID, id)
+		}
+		p.identityOrder()
+		p.loadSkipping(0, 0, false, time.Duration(s.Position)*time.Millisecond)
+		return
+	}
+	// Legacy sessions stored a full playlist, a shuffled order and a cursor.
+	// Convert them to current-first playback order and start with empty history.
+	p.source = slices.Clone(s.Queue)
+	p.sourceIDs = make([]uint64, n)
+	for i := range p.sourceIDs {
+		p.sourceIDs[i] = p.newQueueID()
+	}
+	legacyRound := make([]uint64, n)
+	for i, row := range s.Order {
+		legacyRound[i] = p.sourceIDs[row]
+	}
+	p.round = slices.Clone(legacyRound)
+	p.roundAt = s.At
+	p.queue, p.queueIDs = nil, nil
+	for _, row := range s.Order[s.At:] {
+		p.queue = append(p.queue, s.Queue[row])
+		p.queueIDs = append(p.queueIDs, p.sourceIDs[row])
+	}
+	p.history = nil
+	p.identityOrder()
+	p.loadSkipping(0, 0, false, time.Duration(s.Position)*time.Millisecond)
 }

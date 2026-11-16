@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"netease-music-mygo/internal/lyrics"
 	"netease-music-mygo/internal/lyricsource"
 	"netease-music-mygo/internal/netease"
 	"netease-music-mygo/internal/player"
@@ -331,13 +330,12 @@ func (a *app) configureLyricSources() {
 			order = append(order, src.ID)
 		}
 	}
-	a.pl.ResolveLyrics = func(ctx context.Context, t netease.Track) ([]lyrics.Line, error) {
+	a.pl.ResolveLyrics = func(ctx context.Context, t netease.Track) (lyricsource.Result, error) {
 		meta := lyricsource.Metadata{ID: t.ID, Title: t.Name, Album: t.Album.Name, Duration: t.Length()}
 		for _, ar := range t.Artists {
 			meta.Artists = append(meta.Artists, ar.Name)
 		}
-		got, err := a.lyricsResolver.Resolve(ctx, meta, order)
-		return got.Lines, err
+		return a.lyricsResolver.Resolve(ctx, meta, order)
 	}
 }
 

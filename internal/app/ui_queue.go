@@ -15,20 +15,20 @@ var queueGrip = strokeIcon(`<path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.
 
 type queueDrag struct {
 	revision uint64
-	index    int
+	id       uint64
 }
 type queueEditState struct {
 	revision uint64
-	current  *netease.Track     // stable across edits, changes when another entry starts
-	anchors  map[int]*ui.Handle // stationary layout boxes, never the translated cards
+	current  *netease.Track        // stable across edits, changes when another entry starts
+	anchors  map[uint64]*ui.Handle // stationary layout boxes, never the translated cards
 }
 
 // dropAt measures the untransformed slots, not the cards sliding out of the
 // way. Otherwise a card crossing the pointer makes its own drop target oscillate.
-func (s *queueEditState) dropAt(c *ui.Context, order []int, y float32) int {
-	to, below := len(order), -1
-	for r, i := range order {
-		h := s.anchors[i]
+func (s *queueEditState) dropAt(c *ui.Context, ids []uint64, y float32) int {
+	to, below := len(ids), -1
+	for r, id := range ids {
+		h := s.anchors[id]
 		if h == nil {
 			continue
 		}
@@ -42,8 +42,8 @@ func (s *queueEditState) dropAt(c *ui.Context, order []int, y float32) int {
 			below = max(below, r)
 		}
 	}
-	if to == len(order) {
-		return min(below+1, len(order))
+	if to == len(ids) {
+		return min(below+1, len(ids))
 	}
 	return to
 }
@@ -68,10 +68,11 @@ func (a *app) queuePane(c *ui.Context) {
 	order, at := pl.PlayOrder()
 	order = slices.Clone(order)
 	tracks := slices.Clone(pl.Queue())
+	ids := pl.QueueEntryIDs()
 	revision := pl.QueueRevision()
 	if a.queueEdit.anchors == nil || a.queueEdit.revision != revision {
 		sameSong := a.queueEdit.current == pl.Current()
-		a.queueEdit = queueEditState{revision: revision, current: pl.Current(), anchors: make(map[int]*ui.Handle)}
+		a.queueEdit = queueEditState{revision: revision, current: pl.Current(), anchors: make(map[uint64]*ui.Handle)}
 		// A changed row number after editing isn't a song change. Don't scroll a
 		// just-dropped card away merely because the current entry moved in the order.
 		if sameSong && a.queueAt >= 0 {
@@ -91,35 +92,36 @@ func (a *app) queuePane(c *ui.Context) {
 		ui.Box(c).Grow(1).Center().Children(func() { ui.Text(c, "待播清单为空").TextColor(white.Alpha(0.55)) })
 		return
 	}
-	a.queueList.Key = func(row int) any { return queueDrag{revision, order[row]} }
+	a.queueList.Key = func(row int) any { return queueDrag{revision, ids[row]} }
 	list := ui.List(c.Key("queue"), &a.queueList, len(order)).Grow(1).Padding(8, 0, 40, 0).Gap(2).Label("待播清单")
 	drag, over := ui.DragOver[queueDrag](list)
 	dropped, didDrop := ui.Drop[queueDrag](list)
 	_, y, _ := list.PointerPosition()
-	to := a.queueEdit.dropAt(c, order, list.LayoutBounds().Y+y)
+	to := a.queueEdit.dropAt(c, ids, list.LayoutBounds().Y+y)
 	from := -1
 	if over && drag.revision == revision {
-		from = slices.Index(order, drag.index)
+		from = slices.Index(ids, drag.id)
 	}
 	// Snapshot the operation, then apply it after all rows have been built. No
 	// retained Element/Context escapes this pass and no row iterates a mutated slice.
 	moveFrom := -1
 	if didDrop && dropped.revision == revision {
-		moveFrom = slices.Index(order, dropped.index)
+		moveFrom = slices.Index(ids, dropped.id)
 	}
 	list.Rows(func(item ui.ListRow) {
 		c, r := item.Context, item.Index
 		i := order[r]
+		id := ids[r]
 		tr := tracks[i] // menu/actions own a value, never a pointer into a resized queue
 		playing := r == at
-		anchor := a.queueEdit.anchors[i]
+		anchor := a.queueEdit.anchors[id]
 		if anchor == nil {
 			anchor = &ui.Handle{}
-			a.queueEdit.anchors[i] = anchor
+			a.queueEdit.anchors[id] = anchor
 		}
 		ui.Box(c).Height(58).Bind(anchor).Children(func() {
 			row := ui.ButtonBase(c.Key(i)).Fill().PaddingX(10).Gap(12).Radius(12).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
-				Drag(queueDrag{revision, i}).ContextMenu(a.queueItems(tr, i, revision))
+				Drag(queueDrag{revision, id}).ContextMenu(a.queueItems(tr, id, revision))
 			shift := float32(0)
 			if from >= 0 {
 				shift = queuePreviewOffset(r, from, to)
@@ -146,23 +148,23 @@ func (a *app) queuePane(c *ui.Context) {
 				ui.Text(c, clock(tr.Length())).FontSize(12).FontFeatures("tnum").TextColor(white.Alpha(0.4))
 				iconButton(c.Key("remove"), iconTrash, 14, white.Alpha(0.55), "从待播清单移除："+tr.Name).OnClick(func() {
 					if pl.QueueRevision() == revision {
-						pl.RemoveQueue(i)
+						pl.RemoveQueueEntry(id, revision)
 					}
 				})
 			})
 			row.OnClick(func() {
 				if pl.QueueRevision() == revision && a.canPlay(&tr) && !playing {
-					pl.Jump(i)
+					pl.JumpEntry(id)
 				}
 			})
 		})
 	})
 	if moveFrom >= 0 && pl.QueueRevision() == revision {
-		pl.MoveQueue(moveFrom, to)
+		pl.MoveQueueEntry(dropped.id, to, revision)
 	}
 }
 
-func (a *app) queueItems(tr netease.Track, i int, revision uint64) func(*ui.Menu) {
+func (a *app) queueItems(tr netease.Track, id uint64, revision uint64) func(*ui.Menu) {
 	return func(m *ui.Menu) {
 		// Reject an open menu after a queue replacement, including same-ID queues.
 		if a.pl.QueueRevision() != revision {
@@ -171,7 +173,7 @@ func (a *app) queueItems(tr netease.Track, i int, revision uint64) func(*ui.Menu
 		a.songItems(&tr, 0)(m)
 		m.Separator()
 		if m.Item("从待播清单移除").Chosen() && a.pl.QueueRevision() == revision {
-			a.pl.RemoveQueue(i)
+			a.pl.RemoveQueueEntry(id, revision)
 		}
 	}
 }

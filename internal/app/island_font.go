@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -204,6 +205,14 @@ func (a *app) islandFamily() string {
 	if a.settings.IslandFont == "wenkai" {
 		a.useIslandFont()
 	}
+	if a.settings.IslandFont != "wenkai" {
+		// Explicit system choice overrides global; the default follows global.
+		system := island.SystemFamily()
+		if a.settings.IslandFont != "system" && strings.TrimSpace(a.settings.FontFamily) != "" {
+			return a.settings.FontFamily + ", " + system
+		}
+		return system
+	}
 	return island.Family()
 }
 
@@ -312,10 +321,14 @@ func (a *app) islandFontDesc() string {
 	case f.err != "" && a.settings.IslandFont == "wenkai":
 		return f.err
 	case a.settings.IslandFont != "wenkai":
-		if a.islandFontReady() {
-			return "使用系统字体；" + extendedIslandFont.name + "已下载，占用 " + size
+		chosen := "跟随全局字体"
+		if a.settings.IslandFont == "system" {
+			chosen = "使用系统字体"
 		}
-		return "使用系统字体；" + extendedIslandFont.name + "为手写体，约 " + size + "，下载后词岛用它"
+		if a.islandFontReady() {
+			return chosen + "；" + extendedIslandFont.name + "已下载，占用 " + size
+		}
+		return chosen + "；" + extendedIslandFont.name + "为手写体，约 " + size + "，下载后词岛用它"
 	case a.islandFontReady():
 		return extendedIslandFont.name + "，已下载，占用 " + size
 	default:

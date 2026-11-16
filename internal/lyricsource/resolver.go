@@ -70,8 +70,17 @@ func (r *Resolver) Resolve(ctx context.Context, m Metadata, sources []string) (R
 			logf("cache source=%s", name)
 			got = cached
 		} else {
-			c, cancel := context.WithTimeout(ctx, budget)
+			sourceBudget := budget
+			if name == QQMusic {
+				sourceBudget = qqTotalBudget
+			}
+			c, cancel := context.WithTimeout(ctx, sourceBudget)
 			got, err = p.Lookup(c, m)
+			// QQ may have a usable original from an earlier round when its
+			// overall retry envelope expires. Parent cancellation still wins below.
+			if name == QQMusic && errors.Is(err, context.DeadlineExceeded) && c.Err() == context.DeadlineExceeded && usableLines(got.Lines) {
+				err = nil
+			}
 			cancel()
 		}
 		if ctx.Err() != nil {
@@ -79,7 +88,9 @@ func (r *Resolver) Resolve(ctx context.Context, m Metadata, sources []string) (R
 		}
 		if err == nil && usableLines(got.Lines) {
 			got.Source = name
-			if !ok {
+			// A missing QQ translation may be a temporary endpoint failure, not
+			// an authoritative absence. Do not pin that partial result all session.
+			if !ok && (name != QQMusic || hasTranslation(got.Lines)) {
 				r.mu.Lock()
 				if len(r.cache) >= 128 {
 					for k := range r.cache {

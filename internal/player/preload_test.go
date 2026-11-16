@@ -33,7 +33,7 @@ func preloadFixture(t *testing.T) (*Player, chan func(), *atomic.Int32) {
 	}))
 	t.Cleanup(srv.Close)
 	original := songURL
-	songURL = func(id int64, level string) (*netease.Stream, error) {
+	songURL = func(ctx context.Context, id int64, level string) (*netease.Stream, error) {
 		return &netease.Stream{URL: srv.URL, Size: int64(len(data)), Level: level, Type: "mp3"}, nil
 	}
 	t.Cleanup(func() { songURL = original })
@@ -288,7 +288,7 @@ func TestRemovedSlotKeepsActiveLease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := newPreparedSource(nil, 5000, false, nil, func() (*netease.Stream, stream, error) {
+	src := newPreparedSource(nil, 5000, false, nil, func(context.Context) (*netease.Stream, stream, error) {
 		s, err := openStream(downloaded(data), 5000)
 		return &netease.Stream{}, s, err
 	})
@@ -335,7 +335,7 @@ func TestPreparedOutputStartsWithFrozenGain(t *testing.T) {
 	}
 	out := audio.NewPlayer(s)
 	out.SetVolume(0)
-	p.ready = &incoming{id: 2, key: p.preparationKey(p.queue[1]), info: &netease.Stream{}, stream: s, out: out}
+	p.ready = &incoming{entryID: p.queueIDs[1], id: 2, key: p.preparationKey(p.queue[1]), info: &netease.Stream{}, stream: s, out: out}
 	p.loadWith(1, 0, false, 0, false)
 	for p.loading {
 		next(t, posts)
@@ -351,12 +351,13 @@ func TestPreparedOutputStartsWithFrozenGain(t *testing.T) {
 func TestManualTransportCalibrationGrace(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
-		at          int
+		row         int
+		target      int64
 		selectTrack func(*Player)
 	}{
-		{"next", 1, func(p *Player) { p.Next() }},
-		{"previous", 2, func(p *Player) { p.Prev() }},
-		{"click song", 2, func(p *Player) { p.Jump(2) }},
+		{"next", 1, 2, func(p *Player) { p.Next() }},
+		{"previous", 0, 1, func(p *Player) { p.Prev() }},
+		{"click song", 2, 3, func(p *Player) { p.Jump(2) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p, posts, _ := preloadFixture(t)
@@ -366,7 +367,7 @@ func TestManualTransportCalibrationGrace(t *testing.T) {
 			<-src.measured
 			src.measured = make(chan struct{})
 			src.retain() // fixture and transferred load have separate ownership
-			p.prepared = &nextPreparation{p.preparationKey(p.queue[tc.at]), src}
+			p.prepared = &nextPreparation{p.preparationKey(p.queue[tc.row]), src}
 			started := make(chan struct{})
 			tick := make(chan time.Time)
 			p.calibrationTimer = clockForCalibration(t, started, tick)
@@ -380,8 +381,8 @@ func TestManualTransportCalibrationGrace(t *testing.T) {
 				next(t, posts)
 			}
 			wait()
-			if p.at != tc.at || p.gain != 1 {
-				t.Fatalf("selection=%d gain=%v", p.at, p.gain)
+			if p.at != 0 || p.track.ID != tc.target || p.gain != 1 {
+				t.Fatalf("selection=%d track=%d gain=%v", p.at, p.track.ID, p.gain)
 			}
 			src.result = loudness.Result{Integrated: -40, TruePeak: -20}
 			close(src.measured)
@@ -431,7 +432,11 @@ func TestRadioRefillPreservesManualCalibration(t *testing.T) {
 			p, posts, _ := preloadFixture(t)
 			wait := stubFetch(t)
 			p.queue = p.queue[:1]
-			p.order = p.order[:1]
+			p.queueIDs = p.queueIDs[:1]
+			p.source = p.source[:1]
+			p.sourceIDs = p.sourceIDs[:1]
+			p.round = p.round[:1]
+			p.identityOrder()
 			data, err := os.ReadFile("testdata/seek.mp3")
 			if err != nil {
 				t.Fatal(err)
@@ -449,7 +454,7 @@ func TestRadioRefillPreservesManualCalibration(t *testing.T) {
 			defer srv.Close()
 			defer unblock()
 			original := songURL
-			songURL = func(int64, string) (*netease.Stream, error) {
+			songURL = func(context.Context, int64, string) (*netease.Stream, error) {
 				return &netease.Stream{URL: srv.URL, Size: int64(len(data)), Type: "mp3", Level: "exhigh"}, nil
 			}
 			defer func() { songURL = original }()

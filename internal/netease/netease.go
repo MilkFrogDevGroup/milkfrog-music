@@ -415,6 +415,8 @@ var ErrUnavailable = errors.New("this song isn't available to stream")
 // Stream is where a track streams from, and what it is.
 type Stream struct {
 	URL string `json:"-"`
+	// URLAttempts is diagnostic metadata, never supplied by the remote response.
+	URLAttempts int `json:"-"`
 	// Path is where a source fetched the song, rather than a URL: the
 	// player opens it, and removes it when done.
 	Path string `json:"-"`
@@ -453,7 +455,7 @@ type songURL struct {
 // of them.
 func (a *songURL) stream(level string) (*Stream, error) {
 	if a.Code != 200 {
-		return nil, fmt.Errorf("netease: song url: code %d", a.Code)
+		return nil, &SongURLStatusError{Code: a.Code}
 	}
 	if len(a.Data) == 0 || a.Data[0].URL == "" {
 		return nil, ErrUnavailable
@@ -484,16 +486,7 @@ func (a *songURL) stream(level string) (*Stream, error) {
 // Levels) or the best below it the listener may play. It goes through
 // the eapi, which carries the session, so VIP songs play for subscribers.
 func SongURL(id int64, level string) (*Stream, error) {
-	var res songURL
-	encode := "mp3"
-	if Lossless(level) {
-		encode = "flac"
-	}
-	data := map[string]any{"ids": fmt.Sprintf("[%d]", id), "level": level, "encodeType": encode}
-	if err := eapiPost("/api/song/enhance/player/url/v1", data, &res); err != nil {
-		return nil, err
-	}
-	return res.stream(level)
+	return SongURLContext(context.Background(), id, level)
 }
 
 // Lyrics returns a track's timed lyrics, their translation if any, and

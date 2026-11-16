@@ -80,7 +80,7 @@ func TestQQLiveReportedSongs(t *testing.T) {
 			client := qqLiveClient(t, http1)
 			for _, song := range reportedQQSongs() {
 				t.Run(song.metadata.Title, func(t *testing.T) {
-					ctx, cancel := context.WithTimeout(context.Background(), budget)
+					ctx, cancel := context.WithTimeout(context.Background(), qqTotalBudget)
 					defer cancel()
 					result, err := (QQProvider{Client: client}).Lookup(ctx, song.metadata)
 					if err != nil {

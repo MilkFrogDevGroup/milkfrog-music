@@ -188,3 +188,46 @@ func TestQQMatchingMetadataAndDurationBoundary(t *testing.T) {
 		})
 	}
 }
+
+// A nonempty Mobile result can still be the wrong recording; try Desktop before giving up.
+func TestQQDesktopAfterRejectedMobileMatches(t *testing.T) {
+	searches := 0
+	c := &http.Client{Transport: fixtureTransport(func(r *http.Request) (*http.Response, error) {
+		if strings.Contains(r.URL.Path, "musicu.fcg") {
+			searches++
+			if searches == 1 {
+				return fixtureResponse(200, `{"music.search.SearchCgiService.DoSearchForQQMusicMobile":{"data":{"body":{"item_song":[{"id":1,"name":"Track (Live)","interval":180,"singer":[{"name":"Singer"}]}]}}}}`), nil
+			}
+			return fixtureResponse(200, `{"req_1":{"data":{"body":{"song":{"list":[{"id":2,"name":"Track","interval":180,"singer":[{"name":"Singer"}]}]}}}}}`), nil
+		}
+		if strings.Contains(r.URL.Path, "lyric_download.fcg") {
+			return fixtureResponse(200, `<root><content>[00:01.00]original</content><contentts>[00:01.00]translation</contentts></root>`), nil
+		}
+		return fixtureResponse(404, ""), nil
+	})}
+	got, err := (QQProvider{Client: c}).Lookup(context.Background(), Metadata{Title: "Track", Artists: []string{"Singer"}, Duration: 180 * time.Second})
+	if err != nil || got.SourceID != "2" || searches != 2 {
+		t.Fatalf("result=%+v searches=%d err=%v", got, searches, err)
+	}
+}
+
+// Ordinary QQ translation may supplement QRC without replacing its original word timestamps.
+func TestQQSupplementsTranslationWithoutLosingQRC(t *testing.T) {
+	lrcCalls := 0
+	c := &http.Client{Transport: fixtureTransport(func(r *http.Request) (*http.Response, error) {
+		switch {
+		case strings.Contains(r.URL.Path, "musicu.fcg"):
+			return fixtureResponse(200, `{"music.search.SearchCgiService.DoSearchForQQMusicMobile":{"data":{"body":{"item_song":[{"id":1,"mid":"mid1","name":"Track","interval":180,"singer":[{"name":"Singer"}]}]}}}}`), nil
+		case strings.Contains(r.URL.Path, "lyric_download.fcg"):
+			return fixtureResponse(200, `<root><content>[1000,3000]hello(1000,3000)</content></root>`), nil
+		default:
+			lrcCalls++
+			b, _ := json.Marshal(map[string]any{"code": 0, "lyric": base64.StdEncoding.EncodeToString([]byte("[00:01.00]hello")), "trans": base64.StdEncoding.EncodeToString([]byte("[00:01.00]translation"))})
+			return fixtureResponse(200, string(b)), nil
+		}
+	})}
+	got, err := (QQProvider{Client: c}).Lookup(context.Background(), Metadata{Title: "Track", Artists: []string{"Singer"}, Duration: 180 * time.Second})
+	if err != nil || lrcCalls != 1 || !got.Verbatim || got.Lines[0].Translation != "translation" || got.Lines[0].Words[0].Start != time.Second || got.Lines[0].Words[0].End != 4*time.Second {
+		t.Fatalf("result=%+v lrc=%d err=%v", got, lrcCalls, err)
+	}
+}
