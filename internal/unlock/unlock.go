@@ -50,6 +50,8 @@ type Options struct {
 	// Source selects one provider for the player's round-robin scheduler.
 	// Empty preserves the legacy Kuwo-then-YouTube lookup.
 	Source string
+	// Trace receives only structured diagnostics, never URLs or raw tool errors.
+	Trace func(string, ...any)
 }
 
 const (
@@ -105,7 +107,7 @@ func FindContext(ctx context.Context, q Query, level string, opts Options) (*Str
 	}
 	if opts.Source != SourceKuwo && opts.YouTube {
 		if bin, ffmpeg := YtDlpPath(), FfmpegPath(); bin != "" && ffmpeg != "" {
-			sources = append(sources, ytDlp{bin: bin, ffmpeg: ffmpeg, dir: opts.Dir})
+			sources = append(sources, ytDlp{bin: bin, ffmpeg: ffmpeg, dir: opts.Dir, trace: opts.Trace})
 			timeout = 60 * time.Second
 		}
 	}
