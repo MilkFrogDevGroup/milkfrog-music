@@ -55,6 +55,11 @@ func (lookup sourceLookup) resolve(ctx context.Context, p *Player, t netease.Tra
 				info, err = lookup.url(ctx, t.ID, level)
 			} else {
 				opts.Source = name
+				if queueDebug {
+					opts.Trace = func(format string, args ...any) {
+						playbackLog("source op=%d track=%d provider=%s round=%d "+format, append([]any{op, t.ID, name, round}, args...)...)
+					}
+				}
 				var st *unlock.Stream
 				st, err = lookup.fallback(ctx, query, level, opts)
 				if st != nil {

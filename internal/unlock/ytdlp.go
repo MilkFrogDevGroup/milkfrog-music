@@ -27,6 +27,7 @@ type ytDlp struct {
 	bin    string
 	ffmpeg string
 	dir    string
+	trace  func(string, ...any)
 }
 
 func (y ytDlp) name() string { return youtubeSource }
@@ -42,53 +43,26 @@ type ytEntry struct {
 	URL        string  `json:"url"`
 }
 
-func (y ytDlp) search(ctx context.Context, q Query) ([]candidate, error) {
-	if y.bin == "" {
-		return nil, ErrNotFound
+// searchEntries leaves matching to the bounded, progressive search strategy.
+func (y ytDlp) searchEntries(ctx context.Context, keyword, language string) ([]ytEntry, error) {
+	args := []string{"--flat-playlist", "--dump-json", "--no-warnings", "--ignore-errors"}
+	if language != "" {
+		args = append(args, "--extractor-args", "youtube:lang="+language)
 	}
-	cmd := youtubeCommand(ctx, y.bin,
-		"--flat-playlist", "--dump-json", "--no-warnings", "--ignore-errors",
-		fmt.Sprintf("ytsearch%d:%s", ytDlpSearchLimit, q.keyword()),
-	)
+	args = append(args, fmt.Sprintf("ytsearch%d:%s", ytDlpSearchLimit, keyword))
+	cmd := youtubeCommand(ctx, y.bin, args...)
 	cmd.Env = toolEnv(y.bin, y.ffmpeg)
 	var out, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &stderr
-	// Some entries may fail; the others are still worth having.
 	runErr := cmd.Run()
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-
-	var found []candidate
-	seen := make(map[string]bool)
-	for _, e := range parseYtDlp(&out) {
-		url := e.WebpageURL
-		if url == "" {
-			url = e.URL
-		}
-		if url == "" && e.ID != "" {
-			url = "https://www.youtube.com/watch?v=" + e.ID
-		}
-		if url == "" || seen[url] || e.Duration <= 0 {
-			continue
-		}
-		seen[url] = true
-		score, ok := scoreYouTube(q, e)
-		if !ok {
-			continue
-		}
-		found = append(found, candidate{
-			id:       url,
-			name:     e.Title,
-			artist:   strings.TrimSpace(e.Uploader + " " + e.Channel),
-			duration: time.Duration(e.Duration * float64(time.Second)),
-			score:    score,
-		})
+	entries := parseYtDlp(&out)
+	if runErr != nil {
+		return entries, fmt.Errorf("unlock: yt-dlp search: %w", runErr)
 	}
-	if len(found) == 0 && runErr != nil {
-		return nil, fmt.Errorf("unlock: yt-dlp search: %w", runErr)
-	}
-	return found, nil
+	return entries, nil
 }
 
 // parseYtDlp reads the JSON yt-dlp prints, one result a line.
@@ -107,52 +81,12 @@ func parseYtDlp(r io.Reader) []ytEntry {
 	}
 }
 
-// youtubeMarkers are what a video's title or channel says of a version
-// that the original isn't.
-var youtubeMarkers = []string{
-	"COVER", "翻唱", "伴奏", "KARAOKE", "INSTRUMENTAL",
-	"8D", "SLOWED", "REVERB", "MASHUP", "LIVE", "現場", "现场",
-}
-
-// scoreYouTube says how well a video answers q: its title names the song,
-// its channel or title names the artist, and its length is close. The
-// artist's official channel may be in another language, so an exact title
-// at the right length is the song too.
-func scoreYouTube(q Query, e ytEntry) (float64, bool) {
-	if hasMarker(e.Title+" "+e.Channel, youtubeMarkers) && !hasMarker(q.Name, youtubeMarkers) {
-		return 0, false
-	}
-	title := titleScore(q.Name, withoutArtists(e.Title, q.Artists))
-	artist := artistScore(q.Artists, e.Title+" "+e.Uploader+" "+e.Channel)
-	duration := time.Duration(e.Duration * float64(time.Second))
-	dur, ok := durationScore(q.Duration, duration)
-	if !ok {
-		return 0, false
-	}
-	if title >= 0.95 && (q.Duration <= 0 || absDuration(q.Duration-duration) <= 5*time.Second) {
-		return 0.6*title + 0.3*max(artist, 0.5) + 0.1*dur, true
-	}
-	if title < 0.7 || artist < 0.45 {
-		return 0, false
-	}
-	if title < 0.9 && artist < 0.7 {
-		return 0, false
-	}
-	return 0.6*title + 0.3*artist + 0.1*dur, true
-}
-
-// withoutArtists takes the artists out of a title, as YouTube titles put
-// them beside the song.
-func withoutArtists(title string, artists []string) string {
-	for _, artist := range artists {
-		if artist != "" {
-			title = strings.ReplaceAll(title, artist, " ")
-		}
-	}
-	return title
-}
-
-func (y ytDlp) stream(ctx context.Context, c candidate, lossless bool) (*Stream, error) {
+func (y ytDlp) stream(ctx context.Context, c candidate, lossless bool) (_ *Stream, err error) {
+	started := time.Now()
+	y.log("stage=download-start")
+	defer func() {
+		y.log("stage=download-result elapsed_ms=%d success=%t error_type=%T", time.Since(started).Milliseconds(), err == nil, err)
+	}()
 	if y.bin == "" {
 		return nil, ErrNotFound
 	}
