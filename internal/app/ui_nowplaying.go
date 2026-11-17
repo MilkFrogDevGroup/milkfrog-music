@@ -7,9 +7,9 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"netease-music-mygo/internal/lyrics"
-	"netease-music-mygo/internal/lyricsource"
-	"netease-music-mygo/internal/netease"
+	"rookie-music/internal/lyrics"
+	"rookie-music/internal/lyricsource"
+	"rookie-music/internal/netease"
 )
 
 var white = ui.RGB(255, 255, 255)

@@ -12,8 +12,8 @@
 # quit first.
 set -euo pipefail
 
-name="MyGo 云音乐"
-id="dev.egoist.cloudmusic"
+name="Rookie Music"
+id="dev.beriholic.rookiemusic"
 release=0 keep_login=0 songs=0
 for arg in "$@"; do
 	case "$arg" in
@@ -41,6 +41,15 @@ if [[ $(uname) != Darwin ]]; then
 fi
 data="$HOME/Library/Application Support/$name"
 cache="$HOME/Library/Caches/$name"
+# Until the app first opens under its name, it still keeps them under an
+# old one, newest first: clear the one that is there.
+for old in "MyGo 云音乐" "网易云音乐"; do
+	old_data="$HOME/Library/Application Support/$old"
+	if [[ ! -d $data ]] && [[ -d $old_data ]]; then
+		data="$old_data"
+		cache="$HOME/Library/Caches/$old"
+	fi
+done
 
 if pgrep -f "/$name.app/Contents/MacOS/" >/dev/null; then
 	echo "quitting $name…"
@@ -68,11 +77,13 @@ if [[ -d $data ]]; then
 fi
 
 # The installed build keeps the login in the Keychain, the development one
-# in the session file above.
+# in the session file above. The app kept it under its earlier identifiers.
 if [[ $release == 1 && $keep_login == 0 ]]; then
-	if security delete-generic-password -s "$id" -a netease-session >/dev/null 2>&1; then
-		echo "removed the login from the Keychain"
-	fi
+	for service in "$id" dev.egoist.cloudmusic; do
+		if security delete-generic-password -s "$service" -a netease-session >/dev/null 2>&1; then
+			echo "removed the login from the Keychain of $service"
+		fi
+	done
 fi
 
 if [[ $songs == 1 && -d $cache ]]; then

@@ -13,12 +13,12 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/audio"
 
-	"netease-music-mygo/internal/analysis"
-	"netease-music-mygo/internal/loudness"
-	"netease-music-mygo/internal/lyrics"
-	"netease-music-mygo/internal/lyricsource"
-	"netease-music-mygo/internal/netease"
-	"netease-music-mygo/internal/unlock"
+	"rookie-music/internal/analysis"
+	"rookie-music/internal/loudness"
+	"rookie-music/internal/lyrics"
+	"rookie-music/internal/lyricsource"
+	"rookie-music/internal/netease"
+	"rookie-music/internal/unlock"
 )
 
 // songURL and findStream are netease.SongURLOnceContext and unlock.FindContext, which tests

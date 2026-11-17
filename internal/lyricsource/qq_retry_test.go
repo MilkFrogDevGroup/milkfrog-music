@@ -10,7 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"netease-music-mygo/internal/lyrics"
+	"rookie-music/internal/lyrics"
 )
 
 type truncatedQQBody struct{}

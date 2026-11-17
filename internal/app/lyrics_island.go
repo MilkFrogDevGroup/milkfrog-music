@@ -1,9 +1,9 @@
 package app
 
 import (
-	"netease-music-mygo/internal/island"
-	"netease-music-mygo/internal/lyrics"
-	"netease-music-mygo/internal/netease"
+	"rookie-music/internal/island"
+	"rookie-music/internal/lyrics"
+	"rookie-music/internal/netease"
 	"runtime"
 	"time"
 )

@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"netease-music-mygo/internal/lyricsource"
-	"netease-music-mygo/internal/netease"
-	"netease-music-mygo/internal/unlock"
+	"rookie-music/internal/lyricsource"
+	"rookie-music/internal/netease"
+	"rookie-music/internal/unlock"
 )
 
 // Every manual transport keeps the selected occurrence even if its source fails.

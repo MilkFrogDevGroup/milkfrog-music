@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"netease-music-mygo/internal/lyrics"
+	"rookie-music/internal/lyrics"
 )
 
 const qqKey = "!@#)(*$%123ZXC!@!@#)(NHL"

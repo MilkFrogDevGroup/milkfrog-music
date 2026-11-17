@@ -1,4 +1,4 @@
-module netease-music-mygo
+module rookie-music
 
 go 1.27.3
 

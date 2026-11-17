@@ -7,8 +7,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/ui"
-	"netease-music-mygo/internal/lyrics"
-	"netease-music-mygo/internal/netease"
+	"rookie-music/internal/lyrics"
+	"rookie-music/internal/netease"
 )
 
 // A paused lyric island stays collapsed and click-through even under a stationary pointer, then returns on playback.

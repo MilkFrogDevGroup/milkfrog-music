@@ -5,9 +5,9 @@ import (
 
 	"github.com/egoist/mygo/audio"
 
-	"netease-music-mygo/internal/lyrics"
-	"netease-music-mygo/internal/lyricsource"
-	"netease-music-mygo/internal/netease"
+	"rookie-music/internal/lyrics"
+	"rookie-music/internal/lyricsource"
+	"rookie-music/internal/netease"
 )
 
 // These set a player up as it would be after loading, without loading

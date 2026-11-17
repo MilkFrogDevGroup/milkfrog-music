@@ -6,9 +6,9 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"netease-music-mygo/internal/analysis"
-	"netease-music-mygo/internal/loudness"
-	"netease-music-mygo/internal/player"
+	"rookie-music/internal/analysis"
+	"rookie-music/internal/loudness"
+	"rookie-music/internal/player"
 )
 
 // newSongCache returns the cache of songs played, in the app's cache

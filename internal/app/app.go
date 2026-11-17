@@ -8,9 +8,9 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"netease-music-mygo/internal/lyricsource"
-	"netease-music-mygo/internal/netease"
-	"netease-music-mygo/internal/player"
+	"rookie-music/internal/lyricsource"
+	"rookie-music/internal/netease"
+	"rookie-music/internal/player"
 )
 
 type pageKind int

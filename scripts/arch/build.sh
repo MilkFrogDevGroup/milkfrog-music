@@ -54,7 +54,7 @@ version=${version#v}
 # Arch pkgver may not contain hyphens.
 pkgver=${version//-/_}
 
-for file in mygo-cloudmusic mygo-cloudmusic.desktop mygo-cloudmusic.png; do
+for file in rookie-music rookie-music.desktop rookie-music.png; do
   [ -f "$stage/$file" ] || {
     echo "missing $stage/$file" >&2
     exit 1
@@ -72,11 +72,11 @@ if [ "$(id -u)" -eq 0 ]; then
     "$0" "$stage" "$arch" "$out"
 fi
 
-work=$(mktemp -d "${TMPDIR:-/tmp}/mygo-arch.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-/tmp}/rookie-arch.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
-cp "$stage/mygo-cloudmusic" "$stage/mygo-cloudmusic.desktop" \
-  "$stage/mygo-cloudmusic.png" "$root/LICENSE" "$work/"
+cp "$stage/rookie-music" "$stage/rookie-music.desktop" \
+  "$stage/rookie-music.png" "$root/LICENSE" "$work/"
 sed -e "s|@pkgver@|$pkgver|g" -e "s|@arch@|$arch|g" \
   "$root/scripts/arch/PKGBUILD" >"$work/PKGBUILD"
 

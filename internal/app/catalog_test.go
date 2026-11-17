@@ -12,7 +12,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netease-music-mygo/internal/netease"
+	"rookie-music/internal/netease"
 )
 
 // searchRequest is a search asked of NetEase.

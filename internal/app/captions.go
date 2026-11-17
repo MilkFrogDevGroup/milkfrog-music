@@ -12,8 +12,8 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"netease-music-mygo/internal/lyrics"
-	"netease-music-mygo/internal/speech"
+	"rookie-music/internal/lyrics"
+	"rookie-music/internal/speech"
 )
 
 // An episode's captions are written down on the device, as it plays:

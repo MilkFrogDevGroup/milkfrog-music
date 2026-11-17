@@ -3,7 +3,7 @@ package lyricsource
 import (
 	"context"
 	"errors"
-	"netease-music-mygo/internal/lyrics"
+	"rookie-music/internal/lyrics"
 	"testing"
 	"testing/synctest"
 	"time"

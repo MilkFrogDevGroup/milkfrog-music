@@ -1,7 +1,7 @@
 package island
 
 import (
-	"netease-music-mygo/internal/lyrics"
+	"rookie-music/internal/lyrics"
 	"testing"
 	"time"
 )

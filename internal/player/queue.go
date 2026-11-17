@@ -3,7 +3,7 @@ package player
 import (
 	"slices"
 
-	"netease-music-mygo/internal/netease"
+	"rookie-music/internal/netease"
 )
 
 // PlayQueueTrack keeps the established queue when a row from its source playlist is selected.

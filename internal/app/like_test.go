@@ -13,8 +13,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netease-music-mygo/internal/lyrics"
-	"netease-music-mygo/internal/netease"
+	"rookie-music/internal/lyrics"
+	"rookie-music/internal/netease"
 )
 
 func TestLikeFromPlayerBar(t *testing.T) {

@@ -1,5 +1,5 @@
 {
-  description = "Nix flake for MyGo 云音乐, a third-party NetEase Cloud Music client built with MyGo";
+  description = "Nix flake for Rookie Music, a third-party NetEase Cloud Music client built with MyGo";
 
   # This is a private repository. Fetch it from a local clone, over SSH, or
   # with a gh token (see the NixOS section of README.md).
@@ -22,7 +22,7 @@
         package = (pkgsFor system).callPackage ./nix/package.nix {};
       in {
         default = package;
-        mygo-cloudmusic = package;
+        rookie-music = package;
       }
     );
 
@@ -30,7 +30,7 @@
       default = {
         type = "app";
         program = nixpkgs.lib.getExe self.packages.${system}.default;
-        meta.description = "Run MyGo 云音乐";
+        meta.description = "Run Rookie Music";
       };
     });
 
@@ -64,7 +64,7 @@
     formatter = forAllSystems (system: (pkgsFor system).alejandra);
 
     overlays.default = final: _prev: {
-      mygo-cloudmusic = final.callPackage ./nix/package.nix {};
+      rookie-music = final.callPackage ./nix/package.nix {};
     };
 
     nixosModules.default = import ./nix/module.nix {inherit self;};

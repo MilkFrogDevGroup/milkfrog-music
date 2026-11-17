@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"netease-music-mygo/internal/netease"
+	"rookie-music/internal/netease"
 )
 
 // Cache keeps the songs played on disk, so that they play again at once,

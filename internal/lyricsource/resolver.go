@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"netease-music-mygo/internal/lyrics"
-	"netease-music-mygo/internal/netease"
+	"rookie-music/internal/lyrics"
+	"rookie-music/internal/netease"
 )
 
 const (

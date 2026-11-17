@@ -3,9 +3,9 @@ package player
 import (
 	"context"
 	"errors"
-	"netease-music-mygo/internal/lyrics"
-	"netease-music-mygo/internal/lyricsource"
-	"netease-music-mygo/internal/netease"
+	"rookie-music/internal/lyrics"
+	"rookie-music/internal/lyricsource"
+	"rookie-music/internal/netease"
 	"testing"
 	"testing/synctest"
 	"time"

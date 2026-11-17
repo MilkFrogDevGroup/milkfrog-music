@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"netease-music-mygo/internal/lyrics"
-	"netease-music-mygo/internal/lyricsource"
-	"netease-music-mygo/internal/netease"
-	"netease-music-mygo/internal/player"
+	"rookie-music/internal/lyrics"
+	"rookie-music/internal/lyricsource"
+	"rookie-music/internal/netease"
+	"rookie-music/internal/player"
 )
 
 // The source is pinned outside the lyric scroller and follows an actual settings-triggered reselection.

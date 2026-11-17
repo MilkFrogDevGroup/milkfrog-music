@@ -1,5 +1,5 @@
 # Maintainer: Beriholic <hi@beriholic.cv>
-pkgname=mygo-cloudmusic
+pkgname=rookie-music
 pkgver=@pkgver@
 pkgrel=1
 pkgdesc='第三方网易云音乐桌面客户端'
@@ -35,7 +35,7 @@ optdepends=(
   'yt-dlp: search YouTube for songs NetEase does not have'
 )
 
-source=('mygo-cloudmusic' 'mygo-cloudmusic.desktop' 'mygo-cloudmusic.png' 'LICENSE')
+source=('rookie-music' 'rookie-music.desktop' 'rookie-music.png' 'LICENSE')
 sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
 
 # `mygo build` already strips the binary. Stripping an aarch64 binary with
@@ -43,10 +43,10 @@ sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
 options=('!strip' '!debug')
 
 package() {
-  install -Dm755 "$srcdir/mygo-cloudmusic" "$pkgdir/usr/bin/mygo-cloudmusic"
-  install -Dm644 "$srcdir/mygo-cloudmusic.desktop" \
-    "$pkgdir/usr/share/applications/mygo-cloudmusic.desktop"
-  install -Dm644 "$srcdir/mygo-cloudmusic.png" \
-    "$pkgdir/usr/share/icons/hicolor/1024x1024/apps/mygo-cloudmusic.png"
+  install -Dm755 "$srcdir/rookie-music" "$pkgdir/usr/bin/rookie-music"
+  install -Dm644 "$srcdir/rookie-music.desktop" \
+    "$pkgdir/usr/share/applications/rookie-music.desktop"
+  install -Dm644 "$srcdir/rookie-music.png" \
+    "$pkgdir/usr/share/icons/hicolor/1024x1024/apps/rookie-music.png"
   install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"netease-music-mygo/internal/analysis"
-	"netease-music-mygo/internal/netease"
+	"rookie-music/internal/analysis"
+	"rookie-music/internal/netease"
 )
 
 // heardFor is how much of a song is heard: a few minutes is plenty of

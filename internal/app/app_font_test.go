@@ -11,9 +11,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/image/font/gofont/goregular"
-	"netease-music-mygo/internal/island"
-	"netease-music-mygo/internal/lyrics"
-	"netease-music-mygo/internal/netease"
+	"rookie-music/internal/island"
+	"rookie-music/internal/lyrics"
+	"rookie-music/internal/netease"
 )
 
 // Selecting and resetting the global font changes the actual theme and survives save/reload.

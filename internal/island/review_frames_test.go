@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"netease-music-mygo/internal/lyrics"
+	"rookie-music/internal/lyrics"
 )
 
 // Review frames expose the English onset and fast/slow wind without desktop control.

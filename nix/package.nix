@@ -100,7 +100,9 @@ in
     ];
 
     postInstall = ''
-      mv $out/bin/netease-music-mygo $out/bin/${pname}
+      # The module's name, which buildGoModule names the binary after, is
+      # the package's name too: no renaming needed.
+      test -x $out/bin/${pname}
       install -Dm644 ${source}/resources/icon.png \
         $out/share/icons/hicolor/1024x1024/apps/${pname}.png
     '';

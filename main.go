@@ -3,7 +3,7 @@ package main
 import (
 	"log"
 
-	"netease-music-mygo/internal/app"
+	"rookie-music/internal/app"
 )
 
 func main() {

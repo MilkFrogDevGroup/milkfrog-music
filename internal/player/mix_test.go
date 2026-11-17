@@ -13,8 +13,8 @@ import (
 
 	"github.com/egoist/mygo/audio"
 
-	"netease-music-mygo/internal/analysis"
-	"netease-music-mygo/internal/netease"
+	"rookie-music/internal/analysis"
+	"rookie-music/internal/netease"
 )
 
 // heard is an analysis of a song of 120 beats a minute, four bars to a

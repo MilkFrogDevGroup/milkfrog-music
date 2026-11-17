@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"netease-music-mygo/internal/lyrics"
+	"rookie-music/internal/lyrics"
 )
 
 func windFixture(now time.Time) *Model {

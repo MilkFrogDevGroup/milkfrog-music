@@ -8,7 +8,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"netease-music-mygo/internal/unlock"
+	"rookie-music/internal/unlock"
 )
 
 var (
@@ -106,7 +106,7 @@ func (a *app) sourceToolsView(c *ui.Context, p palette) {
 	}
 	ui.Column(c).Padding(12, 16).Gap(6).Children(func() {
 		ui.Text(c, "补源工具").FontSize(13.5).FontWeight(500)
-		ui.Text(c, "先检测系统，再检测配置目录与 MyGo 私有目录；仅安装缺失项，不修改系统 PATH。").FontSize(12).TextColor(p.muted).LineHeight(1.4)
+		ui.Text(c, "先检测系统，再检测配置目录与 Rookie Music 私有目录；仅安装缺失项，不修改系统 PATH。").FontSize(12).TextColor(p.muted).LineHeight(1.4)
 		for _, tool := range []struct{ name, path string }{{"yt-dlp", s.paths.YtDlp}, {"FFmpeg", s.paths.FFmpeg}, {"ffprobe", s.paths.FFprobe}, {"JavaScript（Deno / Node）", s.paths.Runtime}} {
 			path := tool.path
 			if path == "" {

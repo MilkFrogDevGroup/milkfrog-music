@@ -14,8 +14,8 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"netease-music-mygo/internal/netease"
-	"netease-music-mygo/internal/unlock"
+	"rookie-music/internal/netease"
+	"rookie-music/internal/unlock"
 )
 
 // NM_QUEUE writes directly to a bounded file; GUI builds need no console or

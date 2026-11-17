@@ -13,7 +13,7 @@ import (
 
 	"github.com/egoist/mygo/audio"
 
-	"netease-music-mygo/internal/netease"
+	"rookie-music/internal/netease"
 )
 
 func TestPlayEmptyQueue(t *testing.T) {

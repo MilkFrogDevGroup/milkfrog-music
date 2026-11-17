@@ -37,7 +37,7 @@ func TestSongURLPlaybackProbeLive(t *testing.T) {
 	authenticated := false
 	if os.Getenv("NM_PROBE_INSTALLED_SESSION") == "1" {
 		// Read only this app's existing session, in memory. Never persist or log it.
-		secret, err := mygo.Secrets.Service("dev.egoist.cloudmusic").Get(sessionSecret)
+		secret, err := mygo.Secrets.Service("dev.beriholic.rookiemusic").Get(sessionSecret)
 		if err != nil {
 			t.Fatalf("installed session unavailable: error_type=%T", err)
 		}

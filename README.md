@@ -1,6 +1,6 @@
-# 网易云音乐 · MyGo
+# Rookie Music
 
-用 Go 和 [MyGo](https://github.com/egoist/mygo) 写的第三方网易云音乐桌面客户端，原生界面，无 WebView。
+用 Go 和 [MyGo](https://github.com/egoist/mygo) 写的第三方网易云音乐桌面客户端，原生界面，无 WebView。前身是「MyGo 云音乐」。
 
 ## 功能
 
@@ -46,7 +46,7 @@ go test ./...        # 运行测试
 Release 里除了 Debian/Ubuntu 的 `.deb`，还有 Arch Linux 的 pacman 包：
 
 ```bash
-sudo pacman -U ./mygo-cloudmusic-<版本>-1-x86_64.pkg.tar.zst
+sudo pacman -U ./rookie-music-<版本>-1-x86_64.pkg.tar.zst
 ```
 
 Arch Linux ARM 用 `...-aarch64.pkg.tar.zst`。包依赖 GTK3、libsecret、PulseAudio/ALSA 等；`yt-dlp` 与 `ffmpeg` 是可选依赖。
@@ -57,17 +57,17 @@ Arch Linux ARM 用 `...-aarch64.pkg.tar.zst`。包依赖 GTK3、libsecret、Puls
 
 ```nix
 # /etc/nixos/flake.nix
-inputs.mygo-cloudmusic.url = "path:/path/to/mygo-cloudmusic";
+inputs.rookie-music.url = "path:/path/to/rookie-music";
 # 或者从私有远端取：
-# inputs.mygo-cloudmusic.url = "git+ssh://git@github.com/Beriholic/mygo-cloudmusic";
-inputs.mygo-cloudmusic.inputs.nixpkgs.follows = "nixpkgs";
+# inputs.rookie-music.url = "git+ssh://git@github.com/Beriholic/mygo-cloudmusic";
+inputs.rookie-music.inputs.nixpkgs.follows = "nixpkgs";
 ```
 
 ```nix
 # configuration.nix
-imports = [ inputs.mygo-cloudmusic.nixosModules.default ];
-programs.mygo-cloudmusic.enable = true;
-# programs.mygo-cloudmusic.youtubeSupport = true; # 额外安装 yt-dlp 与 ffmpeg
+imports = [ inputs.rookie-music.nixosModules.default ];
+programs.rookie-music.enable = true;
+# programs.rookie-music.youtubeSupport = true; # 额外安装 yt-dlp 与 ffmpeg
 ```
 
 然后照常 `sudo nixos-rebuild switch --flake .#主机名`。使用 SSH 输入时，root 也要能访问密钥；可以 `sudo --preserve-env=SSH_AUTH_SOCK nixos-rebuild ...`。用 `github:` 输入则可以把 gh 的 token 传给 Nix（token 会出现在进程参数里，注意别写进 shell 历史）：
@@ -81,20 +81,20 @@ sudo nixos-rebuild switch --flake .#主机名 \
 
 Nix 只会复制 git 跟踪的文件；第一次加完 flake 后先 `git add flake.nix flake.lock nix/ README.md .gitignore`（或直接提交），`nix build` 才能看到它们。
 
-模块默认启用 GNOME Keyring，登录态需要它提供的 Secret Service；如果已经在用 KWallet 等别的实现，设 `programs.mygo-cloudmusic.enableKeyring = false`。
+模块默认启用 GNOME Keyring，登录态需要它提供的 Secret Service；如果已经在用 KWallet 等别的实现，设 `programs.rookie-music.enableKeyring = false`。
 
 只装包而不改 NixOS 配置：
 
 ```bash
-nix profile install path:/path/to/mygo-cloudmusic
-nix run path:/path/to/mygo-cloudmusic
+nix profile install path:/path/to/rookie-music
+nix run path:/path/to/rookie-music
 ```
 
 在仓库里开发时也可以直接：
 
 ```bash
 nix build
-./result/bin/mygo-cloudmusic
+./result/bin/rookie-music
 nix develop
 ```
 

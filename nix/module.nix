@@ -4,17 +4,17 @@
   pkgs,
   ...
 }: let
-  cfg = config.programs.mygo-cloudmusic;
+  cfg = config.programs.rookie-music;
   system = pkgs.stdenv.hostPlatform.system;
 in {
-  options.programs.mygo-cloudmusic = {
-    enable = lib.mkEnableOption "the MyGo 云音乐 desktop client";
+  options.programs.rookie-music = {
+    enable = lib.mkEnableOption "the Rookie Music desktop client";
 
     package = lib.mkOption {
       type = lib.types.package;
       default = self.packages.${system}.default;
-      defaultText = lib.literalExpression "inputs.mygo-cloudmusic.packages.${system}.default";
-      description = "The MyGo 云音乐 package to install.";
+      defaultText = lib.literalExpression "inputs.rookie-music.packages.${system}.default";
+      description = "The Rookie Music package to install.";
     };
 
     enableKeyring = lib.mkOption {

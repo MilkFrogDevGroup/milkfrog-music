@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"netease-music-mygo/internal/loudness"
-	"netease-music-mygo/internal/netease"
+	"rookie-music/internal/loudness"
+	"rookie-music/internal/netease"
 )
 
 // preparedSource owns exactly one download. Its root is never handed to audio;

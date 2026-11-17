@@ -10,8 +10,8 @@ import (
 
 	"github.com/egoist/mygo/audio"
 
-	"netease-music-mygo/internal/analysis"
-	"netease-music-mygo/internal/netease"
+	"rookie-music/internal/analysis"
+	"rookie-music/internal/netease"
 )
 
 // A mix crosses one song into the next, as a DJ would: it begins on a

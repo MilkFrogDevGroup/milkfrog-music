@@ -1,7 +1,7 @@
 {
-  "name": "MyGo 云音乐",
-  "identifier": "dev.egoist.cloudmusic",
-  "slug": "mygo-cloudmusic",
+  "name": "Rookie Music",
+  "identifier": "dev.beriholic.rookiemusic",
+  "slug": "rookie-music",
   "version": "0.1.30",
   "out": "build",
   "updates": {

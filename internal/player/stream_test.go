@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"netease-music-mygo/internal/netease"
+	"rookie-music/internal/netease"
 )
 
 func TestFrameSize(t *testing.T) {

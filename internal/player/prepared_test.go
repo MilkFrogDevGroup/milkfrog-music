@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"netease-music-mygo/internal/loudness"
-	"netease-music-mygo/internal/netease"
+	"rookie-music/internal/loudness"
+	"rookie-music/internal/netease"
 )
 
 func calibrationSource() (*preparedSource, context.Context) {

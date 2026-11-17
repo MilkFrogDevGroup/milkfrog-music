@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"netease-music-mygo/internal/island"
+	"rookie-music/internal/island"
 )
 
 var availableFontFamilies = ui.FontFamilies

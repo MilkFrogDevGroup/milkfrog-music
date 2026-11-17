@@ -5,10 +5,10 @@ import (
 	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/ui"
 	"image/png"
-	"netease-music-mygo/internal/lyrics"
-	"netease-music-mygo/internal/netease"
 	"os"
 	"path/filepath"
+	"rookie-music/internal/lyrics"
+	"rookie-music/internal/netease"
 	"testing"
 	"time"
 )

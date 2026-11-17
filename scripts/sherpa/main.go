@@ -203,7 +203,7 @@ func fetch(url, sum string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	file := filepath.Join(cache, "mygo-cloudmusic", "sherpa-onnx", sum, path.Base(url))
+	file := filepath.Join(cache, "rookie-music", "sherpa-onnx", sum, path.Base(url))
 	if digest(file) == sum {
 		return file, nil
 	}

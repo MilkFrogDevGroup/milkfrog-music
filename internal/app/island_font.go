@@ -15,7 +15,7 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"netease-music-mygo/internal/island"
+	"rookie-music/internal/island"
 )
 
 // The lyric island is set in the listener's system font, unless they
