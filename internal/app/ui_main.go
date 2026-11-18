@@ -40,7 +40,11 @@ func (a *app) view(c *ui.Context) {
 			page = a.npBase()
 		}
 		c.Root().Background(page)
-		ui.Box(c).Fill().Background(page).Children(func() {
+		// The page runs under the system's bars rather than stopping short
+		// of them, as an app of the phone's own does: an overlay is laid out
+		// against the whole window, and what must keep clear of the bars
+		// pads itself with the room they take.
+		ui.Overlay(c, func() {
 			a.phoneView(c)
 			a.nowPlayingLayer(c, npOpen, npSettled)
 		})

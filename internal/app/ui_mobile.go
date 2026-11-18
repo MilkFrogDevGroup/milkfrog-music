@@ -70,8 +70,9 @@ func (a *app) phoneView(c *ui.Context) {
 // to, what it is, and the search, which turns the bar into its field.
 func (a *app) phoneTop(c *ui.Context) {
 	p := a.pal
-	bar := ui.Row(c).FillWidth().Shrink(0).Height(phoneHeaderHeight).
-		Padding(0, 12, 0, 12).AlignItems(ui.Center).Gap(8)
+	top, _, _, left := c.SafeArea()
+	bar := ui.Row(c).FillWidth().Shrink(0).Height(phoneHeaderHeight+top).
+		Padding(top, 12+left, 0, 12+left).AlignItems(ui.Center).Gap(8)
 	bar.Children(func() {
 		if a.phoneSearch {
 			a.phoneSearchBar(c)
@@ -233,8 +234,9 @@ func (a *app) phoneBar(c *ui.Context) {
 func (a *app) phoneTabsBar(c *ui.Context) {
 	p := a.pal
 	sel := a.tabIndex()
-	bar := ui.Row(c).FillWidth().Shrink(0).Height(phoneTabsHeight).
-		Padding(0, 6, 6, 6).Gap(2).AlignItems(ui.Center).
+	_, _, bottom, left := c.SafeArea()
+	bar := ui.Row(c).FillWidth().Shrink(0).Height(phoneTabsHeight+bottom).
+		Padding(0, 6+left, bottom, 6+left).Gap(2).AlignItems(ui.Center).
 		Background(p.bg).BorderWidth(1, 0, 0, 0).BorderColor(p.hairline)
 	bar.Children(func() {
 		for i, t := range phoneTabs {
@@ -483,6 +485,7 @@ func (a *app) npBase() ui.Color {
 }
 
 func (a *app) phoneNowPlaying(c *ui.Context) {
+	top, _, bottom, left := c.SafeArea()
 	pl := a.pl
 	tr := pl.Current()
 	art := a.art.get(netease.Sized(tr.Album.PicURL, 600), true)
@@ -506,7 +509,7 @@ func (a *app) phoneNowPlaying(c *ui.Context) {
 	root.Children(func() {
 		a.backdrop(c, shown, tint)
 		ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).
-			Padding(6, 16, 36, 16).Children(func() {
+			Padding(top+6, 16+left, bottom+36, 16+left).Children(func() {
 			ui.Row(c).Height(npBarHeight).AlignItems(ui.Center).Children(func() {
 				if iconButton(c.Key("close"), iconDown, 22, white.Alpha(0.75), "关闭").Clicked() {
 					a.nowPlaying = false
