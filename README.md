@@ -58,6 +58,10 @@ scripts/android.sh dev -platform android          # 装到手机并看日志
 scripts/android.sh build -platform android/arm64  # 打包到 build/android/
 ```
 
+`-platform android` 会把三个 ABI 的 Go 库一起打进一个 63 MB 的包；手机用 `android/arm64`（`arm64-v8a`）或
+`android/arm`（`armeabi-v7a`）各出一个 20 MB 左右的包。Release 里两种都给：`rookie-music-<版本>-arm64-v8a.apk`、
+`rookie-music-<版本>-armeabi-v7a.apk`，加一个交给 Play 按 ABI 拆分的 `.aab`。
+
 也可以自己 `export JAVA_HOME`（`nix build nixpkgs#jdk17 --no-link --print-out-paths`）后再用 `go tool mygo`。
 
 发到 Google Play 的包是 `build/android/rookie-music-<版本>.aab`，直接侧载的是同目录的 `.apk`；两个都用
