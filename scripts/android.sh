@@ -17,4 +17,12 @@ fi
 
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 
+# The upload key's passwords, which mygo.json's android.keystore needs: the
+# key is signed in with them on a release build, and left out of git.
+if [ -f android/keystore.env ]; then
+	set -a
+	. android/keystore.env
+	set +a
+fi
+
 exec go tool mygo "$@"

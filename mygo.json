@@ -1,6 +1,6 @@
 {
   "name": "Rookie Music",
-  "identifier": "dev.beriholic.rookiemusic",
+  "identifier": "com.rookie.music",
   "slug": "rookie-music",
   "version": "0.2.0",
   "out": "build",
@@ -12,6 +12,11 @@
     "icon": "icon/AppIcon.icon",
     "minimumSystemVersion": "13.0",
     "signingIdentity": "-"
+  },
+  "android": {
+    "keystore": "android/rookie.keystore",
+    "keyAlias": "rookie",
+    "splash": "#0b0b0d"
   },
   "linux": {
     "comment": "第三方网易云音乐桌面客户端",
