@@ -2,7 +2,7 @@
   "name": "Rookie Music",
   "identifier": "com.rookie.music",
   "slug": "rookie-music",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "out": "build",
   "updates": {
     "publicKey": "kUr76ZefJXOFFkWrWN4pbD2tKGsyi9kIAvh6w/kXWOU=",
