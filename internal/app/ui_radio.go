@@ -233,20 +233,30 @@ func (a *app) fmPage(c *ui.Context) {
 				}
 			}
 		}
-		if phone {
-			// A phone stacks the modes under the name.
-			a.heading(c, "私人 FM", "无尽推荐")
-			ui.Row(c).Margin(8, 0, 14, 0).Children(func() { pick() })
-		} else {
-			ui.Row(c).AlignItems(ui.End).Children(func() {
-				ui.Box(c).Grow(1).Children(func() { a.heading(c, "私人 FM", "无尽推荐") })
-				ui.Box(c).Margin(0, 0, 22, 0).Children(func() { pick() })
-			})
-		}
+		a.fmHeader(c, pick)
 		a.fmCard(c)
 		a.section(c, "心动模式")
 		a.heartCard(c, p)
 	})
+}
+
+// fmHeader is the page's name and the modes it plays in: beside the name on
+// a desktop, under it on a phone.
+func (a *app) fmHeader(c *ui.Context, pick func()) {
+	if phone {
+		a.fmHeaderPhone(c, pick)
+		return
+	}
+	ui.Row(c).AlignItems(ui.End).Children(func() {
+		ui.Box(c).Grow(1).Children(func() { a.heading(c, "私人 FM", "无尽推荐") })
+		ui.Box(c).Margin(0, 0, 22, 0).Children(pick)
+	})
+}
+
+// fmHeaderPhone stacks the modes under the name.
+func (a *app) fmHeaderPhone(c *ui.Context, pick func()) {
+	a.heading(c, "私人 FM", "无尽推荐")
+	ui.Row(c).Margin(8, 0, 14, 0).Children(pick)
 }
 
 // fmCard shows the song the FM plays, or how to start it.
@@ -303,10 +313,10 @@ func (a *app) fmCard(c *ui.Context) {
 // controls of it, in a column beside its cover, or under it on a phone.
 func (a *app) fmInfo(c *ui.Context, pl *player.Player, tr *netease.Track, onFM bool) {
 	col := ui.Column(c).Gap(8)
-	if !phone {
-		col.Grow(1).Shrink(1).MinWidth(0)
-	} else {
+	if phone {
 		col.AlignItems(ui.Center)
+	} else {
+		col.Grow(1).Shrink(1).MinWidth(0)
 	}
 	col.Children(func() {
 		label := "私人 FM · " + fmModes[a.fmMode].label

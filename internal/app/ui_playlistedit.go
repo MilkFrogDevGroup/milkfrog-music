@@ -237,15 +237,7 @@ func (a *app) deleteChosen() {
 	a.mine = slices.Delete(slices.Clone(a.mine), i, i+1)
 	// Leave no way back to its page, and leave it for the page before.
 	gone := func(r route) bool { return r.page == pagePlaylist && r.id == id }
-	a.history = slices.DeleteFunc(a.history, gone)
-	a.forward = slices.DeleteFunc(a.forward, gone)
-	if gone(a.route) {
-		r := route{page: pageHome}
-		if n := len(a.history); n > 0 {
-			r, a.history = a.history[n-1], a.history[:n-1]
-		}
-		a.show(r)
-	}
+	a.nav().forget(a, gone)
 	go func() {
 		err := deletePlaylist(id)
 		a.post(func() {

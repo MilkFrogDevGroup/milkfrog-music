@@ -483,12 +483,9 @@ func (a *app) dailyPage(c *ui.Context) {
 	header := func(c *ui.Context) {
 		p := a.pal
 		// A phone has less room beside the date than a desktop has.
-		art, titleSize, gap := float32(212), float32(30), float32(28)
-		play, shuffle := "播放全部", "随机播放"
-		if phone {
-			art, titleSize, gap = 132, 22, 16
-			play, shuffle = "播放", "随机"
-		}
+		m := a.m()
+		art, titleSize, gap := m.dailyArt, m.dailyTitle, m.dailyGap
+		play, shuffle := m.dailyPlay, m.dailyShuffle
 		ui.Row(c).Gap(gap).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
 			a.dailyArt(c, now, art)
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {

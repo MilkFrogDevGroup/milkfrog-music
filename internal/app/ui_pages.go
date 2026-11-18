@@ -16,10 +16,7 @@ const pagePad = 40
 // sideWidth is the room the sidebar takes beside a page, none of it on a
 // phone.
 func (a *app) sideWidth() float32 {
-	if phone {
-		return 0
-	}
-	return sidebarWidth
+	return a.m().side
 }
 
 // columns returns how many cards of at least min DIPs fit across the page.
@@ -33,9 +30,8 @@ func (a *app) heading(c *ui.Context, title, sub string) {
 	// A phone holds a heading one step smaller than a desktop does, and it
 	// repeats the name the bar along its top already says: the line under
 	// it stays, the name goes.
-	size := float32(30)
+	size := a.m().heading
 	if phone {
-		size = 24
 		if strings.Trim(title, "“”") == a.pageTitle() {
 			if sub == "" {
 				return
@@ -53,10 +49,8 @@ func (a *app) heading(c *ui.Context, title, sub string) {
 }
 
 func (a *app) section(c *ui.Context, title string) ui.Element {
-	size, top := float32(19), float32(34)
-	if phone {
-		size, top = 17, 26
-	}
+	m := a.m()
+	size, top := m.section, m.sectionTop
 	return ui.Text(c, title).FontSize(size).FontWeight(700).LetterSpacing(-0.3).Margin(top, 0, 14, 0)
 }
 
@@ -288,38 +282,11 @@ func (a *app) playlistPage(c *ui.Context) {
 }
 
 func (a *app) playlistHeader(c *ui.Context, pl *netease.Playlist) {
-	p := a.pal
 	if phone {
-		// A phone puts the cover over the name, and the buttons under it.
-		const size = 150
-		ui.Column(c).AlignItems(ui.Center).Gap(6).Padding(4, 0, 18, 0).Children(func() {
-			ui.Box(c).Size(size, size).Radius(12).Shadow(0, 12, 28, -8, p.cardShade).Children(func() {
-				a.coverFill(c, pl.Cover(), 400, 12)
-			})
-			kind := "歌单"
-			if pl.UpdateFreq != "" {
-				kind = "榜单 · " + pl.UpdateFreq
-			}
-			ui.Text(c, kind).FontSize(11).FontWeight(600).TextColor(p.accent).Margin(6, 0, 0, 0)
-			ui.Text(c, pl.Name).FontSize(22).FontWeight(800).LetterSpacing(-0.5).MaxLines(2).LineHeight(1.2).TextAlign(ui.Center)
-			var meta []string
-			if pl.Creator.Nickname != "" {
-				meta = append(meta, pl.Creator.Nickname)
-			}
-			meta = append(meta, fmt.Sprintf("%d 首", len(pl.Tracks)))
-			if pl.PlayCount > 0 {
-				meta = append(meta, plays(pl.PlayCount)+" 次播放")
-			}
-			ui.Text(c, strings.Join(meta, " · ")).FontSize(12.5).TextColor(p.muted).TextAlign(ui.Center)
-			if d := strings.TrimSpace(pl.Description); d != "" {
-				ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(3).LineHeight(1.45).TextAlign(ui.Center)
-			}
-			ui.Row(c).Gap(8).Margin(10, 0, 0, 0).AlignItems(ui.Center).Children(func() {
-				a.playlistActions(c, pl, true)
-			})
-		})
+		a.playlistHeaderPhone(c, pl)
 		return
 	}
+	p := a.pal
 	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
 		ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
 			a.coverFill(c, pl.Cover(), 600, 14)
@@ -346,6 +313,39 @@ func (a *app) playlistHeader(c *ui.Context, pl *netease.Playlist) {
 			ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
 				a.playlistActions(c, pl, false)
 			})
+		})
+	})
+}
+
+// playlistHeaderPhone puts the cover over the name and the buttons under
+// it: a phone has less room across than a desktop.
+func (a *app) playlistHeaderPhone(c *ui.Context, pl *netease.Playlist) {
+	p := a.pal
+	const size = 150
+	ui.Column(c).AlignItems(ui.Center).Gap(6).Padding(4, 0, 18, 0).Children(func() {
+		ui.Box(c).Size(size, size).Radius(12).Shadow(0, 12, 28, -8, p.cardShade).Children(func() {
+			a.coverFill(c, pl.Cover(), 400, 12)
+		})
+		kind := "歌单"
+		if pl.UpdateFreq != "" {
+			kind = "榜单 · " + pl.UpdateFreq
+		}
+		ui.Text(c, kind).FontSize(11).FontWeight(600).TextColor(p.accent).Margin(6, 0, 0, 0)
+		ui.Text(c, pl.Name).FontSize(22).FontWeight(800).LetterSpacing(-0.5).MaxLines(2).LineHeight(1.2).TextAlign(ui.Center)
+		var meta []string
+		if pl.Creator.Nickname != "" {
+			meta = append(meta, pl.Creator.Nickname)
+		}
+		meta = append(meta, fmt.Sprintf("%d 首", len(pl.Tracks)))
+		if pl.PlayCount > 0 {
+			meta = append(meta, plays(pl.PlayCount)+" 次播放")
+		}
+		ui.Text(c, strings.Join(meta, " · ")).FontSize(12.5).TextColor(p.muted).TextAlign(ui.Center)
+		if d := strings.TrimSpace(pl.Description); d != "" {
+			ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(3).LineHeight(1.45).TextAlign(ui.Center)
+		}
+		ui.Row(c).Gap(8).Margin(10, 0, 0, 0).AlignItems(ui.Center).Children(func() {
+			a.playlistActions(c, pl, true)
 		})
 	})
 }

@@ -352,19 +352,13 @@ func (a *app) pageTitle() string {
 // pad is how far in from the sides of a page its content starts: the
 // sidebar is not beside it on a phone, which leaves less room.
 func (a *app) pad() float32 {
-	if phone {
-		return 16
-	}
-	return pagePad
+	return a.m().pad
 }
 
 // pageInset is how far in from the sides of the window a page's content
 // starts beyond a list of rows, which pads its rows instead.
 func (a *app) pageInset() float32 {
-	if phone {
-		return a.pad()
-	}
-	return pagePad - 12
+	return a.m().inset
 }
 
 // minePage is the listener's own music on a phone, which the sidebar holds
