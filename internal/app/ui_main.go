@@ -113,23 +113,11 @@ func (a *app) view(c *ui.Context) {
 }
 
 func (a *app) shortcuts(c *ui.Context) {
-	// The back button of a phone goes back while there is a page to go back
-	// to, or Now Playing over it, and otherwise leaves the app, as Android's
-	// does: unclaimed, the system closes it.
+	a.nav().shortcuts(a, c)
 	if phone {
-		// Back leaves the app when nothing is over the tab showing: the
-		// system takes the key, and the app goes to the background.
-		if a.canBack() {
-			c.OnShortcut(0, ui.KeyBack, a.back)
-		}
 		return
 	}
-	// The side buttons of a mouse, the keys of keyboards that have them
-	// and swipes between pages, and the keys of Music.
-	c.OnShortcut(0, ui.KeyBack, a.back)
-	c.OnShortcut(0, ui.KeyForward, a.goForward)
-	c.OnShortcut(ui.Cmd, ui.KeyBracketLeft, a.back)
-	c.OnShortcut(ui.Cmd, ui.KeyBracketRight, a.goForward)
+	// The keys of Music.
 	c.OnShortcut(ui.Cmd, ui.KeyF, func() {
 		a.nowPlaying = false
 		a.searchBox.Focus(c)
@@ -152,22 +140,7 @@ func (a *app) open(r route) {
 	if r == a.route {
 		return
 	}
-	if phone {
-		// A phone stacks pages over the tab open, and a page that is a tab
-		// starts that tab over.
-		if tab, ok := tabOfPage(r.page); ok && tab != a.tab {
-			a.tab = tab
-			*a.stack() = nil
-			a.show(r)
-			return
-		}
-		s := a.stack()
-		*s = append(*s, a.route)
-		a.show(r)
-		return
-	}
-	a.history, a.forward = append(a.history, a.route), nil
-	a.show(r)
+	a.nav().open(a, r)
 }
 
 // show shows the page of r.
@@ -208,36 +181,13 @@ func (a *app) back() {
 		a.nowPlaying = false
 		return
 	}
-	if phone {
-		// What the tab opened closes, back to its own page, and no further:
-		// the system closes the app from there.
-		if s := a.stack(); len(*s) > 0 {
-			r := (*s)[len(*s)-1]
-			*s = (*s)[:len(*s)-1]
-			a.show(r)
-		}
-		return
-	}
-	if len(a.history) == 0 {
-		return
-	}
-	a.forward = append(a.forward, a.route)
-	r := a.history[len(a.history)-1]
-	a.history = a.history[:len(a.history)-1]
-	a.show(r)
+	a.nav().back(a)
 }
 
 // goForward goes to the page back left, as the forward button of a mouse
 // does.
 func (a *app) goForward() {
-	if len(a.forward) == 0 {
-		return
-	}
-	a.history = append(a.history, a.route)
-	r := a.forward[len(a.forward)-1]
-	a.forward = a.forward[:len(a.forward)-1]
-	a.nowPlaying = false
-	a.show(r)
+	a.nav().forward(a)
 }
 
 func (a *app) sidebar(c *ui.Context) {
