@@ -60,6 +60,14 @@ scripts/android.sh build -platform android/arm64  # 打包到 build/android/
 
 也可以自己 `export JAVA_HOME`（`nix build nixpkgs#jdk17 --no-link --print-out-paths`）后再用 `go tool mygo`。
 
+发到 Google Play 的包是 `build/android/rookie-music-<版本>.aab`，直接侧载的是同目录的 `.apk`；两个都用
+`android/rookie.keystore` 里的上传密钥签名，口令在 `android/keystore.env`（`scripts/android.sh` 会读它）。
+密钥和口令都不进仓库：CI 里密钥来自 `ANDROID_KEYSTORE`（base64），口令来自
+`MYGO_ANDROID_KEYSTORE_PASSWORD` 与 `MYGO_ANDROID_KEY_PASSWORD` 两个 secret。
+
+包名是 `com.rookie.music`，来自 `mygo.json` 的 `identifier`；这个字段也是 macOS/Windows/Linux 的 bundle id，
+换掉它等于换一个应用身份。
+
 ## Linux 安装包
 
 Release 里除了 Debian/Ubuntu 的 `.deb`，还有 Arch Linux 的 pacman 包：
