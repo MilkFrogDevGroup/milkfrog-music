@@ -33,9 +33,11 @@ func (a *app) view(c *ui.Context) {
 		// page rather than the theme's own gray.
 		page := a.pal.bg
 		if a.nowPlaying {
-			// Now Playing is dark to the edges the window keeps for the
-			// system's bars, which paint the window's color.
-			page = ui.Hex("#0b0b0d")
+			// Now Playing is its song's color to the edges the window keeps
+			// for the system's bars, which paint the window's color: taken
+			// from the top of its backdrop, the bar meets the page without
+			// a line between them.
+			page = a.npBase()
 		}
 		c.Root().Background(page)
 		ui.Box(c).Fill().Background(page).Children(func() {

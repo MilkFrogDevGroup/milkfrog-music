@@ -460,6 +460,28 @@ func (a *app) playlistRow(c *ui.Context, pl *netease.Playlist) ui.Element {
 // two pages a finger swipes between, or a tap on the cover turns to; what
 // plays and the controls stay under them, and the queue and the comments
 // come up over them as sheets.
+// npBase is the color Now Playing paints behind everything, and what the
+// window shows behind the system's bars while it is open: the top of its
+// backdrop, so that the bar and the page are one.
+func (a *app) npBase() ui.Color {
+	tint := ui.RGB(120, 120, 130)
+	switch tr := a.pl.Current(); {
+	case tr == nil:
+	case tr.Album.PicURL != "":
+		if art := a.art.get(netease.Sized(tr.Album.PicURL, 600), true); art != nil && !art.failed {
+			tint = art.tint
+		} else if a.npArt != nil && !a.npArt.failed {
+			tint = a.npArt.tint
+		}
+	default:
+		if a.npArt != nil && !a.npArt.failed {
+			tint = a.npArt.tint
+		}
+	}
+	top, _ := backdropColors(tint)
+	return top
+}
+
 func (a *app) phoneNowPlaying(c *ui.Context) {
 	pl := a.pl
 	tr := pl.Current()
@@ -478,13 +500,13 @@ func (a *app) phoneNowPlaying(c *ui.Context) {
 	// keep the controls out of: it reaches the edges the page does not.
 	root := ui.Box(c.Key("now-playing")).Absolute().
 		Top(0).Left(0).Right(0).Bottom(0).
-		Background(ui.Hex("#0b0b0d")).TextColor(white)
+		Background(a.npBase()).TextColor(white)
 	// A swipe down on it takes it away, and pulls it down as it goes.
 	root.Translate(0, a.npDrag.Y)
 	root.Children(func() {
 		a.backdrop(c, shown, tint)
 		ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).
-			Padding(6, 16, 24, 16).Children(func() {
+			Padding(6, 16, 36, 16).Children(func() {
 			ui.Row(c).Height(npBarHeight).AlignItems(ui.Center).Children(func() {
 				if iconButton(c.Key("close"), iconDown, 22, white.Alpha(0.75), "关闭").Clicked() {
 					a.nowPlaying = false
@@ -498,10 +520,6 @@ func (a *app) phoneNowPlaying(c *ui.Context) {
 			// The cover near the top, the sheet of its pages the size of it,
 			// and the controls at the foot: what is left over is the air
 			// between, which the pages do not take.
-			_, winH := c.Size()
-			// All the room the controls and the track leave: the lyrics
-			// want every line of it.
-			pagesH := winH - 30 - npBarHeight - npMetaHeight - npControlsHeight
 			// The cover, and the lyrics a swipe along from it: the controls
 			// under them stay where they are as the pages turn.
 			_ = mobile.PageView(c, &a.npPage, 2, func(i int) {
@@ -511,7 +529,7 @@ func (a *app) phoneNowPlaying(c *ui.Context) {
 				}
 				_, ph := c.Size()
 				a.lyricsPaneStyled(c, tr, ph, 26, true)
-			}).Height(pagesH).Shrink(0)
+			}).Grow(1)
 			ui.Row(c).Height(npMetaHeight).AlignItems(ui.Center).Children(func() {
 				ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
 					ui.Text(c, tr.Name).FontSize(21).FontWeight(700).LetterSpacing(-0.4).SingleLine()
