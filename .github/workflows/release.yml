@@ -57,9 +57,9 @@ jobs:
           # Play splits a bundle by ABI when it serves it, so the bundle is
           # built once; an APK is not split, so the two that people sideload
           # are built per ABI and would otherwise carry three Go libraries.
-          - { name: Android arm64, os: ubuntu-latest, platform: "android/arm64", abi: "arm64-v8a" }
-          - { name: Android armv7, os: ubuntu-latest, platform: "android/arm", abi: "armeabi-v7a" }
-          - { name: Android bundle, os: ubuntu-latest, platform: "android", abi: "" }
+          - { name: Android arm64, os: ubuntu-latest, platform: "android/arm64", apk: "arm64-v8a" }
+          - { name: Android armv7, os: ubuntu-latest, platform: "android/arm", apk: "armeabi-v7a" }
+          - { name: Android bundle, os: ubuntu-latest, platform: "android" }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -68,18 +68,18 @@ jobs:
       # The Android template is Gradle 8.14, which runs on Java 17 and not
       # on whatever the runner calls java.
       - uses: actions/setup-java@v6
-        if: matrix.abi != null
+        if: startsWith(matrix.platform, 'android')
         with:
           distribution: temurin
           java-version: 17
       - uses: android-actions/setup-android@v4
-        if: matrix.abi != null
+        if: startsWith(matrix.platform, 'android')
         with:
           packages: platform-tools platforms;android-36 ndk;27.2.12479018 cmake;3.22.1
       # The upload key itself stays out of the repository: it is a base64
       # secret, restored to where mygo.json's android.keystore points.
       - name: Restore the Android upload key
-        if: matrix.abi != null
+        if: startsWith(matrix.platform, 'android')
         env:
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
         run: |
@@ -97,7 +97,7 @@ jobs:
       # key below, which the app checks against updates.publicKey in
       # mygo.json before it installs an update.
       - name: Build and upload
-        if: matrix.abi == null
+        if: ${{ !startsWith(matrix.platform, 'android') }}
         env:
           GH_TOKEN: ${{ github.token }}
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
@@ -107,21 +107,21 @@ jobs:
       # for people who sideload it and the bundle for Play, which splits it
       # by ABI itself.
       - name: Build for Android
-        if: matrix.abi != null
+        if: startsWith(matrix.platform, 'android')
         env:
           MYGO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.MYGO_ANDROID_KEYSTORE_PASSWORD }}
           MYGO_ANDROID_KEY_PASSWORD: ${{ secrets.MYGO_ANDROID_KEY_PASSWORD }}
         run: go tool mygo build -platform "${{ matrix.platform }}"
       - name: Upload the app to the release
-        if: matrix.abi != null
+        if: startsWith(matrix.platform, 'android')
         env:
           GH_TOKEN: ${{ github.token }}
-          ABI: ${{ matrix.abi }}
+          APK: ${{ matrix.apk }}
         run: |
           set -euo pipefail
           shopt -s nullglob
           version=$(jq -r .version mygo.json)
-          if [ -z "$ABI" ]; then
+          if [ -z "$APK" ]; then
             bundle=(build/android/*.aab)
             test "${#bundle[@]}" -eq 1 || {
               echo "wanted a bundle, found ${bundle[*]:-none}" >&2
@@ -135,7 +135,7 @@ jobs:
             echo "wanted an APK, found ${app[*]:-none}" >&2
             exit 1
           }
-          named="rookie-music-$version-$ABI.apk"
+          named="rookie-music-$version-$APK.apk"
           cp "${app[0]}" "$named"
           gh release upload --clobber "$GITHUB_REF_NAME" "$named"
       # The Linux build already has both architectures' binaries,
