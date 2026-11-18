@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"rookie-music/internal/netease"
+	"rookie-music/internal/player"
 )
 
 // Radios play on without end: the personal FM, in one of its modes, as
@@ -209,7 +210,7 @@ func (a *app) startHeartMode() {
 func (a *app) fmPage(c *ui.Context) {
 	p := a.pal
 	top, bottom := a.insets(c)
-	ui.Scroll(c.Key("fm")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
+	ui.Scroll(c.Key("fm")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, a.pad(), bottom+48, a.pad()).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
 		a.startMark(c)
 		defer a.endMark(c)
 		// The mode the FM plays in, if it plays.
@@ -218,23 +219,30 @@ func (a *app) fmPage(c *ui.Context) {
 				a.fmMode = i
 			}
 		}
-		ui.Row(c).AlignItems(ui.End).Children(func() {
-			ui.Box(c).Grow(1).Children(func() { a.heading(c, "私人 FM", "无尽推荐") })
-			mode := a.fmMode
-			ui.Box(c).Margin(0, 0, 22, 0).Children(func() {
-				labels := make([]string, len(fmModes))
-				for i, m := range fmModes {
-					labels[i] = m.label
+		mode := a.fmMode
+		labels := make([]string, len(fmModes))
+		for i, m := range fmModes {
+			labels[i] = m.label
+		}
+		pick := func() {
+			if segmented(c.Key("fm-mode"), &mode, labels...) {
+				a.fmMode = mode
+				// Playing the FM, it changes to the mode at once.
+				if strings.HasPrefix(a.pl.Radio(), "fm:") {
+					a.playFM()
 				}
-				if segmented(c.Key("fm-mode"), &mode, labels...) {
-					a.fmMode = mode
-					// Playing the FM, it changes to the mode at once.
-					if strings.HasPrefix(a.pl.Radio(), "fm:") {
-						a.playFM()
-					}
-				}
+			}
+		}
+		if phone {
+			// A phone stacks the modes under the name.
+			a.heading(c, "私人 FM", "无尽推荐")
+			ui.Row(c).Margin(8, 0, 14, 0).Children(func() { pick() })
+		} else {
+			ui.Row(c).AlignItems(ui.End).Children(func() {
+				ui.Box(c).Grow(1).Children(func() { a.heading(c, "私人 FM", "无尽推荐") })
+				ui.Box(c).Margin(0, 0, 22, 0).Children(func() { pick() })
 			})
-		})
+		}
 		a.fmCard(c)
 		a.section(c, "心动模式")
 		a.heartCard(c, p)
@@ -253,6 +261,23 @@ func (a *app) fmCard(c *ui.Context) {
 	if tr != nil {
 		art = a.art.get(netease.Sized(tr.Album.PicURL, 600), true)
 	}
+	if phone {
+		// A phone stacks the cover over what the card says, on a wash of
+		// the cover's own colors: the wide card does not fit.
+		color := ui.Hex("#232328")
+		if art != nil && !art.failed {
+			color = art.tint.Mix(ui.Hex("#232328"), 0.6)
+		}
+		card := ui.Box(c.Key("fm-card")).Radius(24).Background(color).TextColor(white).
+			Shadow(0, 18, 44, -16, a.pal.cardShade)
+		card.Children(func() {
+			ui.Column(c).Padding(22, 20).Gap(16).AlignItems(ui.Center).Children(func() {
+				a.fmCovers(c, tr, 164)
+				a.fmInfo(c, pl, tr, onFM)
+			})
+		})
+		return
+	}
 	card := ui.Box(c.Key("fm-card")).Height(320).Radius(24).Background(ui.Hex("#232328")).TextColor(white).
 		Shadow(0, 18, 44, -16, a.pal.cardShade)
 	in := artIn(card, backdrop(art))
@@ -268,71 +293,82 @@ func (a *app) fmCard(c *ui.Context) {
 				{Color: ui.RGBA(0, 0, 0, 0.1), At: 1},
 			}})
 		ui.Row(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Padding(36, 40).Gap(40).AlignItems(ui.Center).Children(func() {
-			a.fmCovers(c, tr)
-			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-				label := "私人 FM · " + fmModes[a.fmMode].label
-				if onFM {
-					label = radioLabel(pl.Radio())
+			a.fmCovers(c, tr, 232)
+			a.fmInfo(c, pl, tr, onFM)
+		})
+	})
+}
+
+// fmInfo is what the FM card says: how it plays, the song, and the
+// controls of it, in a column beside its cover, or under it on a phone.
+func (a *app) fmInfo(c *ui.Context, pl *player.Player, tr *netease.Track, onFM bool) {
+	col := ui.Column(c).Gap(8)
+	if !phone {
+		col.Grow(1).Shrink(1).MinWidth(0)
+	} else {
+		col.AlignItems(ui.Center)
+	}
+	col.Children(func() {
+		label := "私人 FM · " + fmModes[a.fmMode].label
+		if onFM {
+			label = radioLabel(pl.Radio())
+		}
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, iconRadio).Size(14, 14).TextColor(white.Alpha(0.75))
+			ui.Text(c, label).FontSize(12).FontWeight(600).TextColor(white.Alpha(0.75))
+		})
+		if tr == nil {
+			ui.Text(c, "听见更多好音乐").FontSize(30).FontWeight(800).LetterSpacing(-0.6)
+			ui.Text(c, "根据你的口味，一首接一首，不停推荐").FontSize(13.5).TextColor(white.Alpha(0.75))
+			ui.Row(c).Margin(18, 0, 0, 0).Children(func() {
+				label := "开始收听"
+				if a.radioStarting != "" && strings.HasPrefix(a.radioStarting, "fm:") {
+					label = "正在调频…"
 				}
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, iconRadio).Size(14, 14).TextColor(white.Alpha(0.75))
-					ui.Text(c, label).FontSize(12).FontWeight(600).TextColor(white.Alpha(0.75))
-				})
-				if tr == nil {
-					ui.Text(c, "听见更多好音乐").FontSize(30).FontWeight(800).LetterSpacing(-0.6)
-					ui.Text(c, "根据你的口味，一首接一首，不停推荐").FontSize(13.5).TextColor(white.Alpha(0.75))
-					ui.Row(c).Margin(18, 0, 0, 0).Children(func() {
-						label := "开始收听"
-						if a.radioStarting != "" && strings.HasPrefix(a.radioStarting, "fm:") {
-							label = "正在调频…"
-						}
-						if pillButton(c.Key("start"), iconPlay, label, white, ui.Hex("#1d1d1f")).Clicked() {
-							a.playFM()
-						}
-					})
-					return
+				if pillButton(c.Key("start"), iconPlay, label, white, ui.Hex("#1d1d1f")).Clicked() {
+					a.playFM()
 				}
-				ui.Text(c, tr.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
-				switch {
-				case pl.Loading():
-					ui.Text(c, "正在缓冲…").FontSize(14).TextColor(white.Alpha(0.7)).SingleLine()
-				case pl.Err() != "":
-					ui.Text(c, pl.Err()).FontSize(14).TextColor(white).SingleLine()
-				default:
-					a.artistLinks(c, tr, white.Alpha(0.7), white, true).FontSize(14).SingleLine()
-				}
-				ui.Row(c).Gap(14).AlignItems(ui.Center).Margin(20, 0, 0, -8).Children(func() {
-					if a.profile != nil {
-						if iconButton(c.Key("trash"), iconTrash, 20, white.Alpha(0.8), "不喜欢").Clicked() {
-							a.trashFM()
-						}
-					}
-					a.likeButton(c.Key("like"), tr, 20, white.Alpha(0.8))
-					play := ui.ButtonBase(c.Key("play")).Size(56, 56).Center().Radius(999).Background(white).TextColor(ui.Hex("#1d1d1f")).Label("播放/暂停")
-					pose := ui.Pose{}
-					if play.Pressed() {
-						pose.Scale = 0.92
-					} else if play.Hovered() {
-						pose.Scale = 1.05
-					}
-					play.AnimatePose(pose, ui.Snappy)
-					play.Children(func() { playPause(c, play, pl.Playing(), 22) })
-					if play.Clicked() {
-						pl.TogglePlay()
-					}
-					if iconButton(c.Key("next"), iconNext, 20, white.Alpha(0.8), "下一首").Clicked() {
-						pl.Next()
-					}
-				})
 			})
+			return
+		}
+		ui.Text(c, tr.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
+		switch {
+		case pl.Loading():
+			ui.Text(c, "正在缓冲…").FontSize(14).TextColor(white.Alpha(0.7)).SingleLine()
+		case pl.Err() != "":
+			ui.Text(c, pl.Err()).FontSize(14).TextColor(white).SingleLine()
+		default:
+			a.artistLinks(c, tr, white.Alpha(0.7), white, true).FontSize(14).SingleLine()
+		}
+		ui.Row(c).Gap(14).AlignItems(ui.Center).Margin(20, 0, 0, -8).Children(func() {
+			if a.profile != nil {
+				if iconButton(c.Key("trash"), iconTrash, 20, white.Alpha(0.8), "不喜欢").Clicked() {
+					a.trashFM()
+				}
+			}
+			a.likeButton(c.Key("like"), tr, 20, white.Alpha(0.8))
+			play := ui.ButtonBase(c.Key("play")).Size(56, 56).Center().Radius(999).Background(white).TextColor(ui.Hex("#1d1d1f")).Label("播放/暂停")
+			pose := ui.Pose{}
+			if play.Pressed() {
+				pose.Scale = 0.92
+			} else if play.Hovered() {
+				pose.Scale = 1.05
+			}
+			play.AnimatePose(pose, ui.Snappy)
+			play.Children(func() { playPause(c, play, pl.Playing(), 22) })
+			if play.Clicked() {
+				pl.TogglePlay()
+			}
+			if iconButton(c.Key("next"), iconNext, 20, white.Alpha(0.8), "下一首").Clicked() {
+				pl.Next()
+			}
 		})
 	})
 }
 
 // fmCovers stacks the cover playing over the next one's, which peeks out
 // behind it, tilted, as the FM's own player shows them.
-func (a *app) fmCovers(c *ui.Context, tr *netease.Track) {
-	const size = 232
+func (a *app) fmCovers(c *ui.Context, tr *netease.Track, size float32) {
 	ui.Box(c).Size(size+36, size).Shrink(0).Children(func() {
 		var next *netease.Track
 		if tr != nil {
@@ -369,14 +405,18 @@ func (a *app) fmCovers(c *ui.Context, tr *netease.Track) {
 // heartCard starts heart mode: songs like those the listener likes.
 func (a *app) heartCard(c *ui.Context, p palette) {
 	on := a.pl.Radio() == heartRadio
-	ui.Row(c).Padding(22, 26).Gap(20).Radius(18).AlignItems(ui.Center).Background(p.hover).Children(func() {
-		ui.Box(c).Size(56, 56).Radius(16).Center().Shrink(0).
+	icon := func(c *ui.Context, size float32) {
+		ui.Box(c).Size(size, size).Radius(16).Center().Shrink(0).
 			LinearGradient(ui.LinearGradient{Angle: 135, Oklab: true, From: ui.Oklch(0.72, 0.17, 10), To: ui.Oklch(0.58, 0.22, 350)}).
-			TextColor(white).Children(func() { ui.Icon(c, iconHeartFill).Size(26, 26) })
+			TextColor(white).Children(func() { ui.Icon(c, iconHeartFill).Size(size*0.46, size*0.46) })
+	}
+	words := func(c *ui.Context) {
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
 			ui.Text(c, "从你喜欢的音乐出发").FontSize(15).FontWeight(700)
 			ui.Text(c, "根据你红心过的歌曲，智能推荐风格相似的音乐，与你的喜欢穿插播放").FontSize(12.5).TextColor(p.muted)
 		})
+	}
+	buttons := func(c *ui.Context) {
 		if on {
 			if pillButton(c.Key("exit-heart"), iconX, "退出心动模式", p.press.Over(p.bg), p.text).Clicked() {
 				a.exitRadio()
@@ -394,5 +434,21 @@ func (a *app) heartCard(c *ui.Context, p palette) {
 		if pillButton(c.Key("heart"), iconHeartFill, label, p.accent, p.onAccent).Clicked() {
 			a.startHeartMode()
 		}
+	}
+	if phone {
+		// A phone stacks the buttons under what the card says.
+		ui.Column(c).Padding(18, 18).Gap(14).Radius(18).Background(p.hover).Children(func() {
+			ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
+				icon(c, 48)
+				words(c)
+			})
+			ui.Row(c).Gap(10).Children(func() { buttons(c) })
+		})
+		return
+	}
+	ui.Row(c).Padding(22, 26).Gap(20).Radius(18).AlignItems(ui.Center).Background(p.hover).Children(func() {
+		icon(c, 56)
+		words(c)
+		buttons(c)
 	})
 }

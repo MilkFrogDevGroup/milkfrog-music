@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/mobile"
 
 	"rookie-music/internal/lyricsource"
 	"rookie-music/internal/netease"
@@ -27,6 +28,10 @@ const (
 	pageUser
 	pagePodcast
 	pagePodcasts
+	// pageMine is the listener's own music, which the sidebar holds on a
+	// desktop and the tabs along the foot of a phone.
+	pageMine
+	pageSettings
 )
 
 type route struct {
@@ -54,6 +59,9 @@ type app struct {
 	route   route
 	history []route
 	forward []route // the pages gone back from, the last first to go to
+
+	stacks  [][]route // on a phone, the pages opened over each tab's own
+	barsFor bool      // whether the phone's bars are styled for a dark page
 
 	profile      *netease.Profile
 	mine, saved  []netease.Playlist // the listener's playlists: made, and saved
@@ -143,6 +151,14 @@ type app struct {
 	sig                   playerSig
 	quitting              bool
 
+	tab           int              // the tab of the phone chosen
+	phoneSearch   bool             // the bar along the top of the phone searches
+	phoneFocus    bool             // its field comes up focused, its keyboard with it
+	npDrag        ui.Point         // how far a swipe pulls Now Playing down
+	npPage        mobile.PageState // on a phone, the cover or the lyrics
+	queueSheet    bool             // the queue, up over Now Playing on a phone
+	commentsSheet bool             // the comments, up over it too
+
 	settings    settings
 	settingsWin *mygo.Window
 	sourceTools sourceToolsState
@@ -199,8 +215,9 @@ func (a *app) showMain() {
 
 // Run runs the app until it quits.
 func Run() error {
-	// Later launches activate the first window without starting another player.
-	if !mygo.App.RequestSingleInstanceLock() {
+	// Later launches activate the first window without starting another
+	// player. A phone starts one, over its window.
+	if !phone && !mygo.App.RequestSingleInstanceLock() {
 		return nil
 	}
 	a := &app{
@@ -262,7 +279,9 @@ func Run() error {
 			BackgroundColor:      "light-dark(#ffffff, #141416)",
 			Content:              ui.View(a.view),
 		})
-		a.setMenu()
+		if !phone {
+			a.setMenu()
+		}
 		a.boot()
 		// Keep the existing menu-bar panel on macOS; Windows shares its UI.
 		if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
@@ -275,7 +294,9 @@ func Run() error {
 		a.win.OnHide(a.syncDock)
 		// Shown or switched to the morning after, it shows the new day's.
 		a.win.OnFocus(a.freshenHome)
-		a.applyTray()
+		if !phone {
+			a.applyTray()
+		}
 		if shotHook != nil {
 			shotHook(a)
 		}
@@ -287,7 +308,8 @@ func Run() error {
 				return
 			}
 			e.PreventDefault()
-			if runtime.GOOS == "darwin" || a.tray != nil {
+			// A phone's window is its app: closed, nothing brings it back.
+			if !phone && (runtime.GOOS == "darwin" || a.tray != nil) {
 				a.win.Hide()
 			} else {
 				mygo.App.Quit()

@@ -24,6 +24,42 @@ func (a *app) view(c *ui.Context) {
 
 	a.shortcuts(c)
 
+	if phone {
+		// One screen: the page between the bar along the top and what plays
+		// and the tabs along the foot, with Now Playing over all of it.
+		npOpen, npSettled := a.npState(c)
+		// The window's root paints the page's color, which the window keeps
+		// showing behind the system's bars, so that they are one with the
+		// page rather than the theme's own gray.
+		page := a.pal.bg
+		if a.nowPlaying {
+			// Now Playing is its song's color to the edges the window keeps
+			// for the system's bars, which paint the window's color: taken
+			// from the top of its backdrop, the bar meets the page without
+			// a line between them.
+			page = a.npBase()
+		}
+		c.Root().Background(page)
+		// The page runs under the system's bars rather than stopping short
+		// of them, as an app of the phone's own does: an overlay is laid out
+		// against the whole window, and what must keep clear of the bars
+		// pads itself with the room they take.
+		ui.Overlay(c, func() {
+			a.phoneView(c)
+			a.nowPlayingLayer(c, npOpen, npSettled)
+		})
+		a.phoneBars(c)
+		a.loginDialog(c)
+		a.playlistNameDialog(c)
+		a.deletePlaylistDialog(c)
+		if a.toast != "" {
+			c.Toast(a.toast)
+			a.toast = ""
+		}
+		a.syncWindows()
+		return
+	}
+
 	if c.Vibrancy() {
 		c.Root().Background(ui.Transparent)
 	}
@@ -77,6 +113,17 @@ func (a *app) view(c *ui.Context) {
 }
 
 func (a *app) shortcuts(c *ui.Context) {
+	// The back button of a phone goes back while there is a page to go back
+	// to, or Now Playing over it, and otherwise leaves the app, as Android's
+	// does: unclaimed, the system closes it.
+	if phone {
+		// Back leaves the app when nothing is over the tab showing: the
+		// system takes the key, and the app goes to the background.
+		if a.canBack() {
+			c.OnShortcut(0, ui.KeyBack, a.back)
+		}
+		return
+	}
 	// The side buttons of a mouse, the keys of keyboards that have them
 	// and swipes between pages, and the keys of Music.
 	c.OnShortcut(0, ui.KeyBack, a.back)
@@ -103,6 +150,20 @@ func (a *app) shortcuts(c *ui.Context) {
 func (a *app) open(r route) {
 	a.nowPlaying = false
 	if r == a.route {
+		return
+	}
+	if phone {
+		// A phone stacks pages over the tab open, and a page that is a tab
+		// starts that tab over.
+		if tab, ok := tabOfPage(r.page); ok && tab != a.tab {
+			a.tab = tab
+			*a.stack() = nil
+			a.show(r)
+			return
+		}
+		s := a.stack()
+		*s = append(*s, a.route)
+		a.show(r)
 		return
 	}
 	a.history, a.forward = append(a.history, a.route), nil
@@ -145,6 +206,16 @@ func (a *app) load(r route) {
 func (a *app) back() {
 	if a.nowPlaying {
 		a.nowPlaying = false
+		return
+	}
+	if phone {
+		// What the tab opened closes, back to its own page, and no further:
+		// the system closes the app from there.
+		if s := a.stack(); len(*s) > 0 {
+			r := (*s)[len(*s)-1]
+			*s = (*s)[:len(*s)-1]
+			a.show(r)
+		}
 		return
 	}
 	if len(a.history) == 0 {
@@ -256,6 +327,11 @@ const pageGap = 12
 // insets returns the room the bars over a page take at its top and its
 // bottom: pages pad their content by it, and scroll under the bars.
 func (a *app) insets(c *ui.Context) (top, bottom float32) {
+	if phone {
+		// The header sits in the flow above the page, but the player and the
+		// tabs sit below it: a page scrolls its last row clear of them.
+		return 0, phoneBarHeight + phoneTabsHeight
+	}
 	top = topBar(c)
 	if runtime.GOOS == "darwin" {
 		// The edge reaches a little below the traffic lights' strip.
@@ -373,6 +449,10 @@ func (a *app) content(c *ui.Context) {
 		a.podcastPage(c)
 	case pagePodcasts:
 		a.podcastsPage(c)
+	case pageMine:
+		a.minePage(c)
+	case pageSettings:
+		a.settingsPage(c)
 	}
 }
 

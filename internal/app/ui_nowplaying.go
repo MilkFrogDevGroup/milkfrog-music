@@ -27,6 +27,11 @@ func (a *app) npState(c *ui.Context) (open, settled bool) {
 	now := c.Now()
 	if open != a.npOpen {
 		a.npOpen, a.npChangedAt = open, now
+		// A phone opens on the cover and the lyrics under it.
+		if open && phone {
+			a.npPage.Page, a.npPane = 0, paneQueue
+			a.queueSheet, a.commentsSheet = false, false
+		}
 		// A build once it is at rest: to stop painting what it covers, or
 		// itself once gone.
 		c.After(npSettle)
@@ -50,12 +55,33 @@ func (a *app) npState(c *ui.Context) (open, settled bool) {
 // sidebar's material while the page above it hid it at once. Its pose
 // moves it in frames that only paint, building nothing.
 func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
+	if phone {
+		// A page of its own, not a layer over the window: a window's layers
+		// take taps but not the drags a finger makes, and the cover is a
+		// page to turn. The window's own background paints what the bars
+		// leave, in the dark Now Playing is.
+		a.nowPlayingLayerIn(c, open, settled)
+		if tr := a.pl.Current(); open && tr != nil {
+			a.npSheets(c, tr)
+		}
+		return
+	}
+	a.nowPlayingLayerIn(c, open, settled)
+}
+
+// nowPlayingLayerIn is nowPlayingLayer inside whatever holds it, as it
+// holds it.
+func (a *app) nowPlayingLayerIn(c *ui.Context, open, settled bool) {
 	layer := ui.Box(c.Key("now-playing-layer")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
 	pose := ui.Pose{Y: 60, Fade: 1}
 	if open {
 		pose = ui.Pose{}
 	}
 	layer.AnimatePose(pose, npSpring)
+	if !open {
+		// A phone that swiped it away starts fresh next time.
+		a.npDrag = ui.Point{}
+	}
 	if !open && settled || a.pl.Current() == nil {
 		// Closed: nothing to paint or click.
 		layer.Invisible()
@@ -66,7 +92,13 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 		// On its way out, the window under it takes the clicks.
 		layer.PassThrough()
 	}
-	layer.Children(func() { a.nowPlayingView(c) })
+	layer.Children(func() {
+		if phone {
+			a.phoneNowPlaying(c)
+			return
+		}
+		a.nowPlayingView(c)
+	})
 }
 
 // nowPlayingView fills the window with what plays: its cover over a slow
@@ -305,6 +337,11 @@ func (a *app) npTabs() []npTab {
 		}
 		return append(tabs, npTab{paneQueue, "待播清单"}, npTab{paneComments, "评论"})
 	}
+	if phone {
+		// The stage and the wall are rooms of a desktop's Now Playing: a
+		// phone shows the lyrics, what plays next and the comments.
+		return []npTab{{paneLyrics, "歌词"}, {paneQueue, "待播清单"}, {paneComments, "评论"}}
+	}
 	return []npTab{{paneLyrics, "歌词"}, {paneStage, "律动"}, {paneQueue, "待播清单"}, {paneWall, "选歌"}, {paneComments, "评论"}}
 }
 
@@ -440,6 +477,18 @@ func (a *app) lyricSourceLabel() string {
 }
 
 func (a *app) lyricsPane(c *ui.Context, tr *netease.Track, h float32) {
+	a.lyricsPaneSized(c, tr, h, 30)
+}
+
+// lyricsPaneSized is lyricsPane with the size of its type given: the phone
+// shows them smaller, in the room under its controls.
+func (a *app) lyricsPaneSized(c *ui.Context, tr *netease.Track, h, size float32) {
+	a.lyricsPaneStyled(c, tr, h, size, false)
+}
+
+// lyricsPaneStyled is lyricsPaneSized with the lines laid out as asked: a
+// phone centers them, over the width it has.
+func (a *app) lyricsPaneStyled(c *ui.Context, tr *netease.Track, h, size float32, center bool) {
 	pl := a.pl
 	lines, loaded := pl.Lyrics()
 	if len(lines) == 0 {
@@ -471,14 +520,21 @@ func (a *app) lyricsPane(c *ui.Context, tr *netease.Track, h float32) {
 	}
 	lag := a.lyricGlide.step(c, &a.lyricScroll)
 
-	scroll := ui.Scroll(c.Key("lyrics")).Grow(1).TrackScroll(&a.lyricScroll).Padding(0, 8, h*0.5, 0)
+	// A song with few lines leaves the page half empty: they sit in the
+	// middle of it rather than at its top, as a screen of them would.
+	top := float32(0)
+	if est := float32(len(lines)) * (size*1.25 + 26); est < h {
+		top = (h - est) * 0.58
+	}
+	scroll := ui.Scroll(c.Key("lyrics")).Grow(1).TrackScroll(&a.lyricScroll).Padding(top, 8, h*0.5, 0)
 	dim, quiet := a.quietShown(c, scroll, tr, lines, loaded)
 	if dim > 0.98 {
 		// Under the hot comment, gone, not drawn faint.
 		scroll.Invisible()
 	}
 	defer a.quietCard(c, dim, h*0.18)
-	a.timedLines(c, scroll, lines, pos, cur, lag, linesStyle{size: 30, weight: 800, lineHeight: 1.25, quiet: quiet}, nil)
+	st := linesStyle{size: size, weight: 800, lineHeight: 1.25, quiet: quiet, center: center}
+	a.timedLines(c, scroll, lines, pos, cur, lag, st, nil)
 }
 
 // linesStyle is how timedLines sets its lines: the size, weight and
@@ -488,6 +544,9 @@ type linesStyle struct {
 	weight     int
 	lineHeight float32
 	quiet      bool
+	// center sets the lines centered, as a phone shows them, rather than
+	// against the left edge over a whole window.
+	center bool
 }
 
 // timedLines fills scroll with lines that follow the track playing at
@@ -499,9 +558,16 @@ func (a *app) timedLines(c *ui.Context, scroll ui.Element, lines []lyrics.Line, 
 	pl := a.pl
 	var active ui.Element
 	scroll.Children(func() {
-		ui.Column(c).Gap(6).Translate(0, -lag).Children(func() {
+		col := ui.Column(c).Gap(6).Translate(0, -lag)
+		if st.center {
+			col.AlignItems(ui.Center)
+		}
+		col.Children(func() {
 			for i, l := range lines {
 				line := ui.ButtonBase(c.Key(i)).Column().AlignItems(ui.Start).Padding(10, 12).Radius(12).Gap(6).FocusRing(false).Label(l.Text)
+				if st.center {
+					line.AlignItems(ui.Center)
+				}
 				on := i == cur
 				alpha := float32(0.28)
 				if on {

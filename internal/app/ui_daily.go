@@ -49,7 +49,7 @@ func (a *app) dailyCard(c *ui.Context, now time.Time) {
 		return
 	}
 	w, _ := c.Size()
-	inner := w - sidebarWidth - 2*pagePad
+	inner := w - a.sideWidth() - 2*a.pad()
 	still := c.Preferences().ReduceMotion
 	art := a.art.get(netease.Sized(songs[0].Album.PicURL, 600), true)
 	card := ui.ButtonBase(c.Key("daily")).Height(dailyHeight).Radius(dailyRadius).FocusRing(false).Label("每日推荐").TextColor(white)
@@ -482,11 +482,18 @@ func (a *app) dailyPage(c *ui.Context) {
 	s := a.pageShimmer(c)
 	header := func(c *ui.Context) {
 		p := a.pal
-		ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
-			a.dailyArt(c, now, 212)
-			ui.Column(c).Gap(8).Children(func() {
+		// A phone has less room beside the date than a desktop has.
+		art, titleSize, gap := float32(212), float32(30), float32(28)
+		play, shuffle := "播放全部", "随机播放"
+		if phone {
+			art, titleSize, gap = 132, 22, 16
+			play, shuffle = "播放", "随机"
+		}
+		ui.Row(c).Gap(gap).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
+			a.dailyArt(c, now, art)
+			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
 				ui.Text(c, "每日推荐").FontSize(12).FontWeight(600).TextColor(p.accent)
-				ui.Text(c, "每日歌曲推荐").FontSize(30).FontWeight(800).LetterSpacing(-0.6)
+				ui.Text(c, "每日歌曲推荐").FontSize(titleSize).FontWeight(800).LetterSpacing(-0.6)
 				if loading {
 					s.text(c, 13, 1.3).Width(240)
 					ui.Row(c).Gap(10).Margin(8, 0, 0, 0).Children(func() {
@@ -497,13 +504,13 @@ func (a *app) dailyPage(c *ui.Context) {
 				}
 				ui.Text(c, fmt.Sprintf("%d 首 · %s", len(songs), a.dailyBlurb())).FontSize(13).TextColor(p.muted)
 				ui.Row(c).Gap(10).Margin(8, 0, 0, 0).Children(func() {
-					if pillButton(c.Key("play"), iconPlay, "播放全部", p.accent, p.onAccent).Clicked() {
+					if pillButton(c.Key("play"), iconPlay, play, p.accent, p.onAccent).Clicked() {
 						if a.pl.Shuffle() {
 							a.pl.ToggleShuffle()
 						}
 						a.playQueue(songs)
 					}
-					if pillButton(c.Key("shuffle"), iconShuffle, "随机播放", p.hover.Over(p.bg), p.text).Clicked() {
+					if pillButton(c.Key("shuffle"), iconShuffle, shuffle, p.hover.Over(p.bg), p.text).Clicked() {
 						if !a.pl.Shuffle() {
 							a.pl.ToggleShuffle()
 						}

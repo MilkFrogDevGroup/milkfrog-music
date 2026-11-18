@@ -41,6 +41,33 @@ go tool mygo build   # 打包到 build/
 go test ./...        # 运行测试
 ```
 
+### Android
+
+Android 版本是手机布局，与桌面共用一套代码。Android 构建要 JDK 17：Gradle 8.14 跑不了更新的 Java，
+模板又指定 Java 17 工具链，所以直接 `go tool mygo dev -platform android` 在默认 java 是 26 的机器上会失败：
+
+```
+* What went wrong:
+26.0.2.1
+```
+
+用 `scripts/android.sh` 跑，它会从 nix 取一个 JDK 17 给 Gradle：
+
+```bash
+scripts/android.sh dev -platform android          # 装到手机并看日志
+scripts/android.sh build -platform android/arm64  # 打包到 build/android/
+```
+
+也可以自己 `export JAVA_HOME`（`nix build nixpkgs#jdk17 --no-link --print-out-paths`）后再用 `go tool mygo`。
+
+发到 Google Play 的包是 `build/android/rookie-music-<版本>.aab`，直接侧载的是同目录的 `.apk`；两个都用
+`android/rookie.keystore` 里的上传密钥签名，口令在 `android/keystore.env`（`scripts/android.sh` 会读它）。
+密钥和口令都不进仓库：CI 里密钥来自 `ANDROID_KEYSTORE`（base64），口令来自
+`MYGO_ANDROID_KEYSTORE_PASSWORD` 与 `MYGO_ANDROID_KEY_PASSWORD` 两个 secret。
+
+包名是 `com.rookie.music`，来自 `mygo.json` 的 `identifier`；这个字段也是 macOS/Windows/Linux 的 bundle id，
+换掉它等于换一个应用身份。
+
 ## Linux 安装包
 
 Release 里除了 Debian/Ubuntu 的 `.deb`，还有 Arch Linux 的 pacman 包：
