@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Runs mygo with the JDK its Android build wants.
+#
+# The Gradle in MyGo's Android template is 8.14, which will not run on a
+# newer Java than 24, and it asks for a Java 17 toolchain: on a Mac whose
+# java is 26, `go tool mygo dev -platform android` fails with
+# "What went wrong: 26.0.2.1". Nix has the 17 it wants.
+#
+#   scripts/android.sh dev -platform android
+#   scripts/android.sh build -platform android/arm64
+set -euo pipefail
+
+if [ -z "${JAVA_HOME:-}" ]; then
+	JAVA_HOME="$(nix build nixpkgs#jdk17 --no-link --print-out-paths | tail -n1)"
+	export JAVA_HOME
+fi
+
+export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+
+exec go tool mygo "$@"

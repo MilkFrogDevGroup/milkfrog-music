@@ -147,10 +147,10 @@ func (a *app) playlistCardsSkeleton(c *ui.Context, s shimmer, n int, min float32
 // the header, which may hold blocks of its own.
 func (a *app) trackSkeleton(c *ui.Context, s shimmer, covers bool, header func(c *ui.Context)) {
 	w, h := c.Size()
-	wide := w-sidebarWidth > 820
+	wide := w-a.sideWidth() > 820
 	top, bottom := a.insets(c)
 	a.underTop, a.underBottom = false, true
-	ui.Column(c.Key("skeleton")).Grow(1).Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12).Children(func() {
+	ui.Column(c.Key("skeleton")).Grow(1).Padding(top+pageGap, a.pageInset(), bottom+32, a.pageInset()).Children(func() {
 		a.startMark(c)
 		header(c)
 		for i := range max(8, int(h/54)) {

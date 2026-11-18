@@ -11,6 +11,10 @@ import (
 
 // openSettings shows the settings window, opening it the first time.
 func (a *app) openSettings() {
+	if phone {
+		a.open(route{page: pageSettings})
+		return
+	}
 	if a.settingsWin != nil {
 		a.settingsWin.Show()
 		a.settingsWin.Focus()
@@ -83,7 +87,26 @@ func (a *app) settingsView(c *ui.Context) {
 	t.Accent, t.AccentText = p.accent, p.onAccent
 	c.SetTheme(&t)
 	c.Root().Background(p.sidebar)
-	c.OnShortcut(ui.Cmd, ui.KeyW, func() { a.settingsWin.Close() })
+	c.OnShortcut(ui.Cmd, ui.KeyW, func() {
+		if a.settingsWin != nil {
+			a.settingsWin.Close()
+		}
+	})
+	a.settingsBody(c)
+}
+
+// settingsPage shows the settings as a page of the phone, where a second
+// window would be the only thing on its screen.
+func (a *app) settingsPage(c *ui.Context) {
+	a.measureCache()
+	a.settingsBody(c)
+}
+
+// settingsBody is the rows of the settings, in whichever window or page
+// shows them.
+func (a *app) settingsBody(c *ui.Context) {
+	t := *c.Theme()
+	p := paletteFor(&t)
 	s := &a.settings
 
 	ui.Scroll(c).Fill().Padding(24, 28, 32, 28).Gap(8).Children(func() {

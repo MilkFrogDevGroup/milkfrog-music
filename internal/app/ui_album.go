@@ -59,6 +59,10 @@ func (a *app) albumPage(c *ui.Context) {
 }
 
 func (a *app) albumHeader(c *ui.Context, al *netease.AlbumProfile) {
+	if phone {
+		a.albumHeaderPhone(c, al)
+		return
+	}
 	p := a.pal
 	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
 		ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
@@ -91,6 +95,44 @@ func (a *app) albumHeader(c *ui.Context, al *netease.AlbumProfile) {
 					a.playQueue(al.Songs)
 				}
 			})
+		})
+	})
+}
+
+// albumHeaderPhone is the head of an album's page as a phone shows it: the
+// cover over its name, which has no room beside it.
+func (a *app) albumHeaderPhone(c *ui.Context, al *netease.AlbumProfile) {
+	p := a.pal
+	const size = 150
+	ui.Column(c).AlignItems(ui.Center).Gap(6).Padding(4, 0, 18, 0).Children(func() {
+		ui.Box(c).Size(size, size).Radius(12).Shadow(0, 12, 28, -8, p.cardShade).Children(func() {
+			a.coverFill(c, al.PicURL, 400, 12)
+		})
+		ui.Text(c, "专辑").FontSize(11).FontWeight(600).TextColor(p.accent).Margin(6, 0, 0, 0)
+		ui.Text(c, al.Name).FontSize(22).FontWeight(800).LetterSpacing(-0.5).MaxLines(2).LineHeight(1.2).TextAlign(ui.Center)
+		ui.RichText(c).FontSize(12.5).TextColor(p.muted).TextAlign(ui.Center).Children(func() {
+			for i, ar := range al.Artists {
+				if i > 0 {
+					ui.Text(c, ", ")
+				}
+				a.link(c.Key(i), ar.Name, p.muted, p.text, route{page: pageArtist, id: ar.ID})
+			}
+			meta := fmt.Sprintf(" · %d 首", len(al.Songs))
+			if al.PublishTime > 0 {
+				meta = " · " + time.UnixMilli(al.PublishTime).Format("2006-01-02") + meta
+			}
+			ui.Text(c, meta)
+		})
+		if d := strings.TrimSpace(al.Description); d != "" {
+			ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(3).LineHeight(1.45).TextAlign(ui.Center)
+		}
+		ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
+			if pillButton(c.Key("play"), iconPlay, "播放", p.accent, p.onAccent).Clicked() {
+				if a.pl.Shuffle() {
+					a.pl.ToggleShuffle()
+				}
+				a.playQueue(al.Songs)
+			}
 		})
 	})
 }

@@ -21,6 +21,10 @@ var (
 // and then once a day, and offers it in an update window of native UI, in
 // Chinese. It must run before App.Run.
 func (a *app) useUpdater() {
+	if phone {
+		// A phone updates through its store.
+		return
+	}
 	mygo.Use(native.New(updater.Options{Language: "zh-Hans"}))
 	a.updates = true
 	// A check or an answer in the update window changes what the settings

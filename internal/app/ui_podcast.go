@@ -174,7 +174,6 @@ func (a *app) toggleSubscribe(d *podcastData) {
 }
 
 func (a *app) podcastPage(c *ui.Context) {
-	p := a.pal
 	id := a.route.id
 	d := a.podcasts[id]
 	if d.podcast == nil {
@@ -186,44 +185,9 @@ func (a *app) podcastPage(c *ui.Context) {
 		a.trackSkeleton(c, s, true, func(c *ui.Context) { a.playlistHeaderSkeleton(c, s) })
 		return
 	}
-	pod := d.podcast
 	cur := a.pl.Current()
 	a.scrollPage(c, func() {
-		ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 8, 0).Children(func() {
-			ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
-				a.coverFill(c, pod.PicURL, 600, 14)
-			})
-			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-				kind := "播客"
-				if pod.Category != "" {
-					kind += " · " + pod.Category
-				}
-				ui.Text(c, kind).FontSize(12).FontWeight(600).TextColor(p.accent)
-				ui.Text(c, pod.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
-				ui.RichText(c).FontSize(13).TextColor(p.muted).Children(func() {
-					if pod.DJ.UserID != 0 {
-						a.link(c.Key("dj"), pod.DJ.Nickname, p.muted, p.text, route{page: pageUser, id: pod.DJ.UserID})
-						ui.Text(c, " · ")
-					}
-					ui.Text(c, fmt.Sprintf("%d 期 · %s 人订阅", pod.ProgramCount, count(int(pod.SubCount))))
-				})
-				if desc := strings.TrimSpace(pod.Description); desc != "" {
-					ui.Text(c, strings.ReplaceAll(desc, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
-				}
-				ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
-					if pillButton(c.Key("play"), iconPlay, "播放", p.accent, p.onAccent).Clicked() {
-						a.playProgram(d, 0)
-					}
-					icon, label := iconPlus, "订阅"
-					if pod.Subed {
-						icon, label = iconCheck, "已订阅"
-					}
-					if pillButton(c.Key("subscribe"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
-						a.toggleSubscribe(d)
-					}
-				})
-			})
-		})
+		a.podcastHeader(c, d)
 		a.section(c, "节目")
 		for i := range d.programs {
 			a.programRow(c.Key(d.programs[i].ID), d, i, cur)
@@ -232,6 +196,92 @@ func (a *app) podcastPage(c *ui.Context) {
 		if d.page.loaded && len(d.programs) == 0 {
 			a.empty(c, "暂无节目")
 		}
+	})
+}
+
+// podcastHeader is the head of a podcast's page: its cover beside what it
+// is, or over it on a phone, which has no room beside it.
+func (a *app) podcastHeader(c *ui.Context, d *podcastData) {
+	p := a.pal
+	pod := d.podcast
+	if phone {
+		a.podcastHeaderPhone(c, d)
+		return
+	}
+	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 8, 0).Children(func() {
+		ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
+			a.coverFill(c, pod.PicURL, 600, 14)
+		})
+		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
+			kind := "播客"
+			if pod.Category != "" {
+				kind += " · " + pod.Category
+			}
+			ui.Text(c, kind).FontSize(12).FontWeight(600).TextColor(p.accent)
+			ui.Text(c, pod.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
+			ui.RichText(c).FontSize(13).TextColor(p.muted).Children(func() {
+				if pod.DJ.UserID != 0 {
+					a.link(c.Key("dj"), pod.DJ.Nickname, p.muted, p.text, route{page: pageUser, id: pod.DJ.UserID})
+					ui.Text(c, " · ")
+				}
+				ui.Text(c, fmt.Sprintf("%d 期 · %s 人订阅", pod.ProgramCount, count(int(pod.SubCount))))
+			})
+			if desc := strings.TrimSpace(pod.Description); desc != "" {
+				ui.Text(c, strings.ReplaceAll(desc, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
+			}
+			ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
+				if pillButton(c.Key("play"), iconPlay, "播放", p.accent, p.onAccent).Clicked() {
+					a.playProgram(d, 0)
+				}
+				icon, label := iconPlus, "订阅"
+				if pod.Subed {
+					icon, label = iconCheck, "已订阅"
+				}
+				if pillButton(c.Key("subscribe"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
+					a.toggleSubscribe(d)
+				}
+			})
+		})
+	})
+}
+
+// podcastHeaderPhone is podcastHeader as a phone shows it.
+func (a *app) podcastHeaderPhone(c *ui.Context, d *podcastData) {
+	p := a.pal
+	pod := d.podcast
+	const size = 150
+	ui.Column(c).AlignItems(ui.Center).Gap(6).Padding(4, 0, 14, 0).Children(func() {
+		ui.Box(c).Size(size, size).Radius(12).Shadow(0, 12, 28, -8, p.cardShade).Children(func() {
+			a.coverFill(c, pod.PicURL, 400, 12)
+		})
+		kind := "播客"
+		if pod.Category != "" {
+			kind += " · " + pod.Category
+		}
+		ui.Text(c, kind).FontSize(11).FontWeight(600).TextColor(p.accent).Margin(6, 0, 0, 0)
+		ui.Text(c, pod.Name).FontSize(22).FontWeight(800).LetterSpacing(-0.5).MaxLines(2).LineHeight(1.2).TextAlign(ui.Center)
+		ui.RichText(c).FontSize(12.5).TextColor(p.muted).TextAlign(ui.Center).Children(func() {
+			if pod.DJ.UserID != 0 {
+				a.link(c.Key("dj"), pod.DJ.Nickname, p.muted, p.text, route{page: pageUser, id: pod.DJ.UserID})
+				ui.Text(c, " · ")
+			}
+			ui.Text(c, fmt.Sprintf("%d 期 · %s 人订阅", pod.ProgramCount, count(int(pod.SubCount))))
+		})
+		if desc := strings.TrimSpace(pod.Description); desc != "" {
+			ui.Text(c, strings.ReplaceAll(desc, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(3).LineHeight(1.45).TextAlign(ui.Center)
+		}
+		ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
+			if pillButton(c.Key("play"), iconPlay, "播放", p.accent, p.onAccent).Clicked() {
+				a.playProgram(d, 0)
+			}
+			icon, label := iconPlus, "订阅"
+			if pod.Subed {
+				icon, label = iconCheck, "已订阅"
+			}
+			if pillButton(c.Key("subscribe"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
+				a.toggleSubscribe(d)
+			}
+		})
 	})
 }
 
@@ -415,7 +465,7 @@ func (a *app) podcastsPage(c *ui.Context) {
 		return
 	}
 	top, bottom := a.insets(c)
-	ui.Scroll(c.Key("podcasts")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
+	ui.Scroll(c.Key("podcasts")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, a.pad(), bottom+48, a.pad()).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
 		a.startMark(c)
 		defer a.endMark(c)
 		a.heading(c, "播客", "")

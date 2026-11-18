@@ -41,6 +41,25 @@ go tool mygo build   # 打包到 build/
 go test ./...        # 运行测试
 ```
 
+### Android
+
+Android 版本是手机布局，与桌面共用一套代码。Android 构建要 JDK 17：Gradle 8.14 跑不了更新的 Java，
+模板又指定 Java 17 工具链，所以直接 `go tool mygo dev -platform android` 在默认 java 是 26 的机器上会失败：
+
+```
+* What went wrong:
+26.0.2.1
+```
+
+用 `scripts/android.sh` 跑，它会从 nix 取一个 JDK 17 给 Gradle：
+
+```bash
+scripts/android.sh dev -platform android          # 装到手机并看日志
+scripts/android.sh build -platform android/arm64  # 打包到 build/android/
+```
+
+也可以自己 `export JAVA_HOME`（`nix build nixpkgs#jdk17 --no-link --print-out-paths`）后再用 `go tool mygo`。
+
 ## Linux 安装包
 
 Release 里除了 Debian/Ubuntu 的 `.deb`，还有 Arch Linux 的 pacman 包：

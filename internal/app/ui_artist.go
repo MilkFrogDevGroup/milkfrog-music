@@ -317,7 +317,7 @@ func (a *app) artistPage(c *ui.Context) {
 // a tab of a page that lists tracks puts its header in the same place.
 func (a *app) scrollPage(c *ui.Context, content func()) {
 	top, bottom := a.insets(c)
-	ui.Scroll(c.Key(a.route)).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
+	ui.Scroll(c.Key(a.route)).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, a.pageInset(), bottom+32, a.pageInset()).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
 		a.startMark(c)
 		defer a.endMark(c)
 		content()
@@ -339,6 +339,11 @@ func (a *app) artistHeader(c *ui.Context, d *artistData) {
 	songs := ar.Songs
 	if a.artistTab == artistLatest && d.latest != nil {
 		songs = d.latest
+	}
+	if phone {
+		a.artistHeaderPhone(c, ar, songs)
+		a.artistTabs(c)
+		return
 	}
 	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 8, 0).Children(func() {
 		photo := ar.Avatar
@@ -388,16 +393,80 @@ func (a *app) artistHeader(c *ui.Context, d *artistData) {
 			})
 		})
 	})
+	a.artistTabs(c)
+}
+
+// artistTabs is what an artist's page lists, under their name.
+func (a *app) artistTabs(c *ui.Context) {
+	ar := a.artists[a.route.id]
+	id := int64(0)
+	if ar != nil && ar.profile != nil {
+		id = ar.profile.ID
+	}
 	ui.Row(c).AlignItems(ui.Center).Margin(34, 0, 14, 0).Children(func() {
 		ui.Text(c, artistTabTitles[a.artistTab]).FontSize(19).FontWeight(700).LetterSpacing(-0.3)
 		ui.Spacer(c)
 		if segmented(c.Key("tab"), &a.artistTab, "热门", "最新", "专辑", "动态") {
-			a.loadArtist(ar.ID)
+			a.loadArtist(id)
 		}
 	})
 }
 
 var artistTabTitles = [...]string{"歌曲", "歌曲", "专辑", "动态"}
+
+// artistHeaderPhone is the head of an artist's page as a phone shows it:
+// their photo over their name rather than beside it, which the width of a
+// phone has no room for.
+func (a *app) artistHeaderPhone(c *ui.Context, ar *netease.ArtistProfile, songs []netease.Track) {
+	p := a.pal
+	photo := ar.Avatar
+	if photo == "" {
+		photo = ar.PicURL
+	}
+	const size = 120
+	ui.Column(c).AlignItems(ui.Center).Gap(6).Padding(4, 0, 6, 0).Children(func() {
+		ui.Box(c).Size(size, size).Radius(size/2).Shadow(0, 12, 28, -8, p.cardShade).Children(func() {
+			a.coverFill(c, photo, 400, size/2)
+		})
+		ui.Text(c, "歌手").FontSize(11).FontWeight(600).TextColor(p.accent).Margin(6, 0, 0, 0)
+		ui.Text(c, ar.Name).FontSize(24).FontWeight(800).LetterSpacing(-0.5).MaxLines(2).LineHeight(1.2).TextAlign(ui.Center)
+		var meta []string
+		if aka := distinct(append([]string{ar.Trans}, ar.Alias...)); len(aka) > 0 {
+			meta = append(meta, strings.Join(aka, " / "))
+		}
+		if ar.MusicSize > 0 {
+			meta = append(meta, fmt.Sprintf("%d 首歌曲", ar.MusicSize))
+		}
+		if ar.AlbumSize > 0 {
+			meta = append(meta, fmt.Sprintf("%d 张专辑", ar.AlbumSize))
+		}
+		ui.Text(c, strings.Join(meta, " · ")).FontSize(12.5).TextColor(p.muted).TextAlign(ui.Center)
+		if d := strings.TrimSpace(ar.BriefDesc); d != "" {
+			ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(3).LineHeight(1.45).TextAlign(ui.Center)
+		}
+		ui.Row(c).Gap(8).Margin(10, 0, 0, 0).AlignItems(ui.Center).Children(func() {
+			if pillButton(c.Key("play"), iconPlay, "播放", p.accent, p.onAccent).Clicked() {
+				if a.pl.Shuffle() {
+					a.pl.ToggleShuffle()
+				}
+				a.playQueue(songs)
+			}
+			if pillButton(c.Key("shuffle"), iconShuffle, "随机", p.hover.Over(p.bg), p.text).Clicked() {
+				if !a.pl.Shuffle() {
+					a.pl.ToggleShuffle()
+				}
+				a.playQueue(songs)
+			}
+			icon, label := iconPlus, "关注"
+			if ar.Followed {
+				icon, label = iconCheck, "已关注"
+			}
+			if pillButton(c.Key("follow"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
+				a.toggleFollow(ar.ID)
+			}
+		})
+	})
+}
 
 func (a *app) artistHeaderSkeleton(c *ui.Context, s shimmer) {
 	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 8, 0).Children(func() {
