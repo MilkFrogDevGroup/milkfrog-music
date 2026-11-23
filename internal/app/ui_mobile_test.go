@@ -142,9 +142,11 @@ func TestPhoneFrames(t *testing.T) {
 
 // The tabs along the foot of the phone open the pages they stand for, and
 // the bar over them opens what plays.
+// The original theme keeps the tabs and opens Now Playing over them.
 func TestPhoneTabs(t *testing.T) {
 	asPhone(t)
 	a := phoneApp()
+	a.settings.MobileTheme = "system"
 	tt := phoneFrame(a)
 	tt.Frame()
 	if err := tt.Click("播客"); err != nil {
@@ -195,11 +197,11 @@ func TestPhoneBack(t *testing.T) {
 	}
 }
 
-// A drag across the cover turns Now Playing on a phone to its lyrics, and
-// the queue and the comments beside the transport come up over it.
+// The original phone theme opens the queue and comments as sheets over Now Playing.
 func TestPhoneNowPlayingSheets(t *testing.T) {
 	asPhone(t)
 	a := phoneApp()
+	a.settings.MobileTheme = "system"
 	tt := phoneFrame(a)
 	a.nowPlaying = true
 	tt.Frame()

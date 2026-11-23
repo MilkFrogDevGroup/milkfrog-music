@@ -83,8 +83,12 @@ func moveLyricSource(s []lyricSourceSetting, from, to int) {
 func (a *app) settingsView(c *ui.Context) {
 	a.applyAppFont(c)
 	t := *c.Theme()
-	p := paletteFor(&t)
-	t.Accent, t.AccentText = p.accent, p.onAccent
+	p := a.appPalette(&t)
+	if a.milkTheme() {
+		applyPalette(&t, p)
+	} else {
+		t.Accent, t.AccentText = p.accent, p.onAccent
+	}
 	c.SetTheme(&t)
 	c.Root().Background(p.sidebar)
 	c.OnShortcut(ui.Cmd, ui.KeyW, func() {
@@ -94,6 +98,8 @@ func (a *app) settingsView(c *ui.Context) {
 	})
 	a.settingsBody(c)
 }
+
+const milkToolsSettings = 1
 
 // settingsPage shows the settings as a page of the phone, where a second
 // window would be the only thing on its screen.
@@ -106,16 +112,46 @@ func (a *app) settingsPage(c *ui.Context) {
 // shows them.
 func (a *app) settingsBody(c *ui.Context) {
 	t := *c.Theme()
-	p := paletteFor(&t)
+	p := a.appPalette(&t)
 	s := &a.settings
 
-	ui.Scroll(c).Fill().Padding(24, 28, 32, 28).Gap(8).Children(func() {
+	pad, top := float32(28), float32(24)
+	if phone {
+		pad, top = 16, 14
+	}
+	bottom := float32(32)
+	milk := a.milkTheme()
+	if milk {
+		top = 8
+		_, clearance := a.insets(c)
+		bottom += clearance
+	}
+	scroll := ui.Scroll(c)
+	if phone {
+		scroll = scroll.TrackScroll(&a.pageScroll)
+	}
+	scroll.Fill().Padding(top, pad, bottom, pad).Gap(8)
+	if milk {
+		scroll.Scrollbars(false)
+	}
+	scroll.Children(func() {
 		group := func(title string, rows func()) {
+			if milk {
+				ui.Column(c.Key(title)).FillWidth().Gap(9).Margin(0, 0, 12, 0).Children(func() {
+					ui.Text(c, title).FontSize(12).FontWeight(650).TextColor(p.muted).PaddingX(5)
+					ui.Column(c).FillWidth().PaddingY(8).Radius(22).Background(p.sidebar).Children(rows)
+				})
+				return
+			}
 			ui.Text(c, title).FontSize(12).FontWeight(600).TextColor(p.muted).Margin(14, 4, 4, 4)
 			ui.Column(c).Radius(12).Background(p.bg).Border(1, p.hairline).Dividers(1, p.hairline).Children(rows)
 		}
 		row := func(label, desc string, control func()) {
-			ui.Row(c).Padding(12, 16).Gap(16).AlignItems(ui.Center).MinHeight(48).Children(func() {
+			height := float32(48)
+			if milk {
+				height = 66
+			}
+			ui.Row(c).Padding(12, 16).Gap(12).AlignItems(ui.Center).MinHeight(height).Children(func() {
 				ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
 					ui.Text(c, label).FontSize(13.5).FontWeight(500)
 					if desc != "" {
@@ -123,6 +159,40 @@ func (a *app) settingsBody(c *ui.Context) {
 					}
 				})
 				control()
+			})
+		}
+
+		toolControls := func() {
+			row("音源工具目录", "系统未找到工具时，再从此目录查找 yt-dlp、FFmpeg、ffprobe 与 Deno / Node", func() {
+				if ui.TextInput(c.Key("tool-dir"), &s.ToolDir).Placeholder("自动查找").Label("音源工具目录").Width(150).Changed() {
+					a.changed()
+				}
+			})
+			a.sourceToolsView(c, p)
+		}
+		if milk && a.route.id == milkToolsSettings {
+			group("音源与工具", toolControls)
+			return
+		}
+		if phone {
+			title := "主题"
+			if milk {
+				title = "外观"
+			}
+			group(title, func() {
+				a.mobileThemePicker(c)
+				if milk {
+					dark := c.Theme().Dark
+					row("深色奶蛙", "暖棕底色，保留奶黄与苔绿点缀", func() {
+						if ui.Switch(c.Key("milk-dark"), &dark).Label("深色奶蛙").Changed() {
+							s.Appearance = "light"
+							if dark {
+								s.Appearance = "dark"
+							}
+							a.changed()
+						}
+					})
+				}
 			})
 		}
 
@@ -213,6 +283,35 @@ func (a *app) settingsBody(c *ui.Context) {
 			})
 		}
 
+		sourceRows := func() {
+			row("解锁灰色歌曲", "VIP 或付费专辑的歌曲，从酷我音乐寻找同一首歌播放：多为 320k，无损音质下优先 FLAC；找不到时跳过", func() {
+				if ui.Switch(c.Key("unlock"), &s.Unlock).Label("解锁灰色歌曲").Changed() {
+					a.pl.PlaybackSettingsChanged()
+					a.changed()
+				}
+			})
+			row("YouTube 音源（yt-dlp）", youtubeHint(), func() {
+				if ui.Switch(c.Key("youtube"), &s.YouTube).Label("YouTube 音源").Changed() {
+					a.pl.PlaybackSettingsChanged()
+					a.changed()
+				}
+			})
+			if !milk {
+				toolControls()
+			}
+		}
+		if milk {
+			group("音源与工具", func() {
+				ui.ButtonBase(c.Key("source-tools-link")).Label("补源工具").FillWidth().MinHeight(74).Padding(10, 16).Gap(8).AlignItems(ui.Center).OnClick(func() { a.open(route{page: pageSettings, id: milkToolsSettings}) }).Children(func() {
+					ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
+						ui.Text(c, "补源工具").FontSize(14).FontWeight(650)
+						ui.Text(c, "yt-dlp / FFmpeg / JavaScript").FontSize(11).TextColor(p.muted)
+					})
+					ui.Icon(c, iconForward).Size(18, 18).TextColor(p.muted)
+				})
+				sourceRows()
+			})
+		}
 		group("歌词来源", func() { a.lyricSourcesView(c, p) })
 
 		group("播放", func() {
@@ -235,24 +334,9 @@ func (a *app) settingsBody(c *ui.Context) {
 					a.changed()
 				}
 			})
-			row("解锁灰色歌曲", "VIP 或付费专辑的歌曲，从酷我音乐寻找同一首歌播放：多为 320k，无损音质下优先 FLAC；找不到时跳过", func() {
-				if ui.Switch(c.Key("unlock"), &s.Unlock).Label("解锁灰色歌曲").Changed() {
-					a.pl.PlaybackSettingsChanged()
-					a.changed()
-				}
-			})
-			row("YouTube 音源（yt-dlp）", youtubeHint(), func() {
-				if ui.Switch(c.Key("youtube"), &s.YouTube).Label("YouTube 音源").Changed() {
-					a.pl.PlaybackSettingsChanged()
-					a.changed()
-				}
-			})
-			row("音源工具目录", "系统未找到工具时，再从此目录查找 yt-dlp、FFmpeg、ffprobe 与 Deno / Node", func() {
-				if ui.TextInput(c.Key("tool-dir"), &s.ToolDir).Placeholder("自动查找").Label("音源工具目录").Width(200).Changed() {
-					a.changed()
-				}
-			})
-			a.sourceToolsView(c, p)
+			if !milk {
+				sourceRows()
+			}
 			row("间奏时显示热评", "前奏、间奏与尾奏时，歌词处换成这首歌的热门评论", func() {
 				if ui.Switch(c.Key("hot-comments"), &s.HotComments).Label("间奏时显示热评").Changed() {
 					a.changed()
@@ -303,7 +387,11 @@ func (a *app) settingsBody(c *ui.Context) {
 			})
 		})
 
-		group("外观", func() {
+		appearance := "外观"
+		if milk {
+			appearance = "字体与显示"
+		}
+		group(appearance, func() {
 			row("全局字体", "主界面、设置与歌词统一使用；词岛可单独覆盖，缺少的字形自动回退", func() { a.appFontPicker(c) })
 			row("外观", "", func() {
 				modes := []string{"system", "light", "dark"}

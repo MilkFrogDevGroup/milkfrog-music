@@ -44,6 +44,10 @@ func (a *app) dailyArt(c *ui.Context, now time.Time, size float32) {
 // covers fan and the record slides out, turning; while the day's songs
 // play it turns on, and grooves ripple out from it across the card.
 func (a *app) dailyCard(c *ui.Context, now time.Time) {
+	if phone {
+		a.dailyCardPhone(c, now)
+		return
+	}
 	songs := a.daily
 	if len(songs) == 0 {
 		return
@@ -522,4 +526,29 @@ func (a *app) dailyPage(c *ui.Context) {
 		return
 	}
 	a.trackRows(c, songs, true, header)
+}
+
+// The phone recommendation card uses today's first cover, not a theme mascot.
+func (a *app) dailyCardPhone(c *ui.Context, now time.Time) {
+	if len(a.daily) == 0 {
+		return
+	}
+	ours, playing := a.dailyPlaying()
+	card := ui.ButtonBase(c.Key("daily")).FillWidth().Height(164).Radius(24).FocusRing(false).Label("每日推荐").TextColor(white)
+	card.Children(func() {
+		a.coverFill(c, a.daily[0].Album.PicURL, 600, 24)
+		ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(24).LinearGradient(ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
+			{Color: ui.RGBA(0, 0, 0, .72), At: 0}, {Color: ui.RGBA(0, 0, 0, .12), At: 1},
+		}})
+		ui.Column(c).Absolute().Top(18).Left(20).Right(20).Bottom(18).Gap(7).Children(func() {
+			ui.Textf(c, "%d月%d日 %s · %s", now.Month(), now.Day(), weekday(now), a.dailyNote()).FontSize(10.5).TextColor(white.Alpha(.8)).SingleLine()
+			ui.Text(c, "每日推荐").FontSize(26).FontWeight(750)
+			ui.Text(c, dailyArtists(a.daily)).FontSize(11).TextColor(white.Alpha(.8)).SingleLine()
+			ui.Box(c).Grow(1)
+			ui.Row(c).Children(func() { a.dailyPlayButton(c.Key("play"), a.daily, ours, playing) })
+		})
+	})
+	if card.Clicked() {
+		a.open(route{page: pageDaily})
+	}
 }

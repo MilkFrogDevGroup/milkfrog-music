@@ -16,10 +16,14 @@ const sidebarWidth = 232
 func (a *app) view(c *ui.Context) {
 	a.applyAppFont(c)
 	t := *c.Theme()
-	a.pal = paletteFor(&t)
+	a.pal = a.appPalette(&t)
 	p := a.pal
-	t.Accent, t.AccentText = p.accent, p.onAccent
-	t.Selection = p.accent.Alpha(0.3)
+	if a.milkTheme() {
+		applyPalette(&t, p)
+	} else {
+		t.Accent, t.AccentText = p.accent, p.onAccent
+		t.Selection = p.accent.Alpha(0.3)
+	}
 	c.SetTheme(&t)
 
 	a.shortcuts(c)
@@ -45,7 +49,9 @@ func (a *app) view(c *ui.Context) {
 		// against the whole window, and what must keep clear of the bars
 		// pads itself with the room they take.
 		ui.Overlay(c, func() {
-			a.phoneView(c)
+			if !a.milkNowLayout() || !npOpen || !npSettled {
+				a.phoneView(c)
+			}
 			a.nowPlayingLayer(c, npOpen, npSettled)
 		})
 		a.phoneBars(c)
@@ -145,6 +151,8 @@ func (a *app) open(r route) {
 
 // show shows the page of r.
 func (a *app) show(r route) {
+	a.collectionExpanded = false
+	a.phoneSearchDue = time.Time{}
 	a.route = r
 	if r.page == pageSearch {
 		a.query, a.searched = r.query, r
@@ -177,6 +185,18 @@ func (a *app) load(r route) {
 // back goes to the page before, as the back button of a mouse does, or
 // closes Now Playing, which covers the pages.
 func (a *app) back() {
+	if a.nowPlaying && a.milkTheme() {
+		for _, sheet := range []*bool{&a.milkNow.playlists, &a.commentsSheet, &a.queueSheet} {
+			if *sheet {
+				*sheet = false
+				return
+			}
+		}
+	}
+	if a.miniQueueSheet {
+		a.miniQueueSheet = false
+		return
+	}
 	if a.nowPlaying {
 		a.nowPlaying = false
 		return
@@ -278,6 +298,12 @@ const pageGap = 12
 // bottom: pages pad their content by it, and scroll under the bars.
 func (a *app) insets(c *ui.Context) (top, bottom float32) {
 	if phone {
+		if a.milkTheme() {
+			if _, _, bottom, _ := c.SafeArea(); bottom >= keyboardTakes {
+				return 0, 0
+			}
+			return 0, milkMiniClearance
+		}
 		// The header sits in the flow above the page, but the player and the
 		// tabs sit below it: a page scrolls its last row clear of them.
 		return 0, phoneBarHeight + phoneTabsHeight
@@ -378,7 +404,11 @@ func (a *app) content(c *ui.Context) {
 	a.underTop, a.underBottom = false, false
 	switch a.route.page {
 	case pageHome:
-		a.homePage(c)
+		if a.milkTheme() {
+			a.milkHome(c)
+		} else {
+			a.homePage(c)
+		}
 	case pageDaily:
 		a.dailyPage(c)
 	case pageCharts:
@@ -386,9 +416,15 @@ func (a *app) content(c *ui.Context) {
 	case pagePlaylist:
 		a.playlistPage(c)
 	case pageSearch:
-		a.searchPage(c)
+		if a.milkTheme() || a.route.kind == 0 {
+			a.milkSearch(c)
+		} else {
+			a.searchPage(c)
+		}
 	case pageFM:
 		a.fmPage(c)
+	case pagePhoneRadio:
+		a.milkRadioPage(c)
 	case pageArtist:
 		a.artistPage(c)
 	case pageAlbum:

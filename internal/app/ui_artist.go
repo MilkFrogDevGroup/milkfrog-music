@@ -310,6 +310,10 @@ func (a *app) artistPage(c *ui.Context) {
 			}
 		}
 	}
+	if a.milkTheme() && a.artistTab == artistHot {
+		a.trackRows(c, songs, true, header, func(c *ui.Context) { a.milkArtistAlbums(c, d) })
+		return
+	}
 	a.trackRows(c, songs, true, header)
 }
 
@@ -340,9 +344,8 @@ func (a *app) artistHeader(c *ui.Context, d *artistData) {
 	if a.artistTab == artistLatest && d.latest != nil {
 		songs = d.latest
 	}
-	if phone {
+	if a.milkTheme() {
 		a.artistHeaderPhone(c, ar, songs)
-		a.artistTabs(c)
 		return
 	}
 	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 8, 0).Children(func() {
@@ -414,56 +417,86 @@ func (a *app) artistTabs(c *ui.Context) {
 
 var artistTabTitles = [...]string{"歌曲", "歌曲", "专辑", "动态"}
 
-// artistHeaderPhone is the head of an artist's page as a phone shows it:
-// their photo over their name rather than beside it, which the width of a
-// phone has no room for.
+// artistHeaderPhone keeps the live follow and playback actions in a compact header.
 func (a *app) artistHeaderPhone(c *ui.Context, ar *netease.ArtistProfile, songs []netease.Track) {
 	p := a.pal
 	photo := ar.Avatar
 	if photo == "" {
 		photo = ar.PicURL
 	}
-	const size = 120
-	ui.Column(c).AlignItems(ui.Center).Gap(6).Padding(4, 0, 6, 0).Children(func() {
-		ui.Box(c).Size(size, size).Radius(size/2).Shadow(0, 12, 28, -8, p.cardShade).Children(func() {
-			a.coverFill(c, photo, 400, size/2)
+	a.collectionHeaderPhone(c, phoneCollection{
+		kind: "ARTIST", title: ar.Name, cover: photo, artist: true, description: strings.TrimSpace(ar.BriefDesc),
+		metadata: func(c *ui.Context) {
+			ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
+				ui.Textf(c, "%d 首歌曲", max(ar.MusicSize, len(ar.Songs))).FontSize(11).TextColor(p.muted)
+				label := "+ 关注"
+				if ar.Followed {
+					label = "已关注"
+				}
+				ui.ButtonBase(c.Key("follow")).Label("关注歌手").Checked(ar.Followed).Padding(5, 10).Radius(12).Background(p.text.Alpha(.08)).OnClick(func() { a.toggleFollow(ar.ID) }).Children(func() { ui.Text(c, label).FontSize(11) })
+			})
+			meta := fmt.Sprintf("%d 张专辑", ar.AlbumSize)
+			if aka := distinct(append([]string{ar.Trans}, ar.Alias...)); len(aka) > 0 {
+				meta = strings.Join(aka, " / ") + " · " + meta
+			}
+			ui.Text(c, meta).FontSize(11).TextColor(p.muted)
+		},
+	})
+	if a.artistTab == artistAlbums || a.artistTab == artistEvents {
+		a.artistTabs(c)
+		return
+	}
+	title := "热门歌曲"
+	if a.artistTab == artistLatest {
+		title = "最新歌曲"
+	}
+	a.milkTrackHeading(c, title, songs, func(m *ui.Menu) {
+		if len(songs) > 0 && m.Item("随机播放").Chosen() {
+			a.playCollection(songs, true)
+		}
+		for tab, label := range []string{"热门歌曲", "最新歌曲", "全部专辑", "动态"} {
+			if tab != a.artistTab && m.Item(label).Chosen() {
+				a.artistTab = tab
+				a.trackList = ui.ListState{}
+				a.loadArtist(ar.ID)
+			}
+		}
+	})
+}
+
+// Show a real album from the artist's catalog without another request on every artist visit.
+func (a *app) milkArtistAlbums(c *ui.Context, d *artistData) {
+	p := a.pal
+	var album netease.Album
+	if len(d.albums) > 0 {
+		album = d.albums[0].Album
+	}
+	if album.ID == 0 {
+		for _, song := range d.profile.Songs {
+			if song.Album.ID != 0 {
+				album = song.Album
+				break
+			}
+		}
+	}
+	if album.ID == 0 && d.profile.AlbumSize == 0 {
+		return
+	}
+	ui.Column(c).FillWidth().Padding(22, 16, 8, 16).Gap(14).Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+			a.milkSectionTitle(c, "专辑精选")
+			ui.Spacer(c)
+			ui.ButtonBase(c.Key("all-albums")).Label("全部专辑").Padding(8, 0).OnClick(func() { a.artistTab = artistAlbums; a.trackList = ui.ListState{}; a.loadArtist(d.profile.ID) }).Children(func() { ui.Text(c, "查看全部  ›").FontSize(11).TextColor(p.muted) })
 		})
-		ui.Text(c, "歌手").FontSize(11).FontWeight(600).TextColor(p.accent).Margin(6, 0, 0, 0)
-		ui.Text(c, ar.Name).FontSize(24).FontWeight(800).LetterSpacing(-0.5).MaxLines(2).LineHeight(1.2).TextAlign(ui.Center)
-		var meta []string
-		if aka := distinct(append([]string{ar.Trans}, ar.Alias...)); len(aka) > 0 {
-			meta = append(meta, strings.Join(aka, " / "))
+		if album.ID == 0 {
+			return
 		}
-		if ar.MusicSize > 0 {
-			meta = append(meta, fmt.Sprintf("%d 首歌曲", ar.MusicSize))
-		}
-		if ar.AlbumSize > 0 {
-			meta = append(meta, fmt.Sprintf("%d 张专辑", ar.AlbumSize))
-		}
-		ui.Text(c, strings.Join(meta, " · ")).FontSize(12.5).TextColor(p.muted).TextAlign(ui.Center)
-		if d := strings.TrimSpace(ar.BriefDesc); d != "" {
-			ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(3).LineHeight(1.45).TextAlign(ui.Center)
-		}
-		ui.Row(c).Gap(8).Margin(10, 0, 0, 0).AlignItems(ui.Center).Children(func() {
-			if pillButton(c.Key("play"), iconPlay, "播放", p.accent, p.onAccent).Clicked() {
-				if a.pl.Shuffle() {
-					a.pl.ToggleShuffle()
-				}
-				a.playQueue(songs)
-			}
-			if pillButton(c.Key("shuffle"), iconShuffle, "随机", p.hover.Over(p.bg), p.text).Clicked() {
-				if !a.pl.Shuffle() {
-					a.pl.ToggleShuffle()
-				}
-				a.playQueue(songs)
-			}
-			icon, label := iconPlus, "关注"
-			if ar.Followed {
-				icon, label = iconCheck, "已关注"
-			}
-			if pillButton(c.Key("follow"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
-				a.toggleFollow(ar.ID)
-			}
+		ui.ButtonBase(c.Key(album.ID)).Label("打开专辑 " + album.Name).FillWidth().Gap(13).AlignItems(ui.Center).OnClick(func() { a.open(route{page: pageAlbum, id: album.ID}) }).Children(func() {
+			a.cover(c, album.PicURL, 200, 72, 7).Shrink(0)
+			ui.Column(c).Grow(1).MinWidth(0).Gap(7).Children(func() {
+				ui.Text(c, album.Name).FontSize(15).FontWeight(650).SingleLine()
+				ui.Text(c, d.profile.Name+" · 专辑").FontSize(11).TextColor(p.muted).SingleLine()
+			})
 		})
 	})
 }

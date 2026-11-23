@@ -90,7 +90,7 @@ type stackNav struct{}
 
 func (stackNav) open(a *app, r route) {
 	// A page that is a tab starts that tab over.
-	if tab, ok := tabOfPage(r.page); ok && tab != a.tab {
+	if tab, ok := tabOfPage(r.page); !a.milkTheme() && ok && tab != a.tab {
 		a.tab = tab
 		*a.stack() = nil
 		a.show(r)

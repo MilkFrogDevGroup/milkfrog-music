@@ -55,11 +55,11 @@ func (a *app) albumPage(c *ui.Context) {
 		a.trackSkeleton(c, s, false, func(c *ui.Context) { a.playlistHeaderSkeleton(c, s) })
 		return
 	}
-	a.trackRows(c, d.album.Songs, false, func(c *ui.Context) { a.albumHeader(c, d.album) })
+	a.trackRows(c, d.album.Songs, a.milkTheme(), func(c *ui.Context) { a.albumHeader(c, d.album) })
 }
 
 func (a *app) albumHeader(c *ui.Context, al *netease.AlbumProfile) {
-	if phone {
+	if a.milkTheme() {
 		a.albumHeaderPhone(c, al)
 		return
 	}
@@ -99,42 +99,28 @@ func (a *app) albumHeader(c *ui.Context, al *netease.AlbumProfile) {
 	})
 }
 
-// albumHeaderPhone is the head of an album's page as a phone shows it: the
-// cover over its name, which has no room beside it.
+// albumHeaderPhone preserves artist links and playback in the shared collection layout.
 func (a *app) albumHeaderPhone(c *ui.Context, al *netease.AlbumProfile) {
 	p := a.pal
-	const size = 150
-	ui.Column(c).AlignItems(ui.Center).Gap(6).Padding(4, 0, 18, 0).Children(func() {
-		ui.Box(c).Size(size, size).Radius(12).Shadow(0, 12, 28, -8, p.cardShade).Children(func() {
-			a.coverFill(c, al.PicURL, 400, 12)
-		})
-		ui.Text(c, "专辑").FontSize(11).FontWeight(600).TextColor(p.accent).Margin(6, 0, 0, 0)
-		ui.Text(c, al.Name).FontSize(22).FontWeight(800).LetterSpacing(-0.5).MaxLines(2).LineHeight(1.2).TextAlign(ui.Center)
-		ui.RichText(c).FontSize(12.5).TextColor(p.muted).TextAlign(ui.Center).Children(func() {
-			for i, ar := range al.Artists {
-				if i > 0 {
-					ui.Text(c, ", ")
+	a.collectionHeaderPhone(c, phoneCollection{
+		kind: "ALBUM", title: al.Name, cover: al.PicURL, description: strings.TrimSpace(al.Description),
+		metadata: func(c *ui.Context) {
+			ui.RichText(c).FontSize(11).TextColor(p.muted).Children(func() {
+				for i, ar := range al.Artists {
+					if i > 0 {
+						ui.Text(c, ", ")
+					}
+					a.link(c.Key(i), ar.Name, p.muted, p.text, route{page: pageArtist, id: ar.ID})
 				}
-				a.link(c.Key(i), ar.Name, p.muted, p.text, route{page: pageArtist, id: ar.ID})
-			}
-			meta := fmt.Sprintf(" · %d 首", len(al.Songs))
-			if al.PublishTime > 0 {
-				meta = " · " + time.UnixMilli(al.PublishTime).Format("2006-01-02") + meta
-			}
-			ui.Text(c, meta)
-		})
-		if d := strings.TrimSpace(al.Description); d != "" {
-			ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(3).LineHeight(1.45).TextAlign(ui.Center)
-		}
-		ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
-			if pillButton(c.Key("play"), iconPlay, "播放", p.accent, p.onAccent).Clicked() {
-				if a.pl.Shuffle() {
-					a.pl.ToggleShuffle()
+				meta := fmt.Sprintf(" · %d 首", len(al.Songs))
+				if al.PublishTime > 0 {
+					meta = " · " + time.UnixMilli(al.PublishTime).Format("2006-01-02") + meta
 				}
-				a.playQueue(al.Songs)
-			}
-		})
+				ui.Text(c, meta)
+			})
+		},
 	})
+	a.milkTrackHeading(c, "歌曲", al.Songs, nil)
 }
 
 // albumGrid shows albums as cards, each opening its page.

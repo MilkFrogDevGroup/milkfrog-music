@@ -1,0 +1,321 @@
+package app
+
+import (
+	"strings"
+	"time"
+	"unicode/utf16"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/shader"
+
+	"rookie-music/internal/lyrics"
+	"rookie-music/internal/netease"
+)
+
+func (a *app) milkLyricsPage(c *ui.Context, tr *netease.Track, art *artwork, moving bool) {
+	ui.Row(c).FillWidth().Height(66).Shrink(0).AlignItems(ui.Center).Gap(14).Children(func() {
+		milkPlayerArt(c, art, 49, 6)
+		ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
+			ui.Text(c, tr.Name).FontSize(16).FontWeight(600).SingleLine()
+			a.artistLinks(c, tr, white.Alpha(.60), white).FontSize(12).SingleLine()
+		})
+		liked := a.isLiked(tr)
+		icon, color := iconHeart, white.Alpha(.65)
+		if liked {
+			icon, color = iconHeartFill, ui.RGB(234, 89, 91)
+		}
+		milkNPIcon(c.Key("like"), icon, "喜欢歌曲", 22, color, func() { a.toggleLike(tr) }).Checked(liked)
+	})
+	ui.Box(c).Height(18).Shrink(0)
+	a.milkLyrics(c, moving)
+	ui.Column(c).FillWidth().Shrink(0).Gap(10).Children(func() {
+		a.milkProgress(c.Key("progress"), moving)
+		ui.Row(c).FillWidth().Height(58).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Height(54).PaddingX(5).Radius(28).Background(white.Alpha(.12)).AlignItems(ui.Center).Children(func() {
+				milkNPIcon(c.Key("prev"), milkNPPrev, "上一首", 22, white, a.pl.Prev)
+				milkNPIcon(c.Key("play"), a.milkPlayIcon(), "播放/暂停", 27, white, a.pl.TogglePlay)
+				milkNPIcon(c.Key("next"), milkNPNext, "下一首", 22, white, a.pl.Next)
+			})
+			ui.Box(c).Grow(1).MinWidth(4)
+			a.milkMode(c.Key("mode"))
+			a.milkTranslation(c.Key("translation"))
+		})
+	})
+}
+
+func (a *app) milkTranslation(c *ui.Context) {
+	on := !a.milkNow.hideTranslation
+	col, bg := white.Alpha(.45), white.Alpha(.05)
+	if on {
+		col, bg = white.Alpha(.95), white.Alpha(.15)
+	}
+	ui.ButtonBase(c).Size(44, 44).Radius(14).Label("翻译").Checked(on).Background(bg).TextColor(col).Center().Children(func() {
+		ui.Text(c, "译").FontSize(17).FontWeight(550)
+		if on {
+			ui.Box(c).Absolute().Top(6).Right(6).Size(3, 3).Radius(2).Background(white.Alpha(.9))
+		}
+	}).OnClick(func() {
+		a.milkNow.hideTranslation = on
+		a.milkNow.follow = -2
+	})
+}
+
+const milkLyricsBrowseDelay = 2 * time.Second
+
+func (a *app) milkLyrics(c *ui.Context, moving bool) {
+	lines, loaded := a.pl.Lyrics()
+	s := &a.milkNow
+	if len(lines) == 0 {
+		if s.first != nil {
+			s.resetLyrics(nil)
+		}
+		ui.Column(c).FillWidth().Grow(1).Center().Children(func() {
+			if loaded {
+				ui.Text(c, "纯音乐，请欣赏").FontSize(24).FontWeight(700).TextColor(white.Alpha(.4))
+			} else {
+				ui.Text(c, "正在获取歌词…").FontSize(16).TextColor(white.Alpha(.5))
+			}
+		})
+		return
+	}
+	if s.first != &lines[0] {
+		s.resetLyrics(&lines[0])
+	}
+	pos := a.pl.Position()
+	active := lyrics.Index(lines, pos)
+	if moving && active+1 < len(lines) {
+		c.After(lines[active+1].At - pos)
+	}
+	width, _ := c.Size()
+	_, right, _, left := c.SafeArea()
+	width = max(1, width-40-left-right)
+	if s.browseHeld && s.scroll.Scrolling() {
+		// A drag interrupts an in-flight follow even if its first packet
+		// doesn't move the list (the pan just locked or hit a boundary).
+		s.scroll.ScrollTo(s.scroll.X, s.scroll.Y, ui.Animation{})
+	}
+	var list, current ui.Element
+	over := milkElasticScroll(c, "lyrics-edges", &s.scroll, func() {
+		list = ui.List(c.Key("lyrics"), &s.lines, len(lines)).TrackScroll(&s.scroll).
+			Grow(1).FillWidth().MinHeight(0).Scrollbars(false).Gap(24).Padding(70, 0, 300, 0).
+			MaskLinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+				{Color: ui.Transparent, At: 0}, {Color: white, At: .08}, {Color: white, At: .80}, {Color: ui.Transparent, At: 1},
+			}}).HandleInput(func(ev ui.InputEvent) bool {
+			if ev.Kind != ui.InputScroll || ev.Momentum {
+				return false
+			}
+			// Native pan sends a zero delta on crossing the drag threshold.
+			// Yield then, before a subsequent packet actually moves the list.
+			if phone && ev.Precise && (ev.DY != 0 || ev.DX == 0) {
+				s.browseHeld = true
+			} else if ev.DY != 0 {
+				s.browseUntil = ev.Time.Add(milkLyricsBrowseDelay)
+			} else {
+				return false
+			}
+			s.follow, s.reveal = -2, -2
+			return false
+		})
+		list.Rows(func(row ui.ListRow) {
+			c, i := row.Context, row.Index
+			l := &lines[i]
+			color := white.Alpha(.36)
+			if i == active {
+				color = white
+			}
+			button := ui.ButtonBase(c.Key("line")).FillWidth().Column().AlignItems(ui.Start).Gap(6).TextColor(color).Label(l.Text).
+				OnClick(func() {
+					a.pl.Seek(l.At)
+					s.browseHeld, s.browseUntil = false, time.Time{}
+					s.follow, s.reveal = -2, -2
+				})
+			button.Children(func() {
+				if i == active && l.Timed && len(l.Words) != 0 {
+					a.milkTimedText(c.Key("sweep"), l, width, moving)
+				} else {
+					ui.Text(c, l.Text).FillWidth().FontSize(24).FontWeight(750).LineHeight(1.22).TextColor(color)
+				}
+				if !s.hideTranslation && l.Translation != "" {
+					ui.Text(c, l.Translation).FontSize(17).FontWeight(600).LineHeight(1.35).TextColor(color.Alpha(.78))
+				}
+			})
+			if i == active {
+				current = button
+			}
+		})
+	})
+	if source := a.lyricSourceLabel(); source != "" {
+		ui.Text(c, source).FontSize(10).SingleLine().TextColor(white.Alpha(.55)).Shrink(0)
+	}
+	if s.browseHeld {
+		// Mobile keeps the pointer in the viewport during a native pan,
+		// and sends PointerLeave on lift or cancel (even with no fling).
+		if over && c.WindowActive() {
+			// A quiet release need not redraw, particularly when paused.
+			c.After(time.Second / 30)
+			return
+		}
+		s.browseHeld = false
+		s.browseUntil = c.Now().Add(milkLyricsBrowseDelay)
+	}
+	if !s.browseUntil.IsZero() {
+		if !moving {
+			return // keep the browsed position until playback resumes
+		}
+		if wait := s.browseUntil.Sub(c.Now()); wait > 0 {
+			c.After(wait)
+			return
+		}
+	}
+	if a.queueSheet || a.commentsSheet || active < 0 || active == s.follow {
+		return
+	}
+	if !current.Valid() {
+		// A big seek can land outside the virtualized rows. Bring the
+		// destination into range once, then use the same alignment as for
+		// ordinary line changes.
+		if s.reveal != active {
+			s.lines.ScrollTo(max(0, active-1), ui.Start)
+			s.reveal = active
+			c.AnimationFrame()
+		}
+		return
+	}
+	box, line := list.LayoutBounds(), current.LayoutBounds()
+	if box.H > 0 && line.H > 0 {
+		target := max(0, line.Y-box.Y+s.scroll.Y-box.H*.20)
+		s.scroll.ScrollTo(0, target, ui.Animation{Duration: 360 * time.Millisecond})
+		s.follow, s.reveal = active, -2
+		s.browseUntil = time.Time{}
+		c.AnimationFrame()
+	} else {
+		c.AnimationFrame()
+	}
+}
+
+// Match the Demo's in-glyph reveal. Only the active, genuinely word-timed
+// line needs its glyph ranges shaped and only an in-flight word needs a mask.
+var milkWordSweep = shader.MustCompile(`package main
+var Axis float
+var Feather float
+func Fragment(dst vec4, pos vec2) vec4 {
+ v := 1-smoothstep(Axis-Feather, Axis+Feather, pos.x)
+ return vec4(v,v,v,v)
+}`)
+var milkSweepAxis = milkWordSweep.Uniform("Axis")
+var milkSweepFeather = milkWordSweep.Uniform("Feather")
+
+type milkLyricWord struct {
+	timing lyrics.Word
+	rects  []ui.Rect
+	width  float32
+}
+
+type milkLyricLayout struct {
+	line   *lyrics.Line
+	font   string
+	width  float32
+	height float32
+	text   *ui.TextLayout
+	words  []milkLyricWord
+	values *shader.Values
+}
+
+func shapeMilkLyric(line *lyrics.Line, family string, width float32) milkLyricLayout {
+	layout := ui.ShapeText(line.Text, ui.Font{Family: family, Size: 24, Weight: 750, LineHeight: 1.22}, width)
+	_, h := layout.Size()
+	result := milkLyricLayout{line: line, width: width, font: family, height: h, text: layout, values: milkWordSweep.NewValues()}
+	offset, units := 0, 0
+	for _, word := range line.Words {
+		text := strings.TrimSpace(word.Text)
+		if text == "" {
+			continue
+		}
+		i := strings.Index(line.Text[offset:], text)
+		if i < 0 {
+			continue
+		}
+		start := offset + i
+		from := units + len(utf16.Encode([]rune(line.Text[offset:start])))
+		to := from + len(utf16.Encode([]rune(text)))
+		w := milkLyricWord{timing: word, rects: layout.SelectionRects(ui.TextInputRange{Start: from, End: to})}
+		for _, rect := range w.rects {
+			w.width += rect.W
+		}
+		result.words = append(result.words, w)
+		offset, units = start+len(text), to
+	}
+	return result
+}
+
+func (a *app) milkTimedText(c *ui.Context, line *lyrics.Line, width float32, moving bool) {
+	box := ui.Box(c).FillWidth()
+	layout := ui.Local(box, "word-layout", func() milkLyricLayout { return milkLyricLayout{} })
+	font := c.Theme().Font
+	if layout.line != line || layout.font != font || layout.width != width {
+		*layout = shapeMilkLyric(line, font, width)
+	}
+	box.Height(layout.height).Draw(func(p *ui.Painter, r ui.Rect) {
+		if len(layout.words) == 0 {
+			p.TextLayout(layout.text, r.X, r.Y, white)
+			return
+		}
+		pos := a.pl.Position()
+		// The baseline also paints mismatched punctuation and un-timed gaps.
+		p.TextLayout(layout.text, r.X, r.Y, white.Alpha(.33))
+		animating := false
+		for _, w := range layout.words {
+			if pos < w.timing.Start || w.width <= 0 {
+				continue
+			}
+			progress := float32(1)
+			if pos < w.timing.End {
+				progress = float32(float64(pos-w.timing.Start) / float64(w.timing.End-w.timing.Start))
+				animating = true
+			}
+			feather := min(float32(8), w.width*.24)
+			distance := (w.width+2*feather)*progress - feather
+			var traversed float32
+			for _, sel := range w.rects {
+				axis := sel.X + distance - traversed
+				traversed += sel.W
+				if axis+feather <= sel.X {
+					continue
+				}
+				clip := ui.Rect{X: r.X + sel.X, Y: r.Y + sel.Y, W: sel.W, H: sel.H}
+				p.Clip(clip, 0, func() {
+					if progress >= 1 || axis-feather >= sel.X+sel.W {
+						p.TextLayout(layout.text, r.X, r.Y, white)
+						return
+					}
+					values := layout.values.Float(milkSweepAxis, axis-sel.X).Float(milkSweepFeather, feather)
+					milkWordSweep.Fill(p, clip, shader.Options{Values: values}, func() { p.TextLayout(layout.text, r.X, r.Y, white) })
+				})
+			}
+		}
+		if moving && animating {
+			p.AnimationFrameRate(60)
+		}
+	})
+}
+
+func (a *app) milkProgress(c *ui.Context, moving bool) {
+	pl, st := a.pl, &a.npScrub
+	dur := pl.Duration().Seconds()
+	bar := a.seekSlider(c, st, dur, 24).FillWidth()
+	bar.Draw(func(p *ui.Painter, r ui.Rect) {
+		pos := pl.Position().Seconds()
+		if st.held {
+			pos = st.v
+		}
+		frac := float32(min(1, max(0, pos/max(dur, 1))))
+		track := ui.Rect{X: r.X + 3, Y: r.Y + r.H/2 - 1.5, W: max(0, r.W-6), H: 3}
+		p.Fill(track, white.Alpha(.18), 1)
+		track.W *= frac
+		p.Fill(track, white.Alpha(.95), 1.5)
+		p.Fill(ui.Rect{X: track.X + track.W - 3.5, Y: track.Y - 2, W: 7, H: 7}, white, 3.5)
+		if moving && !st.held && dur > 0 {
+			p.After(max(time.Second/60, time.Duration(dur/float64(max(r.W, 1))*float64(time.Second))))
+		}
+	})
+}

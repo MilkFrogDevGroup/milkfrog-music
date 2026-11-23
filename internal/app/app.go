@@ -32,6 +32,7 @@ const (
 	// desktop and the tabs along the foot of a phone.
 	pageMine
 	pageSettings
+	pagePhoneRadio
 )
 
 type route struct {
@@ -151,13 +152,17 @@ type app struct {
 	sig                   playerSig
 	quitting              bool
 
-	tab           int              // the tab of the phone chosen
-	phoneSearch   bool             // the bar along the top of the phone searches
-	phoneFocus    bool             // its field comes up focused, its keyboard with it
-	npDrag        ui.Point         // how far a swipe pulls Now Playing down
-	npPage        mobile.PageState // on a phone, the cover or the lyrics
-	queueSheet    bool             // the queue, up over Now Playing on a phone
-	commentsSheet bool             // the comments, up over it too
+	collectionExpanded bool             // the current collection description; reset on navigation
+	tab                int              // the tab of the phone chosen
+	phoneSearch        bool             // the bar along the top of the phone searches
+	phoneSearchDue     time.Time        // debounce for the mobile search field
+	phoneFocus         bool             // its field comes up focused, its keyboard with it
+	npDrag             ui.Point         // how far a swipe pulls Now Playing down
+	npPage             mobile.PageState // original phone layout: cover or lyrics
+	milkNow            milkNowState
+	miniQueueSheet     bool // the queue over the phone browser
+	queueSheet         bool // the queue, up over Now Playing on a phone
+	commentsSheet      bool // the comments, up over it too
 
 	settings    settings
 	settingsWin *mygo.Window

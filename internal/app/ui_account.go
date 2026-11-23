@@ -248,7 +248,7 @@ func (a *app) profileName() string {
 func (a *app) accountRow(c *ui.Context) {
 	p := a.pal
 	b := ui.ButtonBase(c.Key("account")).Height(40).PaddingX(8).Gap(10).Radius(10).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false)
-	if b.Hovered() || a.accountOpen && a.profile != nil {
+	if (!phone && b.Hovered()) || b.Pressed() || a.accountOpen && a.profile != nil {
 		b.Background(p.hover)
 	}
 	if a.profile == nil {

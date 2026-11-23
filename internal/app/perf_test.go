@@ -179,3 +179,53 @@ func TestIslandPausedFrameBudget(t *testing.T) {
 		t.Fatal("resume reopened a disabled island")
 	}
 }
+
+// The idle milk phone controls must not introduce a continuous animation frame loop.
+func TestMilkPhoneIdleFrameBudget(t *testing.T) {
+	asPhone(t)
+	a := phoneApp()
+	tt := phoneFrame(a)
+	tt.Frame()
+	tt.Advance(2 * time.Second)
+	tt.Frame()
+	frames := 0
+	for range 60 {
+		tt.Advance(time.Second / 60)
+		if tt.FramePending() {
+			frames++
+			tt.Frame()
+		}
+	}
+	if frames > 3 {
+		t.Fatalf("idle phone requested %d animation frames in one second", frames)
+	}
+}
+
+// An open queue must not keep painting moving lyrics and ambient light under the dimmed sheet.
+func TestMilkQueueCoveredFrameBudget(t *testing.T) {
+	asPhone(t)
+	a := phoneApp()
+	a.nowPlaying = true
+	a.pl.Hold(time.Second)
+	a.pl.SetLyrics([]lyrics.Line{{
+		At: 0, End: 30 * time.Second, Text: "Long sustained note", Timed: true,
+		Words: []lyrics.Word{{Start: 0, End: 30 * time.Second, Text: "Long sustained note"}},
+	}})
+	tt := phoneFrame(a)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tapLabel(t, tt, "查看歌词")
+	tapLabel(t, tt, "打开播放队列")
+	tt.Advance(2 * time.Second)
+	tt.Frame()
+	for range 60 {
+		// Advance settles due work; sample the next request, not timer jobs.
+		tt.Advance(time.Second / 60)
+		if tt.FramePending() {
+			t.Fatal("covered playback page still asks for a frame")
+		}
+	}
+	if !a.queueSheet || a.pl.Position() != time.Second {
+		t.Fatal("opening the queue changed transport")
+	}
+}

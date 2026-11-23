@@ -158,6 +158,53 @@ func TestQueueDragReorders(t *testing.T) {
 	}
 }
 
+// Swiping song cards in the phone drawer must scroll, not reorder; the grip still reorders.
+func TestPhoneQueueFlickAndGrip(t *testing.T) {
+	asPhone(t)
+	a := newTestApp()
+	tracks := make([]netease.Track, 24)
+	for i := range tracks {
+		tracks[i] = netease.Track{ID: int64(i + 1), Name: fmt.Sprintf("队列歌曲%02d", i+1)}
+	}
+	a.pl.Cue(tracks)
+	a.queueSheet = true
+	tt := ui.NewTester(func(c *ui.Context) { a.phoneQueueSheet(c, &a.queueSheet) }, 360, 720)
+	tt.Frame()
+	tt.Advance(time.Second)
+	src, ok := tt.Find("拖动排序：队列歌曲02")
+	if !ok {
+		t.Fatal("missing row grip")
+	}
+	dst := queueRect(t, tt, 4)
+	x, y := src.X+src.W/2, src.Y+src.H/2
+	end := dst.Y + dst.H - 8
+	tt.FingerDown(x, y)
+	tt.FingerMove(x, y+12)
+	tt.FingerMove(x, end)
+	tt.FingerUp(x, end)
+	tt.Advance(250 * time.Millisecond)
+	want := appQueueIDs(a)
+	if !slices.Equal(want[:5], []int64{1, 3, 4, 2, 5}) {
+		t.Fatalf("grip didn't reorder: %v", want[:5])
+	}
+	row := queueRect(t, tt, 4)
+	x, y = row.X+10, row.Y+row.H/2
+	tt.FingerDown(x, y)
+	tt.Advance(12 * time.Millisecond)
+	tt.FingerMove(x, y-12)
+	tt.Advance(12 * time.Millisecond)
+	tt.FingerMove(x, y-25)
+	atRelease := queueRect(t, tt, 4).Y
+	tt.FingerUp(x, y-25)
+	tt.Advance(80 * time.Millisecond)
+	if got := queueRect(t, tt, 4).Y; atRelease >= row.Y || got >= atRelease {
+		t.Fatalf("queue didn't pan and coast: %g -> %g -> %g", row.Y, atRelease, got)
+	}
+	if !slices.Equal(appQueueIDs(a), want) || !a.queueSheet || a.pl.Current().ID != 1 {
+		t.Fatal("queue flick changed playback, order or drawer visibility")
+	}
+}
+
 // Escape, an outside drop, and replacement of a queue during a drag must leave the order untouched.
 func TestQueueDragCancellation(t *testing.T) {
 	for _, action := range []string{"escape", "outside", "replace", "shuffle", "remove"} {
