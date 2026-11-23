@@ -50,11 +50,16 @@ func (a *demo) view(c *ui.Context) {
 				a.home(c, top, right, bottom, left)
 			} else if a.page == "playlist" {
 				a.playlistView(c, top, right, bottom, left)
+			} else if a.page == "search" {
+				a.searchView(c, top, right, bottom, left)
+			} else if a.page == "radio" {
+				a.radioView(c, top, right, bottom, left)
 			} else if a.page == "settings" {
 				a.settingsView(c, top, right, bottom, left)
 			} else {
 				a.browse(c, top, right, bottom, left)
 			}
+			a.nowPlayingBar(c.Key("mini-player"), right, bottom, left)
 			return
 		}
 		a.background(c, a.playing && c.WindowActive())
@@ -80,7 +85,9 @@ func (a *demo) view(c *ui.Context) {
 		c.After(time.Duration(max(.01, a.current().duration-pos) * float64(time.Second)))
 	}
 	a.sheets(c, bottom)
-	c.OnShortcut(0, ui.KeySpace, func() { a.toggle(c.Now()) })
+	if !a.closed || a.page != "search" {
+		c.OnShortcut(0, ui.KeySpace, func() { a.toggle(c.Now()) })
+	}
 }
 func (a *demo) header(c *ui.Context) {
 	t := a.current()

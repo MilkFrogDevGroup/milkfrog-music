@@ -76,3 +76,87 @@ func TestHomeFavorites(t *testing.T) {
 		t.Fatalf("removed favorite remained: %v", got)
 	}
 }
+
+// The recommendation and belly control remain actionable when switching between theme layouts.
+func TestThemeRecommendationPlayback(t *testing.T) {
+	for _, theme := range []themeChoice{themeMilk, themeSystem} {
+		t.Run(string(theme), func(t *testing.T) {
+			a := newDemo()
+			a.settings.theme = theme
+			a.song = 2
+			a.playing = false
+			a.openHome()
+			tt := demoFrame(a)
+			click(t, tt, "打开今日推荐")
+			if a.page != "playlist" || a.selectedPlaylist != 5 {
+				t.Fatal("recommendation opened the wrong playlist")
+			}
+			click(t, tt, "播放歌单")
+			if a.song != 0 || !a.playing {
+				t.Fatal("recommendation did not start its first track")
+			}
+			click(t, tt, "播放/暂停")
+			if a.playing {
+				t.Fatal("mini-player did not pause")
+			}
+			click(t, tt, "播放/暂停")
+			if !a.playing || a.song != 0 {
+				t.Fatal("mini-player did not resume the selected track")
+			}
+		})
+	}
+}
+
+// Playlist expansion and selecting a row preserve track identity across collection navigation.
+func TestPlaylistCollectionInteractions(t *testing.T) {
+	for _, theme := range []themeChoice{themeMilk, themeSystem} {
+		t.Run(string(theme), func(t *testing.T) {
+			a := newDemo()
+			a.settings.theme = theme
+			a.playing = false
+			a.openHome()
+			a.openPlaylist(1)
+			tt := demoFrame(a)
+			click(t, tt, "展开或收起简介")
+			if !a.expanded {
+				t.Fatal("playlist intro did not expand")
+			}
+			click(t, tt, "展开或收起简介")
+			if a.expanded {
+				t.Fatal("playlist intro did not collapse")
+			}
+			click(t, tt, "歌单播放 Love Story")
+			if a.song != 2 || a.collectionPlaying || !a.playing || a.position != 0 {
+				t.Fatal("shared song row did not select the requested playlist track")
+			}
+			click(t, tt, "打开设置")
+			click(t, tt, "返回音乐")
+			if a.page != "playlist" || a.selectedPlaylist != 1 || a.song != 2 {
+				t.Fatal("settings lost playlist or playback")
+			}
+			click(t, tt, "展开或收起简介")
+			click(t, tt, "返回首页")
+			click(t, tt, "打开歌单 我喜欢")
+			if a.expanded || a.selectedPlaylist != 0 {
+				t.Fatal("new collection retained expanded details")
+			}
+		})
+	}
+}
+
+// An empty favorites collection must not start an unrelated track through its disabled play button.
+func TestEmptyFavoritePlayback(t *testing.T) {
+	a := newDemo()
+	a.saved = nil
+	a.playing = false
+	a.song = 2
+	a.openHome()
+	a.openPlaylist(0)
+	tt := demoFrame(a)
+	// A disabled control may decline the test click; its state is the assertion.
+	_ = tt.Click("播放歌单")
+	tt.Frame()
+	if a.playing || a.song != 2 || len(a.playlistSongs(0)) != 0 {
+		t.Fatal("empty favorites started a different track")
+	}
+}

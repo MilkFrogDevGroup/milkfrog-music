@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"rookie-music/internal/lyrics"
+	"strings"
 	"testing"
 	"time"
 
@@ -153,15 +154,41 @@ func TestFrames(t *testing.T) {
 	if dir == "" {
 		t.Skip("set NM_FRAMES for visual review")
 	}
-	for _, name := range []string{"battery", "romaji", "artist", "artist-expanded", "album", "cover", "playlists", "queue", "romaji-controls", "home", "settings", "settings-dark", "settings-system", "tools", "home-dark", "home-system", "home-created"} {
+	for _, name := range []string{"battery", "romaji", "artist", "artist-expanded", "album", "cover", "playlists", "queue", "romaji-controls", "home", "settings", "settings-dark", "settings-system", "tools", "home-dark", "home-system", "home-created", "playlist", "playlist-expanded", "playlist-dark", "playlist-system", "playlist-empty", "search-start", "search-results", "search-empty", "radio"} {
 		a := newDemo()
 		a.playing = false
 		if name == "home" || name == "home-dark" || name == "home-system" {
 			a.openHome()
 		}
+		if strings.HasPrefix(name, "search-") {
+			a.openHome()
+			a.openSearch()
+			if name == "search-results" {
+				a.search.query = "Bon Iver"
+			} else if name == "search-empty" {
+				a.search.query = "没有匹配的关键词"
+			}
+		}
+		if name == "radio" {
+			a.openHome()
+			a.openPage("radio")
+		}
 		if name == "home-created" {
 			a.closed = true
 			a.openPlaylist(0)
+		}
+		if name == "playlist" || name == "playlist-expanded" || name == "playlist-dark" || name == "playlist-system" || name == "playlist-empty" {
+			a.closed = true
+			a.openPlaylist(1)
+			a.expanded = name == "playlist-expanded"
+			a.settings.dark = name == "playlist-dark"
+			if name == "playlist-system" {
+				a.settings.theme = themeSystem
+			}
+			if name == "playlist-empty" {
+				a.saved = nil
+				a.openPlaylist(0)
+			}
 		}
 		if name == "settings" || name == "settings-dark" || name == "settings-system" || name == "tools" {
 			a.openHome()

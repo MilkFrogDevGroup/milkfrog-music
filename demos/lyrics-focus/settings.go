@@ -67,7 +67,7 @@ func (a *demo) settingsView(c *ui.Context, top, right, bottom, left float32) {
 			ui.Text(c, "MILKFROGE").FontSize(10).FontWeight(700).TextColor(p.muted).PaddingX(12)
 		})
 		ui.Scroll(c.Key("settings-scroll")).FillWidth().Grow(1).MinHeight(0).TrackScroll(&a.settings.scroll).Scrollbars(false).Children(func() {
-			ui.Column(c).FillWidth().Padding(8, 16, 24, 16).Gap(20).Children(func() {
+			ui.Column(c).FillWidth().Padding(8, 16, 24+miniPlayerClearance, 16).Gap(20).Children(func() {
 				if !a.settings.toolsOpen {
 					a.appearanceSettings(c, p)
 				}
@@ -110,7 +110,6 @@ func (a *demo) settingsView(c *ui.Context, top, right, bottom, left float32) {
 				ui.Text(c, "Milkfroge Music · 设置预览\n播放与歌词来源选项仅影响本 demo。").FontSize(10).LineHeight(1.6).TextColor(p.muted).PaddingX(4)
 			})
 		})
-		a.nowPlayingBar(c)
 	})
 	c.OnShortcut(0, ui.KeyEscape, func() {
 		if a.settings.toolsOpen {
@@ -166,8 +165,11 @@ func (a *demo) appearanceSettings(c *ui.Context, p demoPalette) {
 				}
 				ui.ButtonBase(c.Key(string(choice))).Label("主题 "+title).Checked(selected).Column().Grow(1).MinWidth(0).Padding(12, 12).Gap(10).Radius(17).Background(bg).OnClick(func() { a.settings.theme = choice }).Children(func() {
 					ui.Row(c).FillWidth().Height(52).Radius(12).Background(preview.background).PaddingX(10).AlignItems(ui.Center).Gap(5).Children(func() {
-						// Rounded color blocks echo the character without copying the reference art.
-						ui.Box(c).Size(34, 34).Radius(17).Background(preview.primary).Center().Children(func() { ui.Text(c, "••").FontSize(17).FontWeight(800).TextColor(preview.green) })
+						if choice == themeMilk {
+							ui.Image(c, milkMark).Size(38, 26).Shrink(0)
+						} else {
+							ui.Box(c).Size(34, 34).Radius(17).Background(preview.primary).Center().Children(func() { ui.Text(c, "••").FontSize(17).FontWeight(800).TextColor(preview.green) })
+						}
 						ui.Column(c).Grow(1).Gap(5).Children(func() {
 							ui.Box(c).FillWidth().Height(6).Radius(3).Background(preview.text.Alpha(.55))
 							ui.Box(c).Width(24).Height(5).Radius(3).Background(preview.green.Alpha(.65))

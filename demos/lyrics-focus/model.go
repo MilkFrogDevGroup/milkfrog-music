@@ -43,6 +43,8 @@ type demo struct {
 	systemBarStyle   string
 	setSystemBars    func(bool)
 	homeArt          [3]*ui.Bitmap
+	mascot           *ui.Bitmap
+	search           searchState
 	homeScroll       ui.ScrollState
 	selectedPlaylist int
 	settingsReturn   string
@@ -144,6 +146,7 @@ func newDemo() *demo {
 	for i, name := range []string{"frog-waterlilies.jpg", "frog-starry.jpg", "frog-sunflower.jpg"} {
 		a.homeArt[i], _ = cover(name)
 	}
+	a.mascot, _ = cover("milkfrog-mascot.png")
 	a.artistArt, _ = cover("bon-iver.png")
 	a.forestArt, a.forestTint = cover("forest-cover.png")
 	a.portraitArt, _ = cover("portrait-cover.png")

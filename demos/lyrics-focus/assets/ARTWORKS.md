@@ -15,3 +15,5 @@ https://works.cohub.live/w/157e937b-95da-4c17-add4-f916e37c3574/milk-frog-museum
 | frog-sunflower.jpg | 向日葵奶蛙 | https://router-files.neta.art/files/06666309-9173-4d50-8757-4cafc62eb9e4/1737304a-bdda-40a6-a45e-3f8d26ef3ac9.png |
 
 三张图合计 512,448 字节；不在运行时访问网站。
+
+`milkfrog-mascot.png` 由用户提供的透明奶蛙图标裁去透明边并缩小，保留原图配色；仅用于本 Demo。
