@@ -4,6 +4,11 @@
   "slug": "lyrics-focus",
   "version": "0.1.0",
   "out": "build",
-  "android": { "splash": "#9381ad" },
-  "linux": { "webview": false }
+  "android": {
+    "splash": "#9381ad",
+    "extractNativeLibs": true
+  },
+  "linux": {
+    "webview": false
+  }
 }

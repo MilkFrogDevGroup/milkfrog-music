@@ -8,6 +8,7 @@ var iconLoop = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path d="m17 2 4
 var iconRepeatOne = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path d="m17 2 4 4-4 4M3 10V8a2 2 0 0 1 2-2h16M7 22l-4-4 4-4m14 0v2a2 2 0 0 1-2 2H3m7-7 2-1v6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`))
 var iconPlus = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 7v10M7 12h10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`))
 var iconCheck = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m7.5 12 3 3 6-6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`))
+var iconLiveUpdates = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M7 12h2m3-2v4m3-3v2m3-1h.1" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`))
 var iconDown = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`))
 
 func (a *demo) playerNavigation(c *ui.Context) {
@@ -16,7 +17,12 @@ func (a *demo) playerNavigation(c *ui.Context) {
 		if a.playerPage == "cover" {
 			label = "收起播放页面"
 		}
-		iconButton(c.Key("close"), label, iconDown, 21, white.Alpha(.8)).OnClick(func() { a.closed = true; a.openPage("artist") })
+		iconButton(c.Key("close"), label, iconDown, 21, white.Alpha(.8)).OnClick(func() {
+			a.closed = true
+			if a.page == "" {
+				a.openPage("artist")
+			}
+		})
 		ui.Box(c).Grow(1)
 		ui.Row(c).Height(34).Radius(18).Background(white.Alpha(.08)).PaddingX(3).AlignItems(ui.Center).Children(func() {
 			for _, tab := range []struct{ id, title string }{{"cover", "封面"}, {"lyrics", "歌词"}} {
@@ -37,7 +43,9 @@ func (a *demo) playerNavigation(c *ui.Context) {
 			}
 		})
 		ui.Box(c).Grow(1)
-		if a.playerPage == "cover" {
+		if a.playerPage == "cover" && a.media != nil {
+			iconButton(c.Key("live-updates"), "系统实时通知 Live Updates", iconLiveUpdates, 22, white.Alpha(.8)).OnClick(a.media.ShowLiveUpdates)
+		} else if a.playerPage == "cover" {
 			ui.Box(c).Size(44, 44)
 		} else {
 			iconButton(c.Key("nav-queue"), "打开播放队列", iconQueue, 21, white.Alpha(.8)).OnClick(func() { a.queueOpen = true })
@@ -75,7 +83,12 @@ func (a *demo) coverPlayer(c *ui.Context, pos float64) {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Shrink(0).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(7).Children(func() {
 				ui.Text(c, t.title).FontSize(24).FontWeight(750).LineHeight(1.18)
-				ui.ButtonBase(c.Key("cover-artist")).FillWidth().Justify(ui.Start).Label("查看歌手").OnClick(func() { a.closed = true; a.openPage("artist") }).Children(func() {
+				ui.ButtonBase(c.Key("cover-artist")).FillWidth().Justify(ui.Start).Label("查看歌手").OnClick(func() {
+					a.closed = true
+					if a.page == "" {
+						a.openPage("artist")
+					}
+				}).Children(func() {
 					ui.Text(c, t.artist).FontSize(16).LineHeight(1.35).TextColor(white.Alpha(.67))
 				})
 			})

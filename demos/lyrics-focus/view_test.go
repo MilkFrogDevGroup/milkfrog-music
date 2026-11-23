@@ -153,9 +153,27 @@ func TestFrames(t *testing.T) {
 	if dir == "" {
 		t.Skip("set NM_FRAMES for visual review")
 	}
-	for _, name := range []string{"battery", "romaji", "artist", "artist-expanded", "album", "cover", "playlists", "queue", "romaji-controls"} {
+	for _, name := range []string{"battery", "romaji", "artist", "artist-expanded", "album", "cover", "playlists", "queue", "romaji-controls", "home", "settings", "settings-dark", "settings-system", "tools", "home-dark", "home-system", "home-created"} {
 		a := newDemo()
 		a.playing = false
+		if name == "home" || name == "home-dark" || name == "home-system" {
+			a.openHome()
+		}
+		if name == "home-created" {
+			a.closed = true
+			a.openPlaylist(0)
+		}
+		if name == "settings" || name == "settings-dark" || name == "settings-system" || name == "tools" {
+			a.openHome()
+			a.openSettings()
+			a.settings.toolsOpen = name == "tools"
+		}
+		if name == "settings-dark" || name == "home-dark" {
+			a.settings.dark = true
+		}
+		if name == "settings-system" || name == "home-system" {
+			a.settings.theme = themeSystem
+		}
 		if name == "romaji" {
 			a.song = 1
 			a.romanized = true

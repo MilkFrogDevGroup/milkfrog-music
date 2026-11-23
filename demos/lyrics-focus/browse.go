@@ -77,20 +77,23 @@ func (a *demo) loadCollection(index int, album bool, now time.Time) {
 	clear(a.layouts)
 }
 func (a *demo) browse(c *ui.Context, top, right, bottom, left float32) {
-	ui.Column(c).Absolute().Top(0).Right(0).Bottom(0).Left(0).Padding(top+4, right, bottom, left).Background(panel).TextColor(white).Children(func() {
+	p := a.palette()
+	c.SetTheme(p.theme(a.font))
+	ui.Column(c).Absolute().Top(0).Right(0).Bottom(0).Left(0).Padding(top+4, right, bottom, left).Background(p.background).TextColor(p.text).Children(func() {
 		// Small prototype navigation makes all three independent designs reachable.
 		ui.Row(c).FillWidth().Height(48).Shrink(0).PaddingX(8).AlignItems(ui.Center).Children(func() {
-			iconButton(c.Key("back"), "返回歌词", iconBack, 20, white.Alpha(.75)).OnClick(a.openLyrics)
+			iconButton(c.Key("back"), "返回歌词", iconBack, 20, a.palette().text.Alpha(.75)).OnClick(a.openLyrics)
+			iconButton(c.Key("home"), "返回首页", iconHome, 21, p.text).OnClick(a.openHome)
 			ui.Box(c).Grow(1)
 			for _, p := range []struct{ id, title string }{{"artist", "歌手"}, {"album", "专辑"}} {
-				col, bg := secondary, ui.Color{}
+				col, bg := a.palette().muted, ui.Color{}
 				if a.page == p.id {
-					col, bg = white, white.Alpha(.08)
+					col, bg = a.palette().text, a.palette().text.Alpha(.08)
 				}
 				ui.ButtonBase(c.Key(p.id)).Label("查看"+p.title+"页面").Padding(8, 15).Radius(18).Background(bg).TextColor(col).Children(func() { ui.Text(c, p.title).FontSize(13).FontWeight(600) }).OnClick(func() { a.openPage(p.id) })
 			}
 			ui.Box(c).Grow(1)
-			ui.Box(c).Size(44, 44)
+			iconButton(c.Key("settings"), "打开设置", iconSettings, 22, p.text).OnClick(a.openSettings)
 		})
 		ui.Scroll(c.Key("browse-" + a.page)).Grow(1).FillWidth().MinHeight(0).TrackScroll(&a.browseScroll).Scrollbars(false).Children(func() {
 			ui.Column(c).FillWidth().Children(func() {
@@ -122,21 +125,21 @@ func (a *demo) compactInfo(c *ui.Context) {
 				if album {
 					kind = "ALBUM"
 				}
-				ui.Text(c, kind).FontSize(9).FontWeight(650).LetterSpacing(2).TextColor(secondary)
+				ui.Text(c, kind).FontSize(9).FontWeight(650).LetterSpacing(2).TextColor(a.palette().muted)
 				ui.Text(c, title).FontSize(23).FontWeight(750).LineHeight(1.08)
 				if !album {
 					ui.Row(c).Gap(9).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, "291 首歌曲").FontSize(11).TextColor(secondary)
+						ui.Text(c, "291 首歌曲").FontSize(11).TextColor(a.palette().muted)
 						label := "+ 关注"
 						if a.following {
 							label = "已关注"
 						}
-						ui.ButtonBase(c.Key("follow")).Label("关注歌手").Checked(a.following).Padding(5, 10).Radius(12).Background(white.Alpha(.08)).Children(func() { ui.Text(c, label).FontSize(11).TextColor(white.Alpha(.85)) }).OnClick(func() { a.following = !a.following })
+						ui.ButtonBase(c.Key("follow")).Label("关注歌手").Checked(a.following).Padding(5, 10).Radius(12).Background(a.palette().text.Alpha(.08)).Children(func() { ui.Text(c, label).FontSize(11).TextColor(a.palette().text.Alpha(.85)) }).OnClick(func() { a.following = !a.following })
 					})
 				}
 			})
 		})
-		ui.Text(c, meta).FontSize(11).TextColor(secondary)
+		ui.Text(c, meta).FontSize(11).TextColor(a.palette().muted)
 		ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(8).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 				intro := "Justin Vernon 发起的独立音乐计划，以细腻的人声、民谣与电子声景，记录那些难以言说的情绪。"
@@ -150,18 +153,18 @@ func (a *demo) compactInfo(c *ui.Context) {
 						intro += "\n\nBon Iver 于 2006 年在美国威斯康星州成立。Justin Vernon 在林间木屋录制首张专辑后，逐渐把声音带向更开阔的创作：从 For Emma, Forever Ago 的低语，到 22, A Million 的数字切片，再到 i,i 的明亮合奏。\n\n来自  美国 · 威斯康星州\n风格  Indie Folk / Art Pop"
 					}
 				}
-				ui.Text(c, intro).FontSize(12).LineHeight(1.6).TextColor(secondary)
+				ui.Text(c, intro).FontSize(12).LineHeight(1.6).TextColor(a.palette().muted)
 			})
 			label := "展开"
 			if a.expanded {
 				label = "收起"
 			}
-			ui.ButtonBase(c.Key("expand")).Label("展开或收起简介").Checked(a.expanded).Padding(4, 4).TextColor(white.Alpha(.75)).Children(func() { ui.Text(c, label).FontSize(11) }).OnClick(func() { a.expanded = !a.expanded })
+			ui.ButtonBase(c.Key("expand")).Label("展开或收起简介").Checked(a.expanded).Padding(4, 4).TextColor(a.palette().text.Alpha(.75)).Children(func() { ui.Text(c, label).FontSize(11) }).OnClick(func() { a.expanded = !a.expanded })
 		})
 	})
 }
 func (a *demo) playButton(c *ui.Context) {
-	ui.ButtonBase(c.Key("play-all")).Label("播放全部").Height(40).PaddingX(19).Radius(22).Background(coral).TextColor(white).AlignItems(ui.Center).Gap(6).Children(func() {
+	ui.ButtonBase(c.Key("play-all")).Label("播放全部").Height(40).PaddingX(19).Radius(22).Background(a.palette().primary).TextColor(a.palette().onPrimary).AlignItems(ui.Center).Gap(6).Children(func() {
 		ui.Icon(c, iconPlay).Size(16, 16)
 		ui.Text(c, "播放").FontSize(13).FontWeight(700)
 	}).OnClick(func() { a.playCollection(0, c.Now()) })
@@ -179,13 +182,13 @@ func (a *demo) artistContent(c *ui.Context) {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "专辑精选").FontSize(19).FontWeight(700)
 			ui.Box(c).Grow(1)
-			ui.ButtonBase(c).Label("全部专辑").OnClick(func() { a.openPage("album") }).Children(func() { ui.Text(c, "查看全部  ›").FontSize(11).TextColor(secondary) })
+			ui.ButtonBase(c).Label("全部专辑").OnClick(func() { a.openPage("album") }).Children(func() { ui.Text(c, "查看全部  ›").FontSize(11).TextColor(a.palette().muted) })
 		})
 		ui.ButtonBase(c.Key("album-card")).Label("打开专辑").FillWidth().Gap(13).AlignItems(ui.Center).OnClick(func() { a.openPage("album") }).Children(func() {
 			ui.Image(c, a.forestArt).Size(72, 72).Radius(7)
 			ui.Column(c).Gap(7).Children(func() {
 				ui.Text(c, "Bon Iver, Bon Iver").FontSize(15).FontWeight(650)
-				ui.Text(c, "2011 · 专辑 · 10 首").FontSize(11).TextColor(secondary)
+				ui.Text(c, "2011 · 专辑 · 10 首").FontSize(11).TextColor(a.palette().muted)
 			})
 		})
 	})
@@ -193,20 +196,20 @@ func (a *demo) artistContent(c *ui.Context) {
 func (a *demo) albumContent(c *ui.Context) {
 	ui.Row(c).FillWidth().Padding(8, 16, 13, 16).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "歌曲").FontSize(19).FontWeight(700)
-		ui.Text(c, "  10").FontSize(12).TextColor(secondary)
+		ui.Text(c, "  10").FontSize(12).TextColor(a.palette().muted)
 		ui.Box(c).Grow(1)
 		a.playButton(c)
 	})
 	for i, s := range albumSongs {
 		a.songRow(c, i, s)
 	}
-	ui.Text(c, "℗ 2011 Jagjaguwar").FontSize(10).TextColor(secondary).Padding(20, 16)
+	ui.Text(c, "℗ 2011 Jagjaguwar").FontSize(10).TextColor(a.palette().muted).Padding(20, 16)
 }
 func (a *demo) songRow(c *ui.Context, index int, s librarySong) {
 	selected := a.collectionPlaying && a.collectionAlbum == (a.page == "album") && a.collectionSong == index
-	col := white.Alpha(.92)
+	col := a.palette().text.Alpha(.92)
 	if selected {
-		col = coral
+		col = a.palette().primary
 	}
 	ui.Row(c.Key(fmt.Sprintf("row-%s-%d", a.page, index))).FillWidth().Height(65).PaddingX(12).AlignItems(ui.Center).Gap(6).Children(func() {
 		ui.ButtonBase(c.Key("song")).Label("播放歌曲 " + s.title).Grow(1).MinWidth(0).Gap(11).AlignItems(ui.Center).OnClick(func() { a.playCollection(index, c.Now()) }).Children(func() {
@@ -217,31 +220,31 @@ func (a *demo) songRow(c *ui.Context, index int, s librarySong) {
 			ui.Image(c, art).Size(43, 43).Radius(5).Shrink(0)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
 				ui.Text(c, s.title).FontSize(14).FontWeight(600).SingleLine().TextColor(col)
-				ui.Text(c, s.artist).FontSize(10.5).SingleLine().TextColor(secondary)
+				ui.Text(c, s.artist).FontSize(10.5).SingleLine().TextColor(a.palette().muted)
 			})
-			ui.Text(c, s.duration).FontSize(10).TextColor(secondary).PaddingX(2)
+			ui.Text(c, s.duration).FontSize(10).TextColor(a.palette().muted).PaddingX(2)
 		})
 		// A passive overflow mark preserves the row's dense rhythm in this demo.
-		ui.Icon(c, iconMore).Size(18, 18).TextColor(secondary)
+		ui.Icon(c, iconMore).Size(18, 18).TextColor(a.palette().muted)
 	})
 }
 func (a *demo) nowPlayingBar(c *ui.Context) {
 	ui.Column(c).FillWidth().Shrink(0).Padding(0, 8, 6, 8).Children(func() {
-		ui.Row(c).FillWidth().Height(66).Radius(15).Background(ui.Hex("#222629")).PaddingX(9).AlignItems(ui.Center).Gap(5).Children(func() {
+		ui.Row(c).FillWidth().Height(66).Radius(15).Background(a.palette().container).PaddingX(9).AlignItems(ui.Center).Gap(5).Children(func() {
 			ui.ButtonBase(c.Key("nowplaying")).Label("打开播放页面").Grow(1).MinWidth(0).Gap(10).AlignItems(ui.Center).OnClick(a.openCover).Children(func() {
 				art, title, artist := a.current().cover, a.current().title, a.current().artist
 				ui.Image(c, art).Size(42, 42).Radius(7).Shrink(0)
 				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 					ui.Text(c, title).FontSize(12).FontWeight(650).SingleLine()
-					ui.Text(c, artist).FontSize(10).TextColor(secondary).SingleLine()
+					ui.Text(c, artist).FontSize(10).TextColor(a.palette().muted).SingleLine()
 				})
 			})
-			iconButton(c.Key("queue"), "打开播放队列", iconQueue, 22, white.Alpha(.8)).OnClick(func() { a.queueOpen = true })
+			iconButton(c.Key("queue"), "打开播放队列", iconQueue, 22, a.palette().text.Alpha(.8)).OnClick(func() { a.queueOpen = true })
 			icon := iconPlay
 			if a.playing {
 				icon = iconPause
 			}
-			iconButton(c.Key("barplay"), "播放/暂停", icon, 22, white).OnClick(func() { a.toggle(c.Now()) })
+			iconButton(c.Key("barplay"), "播放/暂停", icon, 22, a.palette().text).OnClick(func() { a.toggle(c.Now()) })
 		})
 	})
 }

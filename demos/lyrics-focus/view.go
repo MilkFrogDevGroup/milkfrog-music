@@ -22,6 +22,15 @@ func (a *demo) view(c *ui.Context) {
 	theme := *ui.DarkTheme()
 	theme.Font = a.font
 	c.SetTheme(&theme)
+	darkBars := !a.closed || a.palette().dark
+	barStyle := "dark-icons"
+	if darkBars {
+		barStyle = "light-icons"
+	}
+	if a.setSystemBars != nil && a.systemBarStyle != barStyle {
+		a.systemBarStyle = barStyle
+		a.setSystemBars(darkBars)
+	}
 	now := c.Now()
 	if a.anchor.IsZero() {
 		a.anchor = now
@@ -31,12 +40,21 @@ func (a *demo) view(c *ui.Context) {
 		a.finish(now)
 		pos = a.at(now)
 	}
+	a.syncMedia(now)
 	active := a.lineAt(pos)
 	top, right, bottom, left := c.SafeArea()
 	ui.Box(c).Absolute().Top(0).Right(0).Bottom(0).Left(0).Background(ui.RGB(147, 129, 173)).TextColor(white).Children(func() {
 		if a.closed {
 			a.glow.tick(now, false)
-			a.browse(c, top, right, bottom, left)
+			if a.page == "home" {
+				a.home(c, top, right, bottom, left)
+			} else if a.page == "playlist" {
+				a.playlistView(c, top, right, bottom, left)
+			} else if a.page == "settings" {
+				a.settingsView(c, top, right, bottom, left)
+			} else {
+				a.browse(c, top, right, bottom, left)
+			}
 			return
 		}
 		a.background(c, a.playing && c.WindowActive())

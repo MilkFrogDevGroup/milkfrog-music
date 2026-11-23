@@ -1,0 +1,26 @@
+Milkfroge UI Demo — optional Android source tools
+
+Android bootstrap binaries are extracted at build time from the unmodified
+ARM64 entries of youtubedl-android 0.18.1 (library and ffmpeg AARs), published
+under group io.github.junkfood02.youtubedl-android on Maven Central.
+The full tool resources are downloaded only when requested in the app.
+
+Project and corresponding source/build scripts:
+https://github.com/yausername/youtubedl-android
+https://github.com/JunkFood02/youtubedl-android
+https://github.com/yausername/youtubedl-android/tree/master/buildscripts
+https://repo.maven.apache.org/maven2/io/github/junkfood02/youtubedl-android/
+
+The Android wrapper/artifact distribution declares GPL-3.0; see the included
+TOOL-LICENSE-GPL-3.0.txt. This demo does not relicense the tools. Individual
+programs/libraries retain their upstream notices, present in installed data.
+
+Python (PSF): https://github.com/python/cpython
+FFmpeg/ffprobe (build-specific GPL/LGPL): https://github.com/FFmpeg/FFmpeg
+QuickJS (MIT): https://github.com/bellard/quickjs
+QuickJS-ng: https://github.com/quickjs-ng/quickjs
+Termux build recipes and patches: https://github.com/termux/termux-packages
+yt-dlp (Unlicense and bundled dependencies): https://github.com/yt-dlp/yt-dlp
+
+The in-app installer uses pinned SHA-256 values for both Maven archives.
+See tools_install.go and toolruntime/kotlin/build.gradle.kts.

@@ -28,7 +28,7 @@ func TestBackgroundFrames(t *testing.T) {
 
 // Paused lyrics and a browsing page stop rebuilding after their transitions settle.
 func TestIdleFrameBudget(t *testing.T) {
-	for _, page := range []string{"lyrics", "cover", "artist", "album"} {
+	for _, page := range []string{"lyrics", "cover", "artist", "album", "home", "settings", "playlist"} {
 		t.Run(page, func(t *testing.T) {
 			a := newDemo()
 			a.playing = page != "lyrics" && page != "cover"

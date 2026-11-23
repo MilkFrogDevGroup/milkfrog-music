@@ -4,15 +4,17 @@ import (
 	"bytes"
 	"embed"
 	"image"
+	_ "image/jpeg"
 	_ "image/png"
 	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"rookie-music/demos/lyrics-focus/mediasession"
 	"rookie-music/internal/lyrics"
 )
 
-//go:embed assets/*.png
+//go:embed assets/*.png assets/*.jpg
 var assets embed.FS
 
 type lyric struct {
@@ -38,6 +40,22 @@ func (t *track) hasRomaji() bool {
 }
 
 type demo struct {
+	systemBarStyle   string
+	setSystemBars    func(bool)
+	homeArt          [3]*ui.Bitmap
+	homeScroll       ui.ScrollState
+	selectedPlaylist int
+	settingsReturn   string
+	settings         demoSettings
+	systemColors     systemColors
+	tools            toolState
+	platformRefresh  func()
+	toolsAction      func(string, bool)
+
+	media                                  *mediasession.Session
+	mediaStamp                             mediaStamp
+	mediaSent                              bool
+	mediaRevision                          uint64
 	font                                   string
 	tracks                                 []track
 	song                                   int
@@ -72,7 +90,7 @@ type demo struct {
 }
 
 func newDemo() *demo {
-	a := &demo{font: "sans-serif", playing: true, translated: true, position: 52, follow: -1, saved: map[string]map[int]bool{"demo-0": {0: true}}}
+	a := &demo{settings: defaultDemoSettings(), font: "sans-serif", playing: true, translated: true, position: 52, follow: -1, saved: map[string]map[int]bool{"demo-0": {0: true}}}
 	cover := func(name string) (*ui.Bitmap, ui.Color) {
 		data, err := assets.ReadFile("assets/" + name)
 		if err != nil {
@@ -123,6 +141,9 @@ func newDemo() *demo {
 			{200, "Stay until the morning comes", "等到清晨来临", ""},
 		},
 	})
+	for i, name := range []string{"frog-waterlilies.jpg", "frog-starry.jpg", "frog-sunflower.jpg"} {
+		a.homeArt[i], _ = cover(name)
+	}
 	a.artistArt, _ = cover("bon-iver.png")
 	a.forestArt, a.forestTint = cover("forest-cover.png")
 	a.portraitArt, _ = cover("portrait-cover.png")
