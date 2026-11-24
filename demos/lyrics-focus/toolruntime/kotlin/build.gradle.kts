@@ -11,12 +11,14 @@ plugins {
 // Bootstraps are extracted by Android through android.extractNativeLibs.
 val bootstraps = layout.buildDirectory.dir("tool-bootstrap")
 val prepareToolBootstraps by tasks.registering {
+    inputs.property("toolBundle", "python-audio-2026.11.24")
     outputs.dir(bootstraps)
     doLast {
+        // Remove obsolete FFmpeg bootstraps from earlier incremental builds.
+        bootstraps.get().asFile.deleteRecursively()
         val cache = File(gradle.gradleUserHomeDir, "milkfroge-tools").apply { mkdirs() }
         val artifacts = listOf(
-            Triple("library", "579b5fb480892b1abc2b218c2089699d52759cc8d7ba256bf876453f0365faef", listOf("libpython.so", "libqjs.so")),
-            Triple("ffmpeg", "0a87ffa6cf912b0fe76c1a99b9107f543ee2f247935fae2c71f0822eb7bc5f49", listOf("libffmpeg.so", "libffprobe.so"))
+            Triple("library", "579b5fb480892b1abc2b218c2089699d52759cc8d7ba256bf876453f0365faef", listOf("libpython.so", "libqjs.so"))
         )
         for ((name, digest, binaries) in artifacts) {
             val aar = File(cache, "$name-0.18.1.aar")
