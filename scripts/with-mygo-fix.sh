@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Apply the pinned MyGo touch fixes in an isolated Go workspace, never the module cache.
+# Usage: scripts/with-mygo-fix.sh go test ./internal/...
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+module=github.com/egoist/mygo
+pinned=v0.10.1-0.20261117192013-e88574c82acc
+info="$(go list -m -f '{{.Version}}|{{.Dir}}|{{if .Replace}}replaced{{end}}' "$module")"
+IFS='|' read -r version source replacement <<< "$info"
+if [[ "$version" != "$pinned" || -n "$replacement" ]]; then
+	printf 'MyGo touch patch requires %s without a module replacement; found %s\n' "$pinned" "$info" >&2
+	exit 1
+fi
+workspace="$(go env GOWORK)"
+if [[ -n "$workspace" && "$workspace" != off ]]; then
+	echo 'Run outside an existing Go workspace (GOWORK=off); this command creates an isolated workspace.' >&2
+	exit 1
+fi
+if [[ -z "$source" ]]; then
+	go mod download "$module"
+	source="$(go list -m -f '{{.Dir}}' "$module")"
+fi
+work="$(mktemp -d "${TMPDIR:-/tmp}/milk-mygo-touch.XXXXXXXX")"
+trap 'rm -rf "$work"' EXIT
+cp -R "$source" "$work/mygo"
+chmod u+w "$work/mygo/ui/input.go" "$work/mygo/ui/touch.go" "$work/mygo/ui/touch_test.go"
+for fix in mygo-touch-pointer.patch mygo-touch-fling.patch; do
+	patch --batch --fuzz=0 -s -d "$work/mygo" -p1 < "$root/patches/$fix"
+done
+export GOWORK="$work/go.work"
+go work init "$root"
+go work edit "-replace=$module=$work/mygo"
+"$@"

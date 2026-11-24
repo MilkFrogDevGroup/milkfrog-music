@@ -23,14 +23,9 @@ type scrubState struct {
 
 func secs(s float64) time.Duration { return time.Duration(s * float64(time.Second)) }
 
-// scrubber shows how far the track is, and seeks where it is dragged or
-// clicked: the bar thickens under the pointer, and its knob shows. With a
-// smoke color, the bar is a comet while music plays: what has played is a
-// streak brightening to the playhead, which glows and trails smoke that
-// rises and fades, thicker as the music is louder.
-func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, height float32, smoke ui.Color) ui.Element {
+// seekSlider shares the transport behavior between the visual styles.
+func (a *app) seekSlider(c *ui.Context, st *scrubState, dur float64, height float32) ui.Element {
 	pl := a.pl
-	dur := pl.Duration().Seconds()
 	if !st.active && !st.held {
 		st.v = pl.Position().Seconds()
 	}
@@ -46,9 +41,8 @@ func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 		}
 		return false
 	})
-	pressed := st.held
 	switch {
-	case pressed:
+	case st.held:
 		st.active = true
 	case st.active:
 		// Let go: there, but not right at the end, which would end the
@@ -58,6 +52,19 @@ func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 	case s.Changed():
 		pl.Seek(secs(min(st.v, max(0, dur-1))))
 	}
+	return s
+}
+
+// scrubber shows how far the track is, and seeks where it is dragged or
+// clicked: the bar thickens under the pointer, and its knob shows. With a
+// smoke color, the bar is a comet while music plays: what has played is a
+// streak brightening to the playhead, which glows and trails smoke that
+// rises and fades, thicker as the music is louder.
+func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, height float32, smoke ui.Color) ui.Element {
+	pl := a.pl
+	dur := pl.Duration().Seconds()
+	s := a.seekSlider(c, st, dur, height)
+	pressed := st.held
 	hot := s.Hovered() || pressed
 	thick := float32(4)
 	if hot {
@@ -323,8 +330,14 @@ func (a *app) transport(c *ui.Context, color, dim, on ui.Color, size float32) {
 		if iconButton(c.Key("prev"), iconPrev, size*0.85, color, "上一首").Clicked() {
 			pl.Prev()
 		}
-		if playButton(c.Key("play"), pl.Playing(), size*1.25, color).Clicked() {
-			pl.TogglePlay()
+		if phone {
+			if a.phonePlayButton(c.Key("play"), pl.Playing()).Clicked() {
+				pl.TogglePlay()
+			}
+		} else {
+			if playButton(c.Key("play"), pl.Playing(), size*1.25, color).Clicked() {
+				pl.TogglePlay()
+			}
 		}
 		if iconButton(c.Key("next"), iconNext, size*0.85, color, "下一首").Clicked() {
 			pl.Next()

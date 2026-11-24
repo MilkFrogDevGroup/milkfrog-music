@@ -205,3 +205,55 @@ func TestNowPlayingTabsStayPut(t *testing.T) {
 		}
 	}
 }
+
+// Closing during entry and reopening during exit must not leave a cached player blocking taps or change playback.
+func TestMilkPlayerInterruptedTransitions(t *testing.T) {
+	asPhone(t)
+	for _, theme := range []string{"milk", "system"} {
+		t.Run(theme, func(t *testing.T) {
+			a := phoneApp()
+			a.settings.MobileTheme = theme
+			track, position := a.pl.Current().ID, a.pl.Position()
+			tt := phoneFrame(a)
+			tapLabel(t, tt, "打开正在播放")
+			tt.Advance(100 * time.Millisecond)
+			tt.Key(0, ui.KeyBack)
+			tt.Frame()
+			if a.nowPlaying {
+				t.Fatal("back during entry did not dismiss the player")
+			}
+			// The closing texture must let the mini player's next tap through.
+			tt.Advance(40 * time.Millisecond)
+			tapLabel(t, tt, "打开正在播放")
+			tt.Advance(time.Second)
+			tt.Frame()
+			if !a.nowPlaying {
+				t.Fatal("exit transition blocked reopening")
+			}
+			tapLabel(t, tt, "查看歌词")
+			tt.Advance(time.Second)
+			tapLabel(t, tt, "关闭歌词")
+			tt.Advance(40 * time.Millisecond)
+			tapLabel(t, tt, "打开正在播放")
+			tt.Advance(time.Second)
+			tt.Frame()
+			if !a.nowPlaying || a.milkNow.lyrics {
+				t.Fatal("reopening during lyrics exit did not restore the cover")
+			}
+			tapLabel(t, tt, "切换到歌词")
+			tt.Advance(time.Second)
+			if !a.milkNow.lyrics {
+				t.Fatal("reopened player no longer accepts tab input")
+			}
+			tapLabel(t, tt, "关闭歌词")
+			tt.Advance(time.Second)
+			tt.Frame()
+			if a.nowPlaying || a.npOpen {
+				t.Fatal("player remained open after the fade out")
+			}
+			if a.pl.Current().ID != track || a.pl.Position() != position {
+				t.Fatal("view transitions changed playback")
+			}
+		})
+	}
+}

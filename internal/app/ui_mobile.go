@@ -46,24 +46,7 @@ var phoneTabs = []phoneTab{
 
 // phoneView is the whole of a phone's window: Now Playing covers it all.
 func (a *app) phoneView(c *ui.Context) {
-	p := a.pal
-	// The root keeps what it holds clear of the system's bars and its
-	// keyboard, so the page has the room between them.
-	ui.Column(c).Fill().Background(p.bg).Children(func() {
-		a.phoneTop(c)
-		ui.Column(c).Grow(1).Children(func() {
-			if a.phoneSearch {
-				a.phoneSearchBody(c)
-				return
-			}
-			a.content(c)
-		})
-		// The keyboard takes the foot of the screen, and the bars with it.
-		if _, _, bottom, _ := c.SafeArea(); bottom < keyboardTakes {
-			a.phoneBar(c)
-			a.phoneTabsBar(c)
-		}
-	})
+	a.milkPhoneView(c)
 }
 
 // phoneTop is the bar along the top of the phone: where the page goes back
@@ -173,7 +156,7 @@ func (a *app) phoneBar(c *ui.Context) {
 	pl := a.pl
 	tr := pl.Current()
 	a.tickTimes(c)
-	col := ui.Column(c).FillWidth().Shrink(0).Background(p.bg).BorderWidth(1, 0, 0, 0).BorderColor(p.hairline)
+	col := ui.Column(c).Shrink(0).Background(p.bg).BorderWidth(1, 0, 0, 0).BorderColor(p.hairline)
 	col.Children(func() {
 		// How far it is, a hairline over what plays.
 		if tr != nil && pl.Duration() > 0 {
@@ -194,7 +177,7 @@ func (a *app) phoneBar(c *ui.Context) {
 					ui.Text(c, "未在播放").FontSize(13).TextColor(p.muted)
 					return
 				}
-				a.cover(c, tr.Album.PicURL, 120, 44, 8)
+				a.cover(c, tr.Album.PicURL, 120, 44, 8).Shrink(0)
 				ui.Column(c).Shrink(1).MinWidth(0).Gap(2).Children(func() {
 					// What it waits on shows in place of the artists.
 					var sub string
@@ -219,7 +202,7 @@ func (a *app) phoneBar(c *ui.Context) {
 			if tr == nil {
 				return
 			}
-			if playButton(c.Key("play"), pl.Playing(), 26, p.text).Clicked() {
+			if a.phonePlayButton(c.Key("play"), pl.Playing()).Clicked() {
 				pl.TogglePlay()
 			}
 			if iconButton(c.Key("next"), iconNext, 19, p.text, "下一首").Clicked() {
@@ -243,7 +226,7 @@ func (a *app) phoneTabsBar(c *ui.Context) {
 			on := i == sel
 			color := p.muted
 			if on {
-				color = p.accent
+				color = a.selectedText()
 			}
 			item := ui.ButtonBase(c.Key(i)).Column().Grow(1).Basis(0).Height(phoneTabsHeight).
 				AlignItems(ui.Center).Justify(ui.Center).Gap(3).FocusRing(false).
@@ -271,7 +254,7 @@ func (a *app) stack() *[]route {
 // canBack reports whether back on a phone has somewhere to go, rather than
 // the system closing the app.
 func (a *app) canBack() bool {
-	return a.nowPlaying || a.tab < len(a.stacks) && len(a.stacks[a.tab]) > 0
+	return a.miniQueueSheet || a.nowPlaying || a.tab < len(a.stacks) && len(a.stacks[a.tab]) > 0
 }
 
 // tabOfPage is the tab a page belongs to, if it is one of them.
@@ -320,6 +303,8 @@ func (a *app) pageTitle() string {
 			return r.query
 		}
 		return "搜索"
+	case pagePhoneRadio:
+		return "电台"
 	case pageFM:
 		return "私人 FM"
 	case pageArtist:
@@ -413,7 +398,7 @@ func (a *app) minePage(c *ui.Context) {
 func (a *app) mineRow(c *ui.Context, icon *ui.SVG, label, sub string) ui.Element {
 	p := a.pal
 	b := ui.ButtonBase(c).Height(48).PaddingX(4).Gap(12).Radius(10).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(label)
-	if b.Hovered() || b.Pressed() {
+	if b.Pressed() {
 		b.Background(p.hover)
 	}
 	b.Children(func() {
@@ -435,11 +420,15 @@ func (a *app) mineRow(c *ui.Context, icon *ui.SVG, label, sub string) ui.Element
 func (a *app) playlistRow(c *ui.Context, pl *netease.Playlist) ui.Element {
 	p := a.pal
 	b := ui.ButtonBase(c).Height(60).PaddingX(4).Gap(12).Radius(10).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(pl.Name)
-	if b.Hovered() || b.Pressed() {
+	if b.Pressed() {
 		b.Background(p.hover)
 	}
 	b.Children(func() {
-		a.cover(c, pl.Cover(), 120, 48, 8)
+		if a.milkTheme() && pl.SpecialType == 5 {
+			a.favoriteCover(c, 48, 12)
+		} else {
+			a.cover(c, pl.Cover(), 120, 48, 8)
+		}
 		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 			ui.Text(c, pl.Name).FontSize(14).FontWeight(500).SingleLine()
 			sub := pl.Creator.Nickname
@@ -460,11 +449,12 @@ func (a *app) playlistRow(c *ui.Context, pl *netease.Playlist) ui.Element {
 // window shows behind the system's bars while it is open: the top of its
 // backdrop, so that the bar and the page are one.
 func (a *app) npBase() ui.Color {
+	milk := a.milkNowLayout()
 	tint := ui.RGB(120, 120, 130)
 	switch tr := a.pl.Current(); {
 	case tr == nil:
 	case tr.Album.PicURL != "":
-		if art := a.art.get(netease.Sized(tr.Album.PicURL, 600), true); art != nil && !art.failed {
+		if art := a.art.get(netease.Sized(tr.Album.PicURL, 600), !milk); art != nil && !art.failed {
 			tint = art.tint
 		} else if a.npArt != nil && !a.npArt.failed {
 			tint = a.npArt.tint
@@ -473,6 +463,13 @@ func (a *app) npBase() ui.Color {
 		if a.npArt != nil && !a.npArt.failed {
 			tint = a.npArt.tint
 		}
+	}
+	if milk {
+		base, _ := milkGlowPalette(tint)
+		if !a.milkNow.lyrics {
+			base = ui.RGB(0, 0, 0).Alpha(.32).Over(base)
+		}
+		return base
 	}
 	top, _ := backdropColors(tint)
 	return top
@@ -589,23 +586,11 @@ func (a *app) npSheets(c *ui.Context, tr *netease.Track) {
 	saved := a.pal
 	a.pal = paletteFor(&t)
 	defer func() { a.pal = saved }()
+	a.phoneQueueSheet(c, &a.queueSheet)
+	if phone && tr.ProgramID == 0 {
+		a.milkPlaylistSheet(c, bottom)
+	}
 	bg := a.pal.bg
-	mobile.Sheet(c, &a.queueSheet, mobile.SheetOptions{
-		Detents:    []float32{0.5, 0.92},
-		Background: &bg,
-		Label:      "待播清单",
-	}, func() {
-		ui.Column(c).Fill().Padding(0, 0, bottom, 0).Children(func() {
-			ui.Row(c).Height(52).AlignItems(ui.Center).Padding(0, 20).Children(func() {
-				ui.Text(c, "待播清单").FontSize(17).FontWeight(700)
-				ui.Spacer(c)
-				if b := iconButton(c.Key("queue-close"), iconX, 18, a.pal.muted, "关闭"); b.Clicked() {
-					a.queueSheet = false
-				}
-			})
-			ui.Box(c).Grow(1).Children(func() { a.queuePane(c) })
-		})
-	})
 	mobile.Sheet(c, &a.commentsSheet, mobile.SheetOptions{
 		Detents:    []float32{0.6, 0.92},
 		Background: &bg,
@@ -621,6 +606,98 @@ func (a *app) npSheets(c *ui.Context, tr *netease.Track) {
 			})
 			ui.Box(c).Grow(1).Children(func() { a.commentsPane(c, tr) })
 		})
+	})
+}
+
+type phoneQueueOverlayKey struct{ open *bool }
+
+type phoneQueueMotion struct {
+	offset                 ui.Point
+	height                 float32
+	shown, wanted, opening bool
+}
+
+func (a *app) phoneQueueSheet(c *ui.Context, open *bool) {
+	a.phonePlaybackSheet(c, open, "待播清单", .5, a.pal.bg, func() {
+		ui.Column(c).Fill().Children(func() {
+			ui.Row(c).Height(52).AlignItems(ui.Center).Padding(0, 20).Children(func() {
+				ui.Text(c, "待播清单").FontSize(17).FontWeight(700)
+				ui.Spacer(c)
+				if b := iconButton(c.Key("queue-close"), iconX, 18, a.pal.muted, "关闭"); b.Clicked() {
+					*open = false
+				}
+			})
+			ui.Box(c).Grow(1).Children(func() { a.queuePane(c) })
+		})
+	})
+}
+
+// phonePlaybackSheet excludes the closed snap point until the opening settles.
+// A finger catching a rising drawer must not dismiss it on release.
+func (a *app) phonePlaybackSheet(c *ui.Context, open *bool, label string, detent float32, bg ui.Color, content func()) {
+	key := phoneQueueOverlayKey{open}
+	s := ui.Local(c.Root(), key, func() phoneQueueMotion { return phoneQueueMotion{} })
+	if !*open && !s.shown {
+		return
+	}
+	_, h := c.Size()
+	height := h * .92
+	closed, middle := ui.Point{Y: height}, ui.Point{Y: height - h*detent}
+	born := !s.shown
+	if born {
+		*s = phoneQueueMotion{offset: closed, height: height, shown: true}
+		c.AnimationFrame()
+	} else {
+		if height != s.height && s.height > 0 {
+			s.offset.Y *= height / s.height
+		}
+		s.height = height
+		if s.wanted != *open {
+			s.wanted, s.opening = *open, *open
+			s.offset = closed
+			if *open {
+				s.offset = middle
+			}
+		}
+	}
+	_, _, bottom, _ := c.SafeArea()
+	ui.Overlay(c, func() {
+		back := ui.Box(c.Key(key)).Absolute().Left(0).Top(0).Right(0).Bottom(0).Modal()
+		if back.Clicked() || back.OverlayShortcut(0, ui.KeyEscape) {
+			*open = false
+			c.AnimationFrame()
+		}
+		var panel ui.Element
+		back.Children(func() {
+			panel = ui.Column(c.Key("queue-panel")).Absolute().Left(0).Right(0).Bottom(0).Height(height).
+				Background(bg).Radius(24, 24, 0, 0).Shadow(0, -2, 16, 0, ui.RGBA(0, 0, 0, .18)).
+				Role(ui.RoleDialog).Label(label)
+			panel.Clicked() // Presses inside the panel stay there.
+			// A press can catch the rising panel. Until it arrives, releasing
+			// that press must not snap it back to the nearby closed stop.
+			snap := ui.Nearest(ui.Point{}, middle, closed)
+			if s.opening {
+				snap = ui.Nearest(ui.Point{}, middle)
+			} else if !s.wanted {
+				snap = ui.Nearest(closed)
+			}
+			panel.Draggable(&s.offset, ui.DraggableOptions{Axis: ui.Vertical, Bounds: &ui.Rect{H: height}, Snap: snap})
+			panel.Children(func() {
+				ui.Box(c).Width(36).Height(5).Radius(2.5).Background(c.Theme().TextMuted.Alpha(.35)).AlignSelf(ui.Center).Margin(8, 0, 4, 0)
+				ui.Column(c).Fill().Padding(0, 0, bottom, 0).Children(content)
+			})
+		})
+		y := panel.DragOffset().Y
+		back.Background(ui.RGBA(0, 0, 0, .36*max(0, min(1, 1-y/max(height, 1)))))
+		if s.opening && y <= middle.Y+.5 && !panel.Dragging() {
+			s.opening = false
+		} else if s.wanted && !s.opening && s.offset == closed && !panel.Dragging() {
+			s.wanted, *open = false, false
+		}
+		if !born && !*open && y >= height-.5 {
+			s.shown = false
+			c.AnimationFrame()
+		}
 	})
 }
 
@@ -648,4 +725,11 @@ func (a *app) npControls(c *ui.Context, accent ui.Color, size float32) {
 		})
 		a.npIcon(c.Key("np-comments"), iconComment, "评论", func() { a.commentsSheet = true })
 	})
+}
+
+// Return directly to the single phone Home root, without a back-loop into My Music.
+func (a *app) phoneHome() {
+	a.tab = 0
+	*a.stack() = nil
+	a.show(route{page: pageHome})
 }

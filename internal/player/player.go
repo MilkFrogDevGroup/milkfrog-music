@@ -75,6 +75,8 @@ type Player struct {
 	// Changed, if set, hears that what plays, where it is or whether it
 	// plays changed.
 	Changed func()
+	// MediaChanged publishes metadata and transport changes, including buffering.
+	MediaChanged func()
 
 	queue         []netease.Track // current track first, followed by upcoming tracks
 	queueIDs      []uint64        // stable identity for each occurrence, including duplicates
@@ -208,6 +210,9 @@ func New(post func(func())) *Player {
 
 // sync shows the system, and Changed, where playback is.
 func (p *Player) sync() {
+	if p.MediaChanged != nil {
+		defer p.MediaChanged()
+	}
 	if p.Changed != nil {
 		defer p.Changed()
 	}
@@ -224,6 +229,9 @@ func (p *Player) sync() {
 
 // announce shows the system the track, and its cover once loaded.
 func (p *Player) announce(t *netease.Track, artwork []byte) {
+	if p.MediaChanged != nil {
+		defer p.MediaChanged()
+	}
 	state := mygo.PlaybackPaused
 	if p.playing {
 		state = mygo.PlaybackPlaying
@@ -546,10 +554,23 @@ func (p *Player) shuffleOrder(first uint64) {
 	})
 }
 
-func (p *Player) ToggleShuffle() {
+func (p *Player) ToggleShuffle() { p.SetMode(!p.shuffle, p.repeat) }
+
+func (p *Player) CycleRepeat() { p.SetMode(p.shuffle, (p.repeat+1)%3) }
+
+// SetMode applies a combined playback mode with one queue rebuild.
+func (p *Player) SetMode(shuffle bool, repeat RepeatMode) {
+	if p.shuffle == shuffle && p.repeat == repeat {
+		return
+	}
 	defer p.RefreshPreparation()
 	defer p.disarmMix()
-	p.shuffle = !p.shuffle
+	defer p.rebuildForMode()
+	changed := p.shuffle != shuffle
+	p.shuffle, p.repeat = shuffle, repeat
+	if !changed {
+		return
+	}
 	if len(p.queue) == 0 {
 		p.history = nil
 		return
@@ -563,14 +584,6 @@ func (p *Player) ToggleShuffle() {
 			p.round = append(slices.Clone(p.round[at:]), p.round[:at]...)
 		}
 	}
-	p.rebuildForMode()
-}
-
-func (p *Player) CycleRepeat() {
-	p.repeat = (p.repeat + 1) % 3
-	p.disarmMix()
-	p.rebuildForMode()
-	p.RefreshPreparation()
 }
 
 // Current returns the track playing or loading, or nil.

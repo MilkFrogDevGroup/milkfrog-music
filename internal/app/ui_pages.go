@@ -51,6 +51,14 @@ func (a *app) heading(c *ui.Context, title, sub string) {
 func (a *app) section(c *ui.Context, title string) ui.Element {
 	m := a.m()
 	size, top := m.section, m.sectionTop
+	if phone {
+		row := ui.Row(c).AlignItems(ui.Center).Gap(7).Margin(top, 0, 14, 0)
+		row.Children(func() {
+			ui.Box(c).Size(21, 14).Radius(7).Shrink(0).Background(a.pal.accent).Center().Children(func() { a.phoneSectionIcon(c) })
+			ui.Text(c, title).FontSize(19).FontWeight(700)
+		})
+		return row
+	}
 	return ui.Text(c, title).FontSize(size).FontWeight(700).LetterSpacing(-0.3).Margin(top, 0, 14, 0)
 }
 
@@ -167,6 +175,7 @@ func (a *app) coverCard(c *ui.Context, name, cover string, playCount float64, su
 	// From the top: a grid stretches the cards of a row as tall as the
 	// tallest, whose name or line under it takes two lines.
 	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).Justify(ui.Start).FocusRing(false).Label(name)
+	// Touch and mouse feedback use the current pointer position.
 	hovered := card.Hovered()
 	card.Children(func() {
 		art := ui.Box(c).AspectRatio(1).Radius(10)
@@ -200,27 +209,28 @@ func (a *app) coverCard(c *ui.Context, name, cover string, playCount float64, su
 // coverFill fills its parent with a cover, its corners rounded by radius.
 // The cover rounds itself rather than its parent clipping it: a clip moved
 // by a transform, as a card lifting under the pointer, is drawn on the CPU.
-func (a *app) coverFill(c *ui.Context, url string, px int, radius float32) {
+func (a *app) coverFill(c *ui.Context, url string, px int, radius ...float32) {
 	bmp := bitmap(a.art.get(netease.Sized(url, px), false))
-	box := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(radius)
+	box := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(radius...)
 	in := artIn(box, bmp)
 	if in < 1 {
 		box.Background(a.pal.hover)
 	}
-	box.Children(func() { artImage(c, bmp, radius, in) })
+	box.Children(func() { artImageCorners(c, bmp, in, radius...) })
 }
 
 // coverPlayButton plays a playlist or a podcast from its card, without
 // opening it.
 func (a *app) coverPlayButton(c *ui.Context, shown bool, play func()) {
 	b := ui.ButtonBase(c.Key("play")).Absolute().Bottom(10).Right(10).Size(38, 38).Radius(999).Center().
-		Background(a.pal.accent).TextColor(ui.RGB(255, 255, 255)).Label("播放").FocusRing(false).
+		Background(a.pal.accent).TextColor(a.pal.onAccent).Label("播放").FocusRing(false).
 		Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, 0.3))
 	pose := ui.Pose{Fade: 1, Scale: 0.8, Y: 6}
-	// A finger has no pointer to bring the button in.
-	if shown || phone || b.Hovered() {
+	// Keep the action visible on phones, with feedback while touching it.
+	hovered := b.Hovered()
+	if shown || phone || hovered {
 		pose = ui.Pose{Scale: 1}
-		if b.Hovered() {
+		if hovered {
 			pose.Scale = 1.08
 		}
 	}
@@ -292,7 +302,7 @@ func (a *app) playlistHeader(c *ui.Context, pl *netease.Playlist) {
 			a.coverFill(c, pl.Cover(), 600, 14)
 		})
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-			kind := "歌单"
+			kind := "PLAYLIST"
 			if pl.UpdateFreq != "" {
 				kind = "榜单 · " + pl.UpdateFreq
 			}
@@ -311,54 +321,67 @@ func (a *app) playlistHeader(c *ui.Context, pl *netease.Playlist) {
 				ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
 			}
 			ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
-				a.playlistActions(c, pl, false)
+				a.playlistActions(c, pl)
 			})
 		})
 	})
 }
 
-// playlistHeaderPhone puts the cover over the name and the buttons under
-// it: a phone has less room across than a desktop.
+// playlistHeaderPhone shares the compact artist and album layout.
 func (a *app) playlistHeaderPhone(c *ui.Context, pl *netease.Playlist) {
-	p := a.pal
-	const size = 150
-	ui.Column(c).AlignItems(ui.Center).Gap(6).Padding(4, 0, 18, 0).Children(func() {
-		ui.Box(c).Size(size, size).Radius(12).Shadow(0, 12, 28, -8, p.cardShade).Children(func() {
-			a.coverFill(c, pl.Cover(), 400, 12)
-		})
-		kind := "歌单"
-		if pl.UpdateFreq != "" {
-			kind = "榜单 · " + pl.UpdateFreq
+	kind := "PLAYLIST"
+	if pl.UpdateFreq != "" {
+		kind = "榜单 · " + pl.UpdateFreq
+	}
+	var meta []string
+	if pl.Creator.Nickname != "" {
+		meta = append(meta, pl.Creator.Nickname)
+	}
+	meta = append(meta, fmt.Sprintf("%d 首", len(pl.Tracks)))
+	if pl.PlayCount > 0 {
+		meta = append(meta, plays(pl.PlayCount)+" 次播放")
+	}
+	a.collectionHeaderPhone(c, phoneCollection{
+		kind: kind, title: pl.Name, cover: pl.Cover(), description: strings.TrimSpace(pl.Description), favorite: pl.SpecialType == 5,
+		metadata: func(c *ui.Context) { ui.Text(c, strings.Join(meta, " · ")).FontSize(11).TextColor(a.pal.muted) },
+	})
+	a.milkTrackHeading(c, "歌曲", pl.Tracks, func(m *ui.Menu) {
+		if len(pl.Tracks) > 0 && m.Item("随机播放").Chosen() {
+			a.playCollection(pl.Tracks, true)
 		}
-		ui.Text(c, kind).FontSize(11).FontWeight(600).TextColor(p.accent).Margin(6, 0, 0, 0)
-		ui.Text(c, pl.Name).FontSize(22).FontWeight(800).LetterSpacing(-0.5).MaxLines(2).LineHeight(1.2).TextAlign(ui.Center)
-		var meta []string
-		if pl.Creator.Nickname != "" {
-			meta = append(meta, pl.Creator.Nickname)
+		if a.savable(pl) {
+			label := "收藏"
+			if a.isSaved(pl) {
+				label = "取消收藏"
+			}
+			if m.Item(label).Chosen() {
+				a.toggleSaved(*pl)
+			}
 		}
-		meta = append(meta, fmt.Sprintf("%d 首", len(pl.Tracks)))
-		if pl.PlayCount > 0 {
-			meta = append(meta, plays(pl.PlayCount)+" 次播放")
+		if pl.SpecialType == 5 {
+			if a.pl.Radio() == heartRadio {
+				if m.Item("退出心动模式").Chosen() {
+					a.exitRadio()
+				}
+			} else if m.Item("心动模式").Chosen() {
+				a.startHeartMode()
+			}
 		}
-		ui.Text(c, strings.Join(meta, " · ")).FontSize(12.5).TextColor(p.muted).TextAlign(ui.Center)
-		if d := strings.TrimSpace(pl.Description); d != "" {
-			ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(3).LineHeight(1.45).TextAlign(ui.Center)
+		if mine := a.editable(pl.ID); mine != nil {
+			m.Separator()
+			if m.Item("重命名…").Chosen() {
+				a.startRename(mine)
+			}
+			if m.Item("删除歌单…").Chosen() {
+				a.confirmDelete(mine)
+			}
 		}
-		ui.Row(c).Gap(8).Margin(10, 0, 0, 0).AlignItems(ui.Center).Children(func() {
-			a.playlistActions(c, pl, true)
-		})
 	})
 }
 
-// playlistActions are the buttons of a playlist's head: what they play, the
-// way it plays, and what they do with it. A phone shortens their labels,
-// having less room across.
-func (a *app) playlistActions(c *ui.Context, pl *netease.Playlist, short bool) {
+func (a *app) playlistActions(c *ui.Context, pl *netease.Playlist) {
 	p := a.pal
 	shuffle, heart := "随机播放", "心动模式"
-	if short {
-		shuffle = "随机"
-	}
 	if pillButton(c.Key("play"), iconPlay, "播放", p.accent, p.onAccent).Clicked() {
 		if a.pl.Shuffle() {
 			a.pl.ToggleShuffle()
@@ -427,7 +450,12 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 	// scrolled away from its start or end has content under the bars.
 	a.underTop, a.underBottom = true, true
 	rows := len(tracks) + 1 + len(footer)
-	ui.List(c.Key(a.route), &a.trackList, rows, func(i int) {
+	compact := phone && (a.route.page == pagePlaylist || a.route.page == pageArtist || a.route.page == pageAlbum)
+	inset, gap := a.pageInset(), float32(pageGap)
+	if compact {
+		inset, gap = 0, 0
+	}
+	list := ui.List(c.Key(a.route), &a.trackList, rows, func(i int) {
 		if i == 0 {
 			ui.Column(c).Children(func() {
 				a.startMark(c)
@@ -445,13 +473,23 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 		i--
 		tr := &tracks[i]
 		playing := cur != nil && cur.ID == tr.ID
-		row := ui.ButtonBase(c.Key(i)).Height(54).PaddingX(12).Gap(14).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
+		if compact {
+			a.milkCollectionSong(c.Key(i), tracks, i, pid, playing)
+			return
+		}
+		height := float32(54)
+		if phone {
+			height = 65
+		}
+		row := ui.ButtonBase(c.Key(i)).Height(height).PaddingX(12).Gap(14).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
 			ContextMenu(a.songItems(tr, pid))
 		hovered := row.Hovered()
 		bg := ui.Transparent
 		switch {
 		case playing:
 			bg = p.accent.Alpha(0.09)
+		case row.Pressed():
+			bg = p.press
 		case hovered:
 			bg = p.hover
 		}
@@ -460,23 +498,29 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 			row.Opacity(0.42)
 		}
 		row.Children(func() {
-			ui.Box(c).Width(26).Center().Children(func() {
-				switch {
-				case playing:
-					a.nowPlayingBars(c)
-				case hovered && a.canPlay(tr):
-					ui.Icon(c, iconPlay).Size(13, 13).TextColor(p.text)
-				default:
-					ui.Textf(c, "%d", i+1).FontSize(13).FontFeatures("tnum").TextColor(p.faint)
-				}
-			})
+			if !phone || !covers {
+				ui.Box(c).Width(26).Center().Children(func() {
+					switch {
+					case playing:
+						a.nowPlayingBars(c)
+					case hovered && a.canPlay(tr):
+						ui.Icon(c, iconPlay).Size(13, 13).TextColor(p.text)
+					default:
+						ui.Textf(c, "%d", i+1).FontSize(13).FontFeatures("tnum").TextColor(p.faint)
+					}
+				})
+			}
 			if covers {
-				a.cover(c, tr.Album.PicURL, 96, 38, 6)
+				size := float32(38)
+				if phone {
+					size = 43
+				}
+				a.cover(c, tr.Album.PicURL, 96, size, 6).Shrink(0)
 			}
 			ui.Column(c).Grow(3).Basis(0).MinWidth(0).Gap(3).Children(func() {
 				name := p.text
 				if playing {
-					name = p.accent
+					name = a.selectedText()
 				}
 				spans := []ui.Span{{Text: tr.Name, Weight: 500, Color: name}}
 				if len(tr.Alias) > 0 {
@@ -503,9 +547,9 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 					}
 				})
 			}
-			// A liked song's heart shows; the others' as the pointer is on them.
+			// Keep hearts directly available on phones without requiring a touch first.
 			ui.Box(c).Size(32, 32).Center().Children(func() {
-				if a.liked[tr.ID] || hovered {
+				if phone || a.liked[tr.ID] || hovered {
 					a.likeButton(c.Key("like"), tr, 15, p.muted)
 				}
 			})
@@ -514,7 +558,10 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 		if row.Clicked() && a.canPlay(tr) {
 			a.pl.PlayQueueTrack(tracks, i)
 		}
-	}).Grow(1).Padding(top+pageGap, a.pageInset(), bottom+32, a.pageInset()).ScrollbarInsets(top, 0, bottom, 0)
+	}).Grow(1).Padding(top+gap, inset, bottom+32, inset).ScrollbarInsets(top, 0, bottom, 0)
+	if phone {
+		list.TrackScroll(&a.pageScroll)
+	}
 }
 
 // nowPlayingBars dance in the row of the track playing.

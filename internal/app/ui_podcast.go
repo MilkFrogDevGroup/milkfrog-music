@@ -314,9 +314,9 @@ func (a *app) programRow(c *ui.Context, d *podcastData, i int, cur *netease.Trac
 		if playing {
 			a.nowPlayingBars(c)
 		}
-		// A liked episode's heart shows; the others' as the pointer is on them.
+		// Keep hearts directly available on phones without requiring a touch first.
 		ui.Box(c).Size(32, 32).Center().Children(func() {
-			if a.likedPrograms[pr.ID] || row.Hovered() {
+			if phone || a.likedPrograms[pr.ID] || row.Hovered() {
 				tr := pr.Track(d.podcast)
 				a.likeButton(c.Key("like"), &tr, 15, p.muted)
 			}

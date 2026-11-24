@@ -47,6 +47,8 @@ type settings struct {
 	ToolDir string `json:"toolDir,omitempty"`
 	// Appearance is light, dark, or system to follow the system.
 	Appearance string `json:"appearance"`
+	// MobileTheme changes phone styling independently of light/dark appearance.
+	MobileTheme string `json:"mobileTheme,omitempty"`
 	// FontFamily replaces the font in every app window; empty follows the system.
 	FontFamily string `json:"fontFamily,omitempty"`
 	// Smoke makes the progress bars comets trailing smoke as music plays,

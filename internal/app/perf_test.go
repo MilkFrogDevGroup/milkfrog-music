@@ -179,3 +179,126 @@ func TestIslandPausedFrameBudget(t *testing.T) {
 		t.Fatal("resume reopened a disabled island")
 	}
 }
+
+// The idle milk phone controls must not introduce a continuous animation frame loop.
+func TestMilkPhoneIdleFrameBudget(t *testing.T) {
+	asPhone(t)
+	for _, theme := range []string{"milk", "system"} {
+		t.Run(theme, func(t *testing.T) {
+			a := phoneApp()
+			a.settings.MobileTheme = theme
+			tt := phoneFrame(a)
+			tt.Frame()
+			tt.Advance(2 * time.Second)
+			tt.Frame()
+			frames := 0
+			for range 60 {
+				tt.Advance(time.Second / 60)
+				if tt.FramePending() {
+					frames++
+					tt.Frame()
+				}
+			}
+			if frames > 3 {
+				t.Fatalf("idle phone requested %d animation frames in one second", frames)
+			}
+
+		})
+	}
+}
+
+// An open queue must not keep painting moving lyrics and ambient light under the dimmed sheet.
+func TestMilkQueueCoveredFrameBudget(t *testing.T) {
+	asPhone(t)
+	a := phoneApp()
+	a.nowPlaying = true
+	a.pl.Hold(time.Second)
+	a.pl.SetLyrics([]lyrics.Line{{
+		At: 0, End: 30 * time.Second, Text: "Long sustained note", Timed: true,
+		Words: []lyrics.Word{{Start: 0, End: 30 * time.Second, Text: "Long sustained note"}},
+	}})
+	tt := phoneFrame(a)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tapLabel(t, tt, "查看歌词")
+	tapLabel(t, tt, "打开播放队列")
+	tt.Advance(2 * time.Second)
+	tt.Frame()
+	for range 60 {
+		// Advance settles due work; sample the next request, not timer jobs.
+		tt.Advance(time.Second / 60)
+		if tt.FramePending() {
+			t.Fatal("covered playback page still asks for a frame")
+		}
+	}
+	if !a.queueSheet || a.pl.Position() != time.Second {
+		t.Fatal("opening the queue changed transport")
+	}
+}
+
+// A warmed but offscreen player must not run lyric-follow or decorative frame loops.
+func TestMilkOffscreenPlayerFrameBudget(t *testing.T) {
+	asPhone(t)
+	for _, theme := range []string{"milk", "system"} {
+		t.Run(theme, func(t *testing.T) {
+			a := phoneApp()
+			a.settings.MobileTheme = theme
+			tt := phoneFrame(a)
+			a.nowPlaying = true
+			tt.Frame()
+			tt.Advance(time.Second)
+			tt.Frame()
+			tapLabel(t, tt, "查看歌词")
+			tt.Advance(time.Second)
+			if !a.milkNow.lyrics {
+				t.Fatalf("lyrics tap did not switch: now=%v npOpen=%v", a.nowPlaying, a.npOpen)
+			}
+			tapLabel(t, tt, "关闭歌词")
+			tt.Advance(2 * time.Second)
+			tt.Frame()
+			if a.nowPlaying {
+				t.Fatal("player did not close")
+			}
+			for range 120 {
+				tt.Advance(time.Second / 60)
+				if tt.FramePending() {
+					t.Fatal("offscreen player kept requesting frames")
+				}
+			}
+			// The retained layer must become interactive again after leaving the viewport.
+			a.nowPlaying = true
+			tt.Frame()
+			tt.Advance(time.Second)
+			tt.Frame()
+			tapLabel(t, tt, "切换到歌词")
+			if !a.milkNow.lyrics {
+				t.Fatal("reopened player no longer accepts input")
+			}
+
+		})
+	}
+}
+
+// Freezing the glow used to remount the unkeyed content and rebuild a tab slide on every animation frame.
+func TestMilkTabSlideFrameBudget(t *testing.T) {
+	asPhone(t)
+	a := phoneApp()
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		a.milkNowPlaying(c, true, true)
+	}, 414, 896)
+	tt.Advance(time.Second)
+	if err := tt.Click("切换到歌词"); err != nil {
+		t.Fatal(err)
+	}
+	builds = 0
+	tt.Advance(180 * time.Millisecond)
+	if builds > 2 {
+		t.Fatalf("tab slide rebuilt its pages %d times in 180ms", builds)
+	}
+	tt.Advance(time.Second)
+	if a.milkNow.tabSliding || !a.milkNow.glow.moving {
+		t.Fatal("settled tab did not resume playback effects")
+	}
+}

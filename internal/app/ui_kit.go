@@ -185,10 +185,14 @@ func artIn(el ui.Element, bmp *ui.Bitmap) float32 {
 // artImage fills its parent with bmp, its corners rounded by radius, as
 // far faded in as in.
 func artImage(c *ui.Context, bmp *ui.Bitmap, radius, in float32) {
+	artImageCorners(c, bmp, in, radius)
+}
+
+func artImageCorners(c *ui.Context, bmp *ui.Bitmap, in float32, radius ...float32) {
 	if bmp == nil || in <= 0 {
 		return
 	}
-	img := ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Cover).Radius(radius)
+	img := ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Cover).Radius(radius...)
 	if in < 1 {
 		img.Opacity(in)
 	}

@@ -65,6 +65,15 @@ func (a *app) searchFor(r route) {
 
 // loadSearch loads the first page of a search, unless it has, or again.
 func (a *app) loadSearch(r route, again bool) {
+	if r.query == "" {
+		return
+	}
+	if r.kind == 0 {
+		for _, k := range searchKinds[:searchOverviewCount] {
+			a.loadSearch(route{page: pageSearch, query: r.query, kind: k.kind}, again)
+		}
+		return
+	}
 	if a.searches[r] != nil && !again {
 		return
 	}

@@ -1,0 +1,11 @@
+{
+  "mobile": {
+    "id": "milkfrogeMedia",
+    "android": {
+      "sources": ["android/*.kt"],
+      "class": "MilkfrogeMediaPlugin",
+      "permissions": ["FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "POST_NOTIFICATIONS", "WAKE_LOCK"],
+      "application": ["<service android:name=\"dev.mygo.MilkfrogePlaybackService\" android:exported=\"false\" android:stopWithTask=\"false\" android:foregroundServiceType=\"mediaPlayback\" />"]
+    }
+  }
+}

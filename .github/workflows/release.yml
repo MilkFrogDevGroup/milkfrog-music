@@ -111,7 +111,7 @@ jobs:
         env:
           MYGO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.MYGO_ANDROID_KEYSTORE_PASSWORD }}
           MYGO_ANDROID_KEY_PASSWORD: ${{ secrets.MYGO_ANDROID_KEY_PASSWORD }}
-        run: go tool mygo build -platform "${{ matrix.platform }}"
+        run: scripts/android.sh build -platform "${{ matrix.platform }}"
       - name: Upload the app to the release
         if: startsWith(matrix.platform, 'android')
         env:

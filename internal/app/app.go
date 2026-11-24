@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mobile"
 
+	"rookie-music/internal/androidmedia"
 	"rookie-music/internal/lyricsource"
 	"rookie-music/internal/netease"
 	"rookie-music/internal/player"
@@ -32,6 +33,7 @@ const (
 	// desktop and the tabs along the foot of a phone.
 	pageMine
 	pageSettings
+	pagePhoneRadio
 )
 
 type route struct {
@@ -46,6 +48,7 @@ type route struct {
 // app is the state both windows show. Everything in it is read and changed
 // on the main thread: by the views, and by goroutines through post.
 type app struct {
+	androidMedia   *androidmedia.Session
 	win            *mygo.Window
 	notch          *notch
 	tray           *mygo.Tray // the icon in the menu bar or notification area, while it shows
@@ -151,13 +154,17 @@ type app struct {
 	sig                   playerSig
 	quitting              bool
 
-	tab           int              // the tab of the phone chosen
-	phoneSearch   bool             // the bar along the top of the phone searches
-	phoneFocus    bool             // its field comes up focused, its keyboard with it
-	npDrag        ui.Point         // how far a swipe pulls Now Playing down
-	npPage        mobile.PageState // on a phone, the cover or the lyrics
-	queueSheet    bool             // the queue, up over Now Playing on a phone
-	commentsSheet bool             // the comments, up over it too
+	collectionExpanded bool             // the current collection description; reset on navigation
+	tab                int              // the tab of the phone chosen
+	phoneSearch        bool             // the bar along the top of the phone searches
+	phoneSearchDue     time.Time        // debounce for the mobile search field
+	phoneFocus         bool             // its field comes up focused, its keyboard with it
+	npDrag             ui.Point         // how far a swipe pulls Now Playing down
+	npPage             mobile.PageState // original phone layout: cover or lyrics
+	milkNow            milkNowState
+	miniQueueSheet     bool // the queue over the phone browser
+	queueSheet         bool // the queue, up over Now Playing on a phone
+	commentsSheet      bool // the comments, up over it too
 
 	settings    settings
 	settingsWin *mygo.Window
@@ -246,6 +253,7 @@ func Run() error {
 		// made, and the view asks the player what plays.
 		a.art = newArtCache(a.post)
 		a.pl = player.New(a.post)
+		a.configureAndroidMedia()
 		a.configureLyricSources()
 		a.pl.Quality = func() string { return a.settings.Quality }
 		a.pl.Normalize = func() bool { return a.settings.Normalize }
@@ -318,6 +326,9 @@ func Run() error {
 	})
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
+		if a.androidMedia != nil {
+			a.androidMedia.Close()
+		}
 		a.cancelSourceToolsInstall()
 		if a.notch != nil && a.notch.unwatch != nil {
 			a.notch.unwatch()

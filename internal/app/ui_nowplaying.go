@@ -19,22 +19,47 @@ var npSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 450 * time.Millis
 // npSettle is how long Now Playing takes to come or go, its spring at rest.
 const npSettle = 600 * time.Millisecond
 
+const (
+	milkNPOpen  = 330 * time.Millisecond
+	milkNPClose = 270 * time.Millisecond
+)
+
+var (
+	milkNPIn  = ui.Animation{Duration: milkNPOpen, Ease: ui.CubicBezier(.25, .05, .22, 1)}
+	milkNPOut = ui.Animation{Duration: milkNPClose, Ease: ui.CubicBezier(.42, 0, .77, .70)}
+)
+
+func (a *app) milkNowLayout() bool {
+	return phone && a.pl.Current() != nil && a.pl.Current().ProgramID == 0
+}
+
 // npState tracks Now Playing opening and closing, and reports whether it is
 // open and whether it has come to rest, open or closed. Call it once a
 // build, before the window's content.
 func (a *app) npState(c *ui.Context) (open, settled bool) {
 	open = a.nowPlaying && a.pl.Current() != nil
 	now := c.Now()
+	settle := npSettle
+	if a.milkNowLayout() {
+		settle = milkNPClose
+		if open {
+			settle = milkNPOpen
+		}
+		if c.Preferences().ReduceMotion {
+			settle = 0
+		}
+	}
 	if open != a.npOpen {
 		a.npOpen, a.npChangedAt = open, now
 		// A phone opens on the cover and the lyrics under it.
 		if open && phone {
 			a.npPage.Page, a.npPane = 0, paneQueue
 			a.queueSheet, a.commentsSheet = false, false
+			a.milkNow.open()
 		}
 		// A build once it is at rest: to stop painting what it covers, or
 		// itself once gone.
-		c.After(npSettle)
+		c.After(settle)
 		// The window buttons light over its dark backdrop, and as the
 		// theme over the pages (Windows).
 		if a.win != nil {
@@ -45,7 +70,7 @@ func (a *app) npState(c *ui.Context) (open, settled bool) {
 			a.win.SetWindowButtonsTheme(buttons)
 		}
 	}
-	return open, now.Sub(a.npChangedAt) >= npSettle
+	return open, now.Sub(a.npChangedAt) >= settle
 }
 
 // nowPlayingLayer holds Now Playing over the whole window, rising into
@@ -73,27 +98,50 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 // holds it.
 func (a *app) nowPlayingLayerIn(c *ui.Context, open, settled bool) {
 	layer := ui.Box(c.Key("now-playing-layer")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
-	pose := ui.Pose{Y: 60, Fade: 1}
+	pose, motion := ui.Pose{Y: 60, Fade: 1}, npSpring
+	milk := a.milkNowLayout()
+	if milk {
+		// Fade the whole cached page, not just its decorations. Both the cover
+		// and lyrics share this layer and the page underneath stays visible.
+		_, h := c.Size()
+		pose = ui.Pose{Y: h, Fade: 1}
+		motion = milkNPOut
+		if open {
+			motion = milkNPIn
+		}
+	}
 	if open {
 		pose = ui.Pose{}
 	}
-	layer.AnimatePose(pose, npSpring)
+	layer.AnimatePose(pose, motion)
 	if !open {
+		a.milkNow.glow.tick(c.Now(), false)
 		// A phone that swiped it away starts fresh next time.
 		a.npDrag = ui.Point{}
 	}
-	if !open && settled || a.pl.Current() == nil {
+	if (!open && settled && !milk) || a.pl.Current() == nil {
 		// Closed: nothing to paint or click.
 		layer.Invisible()
 		a.queueAt, a.wallState.track = -1, 0
 		return
 	}
+	if milk && !settled {
+		layer.Cache() // Composite a single cached texture while the page slides and fades.
+	}
+	if milk && !open && settled {
+		layer.Invisible() // Retain layout/identity offscreen, with no input or animation.
+	}
 	if !open {
+		layer.IgnoreInput(true).AccessHidden(true)
 		// On its way out, the window under it takes the clicks.
 		layer.PassThrough()
 	}
 	layer.Children(func() {
 		if phone {
+			if milk {
+				a.milkNowPlaying(c, open, settled)
+				return
+			}
 			a.phoneNowPlaying(c)
 			return
 		}
