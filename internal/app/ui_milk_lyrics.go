@@ -328,7 +328,10 @@ func (a *app) milkProgress(c *ui.Context, moving bool) {
 		p.Fill(track, white.Alpha(.95), 1.5)
 		p.Fill(ui.Rect{X: track.X + track.W - 3.5, Y: track.Y - 2, W: 7, H: 7}, white, 3.5)
 		if moving && !st.held && dur > 0 {
-			p.After(max(time.Second/60, time.Duration(dur/float64(max(r.W, 1))*float64(time.Second))))
+			// Subpixel movement should stay smooth even for long songs. This
+			// only repaints the bar; it neither rebuilds the page nor drives
+			// the independent mini-player rotation.
+			p.AnimationFrameRate(60)
 		}
 	})
 }

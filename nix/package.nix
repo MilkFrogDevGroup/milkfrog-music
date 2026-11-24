@@ -100,10 +100,10 @@ in
     ];
 
     postInstall = ''
-      # The module's name, which buildGoModule names the binary after, is
-      # the package's name too: no renaming needed.
+      # Go keeps the module name for imports; installed binaries use the app slug.
+      mv $out/bin/rookie-music $out/bin/${pname}
       test -x $out/bin/${pname}
-      install -Dm644 ${source}/resources/icon.png \
+      install -Dm644 ${source}/resources/milkfrog.png \
         $out/share/icons/hicolor/1024x1024/apps/${pname}.png
     '';
 
@@ -121,7 +121,7 @@ in
 
     meta = {
       description = "Third-party NetEase Cloud Music desktop client built with MyGo";
-      homepage = "https://github.com/Beriholic/mygo-cloudmusic";
+      homepage = "https://github.com/Beriholic/rookie-music";
       license = lib.licenses.agpl3Only;
       mainProgram = pname;
       platforms = [

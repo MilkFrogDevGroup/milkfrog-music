@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image"
 	"testing"
 	"time"
 
@@ -180,12 +181,15 @@ func TestIslandPausedFrameBudget(t *testing.T) {
 	}
 }
 
-// The idle milk phone controls must not introduce a continuous animation frame loop.
+// Paused phone controls must not run the mini-player animation or other frame loops.
 func TestMilkPhoneIdleFrameBudget(t *testing.T) {
 	asPhone(t)
 	for _, theme := range []string{"milk", "system"} {
 		t.Run(theme, func(t *testing.T) {
 			a := phoneApp()
+			track := *a.pl.Current()
+			a.pl = newTestApp().pl
+			a.pl.Cue([]netease.Track{track})
 			a.settings.MobileTheme = theme
 			tt := phoneFrame(a)
 			tt.Frame()
@@ -259,6 +263,11 @@ func TestMilkOffscreenPlayerFrameBudget(t *testing.T) {
 			if a.nowPlaying {
 				t.Fatal("player did not close")
 			}
+			// The playing mini cover intentionally animates; hide it with the keyboard
+			// so this budget isolates work from the retained full-screen player.
+			tt.SetInsets(0, 0, 220, 0)
+			tt.Frame()
+			tt.Advance(time.Second)
 			for range 120 {
 				tt.Advance(time.Second / 60)
 				if tt.FramePending() {
@@ -266,6 +275,7 @@ func TestMilkOffscreenPlayerFrameBudget(t *testing.T) {
 				}
 			}
 			// The retained layer must become interactive again after leaving the viewport.
+			tt.SetInsets(0, 0, 0, 0)
 			a.nowPlaying = true
 			tt.Frame()
 			tt.Advance(time.Second)
@@ -300,5 +310,122 @@ func TestMilkTabSlideFrameBudget(t *testing.T) {
 	tt.Advance(time.Second)
 	if a.milkNow.tabSliding || !a.milkNow.glow.moving {
 		t.Fatal("settled tab did not resume playback effects")
+	}
+}
+
+// A mini-player loop repaints without rebuilding, and inactive, paused or hidden covers stop requesting frames.
+func TestMilkMiniFrameBudget(t *testing.T) {
+	asPhone(t)
+	a := milkPhoneArtwork()
+	visible, builds := true, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		a.tickMilkMini(c, visible)
+		if visible {
+			a.milkMiniCover(c, a.pl.Current().Album.PicURL)
+		}
+	}, 100, 100)
+	tt.Frame()
+	tt.Advance(2 * time.Second)
+	if !a.milkMini.clock.moving || a.milkMini.clock.at(tt.Now()) <= 0 {
+		t.Fatal("playing mini cover did not animate")
+	}
+	builds = 0
+	tt.Advance(time.Second)
+	if builds > 2 {
+		t.Fatalf("mini cover rebuilt %d times per second instead of repainting", builds)
+	}
+	for _, mode := range []string{"hidden", "reduced-motion", "inactive", "keyboard", "paused"} {
+		visible = true
+		tt.SetPreferences(ui.Preferences{})
+		tt.SetWindowActive(true)
+		tt.SetInsets(0, 0, 0, 0)
+		switch mode {
+		case "hidden":
+			visible = false
+		case "reduced-motion":
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+		case "inactive":
+			tt.SetWindowActive(false)
+		case "keyboard":
+			tt.SetInsets(0, 0, 220, 0)
+		case "paused":
+			track := *a.pl.Current()
+			a.pl = newTestApp().pl
+			a.pl.Cue([]netease.Track{track})
+		}
+		tt.Frame()
+		if a.milkMini.clock.moving {
+			t.Fatalf("%s cover kept animating", mode)
+		}
+		tt.Advance(time.Second)
+		frozen := a.milkMini.clock.at(tt.Now())
+		builds = 0
+		tt.Advance(time.Second)
+		if builds != 0 || tt.FramePending() || a.milkMini.clock.at(tt.Now()) != frozen {
+			t.Fatalf("%s mini cover still asks for work: builds=%d", mode, builds)
+		}
+	}
+}
+
+// The rotating disc used to freeze between view rebuilds because only its sibling particles requested repainting.
+func TestMilkMiniDiscFrameBudget(t *testing.T) {
+	a := newTestApp()
+	art := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 42, 42)))
+	moving, builds := true, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		a.milkMini.clock.tick(c.Now(), moving)
+		a.milkMiniDisc(c, art, a.pal)
+	}, 60, 60)
+	tt.Advance(time.Second) // Let the artwork's entrance fade settle.
+	builds = 0
+	for range 12 {
+		tt.Advance(time.Second / 60)
+		if !tt.FramePending() {
+			t.Fatal("disc stopped requesting its own animation frames without particles")
+		}
+	}
+	if builds != 0 {
+		t.Fatalf("rotation rebuilt the view %d times instead of repainting", builds)
+	}
+	moving = false
+	tt.Frame()
+	tt.Advance(time.Second)
+	builds = 0
+	tt.Advance(time.Second)
+	if tt.FramePending() || builds != 0 {
+		t.Fatal("paused disc kept requesting frames")
+	}
+}
+
+// Long tracks used to repaint progress only after a whole pixel, causing visibly stepped movement.
+func TestMilkProgressFrameBudget(t *testing.T) {
+	a := newTestApp()
+	a.pl.Cue([]netease.Track{{ID: 7, Duration: 600000}})
+	a.pl.Hold(42 * time.Second)
+	moving, builds := true, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		a.milkProgress(c, moving)
+	}, 300, 40)
+	tt.Advance(time.Second)
+	builds = 0
+	for range 12 {
+		tt.Advance(time.Second / 60)
+		if !tt.FramePending() {
+			t.Fatal("playing progress waits for a whole pixel instead of animating smoothly")
+		}
+	}
+	if builds != 0 {
+		t.Fatalf("progress rebuilt the view %d times instead of repainting", builds)
+	}
+	moving = false
+	tt.Frame()
+	tt.Advance(time.Second)
+	builds = 0
+	tt.Advance(time.Second)
+	if tt.FramePending() || builds != 0 {
+		t.Fatal("inactive progress kept requesting frames")
 	}
 }

@@ -135,7 +135,8 @@ jobs:
             echo "wanted an APK, found ${app[*]:-none}" >&2
             exit 1
           }
-          named="rookie-music-$version-$APK.apk"
+          slug=$(jq -r .slug mygo.json)
+          named="$slug-$version-$APK.apk"
           cp "${app[0]}" "$named"
           gh release upload --clobber "$GITHUB_REF_NAME" "$named"
       # The Linux build already has both architectures' binaries,

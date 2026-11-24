@@ -6,6 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
+
+	"rookie-music/resources"
 )
 
 const Width = 800
@@ -49,7 +51,7 @@ func NewRendererWithFamily(lines []Line, family string) *Renderer {
 	if family == "" {
 		family = Family()
 	}
-	r := &Renderer{Idle: "间奏 · 等待下一句", family: family, gradient: lyricGradient.NewValues(), sprites: particleAtlas(), glowSprites: glowAtlas(), halo: particleHalo()}
+	r := &Renderer{Idle: "间奏 · 等待下一句", family: family, gradient: lyricGradient.NewValues(), sprites: particleAtlas(), glowSprites: resources.GlowAtlas(), halo: particleHalo()}
 	r.SetArtwork(nil, ui.RGB(205, 212, 222))
 	for _, l := range lines {
 		font := ui.Font{Family: family, Size: 23, Weight: 400}

@@ -12,8 +12,8 @@
 # quit first.
 set -euo pipefail
 
-name="Rookie Music"
-id="dev.beriholic.rookiemusic"
+name="MilkFrog Music"
+id="com.rookie.music"
 release=0 keep_login=0 songs=0
 for arg in "$@"; do
 	case "$arg" in
@@ -43,7 +43,7 @@ data="$HOME/Library/Application Support/$name"
 cache="$HOME/Library/Caches/$name"
 # Until the app first opens under its name, it still keeps them under an
 # old one, newest first: clear the one that is there.
-for old in "MyGo 云音乐" "网易云音乐"; do
+for old in "Rookie Music" "MyGo 云音乐" "网易云音乐"; do
 	old_data="$HOME/Library/Application Support/$old"
 	if [[ ! -d $data ]] && [[ -d $old_data ]]; then
 		data="$old_data"

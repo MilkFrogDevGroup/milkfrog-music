@@ -1,4 +1,4 @@
-# Rookie Music
+# 奶蛙音乐 · MilkFrog Music
 
 用 Go 和 [MyGo](https://github.com/egoist/mygo) 写的第三方网易云音乐桌面客户端，原生界面，无 WebView。前身是「MyGo 云音乐」。
 
@@ -59,25 +59,25 @@ scripts/android.sh build -platform android/arm64  # 打包到 build/android/
 ```
 
 `-platform android` 会把三个 ABI 的 Go 库一起打进一个 63 MB 的包；手机用 `android/arm64`（`arm64-v8a`）或
-`android/arm`（`armeabi-v7a`）各出一个 20 MB 左右的包。Release 里两种都给：`rookie-music-<版本>-arm64-v8a.apk`、
-`rookie-music-<版本>-armeabi-v7a.apk`，加一个交给 Play 按 ABI 拆分的 `.aab`。
+`android/arm`（`armeabi-v7a`）各出一个 20 MB 左右的包。Release 里两种都给：`milkfrog-music-<版本>-arm64-v8a.apk`、
+`milkfrog-music-<版本>-armeabi-v7a.apk`，加一个交给 Play 按 ABI 拆分的 `.aab`。
 
 也可以自己 `export JAVA_HOME`（`nix build nixpkgs#jdk17 --no-link --print-out-paths`）后再用 `go tool mygo`。
 
-发到 Google Play 的包是 `build/android/rookie-music-<版本>.aab`，直接侧载的是同目录的 `.apk`；两个都用
+发到 Google Play 的包是 `build/android/milkfrog-music-<版本>.aab`，直接侧载的是同目录的 `.apk`；两个都用
 `android/rookie.keystore` 里的上传密钥签名，口令在 `android/keystore.env`（`scripts/android.sh` 会读它）。
 密钥和口令都不进仓库：CI 里密钥来自 `ANDROID_KEYSTORE`（base64），口令来自
 `MYGO_ANDROID_KEYSTORE_PASSWORD` 与 `MYGO_ANDROID_KEY_PASSWORD` 两个 secret。
 
 包名是 `com.rookie.music`，来自 `mygo.json` 的 `identifier`；这个字段也是 macOS/Windows/Linux 的 bundle id，
-换掉它等于换一个应用身份。
+换掉它等于换一个应用身份。显示名称固定为 `MilkFrog Music`（奶蛙音乐），安装包文件名前缀为 `milkfrog-music`；重命名不会更换应用身份，旧版本的登录、设置和缓存会继续保留。
 
 ## Linux 安装包
 
 Release 里除了 Debian/Ubuntu 的 `.deb`，还有 Arch Linux 的 pacman 包：
 
 ```bash
-sudo pacman -U ./rookie-music-<版本>-1-x86_64.pkg.tar.zst
+sudo pacman -U ./milkfrog-music-<版本>-1-x86_64.pkg.tar.zst
 ```
 
 Arch Linux ARM 用 `...-aarch64.pkg.tar.zst`。包依赖 GTK3、libsecret、PulseAudio/ALSA 等；`yt-dlp` 与 `ffmpeg` 是可选依赖。
@@ -90,7 +90,7 @@ Arch Linux ARM 用 `...-aarch64.pkg.tar.zst`。包依赖 GTK3、libsecret、Puls
 # /etc/nixos/flake.nix
 inputs.rookie-music.url = "path:/path/to/rookie-music";
 # 或者从私有远端取：
-# inputs.rookie-music.url = "git+ssh://git@github.com/Beriholic/mygo-cloudmusic";
+# inputs.rookie-music.url = "git+ssh://git@github.com/Beriholic/rookie-music";
 inputs.rookie-music.inputs.nixpkgs.follows = "nixpkgs";
 ```
 
@@ -104,7 +104,7 @@ programs.rookie-music.enable = true;
 然后照常 `sudo nixos-rebuild switch --flake .#主机名`。使用 SSH 输入时，root 也要能访问密钥；可以 `sudo --preserve-env=SSH_AUTH_SOCK nixos-rebuild ...`。用 `github:` 输入则可以把 gh 的 token 传给 Nix（token 会出现在进程参数里，注意别写进 shell 历史）：
 
 ```bash
-nix flake metadata github:Beriholic/mygo-cloudmusic \
+nix flake metadata github:Beriholic/rookie-music \
   --option access-tokens "github.com=$(gh auth token)"
 sudo nixos-rebuild switch --flake .#主机名 \
   --option access-tokens "github.com=$(gh auth token)"
@@ -125,7 +125,7 @@ nix run path:/path/to/rookie-music
 
 ```bash
 nix build
-./result/bin/rookie-music
+./result/bin/milkfrog-music
 nix develop
 ```
 

@@ -1,15 +1,15 @@
 {
-  "name": "Rookie Music",
+  "name": "MilkFrog Music",
   "identifier": "com.rookie.music",
-  "slug": "rookie-music",
+  "slug": "milkfrog-music",
   "version": "0.2.1",
   "out": "build",
+  "icon": "resources/milkfrog.png",
   "updates": {
     "publicKey": "kUr76ZefJXOFFkWrWN4pbD2tKGsyi9kIAvh6w/kXWOU=",
-    "github": "Beriholic/mygo-cloudmusic"
+    "github": "Beriholic/rookie-music"
   },
   "macos": {
-    "icon": "icon/AppIcon.icon",
     "minimumSystemVersion": "13.0",
     "signingIdentity": "-"
   },
@@ -20,7 +20,11 @@
   },
   "linux": {
     "comment": "第三方网易云音乐桌面客户端",
-    "categories": ["AudioVideo", "Audio", "Player"],
+    "categories": [
+      "AudioVideo",
+      "Audio",
+      "Player"
+    ],
     "webview": false
   }
 }

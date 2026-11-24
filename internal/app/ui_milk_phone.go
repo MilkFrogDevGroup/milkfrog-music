@@ -111,7 +111,7 @@ func (a *app) milkMiniPlayer(c *ui.Context, right, bottom, left float32) {
 					sub = pl.Err()
 				}
 			}
-			a.cover(c, cover, 120, 42, 17).Shrink(0)
+			a.milkMiniCover(c.Key("disc"), cover)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 				ui.Text(c, title).FontSize(12).FontWeight(650).SingleLine()
 				if sub != "" {

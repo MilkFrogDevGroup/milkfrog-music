@@ -112,14 +112,14 @@ func (in toolInstaller) install(ctx context.Context, root string, tools ToolPath
 		return nil
 	}
 	if strings.TrimSpace(root) == "" {
-		return errors.New("未配置 Rookie Music 工具目录")
+		return errors.New("未配置 MilkFrog Music 工具目录")
 	}
 	root, err := filepath.Abs(root)
 	if err != nil {
 		return err
 	}
 	if err = os.MkdirAll(root, 0700); err != nil {
-		return errors.New("无法创建 Rookie Music 工具目录")
+		return errors.New("无法创建 MilkFrog Music 工具目录")
 	}
 	stage, err := os.MkdirTemp(root, ".pending-")
 	if err != nil {
@@ -217,7 +217,7 @@ func (in toolInstaller) get(ctx context.Context, target string) (*http.Response,
 	if err != nil || !trustedToolURL(req.URL) {
 		return nil, errors.New("下载地址不受信任")
 	}
-	req.Header.Set("User-Agent", "Rookie-Music-Tool-Installer")
+	req.Header.Set("User-Agent", "MilkFrog-Music-Tool-Installer")
 	if req.URL.Hostname() == "api.github.com" {
 		req.Header.Set("Accept", "application/vnd.github+json")
 	}

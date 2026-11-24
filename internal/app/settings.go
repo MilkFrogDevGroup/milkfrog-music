@@ -110,7 +110,7 @@ func settingsPath() (string, error) {
 // oldNames are what the app was called before it took its bundle's name, and
 // kept its data under: its name before the rename, then the name it had
 // before that.
-var oldNames = []string{"MyGo 云音乐", "网易云音乐"}
+var oldNames = []string{"Rookie Music", "MyGo 云音乐", "网易云音乐"}
 
 // moveOldData moves the user data and the song cache kept under an old name
 // to the directories of the app's name, unless those hold something

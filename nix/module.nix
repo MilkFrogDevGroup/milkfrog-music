@@ -8,13 +8,13 @@
   system = pkgs.stdenv.hostPlatform.system;
 in {
   options.programs.rookie-music = {
-    enable = lib.mkEnableOption "the Rookie Music desktop client";
+    enable = lib.mkEnableOption "the MilkFrog Music desktop client";
 
     package = lib.mkOption {
       type = lib.types.package;
       default = self.packages.${system}.default;
       defaultText = lib.literalExpression "inputs.rookie-music.packages.${system}.default";
-      description = "The Rookie Music package to install.";
+      description = "The MilkFrog Music package to install.";
     };
 
     enableKeyring = lib.mkOption {

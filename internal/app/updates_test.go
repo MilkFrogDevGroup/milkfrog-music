@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"rookie-music/internal/netease"
@@ -93,7 +94,7 @@ func TestCheckForUpdatesFromSettings(t *testing.T) {
 // name, which Path made empty, but not over data kept there already.
 func TestMoveOldData(t *testing.T) {
 	root := t.TempDir()
-	old, dir := filepath.Join(root, oldNames[0]), filepath.Join(root, "Rookie Music")
+	old, dir := filepath.Join(root, oldNames[0]), filepath.Join(root, "MilkFrog Music")
 	os.MkdirAll(old, 0o700)
 	os.WriteFile(filepath.Join(old, "settings.json"), []byte("old"), 0o600)
 	os.MkdirAll(dir, 0o700)
@@ -107,5 +108,49 @@ func TestMoveOldData(t *testing.T) {
 	moveDir(old, dir)
 	if b, _ := os.ReadFile(filepath.Join(dir, "settings.json")); string(b) != "old" {
 		t.Fatalf("settings %q, moved over what was there", b)
+	}
+}
+
+// Renaming Rookie Music preserves settings and cached songs without replacing MilkFrog data.
+func TestMilkFrogDataMigration(t *testing.T) {
+	for _, path := range []mygo.PathName{mygo.PathUserData, mygo.PathCache} {
+		original, err := mygo.App.Path(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { mygo.App.SetPath(path, original) })
+		root := t.TempDir()
+		old := filepath.Join(root, "Rookie Music")
+		dest := filepath.Join(root, "MilkFrog Music")
+		for _, dir := range []string{old, dest} {
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(old, "saved"), []byte("existing data"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		mygo.App.SetPath(path, dest)
+	}
+	moveOldData()
+	for _, path := range []mygo.PathName{mygo.PathUserData, mygo.PathCache} {
+		dest, _ := mygo.App.Path(path)
+		if data, err := os.ReadFile(filepath.Join(dest, "saved")); err != nil || string(data) != "existing data" {
+			t.Fatalf("%s migration lost saved data: %q, %v", path, data, err)
+		}
+		old := filepath.Join(filepath.Dir(dest), "Rookie Music")
+		if err := os.MkdirAll(old, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(old, "saved"), []byte("stale data"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	moveOldData()
+	for _, path := range []mygo.PathName{mygo.PathUserData, mygo.PathCache} {
+		dest, _ := mygo.App.Path(path)
+		if data, err := os.ReadFile(filepath.Join(dest, "saved")); err != nil || string(data) != "existing data" {
+			t.Fatalf("%s migration overwrote current data: %q, %v", path, data, err)
+		}
 	}
 }

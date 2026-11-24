@@ -92,7 +92,7 @@ class MilkfrogePlaybackService : Service() {
                     }
                 }
             }.build()
-        session = MediaSession(this, "Milkfroge").apply {
+        session = MediaSession(this, applicationInfo.loadLabel(packageManager).toString()).apply {
             setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
             setPlaybackToLocal(attributes)
             setCallback(object : MediaSession.Callback() {
@@ -181,7 +181,8 @@ class MilkfrogePlaybackService : Service() {
             PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
         return Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_media_play).setContentTitle(state.optString("title"))
+            // Follow the packaged app icon; album art stays the current song's cover.
+            .setSmallIcon(applicationInfo.icon).setContentTitle(state.optString("title"))
             .setContentText(state.optString("artist")).setLargeIcon(artwork).setContentIntent(launch)
             .setCategory(Notification.CATEGORY_TRANSPORT).setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOnlyAlertOnce(true).setShowWhen(false).setOngoing(active)

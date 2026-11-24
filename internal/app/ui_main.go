@@ -32,6 +32,7 @@ func (a *app) view(c *ui.Context) {
 		// One screen: the page between the bar along the top and what plays
 		// and the tabs along the foot, with Now Playing over all of it.
 		npOpen, npSettled := a.npState(c)
+		a.tickMilkMini(c, !npOpen && !a.nowPlaying)
 		// The window's root paints the page's color, which the window keeps
 		// showing behind the system's bars, so that they are one with the
 		// page rather than the theme's own gray.

@@ -162,6 +162,7 @@ type app struct {
 	npDrag             ui.Point         // how far a swipe pulls Now Playing down
 	npPage             mobile.PageState // original phone layout: cover or lyrics
 	milkNow            milkNowState
+	milkMini           milkMiniState
 	miniQueueSheet     bool // the queue over the phone browser
 	queueSheet         bool // the queue, up over Now Playing on a phone
 	commentsSheet      bool // the comments, up over it too

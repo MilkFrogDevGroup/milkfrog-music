@@ -2,18 +2,16 @@ package island
 
 import (
 	"math"
-	"sync"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-)
 
-var glowAtlasOnce sync.Once
-var glowAtlasBitmap *ui.Bitmap
+	"rookie-music/resources"
+)
 
 const trailInterval = 42 * time.Millisecond
 const trailLimit = 24
-const trailFrameCount = 21
+const trailFrameCount = resources.GlowFrameCount
 
 type wordParticle struct {
 	line, word          int
@@ -50,13 +48,9 @@ func (s wordParticle) pose(now time.Time) (trailPose, bool) {
 	}
 	u := float32(age) / float32(s.life)
 	drift := u * (2 - u)
-	return trailPose{Line: s.line, Word: s.word, Frame: min(20, int(u*trailFrameCount)), Fraction: s.fraction, Lift: s.lift,
+	return trailPose{Line: s.line, Word: s.word, Frame: min(trailFrameCount-1, int(u*trailFrameCount)), Fraction: s.fraction, Lift: s.lift,
 		DX: s.dx * drift, DY: s.vy * drift, Size: s.size * (1 + .15*u), Angle: s.angle,
 		Alpha: .94 * ease(float32(age)/float32(30*time.Millisecond)) * (1 - u) * (1 - u)}, true
-}
-func trailFrame(u float32) ui.Rect {
-	f := min(trailFrameCount-1, int(clamp(u)*trailFrameCount))
-	return ui.Rect{X: float32(f % 7 * 128), Y: float32((4 + f/7) * 128), W: 128, H: 128}
 }
 func (m *Model) clearTrails() { m.trails = nil; m.trailAt = time.Time{}; m.wind = wordWind{} }
 func (m *Model) updateTrails(now, previous time.Time, pos time.Duration, next int) {
@@ -190,7 +184,7 @@ func (r *Renderer) drawTrails(p *ui.Painter, area ui.Rect, v Visual) {
 			// this pivot so outward diffusion is not recentered each frame.
 			dst := ui.Rect{X: x - s.Size*(58.55/128), Y: y - s.Size*(45.88/128), W: s.Size, H: s.Size}
 			p.Transform(ui.Rotation(s.Angle), x, y, func() {
-				p.ImageRegion(r.glowSprites, trailFrame(float32(s.Frame)/trailFrameCount), dst,
+				p.ImageRegion(r.glowSprites, resources.GlowFrame(float32(s.Frame)/trailFrameCount), dst,
 					ui.ImageOptions{Tint: r.particleTint.Alpha(s.Alpha * v.Alpha)})
 			})
 		}

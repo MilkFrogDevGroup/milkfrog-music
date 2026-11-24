@@ -1,10 +1,10 @@
 # Maintainer: Beriholic <hi@beriholic.cv>
-pkgname=rookie-music
+pkgname=@slug@
 pkgver=@pkgver@
 pkgrel=1
 pkgdesc='第三方网易云音乐桌面客户端'
 arch=('@arch@')
-url='https://github.com/Beriholic/mygo-cloudmusic'
+url='https://github.com/Beriholic/rookie-music'
 license=('AGPL-3.0-only')
 
 # MyGo loads these with purego at run time, so list every library the app
@@ -35,7 +35,7 @@ optdepends=(
   'yt-dlp: search YouTube for songs NetEase does not have'
 )
 
-source=('rookie-music' 'rookie-music.desktop' 'rookie-music.png' 'LICENSE')
+source=('@slug@' '@slug@.desktop' '@slug@.png' 'LICENSE')
 sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
 
 # `mygo build` already strips the binary. Stripping an aarch64 binary with
@@ -43,10 +43,10 @@ sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
 options=('!strip' '!debug')
 
 package() {
-  install -Dm755 "$srcdir/rookie-music" "$pkgdir/usr/bin/rookie-music"
-  install -Dm644 "$srcdir/rookie-music.desktop" \
-    "$pkgdir/usr/share/applications/rookie-music.desktop"
-  install -Dm644 "$srcdir/rookie-music.png" \
-    "$pkgdir/usr/share/icons/hicolor/1024x1024/apps/rookie-music.png"
+  install -Dm755 "$srcdir/@slug@" "$pkgdir/usr/bin/@slug@"
+  install -Dm644 "$srcdir/@slug@.desktop" \
+    "$pkgdir/usr/share/applications/@slug@.desktop"
+  install -Dm644 "$srcdir/@slug@.png" \
+    "$pkgdir/usr/share/icons/hicolor/1024x1024/apps/@slug@.png"
   install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

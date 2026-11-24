@@ -26,3 +26,12 @@ Only write a test for behaviour that can actually break. If the code under test 
 - Look at visuals instead of asserting on them. The `NM_FRAMES` tests save PNGs into that directory and skip when it isn't set. Check pixels only for coverage, such as whether a layer still covers the window.
 - Start each test with a one-sentence comment saying the behaviour it checks, in the style of the code.
 - Run `go test ./internal/...` before committing, and run a new UI test with `-count=5`. Fix or delete a flaky test; don't retry it.
+
+## Android delivery
+
+After finishing Android app changes, rebuild and install the updated APK on the
+connected acceptance device by default; do not stop at source changes or tests.
+Use an in-place install (`adb install -r`) to preserve app data, and confirm the
+new package is installed and launches. Never uninstall or clear app data to
+work around a signature mismatch without asking first. If no device is available
+or installation fails, report the blocker rather than claiming delivery.

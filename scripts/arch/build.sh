@@ -38,6 +38,13 @@ out=${out:-"$root/build/arch"}
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 
+if command -v jq >/dev/null 2>&1; then
+  slug=$(jq -r .slug "$root/mygo.json")
+else
+  slug=$(sed -n 's/^[[:space:]]*"slug"[[:space:]]*:[[:space:]]*"\([^" ]*\)".*/\1/p' "$root/mygo.json" | head -n 1)
+fi
+[[ "$slug" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "invalid package slug: $slug" >&2; exit 1; }
+
 version=${VERSION:-}
 if [ -z "$version" ]; then
   if command -v jq >/dev/null 2>&1; then
@@ -54,7 +61,7 @@ version=${version#v}
 # Arch pkgver may not contain hyphens.
 pkgver=${version//-/_}
 
-for file in rookie-music rookie-music.desktop rookie-music.png; do
+for file in "$slug" "$slug.desktop" "$slug.png"; do
   [ -f "$stage/$file" ] || {
     echo "missing $stage/$file" >&2
     exit 1
@@ -72,12 +79,12 @@ if [ "$(id -u)" -eq 0 ]; then
     "$0" "$stage" "$arch" "$out"
 fi
 
-work=$(mktemp -d "${TMPDIR:-/tmp}/rookie-arch.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-/tmp}/milkfrog-arch.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
-cp "$stage/rookie-music" "$stage/rookie-music.desktop" \
-  "$stage/rookie-music.png" "$root/LICENSE" "$work/"
-sed -e "s|@pkgver@|$pkgver|g" -e "s|@arch@|$arch|g" \
+cp "$stage/$slug" "$stage/$slug.desktop" \
+  "$stage/$slug.png" "$root/LICENSE" "$work/"
+sed -e "s|@slug@|$slug|g" -e "s|@pkgver@|$pkgver|g" -e "s|@arch@|$arch|g" \
   "$root/scripts/arch/PKGBUILD" >"$work/PKGBUILD"
 
 makepkg_args=(--nodeps --noconfirm --force --clean)

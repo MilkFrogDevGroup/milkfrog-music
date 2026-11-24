@@ -1,5 +1,5 @@
 {
-  description = "Nix flake for Rookie Music, a third-party NetEase Cloud Music client built with MyGo";
+  description = "Nix flake for MilkFrog Music, a third-party NetEase Cloud Music client built with MyGo";
 
   # This is a private repository. Fetch it from a local clone, over SSH, or
   # with a gh token (see the NixOS section of README.md).
@@ -22,7 +22,8 @@
         package = (pkgsFor system).callPackage ./nix/package.nix {};
       in {
         default = package;
-        rookie-music = package;
+        rookie-music = package; # Compatibility with existing flake consumers.
+        milkfrog-music = package;
       }
     );
 
@@ -30,7 +31,7 @@
       default = {
         type = "app";
         program = nixpkgs.lib.getExe self.packages.${system}.default;
-        meta.description = "Run Rookie Music";
+        meta.description = "Run MilkFrog Music";
       };
     });
 
