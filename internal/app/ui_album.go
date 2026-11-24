@@ -55,11 +55,11 @@ func (a *app) albumPage(c *ui.Context) {
 		a.trackSkeleton(c, s, false, func(c *ui.Context) { a.playlistHeaderSkeleton(c, s) })
 		return
 	}
-	a.trackRows(c, d.album.Songs, a.milkTheme(), func(c *ui.Context) { a.albumHeader(c, d.album) })
+	a.trackRows(c, d.album.Songs, phone, func(c *ui.Context) { a.albumHeader(c, d.album) })
 }
 
 func (a *app) albumHeader(c *ui.Context, al *netease.AlbumProfile) {
-	if a.milkTheme() {
+	if phone {
 		a.albumHeaderPhone(c, al)
 		return
 	}

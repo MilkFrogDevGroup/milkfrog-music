@@ -46,28 +46,7 @@ var phoneTabs = []phoneTab{
 
 // phoneView is the whole of a phone's window: Now Playing covers it all.
 func (a *app) phoneView(c *ui.Context) {
-	if a.milkTheme() {
-		a.milkPhoneView(c)
-		return
-	}
-	p := a.pal
-	// The root keeps what it holds clear of the system's bars and its
-	// keyboard, so the page has the room between them.
-	ui.Column(c).Fill().Background(p.bg).Children(func() {
-		a.phoneTop(c)
-		ui.Column(c).Grow(1).Children(func() {
-			if a.phoneSearch {
-				a.phoneSearchBody(c)
-				return
-			}
-			a.content(c)
-		})
-		// The keyboard takes the foot of the screen, and the bars with it.
-		if _, _, bottom, _ := c.SafeArea(); bottom < keyboardTakes {
-			a.phoneBar(c)
-			a.phoneTabsBar(c)
-		}
-	})
+	a.milkPhoneView(c)
 }
 
 // phoneTop is the bar along the top of the phone: where the page goes back
@@ -608,7 +587,7 @@ func (a *app) npSheets(c *ui.Context, tr *netease.Track) {
 	a.pal = paletteFor(&t)
 	defer func() { a.pal = saved }()
 	a.phoneQueueSheet(c, &a.queueSheet)
-	if a.milkTheme() && tr.ProgramID == 0 {
+	if phone && tr.ProgramID == 0 {
 		a.milkPlaylistSheet(c, bottom)
 	}
 	bg := a.pal.bg
@@ -639,6 +618,23 @@ type phoneQueueMotion struct {
 }
 
 func (a *app) phoneQueueSheet(c *ui.Context, open *bool) {
+	a.phonePlaybackSheet(c, open, "待播清单", .5, a.pal.bg, func() {
+		ui.Column(c).Fill().Children(func() {
+			ui.Row(c).Height(52).AlignItems(ui.Center).Padding(0, 20).Children(func() {
+				ui.Text(c, "待播清单").FontSize(17).FontWeight(700)
+				ui.Spacer(c)
+				if b := iconButton(c.Key("queue-close"), iconX, 18, a.pal.muted, "关闭"); b.Clicked() {
+					*open = false
+				}
+			})
+			ui.Box(c).Grow(1).Children(func() { a.queuePane(c) })
+		})
+	})
+}
+
+// phonePlaybackSheet excludes the closed snap point until the opening settles.
+// A finger catching a rising drawer must not dismiss it on release.
+func (a *app) phonePlaybackSheet(c *ui.Context, open *bool, label string, detent float32, bg ui.Color, content func()) {
 	key := phoneQueueOverlayKey{open}
 	s := ui.Local(c.Root(), key, func() phoneQueueMotion { return phoneQueueMotion{} })
 	if !*open && !s.shown {
@@ -646,7 +642,7 @@ func (a *app) phoneQueueSheet(c *ui.Context, open *bool) {
 	}
 	_, h := c.Size()
 	height := h * .92
-	closed, middle := ui.Point{Y: height}, ui.Point{Y: height - h*.5}
+	closed, middle := ui.Point{Y: height}, ui.Point{Y: height - h*detent}
 	born := !s.shown
 	if born {
 		*s = phoneQueueMotion{offset: closed, height: height, shown: true}
@@ -674,8 +670,8 @@ func (a *app) phoneQueueSheet(c *ui.Context, open *bool) {
 		var panel ui.Element
 		back.Children(func() {
 			panel = ui.Column(c.Key("queue-panel")).Absolute().Left(0).Right(0).Bottom(0).Height(height).
-				Background(a.pal.bg).Radius(24, 24, 0, 0).Shadow(0, -2, 16, 0, ui.RGBA(0, 0, 0, .18)).
-				Role(ui.RoleDialog).Label("待播清单")
+				Background(bg).Radius(24, 24, 0, 0).Shadow(0, -2, 16, 0, ui.RGBA(0, 0, 0, .18)).
+				Role(ui.RoleDialog).Label(label)
 			panel.Clicked() // Presses inside the panel stay there.
 			// A press can catch the rising panel. Until it arrives, releasing
 			// that press must not snap it back to the nearby closed stop.
@@ -688,16 +684,7 @@ func (a *app) phoneQueueSheet(c *ui.Context, open *bool) {
 			panel.Draggable(&s.offset, ui.DraggableOptions{Axis: ui.Vertical, Bounds: &ui.Rect{H: height}, Snap: snap})
 			panel.Children(func() {
 				ui.Box(c).Width(36).Height(5).Radius(2.5).Background(c.Theme().TextMuted.Alpha(.35)).AlignSelf(ui.Center).Margin(8, 0, 4, 0)
-				ui.Column(c).Fill().Padding(0, 0, bottom, 0).Children(func() {
-					ui.Row(c).Height(52).AlignItems(ui.Center).Padding(0, 20).Children(func() {
-						ui.Text(c, "待播清单").FontSize(17).FontWeight(700)
-						ui.Spacer(c)
-						if b := iconButton(c.Key("queue-close"), iconX, 18, a.pal.muted, "关闭"); b.Clicked() {
-							*open = false
-						}
-					})
-					ui.Box(c).Grow(1).Children(func() { a.queuePane(c) })
-				})
+				ui.Column(c).Fill().Padding(0, 0, bottom, 0).Children(content)
 			})
 		})
 		y := panel.DragOffset().Y
@@ -738,4 +725,11 @@ func (a *app) npControls(c *ui.Context, accent ui.Color, size float32) {
 		})
 		a.npIcon(c.Key("np-comments"), iconComment, "评论", func() { a.commentsSheet = true })
 	})
+}
+
+// Return directly to the single phone Home root, without a back-loop into My Music.
+func (a *app) phoneHome() {
+	a.tab = 0
+	*a.stack() = nil
+	a.show(route{page: pageHome})
 }

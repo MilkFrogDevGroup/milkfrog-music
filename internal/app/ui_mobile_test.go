@@ -140,33 +140,38 @@ func TestPhoneFrames(t *testing.T) {
 	}
 }
 
-// The tabs along the foot of the phone open the pages they stand for, and
-// the bar over them opens what plays.
-// The original theme keeps the tabs and opens Now Playing over them.
-func TestPhoneTabs(t *testing.T) {
+// Both themes return from My Music to Home without leaving a back-loop, and still open the mini player.
+func TestPhoneHomeNavigation(t *testing.T) {
 	asPhone(t)
-	a := phoneApp()
-	a.settings.MobileTheme = "system"
-	tt := phoneFrame(a)
-	tt.Frame()
-	if err := tt.Click("播客"); err != nil {
-		t.Fatal(err)
-	}
-	if a.route.page != pagePodcasts {
-		t.Fatalf("the podcasts tab opened %v", a.route.page)
-	}
-	if err := tt.Click("我的"); err != nil {
-		t.Fatal(err)
-	}
-	if a.route.page != pageMine {
-		t.Fatalf("the mine tab opened %v", a.route.page)
-	}
-	tt.Frame()
-	if err := tt.Click("打开正在播放"); err != nil {
-		t.Fatal(err)
-	}
-	if !a.nowPlaying {
-		t.Fatal("the bar over the tabs did not open Now Playing")
+	for _, theme := range []string{"milk", "system"} {
+		t.Run(theme, func(t *testing.T) {
+			a := phoneApp()
+			a.settings.MobileTheme = theme
+			tt := phoneFrame(a)
+			tt.Frame()
+			tt.Scroll(200, 500, 0, 2000)
+			tt.Frame()
+			if err := tt.Click("我的音乐"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if a.route.page != pageMine {
+				t.Fatalf("opened %+v", a.route)
+			}
+			if err := tt.Click("返回首页"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if a.route.page != pageHome || a.canBack() {
+				t.Fatalf("home retained a back-loop: route=%+v, stacks=%v", a.route, a.stacks)
+			}
+			if err := tt.Click("打开正在播放"); err != nil {
+				t.Fatal(err)
+			}
+			if !a.nowPlaying {
+				t.Fatal("mini player did not open Now Playing")
+			}
+		})
 	}
 }
 
@@ -197,7 +202,7 @@ func TestPhoneBack(t *testing.T) {
 	}
 }
 
-// The original phone theme opens the queue and comments as sheets over Now Playing.
+// The system theme uses the same queue and comments sheets as the mascot theme.
 func TestPhoneNowPlayingSheets(t *testing.T) {
 	asPhone(t)
 	a := phoneApp()
@@ -210,13 +215,19 @@ func TestPhoneNowPlayingSheets(t *testing.T) {
 	// after it is built.
 	tt.Frame()
 	tt.Frame()
-	tapLabel(t, tt, "待播清单")
+	tapLabel(t, tt, "打开播放队列")
 	if !a.queueSheet {
 		t.Fatal("the queue button did not bring the queue up")
 	}
 	a.queueSheet = false
 	tt.Frame()
-	tapLabel(t, tt, "评论")
+	if err := tt.RightClick("添加到歌单"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("查看评论"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if !a.commentsSheet {
 		t.Fatal("the comments button did not bring the comments up")
 	}

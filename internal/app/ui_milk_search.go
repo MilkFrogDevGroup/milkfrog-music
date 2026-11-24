@@ -160,7 +160,13 @@ func (a *app) milkSearchHistory(c *ui.Context) {
 func (a *app) milkSearchEmpty(c *ui.Context) {
 	p := a.pal
 	ui.Column(c).FillWidth().Padding(32, 12).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Image(c, milkMascot).Size(44, 52).Fit(ui.Contain)
+		ui.Box(c).Size(44, 52).Center().Children(func() {
+			if a.milkTheme() {
+				ui.Image(c, milkMascot).Size(44, 52).Fit(ui.Contain)
+			} else {
+				ui.Icon(c, iconSearch).Size(32, 32).TextColor(p.muted)
+			}
+		})
 		ui.Text(c, "这一组没有找到结果").FontSize(16).FontWeight(700)
 		ui.Text(c, "换个关键词，或试试其他分类。").FontSize(12).TextColor(p.muted)
 	})

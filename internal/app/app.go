@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mobile"
 
+	"rookie-music/internal/androidmedia"
 	"rookie-music/internal/lyricsource"
 	"rookie-music/internal/netease"
 	"rookie-music/internal/player"
@@ -47,6 +48,7 @@ type route struct {
 // app is the state both windows show. Everything in it is read and changed
 // on the main thread: by the views, and by goroutines through post.
 type app struct {
+	androidMedia   *androidmedia.Session
 	win            *mygo.Window
 	notch          *notch
 	tray           *mygo.Tray // the icon in the menu bar or notification area, while it shows
@@ -251,6 +253,7 @@ func Run() error {
 		// made, and the view asks the player what plays.
 		a.art = newArtCache(a.post)
 		a.pl = player.New(a.post)
+		a.configureAndroidMedia()
 		a.configureLyricSources()
 		a.pl.Quality = func() string { return a.settings.Quality }
 		a.pl.Normalize = func() bool { return a.settings.Normalize }
@@ -323,6 +326,9 @@ func Run() error {
 	})
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
+		if a.androidMedia != nil {
+			a.androidMedia.Close()
+		}
 		a.cancelSourceToolsInstall()
 		if a.notch != nil && a.notch.unwatch != nil {
 			a.notch.unwatch()

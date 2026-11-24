@@ -59,86 +59,104 @@ func TestMilkThemeSelection(t *testing.T) {
 // Expanding a collection is reversible and must not expand a different collection after navigation.
 func TestMilkCollectionExpansion(t *testing.T) {
 	asPhone(t)
-	a := phoneApp()
-	a.playlists[30].Description = "歌单简介。" + strings.Repeat("这是一段用于展开的真实简介。", 18)
-	tt := phoneFrame(a)
-	for _, r := range []route{{page: pagePlaylist, id: 30}, {page: pageArtist, id: 7}, {page: pageAlbum, id: 8}} {
-		a.open(r)
-		tt.Frame()
-		if a.collectionExpanded {
-			t.Fatal("expansion leaked across routes")
-		}
-		if err := tt.Click("展开或收起简介"); err != nil {
-			t.Fatal(err)
-		}
-		tt.Frame()
-		if !a.collectionExpanded {
-			t.Fatal("description did not expand")
-		}
-		if err := tt.Click("展开或收起简介"); err != nil {
-			t.Fatal(err)
-		}
-		tt.Frame()
-		if a.collectionExpanded {
-			t.Fatal("description did not collapse")
-		}
-		if err := tt.Click("展开或收起简介"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	a.back()
-	tt.Frame()
-	if a.collectionExpanded {
-		t.Fatal("back retained another collection's expanded description")
+	for _, theme := range []string{"milk", "system"} {
+		t.Run(theme, func(t *testing.T) {
+			a := phoneApp()
+			a.settings.MobileTheme = theme
+			a.playlists[30].Description = "歌单简介。" + strings.Repeat("这是一段用于展开的真实简介。", 18)
+			tt := phoneFrame(a)
+			for _, r := range []route{{page: pagePlaylist, id: 30}, {page: pageArtist, id: 7}, {page: pageAlbum, id: 8}} {
+				a.open(r)
+				tt.Frame()
+				if a.collectionExpanded {
+					t.Fatal("expansion leaked across routes")
+				}
+				if err := tt.Click("展开或收起简介"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+				if !a.collectionExpanded {
+					t.Fatal("description did not expand")
+				}
+				if err := tt.Click("展开或收起简介"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+				if a.collectionExpanded {
+					t.Fatal("description did not collapse")
+				}
+				if err := tt.Click("展开或收起简介"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			a.back()
+			tt.Frame()
+			if a.collectionExpanded {
+				t.Fatal("back retained another collection's expanded description")
+			}
+
+		})
 	}
 }
 
 // Home shortcuts open the account's actual favorite playlist and daily songs without starting another queue.
 func TestMilkHomeDestinations(t *testing.T) {
 	asPhone(t)
-	a := phoneApp()
-	a.mine[0].SpecialType = 5
-	current, pos := a.pl.Current().ID, a.pl.Position()
-	tt := phoneFrame(a)
-	tt.Frame()
-	if err := tt.Click("我喜欢"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if a.route != (route{page: pagePlaylist, id: a.mine[0].ID}) {
-		t.Fatalf("opened %+v", a.route)
-	}
-	a.back()
-	tt.Frame()
-	if err := tt.Click("每日推荐"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if a.route.page != pageDaily {
-		t.Fatalf("opened %+v", a.route)
-	}
-	if a.pl.Current().ID != current || a.pl.Position() != pos {
-		t.Fatal("opening a home destination replaced playback")
+	for _, theme := range []string{"milk", "system"} {
+		t.Run(theme, func(t *testing.T) {
+			a := phoneApp()
+			a.settings.MobileTheme = theme
+			a.mine[0].SpecialType = 5
+			current, pos := a.pl.Current().ID, a.pl.Position()
+			tt := phoneFrame(a)
+			tt.Frame()
+			if err := tt.Click("我喜欢"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if a.route != (route{page: pagePlaylist, id: a.mine[0].ID}) {
+				t.Fatalf("opened %+v", a.route)
+			}
+			a.back()
+			tt.Frame()
+			if err := tt.Click("每日推荐"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if a.route.page != pageDaily {
+				t.Fatalf("opened %+v", a.route)
+			}
+			if a.pl.Current().ID != current || a.pl.Position() != pos {
+				t.Fatal("opening a home destination replaced playback")
+			}
+
+		})
 	}
 }
 
 // The compact album metadata still opens the credited artist rather than starting a song.
 func TestMilkAlbumArtistLink(t *testing.T) {
 	asPhone(t)
-	a := phoneApp()
-	a.open(route{page: pageAlbum, id: 8})
-	current, pos := a.pl.Current().ID, a.pl.Position()
-	tt := phoneFrame(a)
-	tt.Frame()
-	if err := tt.Click(a.albums[8].album.Artists[0].Name); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if a.route != (route{page: pageArtist, id: 7}) {
-		t.Fatalf("opened %+v", a.route)
-	}
-	if a.pl.Current().ID != current || a.pl.Position() != pos {
-		t.Fatal("artist metadata started playback")
+	for _, theme := range []string{"milk", "system"} {
+		t.Run(theme, func(t *testing.T) {
+			a := phoneApp()
+			a.settings.MobileTheme = theme
+			a.open(route{page: pageAlbum, id: 8})
+			current, pos := a.pl.Current().ID, a.pl.Position()
+			tt := phoneFrame(a)
+			tt.Frame()
+			if err := tt.Click(a.albums[8].album.Artists[0].Name); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if a.route != (route{page: pageArtist, id: 7}) {
+				t.Fatalf("opened %+v", a.route)
+			}
+			if a.pl.Current().ID != current || a.pl.Position() != pos {
+				t.Fatal("artist metadata started playback")
+			}
+
+		})
 	}
 }
 
@@ -242,21 +260,31 @@ func TestMilkSearchDebouncesWithoutMovingCaret(t *testing.T) {
 // The Demo-style lyric tab seeks to the original line timestamp, and toggling translation leaves playback alone.
 func TestMilkNowLyricsSeek(t *testing.T) {
 	asPhone(t)
-	a := phoneApp()
-	lines := []lyrics.Line{{Text: "First line", At: time.Second, Translation: "第一句"}, {Text: "Second line", At: 4 * time.Second, Translation: "第二句"}}
-	a.pl.SetLyrics(lines)
-	a.pl.Hold(time.Second)
-	a.nowPlaying = true
-	tt := phoneFrame(a)
-	tt.Frame()
-	for _, label := range []string{"查看歌词", "Second line", "翻译"} {
-		if err := tt.Click(label); err != nil {
-			t.Fatal(err)
-		}
-		tt.Frame()
-	}
-	if !a.milkNow.hideTranslation || a.pl.Position() != lines[1].At {
-		t.Fatalf("translation hidden=%v, position=%v", a.milkNow.hideTranslation, a.pl.Position())
+	for _, theme := range []string{"milk", "system"} {
+		t.Run(theme, func(t *testing.T) {
+			a := phoneApp()
+			a.settings.MobileTheme = theme
+			lines := []lyrics.Line{{Text: "First line", At: time.Second, Translation: "第一句"}, {Text: "Second line", At: 4 * time.Second, Translation: "第二句"}}
+			a.pl.SetLyrics(lines)
+			a.pl.Hold(time.Second)
+			a.nowPlaying = true
+			tt := phoneFrame(a)
+			tt.Frame()
+			for _, label := range []string{"查看歌词", "Second line", "翻译"} {
+				if err := tt.Click(label); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+				if label == "查看歌词" {
+					tt.Advance(300 * time.Millisecond)
+					tt.Frame()
+				}
+			}
+			if !a.milkNow.hideTranslation || a.pl.Position() != lines[1].At {
+				t.Fatalf("translation hidden=%v, position=%v", a.milkNow.hideTranslation, a.pl.Position())
+			}
+
+		})
 	}
 }
 
@@ -346,7 +374,7 @@ func TestMilkLyricsFollowWaitsForReleaseAndPlayback(t *testing.T) {
 			a.pl.Hold(time.Second)
 			moving := true
 			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Children(func() { a.milkLyrics(c, moving) })
+				ui.Column(c).Fill().Children(func() { a.milkLyrics(c, moving, true) })
 			}, 414, 600)
 			tt.Frame()
 			tt.Advance(400 * time.Millisecond)
@@ -562,6 +590,41 @@ func TestMilkNowFrames(t *testing.T) {
 	}
 }
 
+// Render the warmed player's opening, tab switch and dismissal for visual fade review.
+func TestMilkPlayerTransitionFrames(t *testing.T) {
+	dir := os.Getenv("NM_FRAMES")
+	if dir == "" {
+		t.Skip("set NM_FRAMES for visual review")
+	}
+	asPhone(t)
+	a := milkPhoneArtwork()
+	tt := phoneFrame(a)
+	save := func(name string, elapsed time.Duration) {
+		t.Helper()
+		tt.Advance(elapsed)
+		tt.Frame()
+		f, err := os.Create(filepath.Join(dir, "milk-transition-"+name+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = png.Encode(f, tt.Image())
+		f.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("closed", time.Second)
+	tapLabel(t, tt, "打开正在播放")
+	save("opening", 100*time.Millisecond)
+	save("cover", time.Second)
+	tapLabel(t, tt, "查看歌词")
+	save("tab", 100*time.Millisecond)
+	save("lyrics", time.Second)
+	tapLabel(t, tt, "关闭歌词")
+	save("closing", 130*time.Millisecond)
+	save("closed-again", time.Second)
+}
+
 // A second tap on the queue's emerging panel must not turn its opening motion into a dismissal.
 func TestMilkLyricsQueueStaysOpen(t *testing.T) {
 	asPhone(t)
@@ -649,6 +712,53 @@ func TestMilkHomeShortDragOnCard(t *testing.T) {
 			if a.route != card.route {
 				t.Fatalf("tap opened %+v, want %+v", a.route, card.route)
 			}
+		})
+	}
+}
+
+// A tap catching the rising playlist drawer must not snap it back to the closed detent.
+func TestMilkPlaylistStaysOpen(t *testing.T) {
+	asPhone(t)
+	for _, theme := range []string{"milk", "system"} {
+		t.Run(theme, func(t *testing.T) {
+			a := phoneApp()
+			a.settings.MobileTheme = theme
+			a.nowPlaying = true
+			tt := phoneFrame(a)
+			tt.Advance(time.Second)
+			tt.Frame()
+			tapLabel(t, tt, "添加到歌单")
+			tt.Advance(60 * time.Millisecond)
+			panel, ok := tt.Find("选择要添加的歌单")
+			if !ok || panel.Y+10 >= 896 {
+				t.Fatalf("drawer not rising: %+v playlists=%v now=%v lyrics=%v", panel, a.milkNow.playlists, a.nowPlaying, a.milkNow.lyrics)
+			}
+			x, y := panel.X+panel.W/2, panel.Y+10
+			tt.FingerDown(x, y)
+			tt.Advance(30 * time.Millisecond)
+			tt.FingerUp(x, y)
+			tt.Advance(time.Second)
+			panel, ok = tt.Find("选择要添加的歌单")
+			if !a.milkNow.playlists || !ok || panel.Y > 896*.55 {
+				t.Fatalf("drawer dismissed while opening: open=%v panel=%+v", a.milkNow.playlists, panel)
+			}
+			x, y = panel.X+panel.W/2, panel.Y+10
+			tt.FingerDown(x, y)
+			tt.Advance(16 * time.Millisecond)
+			tt.FingerMove(x, y+20)
+			tt.Advance(16 * time.Millisecond)
+			tt.FingerMove(x, y+320)
+			tt.FingerUp(x, y+320)
+			tt.Advance(time.Second)
+			if a.milkNow.playlists {
+				t.Fatal("settled drawer cannot be dismissed")
+			}
+			tapLabel(t, tt, "添加到歌单")
+			tt.Advance(time.Second)
+			if !a.milkNow.playlists {
+				t.Fatal("drawer cannot reopen")
+			}
+
 		})
 	}
 }

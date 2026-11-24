@@ -46,7 +46,9 @@ func (a *app) milkPhoneView(c *ui.Context) {
 					height = 48
 				}
 				ui.Row(c).FillWidth().Height(height).PaddingX(8).AlignItems(ui.Center).Shrink(0).Children(func() {
-					if a.canBack() {
+					if a.route.page == pageMine {
+						iconButton(c.Key("home"), iconBack, 22, a.pal.text, "返回首页").OnClick(a.phoneHome)
+					} else if a.canBack() {
 						iconButton(c.Key("back"), iconBack, 22, a.pal.text, "返回").OnClick(a.back)
 					}
 					title := a.pageTitle()
@@ -91,9 +93,13 @@ func (a *app) milkPhoneView(c *ui.Context) {
 
 func (a *app) milkMiniPlayer(c *ui.Context, right, bottom, left float32) {
 	p, pl := a.pal, a.pl
+	background := p.hover
+	if !a.milkTheme() {
+		background = p.sidebar
+	}
 	tr := pl.Current()
 	ui.Row(c).Absolute().Left(left+10).Right(right+10).Bottom(bottom+milkMiniGap).
-		Height(milkMiniHeight).Radius(30).Background(p.hover.Alpha(.90)).TextColor(p.text).
+		Height(milkMiniHeight).Radius(30).Background(background.Alpha(.90)).TextColor(p.text).
 		Shadow(0, 3, 12, 0, ui.Hex("#211a0e").Alpha(.17)).PaddingX(9).AlignItems(ui.Center).Gap(5).Children(func() {
 		ui.ButtonBase(c.Key("np-open")).Label("打开正在播放").Grow(1).MinWidth(0).Gap(10).AlignItems(ui.Center).OnClick(func() { a.nowPlaying = true }).Children(func() {
 			cover, title, sub := "", "未在播放", ""
@@ -134,13 +140,13 @@ func (a *app) milkHome(c *ui.Context) {
 				copy(mine[1:at+1], mine[:at])
 				mine[0] = liked
 			}
-			a.milkShelf(c.Key("mine"), "我创建的歌单", "YOUR COLLECTION", mine, 3)
-			a.milkShelf(c.Key("saved"), "收藏的歌单", "SAVED FOR LATER", a.saved, 2)
+			a.milkShelf(c.Key("mine"), "我创建的歌单", "YOUR COLLECTION", mine, 3, func() { a.open(route{page: pageMine}) })
+			a.milkShelf(c.Key("saved"), "收藏的歌单", "SAVED FOR LATER", a.saved, 2, nil)
 			recommended := a.recPlaylists
 			if len(recommended) == 0 {
 				recommended = a.featured
 			}
-			a.milkShelf(c.Key("recommend"), "再发现一些喜欢", "MADE FOR YOU", recommended, 2)
+			a.milkShelf(c.Key("recommend"), "再发现一些喜欢", "MADE FOR YOU", recommended, 2, nil)
 			if a.homeErr != "" {
 				ui.Button(c.Key("reload"), "重试加载推荐").OnClick(a.loadHome)
 			}
@@ -185,7 +191,7 @@ func (a *app) milkDailyCard(c *ui.Context) {
 func (a *app) milkDiscovery(c *ui.Context) {
 	p := a.pal
 	radioBG := p.hover
-	if !p.dark {
+	if a.milkTheme() && !p.dark {
 		radioBG = ui.Hex("#edf0dc")
 	}
 	ui.Row(c).FillWidth().Gap(10).Children(func() {
@@ -195,7 +201,7 @@ func (a *app) milkDiscovery(c *ui.Context) {
 			icon       *ui.SVG
 			page       pageKind
 		}{
-			{"私人 FM", "随心听一首", p.hover, p.onAccent, iconHeadset, pageFM},
+			{"私人 FM", "随心听一首", p.hover, p.text, iconHeadset, pageFM},
 			{"电台", "按心情找声音", radioBG, a.selectedText(), milkRadioIcon, pagePhoneRadio},
 		} {
 			ui.ButtonBase(c.Key(i)).Label(card.title).Grow(1).Basis(0).MinWidth(0).Height(64).Radius(17).Background(card.bg).AlignItems(ui.Center).PaddingX(10).Gap(7).OnClick(func() { a.open(route{page: card.page}) }).Children(func() {
@@ -208,7 +214,11 @@ func (a *app) milkDiscovery(c *ui.Context) {
 					ui.Text(c, card.sub).FontSize(9).TextColor(p.muted).SingleLine()
 				})
 				if i == 0 {
-					ui.Image(c, milkMascot).Size(30, 37).Fit(ui.Contain).Shrink(0).PassThrough()
+					if a.milkTheme() {
+						ui.Image(c, milkMascot).Size(30, 37).Fit(ui.Contain).Shrink(0).PassThrough()
+					} else {
+						ui.Box(c).Size(30, 37).Shrink(0).Center().PassThrough().Children(func() { ui.Icon(c, iconNote).Size(24, 24).TextColor(p.accent) })
+					}
 				}
 			})
 		}
@@ -217,12 +227,12 @@ func (a *app) milkDiscovery(c *ui.Context) {
 
 func (a *app) milkSectionTitle(c *ui.Context, title string) {
 	ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
-		ui.Box(c).Size(21, 14).Radius(7).Shrink(0).Background(a.pal.accent).Center().Children(func() { ui.Icon(c, milkEyes).Size(19, 8).TextColor(a.pal.onAccent) })
+		ui.Box(c).Size(21, 14).Radius(7).Shrink(0).Background(a.pal.accent).Center().Children(func() { a.phoneSectionIcon(c) })
 		ui.Text(c, title).FontSize(19).FontWeight(700)
 	})
 }
 
-func (a *app) milkShelf(c *ui.Context, title, kicker string, lists []netease.Playlist, columns int) {
+func (a *app) milkShelf(c *ui.Context, title, kicker string, lists []netease.Playlist, columns int, onOpen func()) {
 	if len(lists) == 0 {
 		return
 	}
@@ -234,7 +244,15 @@ func (a *app) milkShelf(c *ui.Context, title, kicker string, lists []netease.Pla
 	ui.Column(c).FillWidth().Gap(12).Children(func() {
 		ui.Column(c).Gap(4).Children(func() {
 			ui.Text(c, kicker).FontSize(9).FontWeight(700).TextColor(a.selectedText())
-			a.milkSectionTitle(c, title)
+			if onOpen != nil {
+				ui.ButtonBase(c.Key("open")).Label(title).FillWidth().MinHeight(44).AlignItems(ui.Center).OnClick(onOpen).Children(func() {
+					a.milkSectionTitle(c, title)
+					ui.Spacer(c)
+					ui.Icon(c, iconForward).Size(20, 20).TextColor(p.muted)
+				})
+			} else {
+				a.milkSectionTitle(c, title)
+			}
 		})
 		ui.Grid(c).Columns(columns).Gap(12).Children(func() {
 			for _, pl := range lists[:min(len(lists), columns*2)] {

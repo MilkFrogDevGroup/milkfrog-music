@@ -18,7 +18,7 @@ func (a *app) view(c *ui.Context) {
 	t := *c.Theme()
 	a.pal = a.appPalette(&t)
 	p := a.pal
-	if a.milkTheme() {
+	if phone {
 		applyPalette(&t, p)
 	} else {
 		t.Accent, t.AccentText = p.accent, p.onAccent
@@ -35,8 +35,10 @@ func (a *app) view(c *ui.Context) {
 		// The window's root paints the page's color, which the window keeps
 		// showing behind the system's bars, so that they are one with the
 		// page rather than the theme's own gray.
+		// The cached phone player paints its own edge-to-edge backdrop.
+		// Keep the page beneath it stable while the whole player fades.
 		page := a.pal.bg
-		if a.nowPlaying {
+		if a.nowPlaying && !a.milkNowLayout() {
 			// Now Playing is its song's color to the edges the window keeps
 			// for the system's bars, which paint the window's color: taken
 			// from the top of its backdrop, the bar meets the page without
@@ -185,7 +187,7 @@ func (a *app) load(r route) {
 // back goes to the page before, as the back button of a mouse does, or
 // closes Now Playing, which covers the pages.
 func (a *app) back() {
-	if a.nowPlaying && a.milkTheme() {
+	if a.nowPlaying && a.milkNowLayout() {
 		for _, sheet := range []*bool{&a.milkNow.playlists, &a.commentsSheet, &a.queueSheet} {
 			if *sheet {
 				*sheet = false
@@ -298,15 +300,10 @@ const pageGap = 12
 // bottom: pages pad their content by it, and scroll under the bars.
 func (a *app) insets(c *ui.Context) (top, bottom float32) {
 	if phone {
-		if a.milkTheme() {
-			if _, _, bottom, _ := c.SafeArea(); bottom >= keyboardTakes {
-				return 0, 0
-			}
-			return 0, milkMiniClearance
+		if _, _, bottom, _ := c.SafeArea(); bottom >= keyboardTakes {
+			return 0, 0
 		}
-		// The header sits in the flow above the page, but the player and the
-		// tabs sit below it: a page scrolls its last row clear of them.
-		return 0, phoneBarHeight + phoneTabsHeight
+		return 0, milkMiniClearance
 	}
 	top = topBar(c)
 	if runtime.GOOS == "darwin" {
@@ -404,7 +401,7 @@ func (a *app) content(c *ui.Context) {
 	a.underTop, a.underBottom = false, false
 	switch a.route.page {
 	case pageHome:
-		if a.milkTheme() {
+		if phone {
 			a.milkHome(c)
 		} else {
 			a.homePage(c)
@@ -416,7 +413,7 @@ func (a *app) content(c *ui.Context) {
 	case pagePlaylist:
 		a.playlistPage(c)
 	case pageSearch:
-		if a.milkTheme() || a.route.kind == 0 {
+		if phone || a.route.kind == 0 {
 			a.milkSearch(c)
 		} else {
 			a.searchPage(c)

@@ -12,7 +12,7 @@ import (
 	"rookie-music/internal/netease"
 )
 
-func (a *app) milkLyricsPage(c *ui.Context, tr *netease.Track, art *artwork, moving bool) {
+func (a *app) milkLyricsPage(c *ui.Context, tr *netease.Track, art *artwork, moving, visible bool) {
 	ui.Row(c).FillWidth().Height(66).Shrink(0).AlignItems(ui.Center).Gap(14).Children(func() {
 		milkPlayerArt(c, art, 49, 6)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
@@ -27,7 +27,7 @@ func (a *app) milkLyricsPage(c *ui.Context, tr *netease.Track, art *artwork, mov
 		milkNPIcon(c.Key("like"), icon, "喜欢歌曲", 22, color, func() { a.toggleLike(tr) }).Checked(liked)
 	})
 	ui.Box(c).Height(18).Shrink(0)
-	a.milkLyrics(c, moving)
+	a.milkLyrics(c, moving, visible)
 	ui.Column(c).FillWidth().Shrink(0).Gap(10).Children(func() {
 		a.milkProgress(c.Key("progress"), moving)
 		ui.Row(c).FillWidth().Height(58).AlignItems(ui.Center).Children(func() {
@@ -62,7 +62,7 @@ func (a *app) milkTranslation(c *ui.Context) {
 
 const milkLyricsBrowseDelay = 2 * time.Second
 
-func (a *app) milkLyrics(c *ui.Context, moving bool) {
+func (a *app) milkLyrics(c *ui.Context, moving, visible bool) {
 	lines, loaded := a.pl.Lyrics()
 	s := &a.milkNow
 	if len(lines) == 0 {
@@ -147,6 +147,13 @@ func (a *app) milkLyrics(c *ui.Context, moving bool) {
 	if source := a.lyricSourceLabel(); source != "" {
 		ui.Text(c, source).FontSize(10).SingleLine().TextColor(white.Alpha(.55)).Shrink(0)
 	}
+	// Preposition lyrics whenever they are inactive, including while their
+	// page slides in. Waiting until the slide finishes would start a second
+	// scroll for a seek or newly loaded lyrics. Keep manual browsing intact.
+	warm := !visible
+	if warm && (s.browseHeld || !s.browseUntil.IsZero()) {
+		return
+	}
 	if s.browseHeld {
 		// Mobile keeps the pointer in the viewport during a native pan,
 		// and sends PointerLeave on lift or cancel (even with no fling).
@@ -184,7 +191,13 @@ func (a *app) milkLyrics(c *ui.Context, moving bool) {
 	box, line := list.LayoutBounds(), current.LayoutBounds()
 	if box.H > 0 && line.H > 0 {
 		target := max(0, line.Y-box.Y+s.scroll.Y-box.H*.20)
-		s.scroll.ScrollTo(0, target, ui.Animation{Duration: 360 * time.Millisecond})
+		if warm {
+			// The zero Animation is a spring, not an immediate jump. Replace
+			// only the scroll state, retaining its handle and the list's rows.
+			s.scroll = ui.ScrollState{Handle: s.scroll.Handle, Y: target}
+		} else {
+			s.scroll.ScrollTo(0, target, ui.Animation{Duration: 360 * time.Millisecond})
+		}
 		s.follow, s.reveal = active, -2
 		s.browseUntil = time.Time{}
 		c.AnimationFrame()

@@ -84,7 +84,7 @@ func (a *app) settingsView(c *ui.Context) {
 	a.applyAppFont(c)
 	t := *c.Theme()
 	p := a.appPalette(&t)
-	if a.milkTheme() {
+	if phone {
 		applyPalette(&t, p)
 	} else {
 		t.Accent, t.AccentText = p.accent, p.onAccent
@@ -120,8 +120,8 @@ func (a *app) settingsBody(c *ui.Context) {
 		pad, top = 16, 14
 	}
 	bottom := float32(32)
-	milk := a.milkTheme()
-	if milk {
+	mobile := phone
+	if mobile {
 		top = 8
 		_, clearance := a.insets(c)
 		bottom += clearance
@@ -131,12 +131,12 @@ func (a *app) settingsBody(c *ui.Context) {
 		scroll = scroll.TrackScroll(&a.pageScroll)
 	}
 	scroll.Fill().Padding(top, pad, bottom, pad).Gap(8)
-	if milk {
+	if mobile {
 		scroll.Scrollbars(false)
 	}
 	scroll.Children(func() {
 		group := func(title string, rows func()) {
-			if milk {
+			if mobile {
 				ui.Column(c.Key(title)).FillWidth().Gap(9).Margin(0, 0, 12, 0).Children(func() {
 					ui.Text(c, title).FontSize(12).FontWeight(650).TextColor(p.muted).PaddingX(5)
 					ui.Column(c).FillWidth().PaddingY(8).Radius(22).Background(p.sidebar).Children(rows)
@@ -148,7 +148,7 @@ func (a *app) settingsBody(c *ui.Context) {
 		}
 		row := func(label, desc string, control func()) {
 			height := float32(48)
-			if milk {
+			if mobile {
 				height = 66
 			}
 			ui.Row(c).Padding(12, 16).Gap(12).AlignItems(ui.Center).MinHeight(height).Children(func() {
@@ -170,21 +170,21 @@ func (a *app) settingsBody(c *ui.Context) {
 			})
 			a.sourceToolsView(c, p)
 		}
-		if milk && a.route.id == milkToolsSettings {
+		if mobile && a.route.id == milkToolsSettings {
 			group("音源与工具", toolControls)
 			return
 		}
 		if phone {
 			title := "主题"
-			if milk {
+			if mobile {
 				title = "外观"
 			}
 			group(title, func() {
 				a.mobileThemePicker(c)
-				if milk {
+				if mobile {
 					dark := c.Theme().Dark
-					row("深色奶蛙", "暖棕底色，保留奶黄与苔绿点缀", func() {
-						if ui.Switch(c.Key("milk-dark"), &dark).Label("深色奶蛙").Changed() {
+					row("深色模式", "使用当前主题的深色配色", func() {
+						if ui.Switch(c.Key("milk-dark"), &dark).Label("深色模式").Changed() {
 							s.Appearance = "light"
 							if dark {
 								s.Appearance = "dark"
@@ -296,11 +296,11 @@ func (a *app) settingsBody(c *ui.Context) {
 					a.changed()
 				}
 			})
-			if !milk {
+			if !mobile {
 				toolControls()
 			}
 		}
-		if milk {
+		if mobile {
 			group("音源与工具", func() {
 				ui.ButtonBase(c.Key("source-tools-link")).Label("补源工具").FillWidth().MinHeight(74).Padding(10, 16).Gap(8).AlignItems(ui.Center).OnClick(func() { a.open(route{page: pageSettings, id: milkToolsSettings}) }).Children(func() {
 					ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
@@ -334,7 +334,7 @@ func (a *app) settingsBody(c *ui.Context) {
 					a.changed()
 				}
 			})
-			if !milk {
+			if !mobile {
 				sourceRows()
 			}
 			row("间奏时显示热评", "前奏、间奏与尾奏时，歌词处换成这首歌的热门评论", func() {
@@ -388,7 +388,7 @@ func (a *app) settingsBody(c *ui.Context) {
 		})
 
 		appearance := "外观"
-		if milk {
+		if mobile {
 			appearance = "字体与显示"
 		}
 		group(appearance, func() {

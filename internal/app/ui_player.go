@@ -330,7 +330,7 @@ func (a *app) transport(c *ui.Context, color, dim, on ui.Color, size float32) {
 		if iconButton(c.Key("prev"), iconPrev, size*0.85, color, "上一首").Clicked() {
 			pl.Prev()
 		}
-		if a.milkTheme() {
+		if phone {
 			if a.phonePlayButton(c.Key("play"), pl.Playing()).Clicked() {
 				pl.TogglePlay()
 			}

@@ -30,7 +30,7 @@ var (
 )
 
 func (a *app) milkNowLayout() bool {
-	return phone && a.milkTheme() && a.pl.Current() != nil && a.pl.Current().ProgramID == 0
+	return phone && a.pl.Current() != nil && a.pl.Current().ProgramID == 0
 }
 
 // npState tracks Now Playing opening and closing, and reports whether it is
@@ -101,9 +101,10 @@ func (a *app) nowPlayingLayerIn(c *ui.Context, open, settled bool) {
 	pose, motion := ui.Pose{Y: 60, Fade: 1}, npSpring
 	milk := a.milkNowLayout()
 	if milk {
-		// Slide an opaque page instead of alpha-compositing two full screens.
+		// Fade the whole cached page, not just its decorations. Both the cover
+		// and lyrics share this layer and the page underneath stays visible.
 		_, h := c.Size()
-		pose = ui.Pose{Y: h}
+		pose = ui.Pose{Y: h, Fade: 1}
 		motion = milkNPOut
 		if open {
 			motion = milkNPIn
@@ -118,13 +119,20 @@ func (a *app) nowPlayingLayerIn(c *ui.Context, open, settled bool) {
 		// A phone that swiped it away starts fresh next time.
 		a.npDrag = ui.Point{}
 	}
-	if !open && settled || a.pl.Current() == nil {
+	if (!open && settled && !milk) || a.pl.Current() == nil {
 		// Closed: nothing to paint or click.
 		layer.Invisible()
 		a.queueAt, a.wallState.track = -1, 0
 		return
 	}
+	if milk && !settled {
+		layer.Cache() // Composite a single cached texture while the page slides and fades.
+	}
+	if milk && !open && settled {
+		layer.Invisible() // Retain layout/identity offscreen, with no input or animation.
+	}
 	if !open {
+		layer.IgnoreInput(true).AccessHidden(true)
 		// On its way out, the window under it takes the clicks.
 		layer.PassThrough()
 	}

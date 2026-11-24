@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/mobile"
 
 	"rookie-music/internal/lyrics"
 	"rookie-music/internal/netease"
@@ -23,11 +22,15 @@ type milkNowState struct {
 	browseUntil                        time.Time
 	first                              *lyrics.Line
 	follow, reveal                     int
+	tabOffset                          ui.Point
+	tabWidth                           float32
+	tabLyrics                          bool
+	tabSliding                         bool
 }
 
 func (s *milkNowState) open() {
 	s.lyrics, s.playlists = false, false
-	s.resetLyrics(nil)
+	s.follow = -2
 }
 
 func (s *milkNowState) resetLyrics(first *lyrics.Line) {
@@ -64,7 +67,7 @@ func (a *app) milkNowPlaying(c *ui.Context, open, settled bool) {
 	moving := open && a.pl.Playing() && !a.pl.Loading() && c.WindowActive()
 	// The position still comes from the player. Don't run decorative loops
 	// or rebuild lyrics underneath a moving page or a modal sheet.
-	moving = moving && settled && !a.queueSheet && !a.commentsSheet && !a.milkNow.playlists
+	moving = moving && settled && !a.milkNow.tabSliding && !a.queueSheet && !a.commentsSheet && !a.milkNow.playlists
 	if moving {
 		c.After(250 * time.Millisecond)
 	}
@@ -76,35 +79,86 @@ func (a *app) milkNowPlaying(c *ui.Context, open, settled bool) {
 		}
 		ui.Box(c.Key("shade")).Absolute().Top(0).Right(0).Bottom(0).Left(0).PassThrough().
 			Background(ui.RGB(0, 0, 0).Alpha(.32)).AnimatePose(shade, milkTabMotion)
-		ui.Column(c).Absolute().Top(0).Right(0).Bottom(0).Left(0).Padding(top+6, 20+right, bottom+10, 20+left).Children(func() {
+		// The glow switches between one and two children. Keep the content's
+		// identity independent of those siblings so pausing it cannot remount
+		// the track (and restart its animation) during a tab switch.
+		ui.Column(c.Key("content")).Absolute().Top(0).Right(0).Bottom(0).Left(0).Padding(top+6, 20+right, bottom+10, 20+left).Children(func() {
 			a.milkPlayerNav(c)
-			ui.Box(c.Key("tab-viewport")).FillWidth().Grow(1).MinHeight(0).Clip().Children(func() {
-				page := ui.Column(c.Key(a.milkNow.lyrics)).Fill().MinHeight(0)
-				if !c.Preferences().ReduceMotion {
-					// Move the incoming content only; don't duplicate lyrics or blend two whole pages.
-					x := float32(-18)
-					if a.milkNow.lyrics {
-						x = 18
-					}
-					page.Transition(ui.ElementTransition{Animation: &milkTabMotion, Enter: &ui.Motion{X: x, Opacity: 1}})
+			a.milkPlayerPages(c, tr, art, open, moving)
+		})
+	})
+}
+
+// Both pages keep their layout and local widget state on a single track. Only
+// the track moves: no per-page fades, remounts or DragOffset reads rebuilding
+// the lyric list on every animation frame.
+func (a *app) milkPlayerPages(c *ui.Context, tr *netease.Track, art *artwork, open, moving bool) {
+	s := &a.milkNow
+	viewport := ui.Box(c.Key("tab-viewport")).FillWidth().Grow(1).MinHeight(0).Clip()
+	width := viewport.Bounds().W
+	if width <= 0 {
+		w, _ := c.Size()
+		_, right, _, left := c.SafeArea()
+		width = max(1, w-40-left-right)
+	}
+	if s.tabWidth != width || s.tabLyrics != s.lyrics {
+		// Resize/orientation changes retain the selected page; a tab click
+		// changes only the track's destination, never the pages' identities.
+		s.tabWidth, s.tabLyrics = width, s.lyrics
+		s.tabOffset = ui.Point{}
+		if s.lyrics {
+			s.tabOffset.X = -width
+		}
+	}
+	viewport.Children(func() {
+		track := ui.Row(c.Key("pages")).Absolute().Left(0).Top(0).Bottom(0).Width(2*width).
+			IgnoreInput(!open).Draggable(&s.tabOffset, ui.DraggableOptions{
+			Axis: ui.Horizontal, Bounds: &ui.Rect{X: -width, W: width}, Rigid: true,
+			Animation: milkTabMotion,
+			Snap: func(p ui.Point) ui.Point {
+				lyricsPage := p.X < -width/2
+				if s.lyrics != lyricsPage {
+					s.lyrics, s.tabLyrics = lyricsPage, lyricsPage
+					c.AnimationFrame()
 				}
+				if lyricsPage {
+					return ui.Point{X: -width}
+				}
+				return ui.Point{}
+			},
+		})
+		sliding := track.Transitioning() || track.Dragging()
+		if sliding && !track.Dragging() {
+			// Draggable finishes in paint-only frames. Wake the view once to
+			// restore input and playback effects, including while paused.
+			c.After(milkTabMotion.Duration)
+		}
+		if s.tabSliding != sliding {
+			s.tabSliding = sliding
+			// Freeze the ambient background and playback ticks for the whole
+			// slide, then resume once at rest, not on every animation frame.
+			c.AnimationFrame()
+		}
+		track.Children(func() {
+			for _, lyricsPage := range []bool{false, true} {
+				selected := s.lyrics == lyricsPage
+				page := ui.Column(c.Key(lyricsPage)).Width(width).Shrink(0).FillHeight().MinHeight(0).
+					IgnoreInput(!open || !selected || sliding).AccessHidden(!open || !selected).Cache()
 				page.Children(func() {
-					if a.milkNow.lyrics {
-						a.milkLyricsPage(c, tr, art, moving)
+					active := open && selected && !sliding
+					if lyricsPage {
+						a.milkLyricsPage(c, tr, art, moving && active, active)
 					} else {
-						a.milkCoverPage(c, tr, art, moving)
+						a.milkCoverPage(c, tr, art, moving && active)
 					}
 				})
-			})
+			}
 		})
 	})
 }
 
 func (a *app) milkShowLyrics(on bool) {
-	if on != a.milkNow.lyrics {
-		a.milkNow.lyrics = on
-		a.milkNow.follow = -2
-	}
+	a.milkNow.lyrics = on
 }
 
 func (a *app) milkPlayerNav(c *ui.Context) {
@@ -237,8 +291,8 @@ func (a *app) milkMode(c *ui.Context) {
 func (a *app) milkPlaylistSheet(c *ui.Context, bottom float32) {
 	tr := a.milkNow.playlistTrack
 	bg := ui.Hex("#282631")
-	mobile.Sheet(c.Key("milk-playlists"), &a.milkNow.playlists, mobile.SheetOptions{Detents: []float32{.53, .92}, Background: &bg, Label: "添加到歌单"}, func() {
-		ui.Column(c).Fill().Padding(12, 20, bottom+10, 20).TextColor(white).Children(func() {
+	a.phonePlaybackSheet(c.Key("milk-playlists"), &a.milkNow.playlists, "选择要添加的歌单", .53, bg, func() {
+		ui.Column(c).Fill().Padding(12, 20, 10, 20).TextColor(white).Children(func() {
 			ui.Text(c, "添加到歌单").FontSize(20).Bold().Margin(8, 0, 12, 0)
 			ui.Scroll(c).Grow(1).Children(func() {
 				ui.Button(c.Key("new"), "新建歌单…").OnClick(func() { a.milkNow.playlists = false; a.newPlaylist(&tr) })

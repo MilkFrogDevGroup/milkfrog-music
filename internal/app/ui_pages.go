@@ -51,10 +51,10 @@ func (a *app) heading(c *ui.Context, title, sub string) {
 func (a *app) section(c *ui.Context, title string) ui.Element {
 	m := a.m()
 	size, top := m.section, m.sectionTop
-	if a.milkTheme() {
+	if phone {
 		row := ui.Row(c).AlignItems(ui.Center).Gap(7).Margin(top, 0, 14, 0)
 		row.Children(func() {
-			ui.Box(c).Size(21, 14).Radius(7).Shrink(0).Background(a.pal.accent).Center().Children(func() { ui.Icon(c, milkEyes).Size(19, 8).TextColor(a.pal.onAccent) })
+			ui.Box(c).Size(21, 14).Radius(7).Shrink(0).Background(a.pal.accent).Center().Children(func() { a.phoneSectionIcon(c) })
 			ui.Text(c, title).FontSize(19).FontWeight(700)
 		})
 		return row
@@ -175,8 +175,8 @@ func (a *app) coverCard(c *ui.Context, name, cover string, playCount float64, su
 	// From the top: a grid stretches the cards of a row as tall as the
 	// tallest, whose name or line under it takes two lines.
 	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).Justify(ui.Start).FocusRing(false).Label(name)
-	// A touch pan can leave hover at its starting point until lift.
-	hovered := !phone && card.Hovered()
+	// Touch and mouse feedback use the current pointer position.
+	hovered := card.Hovered()
 	card.Children(func() {
 		art := ui.Box(c).AspectRatio(1).Radius(10)
 		lift := ui.Pose{}
@@ -226,8 +226,8 @@ func (a *app) coverPlayButton(c *ui.Context, shown bool, play func()) {
 		Background(a.pal.accent).TextColor(a.pal.onAccent).Label("播放").FocusRing(false).
 		Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, 0.3))
 	pose := ui.Pose{Fade: 1, Scale: 0.8, Y: 6}
-	// On a phone keep the action visible, with no hover-driven scaling.
-	hovered := !phone && b.Hovered()
+	// Keep the action visible on phones, with feedback while touching it.
+	hovered := b.Hovered()
 	if shown || phone || hovered {
 		pose = ui.Pose{Scale: 1}
 		if hovered {
@@ -292,7 +292,7 @@ func (a *app) playlistPage(c *ui.Context) {
 }
 
 func (a *app) playlistHeader(c *ui.Context, pl *netease.Playlist) {
-	if a.milkTheme() {
+	if phone {
 		a.playlistHeaderPhone(c, pl)
 		return
 	}
@@ -450,7 +450,7 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 	// scrolled away from its start or end has content under the bars.
 	a.underTop, a.underBottom = true, true
 	rows := len(tracks) + 1 + len(footer)
-	compact := a.milkTheme() && (a.route.page == pagePlaylist || a.route.page == pageArtist || a.route.page == pageAlbum)
+	compact := phone && (a.route.page == pagePlaylist || a.route.page == pageArtist || a.route.page == pageAlbum)
 	inset, gap := a.pageInset(), float32(pageGap)
 	if compact {
 		inset, gap = 0, 0
@@ -488,6 +488,8 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 		switch {
 		case playing:
 			bg = p.accent.Alpha(0.09)
+		case row.Pressed():
+			bg = p.press
 		case hovered:
 			bg = p.hover
 		}
@@ -545,9 +547,9 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 					}
 				})
 			}
-			// A liked song's heart shows; the others' as the pointer is on them.
+			// Keep hearts directly available on phones without requiring a touch first.
 			ui.Box(c).Size(32, 32).Center().Children(func() {
-				if a.liked[tr.ID] || hovered {
+				if phone || a.liked[tr.ID] || hovered {
 					a.likeButton(c.Key("like"), tr, 15, p.muted)
 				}
 			})

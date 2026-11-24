@@ -157,6 +157,65 @@ func TestLikeEpisodeRow(t *testing.T) {
 	}
 }
 
+// Disabling touch hover must not hide list hearts or make liking a row start playback.
+func TestPhoneListLikeWithoutHover(t *testing.T) {
+	asPhone(t)
+	type call struct {
+		id      int64
+		like    bool
+		program bool
+	}
+	calls := make(chan call, 4)
+	oldSong, oldProgram := likeSong, likeProgram
+	likeSong = func(id int64, like bool) error { calls <- call{id, like, false}; return nil }
+	likeProgram = func(id int64, like bool) error { calls <- call{id, like, true}; return nil }
+	defer func() { likeSong, likeProgram = oldSong, oldProgram }()
+
+	for _, theme := range []string{"milk", "system"} {
+		for _, program := range []bool{false, true} {
+			name := theme + "/song"
+			if program {
+				name = theme + "/episode"
+			}
+			t.Run(name, func(t *testing.T) {
+				a := phoneApp()
+				a.settings.MobileTheme = theme
+				var id int64
+				if program {
+					d := a.podcasts[5]
+					d.programs = d.programs[:1]
+					id = d.programs[0].ID
+					a.setProgramLiked(id, false)
+					a.open(route{page: pagePodcast, id: 5})
+				} else {
+					a.daily = a.daily[:1]
+					id = a.daily[0].ID
+					a.open(route{page: pageDaily})
+				}
+				before, position, playing := a.pl.Current().ID, a.pl.Position(), a.pl.Playing()
+				tt := phoneFrame(a)
+				tt.Frame()
+				if err := tt.Click("喜欢"); err != nil {
+					t.Fatal(err)
+				}
+				if got := wait(t, calls, "the like"); got != (call{id, true, program}) {
+					t.Fatalf("unexpected like: %+v", got)
+				}
+				liked := a.liked[id]
+				if program {
+					liked = a.likedPrograms[id]
+				}
+				if !liked {
+					t.Fatal("the list heart did not like its item")
+				}
+				if a.pl.Current().ID != before || a.pl.Position() != position || a.pl.Playing() != playing {
+					t.Fatal("liking the row changed playback")
+				}
+			})
+		}
+	}
+}
+
 // With NM_FRAMES set to a directory, saves the like burst at moments after
 // the click there, side by side, to look at.
 func TestLikeBurstFrames(t *testing.T) {

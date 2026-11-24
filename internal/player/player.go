@@ -75,6 +75,8 @@ type Player struct {
 	// Changed, if set, hears that what plays, where it is or whether it
 	// plays changed.
 	Changed func()
+	// MediaChanged publishes metadata and transport changes, including buffering.
+	MediaChanged func()
 
 	queue         []netease.Track // current track first, followed by upcoming tracks
 	queueIDs      []uint64        // stable identity for each occurrence, including duplicates
@@ -208,6 +210,9 @@ func New(post func(func())) *Player {
 
 // sync shows the system, and Changed, where playback is.
 func (p *Player) sync() {
+	if p.MediaChanged != nil {
+		defer p.MediaChanged()
+	}
 	if p.Changed != nil {
 		defer p.Changed()
 	}
@@ -224,6 +229,9 @@ func (p *Player) sync() {
 
 // announce shows the system the track, and its cover once loaded.
 func (p *Player) announce(t *netease.Track, artwork []byte) {
+	if p.MediaChanged != nil {
+		defer p.MediaChanged()
+	}
 	state := mygo.PlaybackPaused
 	if p.playing {
 		state = mygo.PlaybackPlaying

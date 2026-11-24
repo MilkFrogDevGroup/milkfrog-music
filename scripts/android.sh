@@ -25,4 +25,4 @@ if [ -f android/keystore.env ]; then
 	set +a
 fi
 
-exec go tool mygo "$@"
+exec "$(dirname "${BASH_SOURCE[0]}")/with-mygo-fix.sh" go tool mygo "$@"

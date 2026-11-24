@@ -89,13 +89,7 @@ func (historyNav) forget(a *app, gone func(route) bool) {
 type stackNav struct{}
 
 func (stackNav) open(a *app, r route) {
-	// A page that is a tab starts that tab over.
-	if tab, ok := tabOfPage(r.page); !a.milkTheme() && ok && tab != a.tab {
-		a.tab = tab
-		*a.stack() = nil
-		a.show(r)
-		return
-	}
+	// Both phone themes share one navigation stack, rooted at Home.
 	s := a.stack()
 	*s = append(*s, a.route)
 	a.show(r)

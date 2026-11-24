@@ -28,12 +28,15 @@ func milkBellyControl(c *ui.Context, icon *ui.SVG, size float32) {
 // The eyes work as a small motif without turning each control into a full mascot.
 var milkEyes = ui.MustParseSVG([]byte(`<svg viewBox="0 0 32 12"><circle cx="9" cy="6" r="2.2" fill="currentColor"/><circle cx="23" cy="6" r="2.2" fill="currentColor"/></svg>`))
 
-// milkTheme is confined to the phone; desktop keeps its existing appearance.
+// milkTheme selects artwork and colors only, never the phone layout.
 func (a *app) milkTheme() bool { return phone && a.settings.MobileTheme != "system" }
 
 func (a *app) appPalette(t *ui.Theme) palette {
 	p := paletteFor(t)
 	if !a.milkTheme() {
+		if phone {
+			p.accent, p.onAccent = t.Accent, t.AccentText
+		}
 		return p
 	}
 	p.accent, p.onAccent = ui.Hex("#f2cc48"), ui.Hex("#483608")
@@ -77,16 +80,17 @@ func (a *app) favoriteCover(c *ui.Context, size, radius float32) {
 
 // Keep the existing play/pause action and accessibility identity on the new shell.
 func (a *app) phonePlayButton(c *ui.Context, playing bool) ui.Element {
-	if !a.milkTheme() {
-		return playButton(c, playing, 26, a.pal.text)
-	}
 	b := ui.ButtonBase(c).Size(48, 48).Shrink(0).Center().Label("播放/暂停").FocusRing(false)
 	b.Children(func() {
 		icon := iconPlay
 		if playing {
 			icon = iconPause
 		}
-		milkBellyControl(c, icon, 46)
+		if a.milkTheme() {
+			milkBellyControl(c, icon, 46)
+		} else {
+			ui.Box(c).Size(46, 46).Radius(23).Background(a.pal.accent).Center().Children(func() { ui.Icon(c, icon).Size(23, 23).TextColor(a.pal.onAccent) })
+		}
 	})
 	return b
 }
@@ -221,7 +225,7 @@ func (a *app) mobileThemePicker(c *ui.Context) {
 					if choice.id == "milk" {
 						ui.Image(c, milkMark).Size(38, 26).Shrink(0)
 					} else {
-						ui.Box(c).Size(34, 34).Shrink(0).Radius(17).Background(preview.accent).Center().Children(func() { ui.Icon(c, milkEyes).Size(24, 10).TextColor(preview.onAccent) })
+						ui.Box(c).Size(34, 34).Shrink(0).Radius(17).Background(preview.accent).Center().Children(func() { ui.Icon(c, iconNote).Size(20, 20).TextColor(preview.onAccent) })
 					}
 					ui.Column(c).Grow(1).Gap(5).Children(func() {
 						ui.Box(c).FillWidth().Height(6).Radius(3).Background(preview.text.Alpha(.55))
@@ -239,4 +243,13 @@ func (a *app) mobileThemePicker(c *ui.Context) {
 			})
 		}
 	})
+}
+
+// Keep the section marker's footprint identical when the mascot is absent.
+func (a *app) phoneSectionIcon(c *ui.Context) {
+	if a.milkTheme() {
+		ui.Icon(c, milkEyes).Size(19, 8).TextColor(a.pal.onAccent)
+	} else {
+		ui.Icon(c, iconNote).Size(12, 12).TextColor(a.pal.onAccent)
+	}
 }

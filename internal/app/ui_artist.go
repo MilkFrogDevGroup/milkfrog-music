@@ -310,7 +310,7 @@ func (a *app) artistPage(c *ui.Context) {
 			}
 		}
 	}
-	if a.milkTheme() && a.artistTab == artistHot {
+	if phone && a.artistTab == artistHot {
 		a.trackRows(c, songs, true, header, func(c *ui.Context) { a.milkArtistAlbums(c, d) })
 		return
 	}
@@ -344,7 +344,7 @@ func (a *app) artistHeader(c *ui.Context, d *artistData) {
 	if a.artistTab == artistLatest && d.latest != nil {
 		songs = d.latest
 	}
-	if a.milkTheme() {
+	if phone {
 		a.artistHeaderPhone(c, ar, songs)
 		return
 	}
