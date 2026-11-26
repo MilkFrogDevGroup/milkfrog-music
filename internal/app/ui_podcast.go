@@ -217,7 +217,7 @@ func (a *app) podcastHeader(c *ui.Context, d *podcastData) {
 			if pod.Category != "" {
 				kind += " · " + pod.Category
 			}
-			ui.Text(c, kind).FontSize(12).FontWeight(600).TextColor(p.accent)
+			ui.Text(c, kind).FontSize(12).FontWeight(600).TextColor(a.selectedText())
 			ui.Text(c, pod.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
 			ui.RichText(c).FontSize(13).TextColor(p.muted).Children(func() {
 				if pod.DJ.UserID != 0 {
@@ -258,7 +258,7 @@ func (a *app) podcastHeaderPhone(c *ui.Context, d *podcastData) {
 		if pod.Category != "" {
 			kind += " · " + pod.Category
 		}
-		ui.Text(c, kind).FontSize(11).FontWeight(600).TextColor(p.accent).Margin(6, 0, 0, 0)
+		ui.Text(c, kind).FontSize(11).FontWeight(600).TextColor(a.selectedText()).Margin(6, 0, 0, 0)
 		ui.Text(c, pod.Name).FontSize(22).FontWeight(800).LetterSpacing(-0.5).MaxLines(2).LineHeight(1.2).TextAlign(ui.Center)
 		ui.RichText(c).FontSize(12.5).TextColor(p.muted).TextAlign(ui.Center).Children(func() {
 			if pod.DJ.UserID != 0 {
@@ -307,7 +307,7 @@ func (a *app) programRow(c *ui.Context, d *podcastData, i int, cur *netease.Trac
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
 			title := ui.Text(c, pr.Name).FontSize(13.5).FontWeight(500).SingleLine()
 			if playing {
-				title.TextColor(p.accent)
+				title.TextColor(a.selectedText())
 			}
 			ui.Text(c, time.UnixMilli(pr.CreateTime).Format("2006-01-02")).FontSize(12).TextColor(p.muted)
 		})

@@ -29,16 +29,27 @@ func milkBellyControl(c *ui.Context, icon *ui.SVG, size float32) {
 var milkEyes = ui.MustParseSVG([]byte(`<svg viewBox="0 0 32 12"><circle cx="9" cy="6" r="2.2" fill="currentColor"/><circle cx="23" cy="6" r="2.2" fill="currentColor"/></svg>`))
 
 // milkTheme selects artwork and colors only, never the phone layout.
-func (a *app) milkTheme() bool { return phone && a.settings.MobileTheme != "system" }
+func (a *app) milkTheme() bool {
+	if phone {
+		return a.settings.MobileTheme != "system"
+	}
+	return a.settings.DesktopTheme != "system"
+}
 
 func (a *app) appPalette(t *ui.Theme) palette {
-	p := paletteFor(t)
-	if !a.milkTheme() {
-		if phone {
-			p.accent, p.onAccent = t.Accent, t.AccentText
-		}
-		return p
+	if a.milkTheme() {
+		return milkPalette(t)
 	}
+	p := paletteFor(t)
+	if phone {
+		p.accent, p.onAccent = t.Accent, t.AccentText
+	}
+	return p
+}
+
+// Both layouts share the same MilkFrog tokens in light and dark mode.
+func milkPalette(t *ui.Theme) palette {
+	p := paletteFor(t)
 	p.accent, p.onAccent = ui.Hex("#f2cc48"), ui.Hex("#483608")
 	p.bg, p.sidebar = ui.Hex("#faf6e9"), ui.Hex("#fffcf3")
 	p.text, p.muted = ui.Hex("#423520"), ui.Hex("#817254")
@@ -54,14 +65,16 @@ func (a *app) appPalette(t *ui.Theme) palette {
 }
 
 // The yellow accent is a fill, not a legible text color on cream.
-func (a *app) selectedText() ui.Color {
+func (a *app) selectedText() ui.Color { return a.selectedTextFor(a.pal) }
+
+func (a *app) selectedTextFor(p palette) ui.Color {
 	if a.milkTheme() {
-		if a.pal.dark {
+		if p.dark {
 			return ui.Hex("#b6cf91")
 		}
 		return ui.Hex("#526c3c")
 	}
-	return a.pal.accent
+	return p.accent
 }
 
 func applyPalette(t *ui.Theme, p palette) {
@@ -80,16 +93,20 @@ func (a *app) favoriteCover(c *ui.Context, size, radius float32) {
 
 // Keep the existing play/pause action and accessibility identity on the new shell.
 func (a *app) phonePlayButton(c *ui.Context, playing bool) ui.Element {
-	b := ui.ButtonBase(c).Size(48, 48).Shrink(0).Center().Label("播放/暂停").FocusRing(false)
+	return a.themedPlayButton(c, playing, 48)
+}
+
+func (a *app) themedPlayButton(c *ui.Context, playing bool, size float32) ui.Element {
+	b := ui.ButtonBase(c).Size(size, size).Shrink(0).Center().Label("播放/暂停").FocusRing(false)
 	b.Children(func() {
 		icon := iconPlay
 		if playing {
 			icon = iconPause
 		}
 		if a.milkTheme() {
-			milkBellyControl(c, icon, 46)
+			milkBellyControl(c, icon, size-2)
 		} else {
-			ui.Box(c).Size(46, 46).Radius(23).Background(a.pal.accent).Center().Children(func() { ui.Icon(c, icon).Size(23, 23).TextColor(a.pal.onAccent) })
+			ui.Box(c).Size(size-2, size-2).Radius(size / 2).Background(a.pal.accent).Center().Children(func() { ui.Icon(c, icon).Size(size/2-1, size/2-1).TextColor(a.pal.onAccent) })
 		}
 	})
 	return b
@@ -199,27 +216,32 @@ func (a *app) milkCollectionSong(c *ui.Context, tracks []netease.Track, i int, p
 	})
 }
 
-// Theme changes persist through the same settings path as playback options.
-func (a *app) mobileThemePicker(c *ui.Context) {
-	p := a.pal
+// Theme changes persist separately for each layout without reconfiguring playback.
+func (a *app) themePicker(c *ui.Context) {
+	p := a.appPalette(c.Theme())
 	ui.Row(c).FillWidth().Padding(6, 12, 12, 12).Gap(10).Children(func() {
-		for _, choice := range []struct{ id, label, hint string }{{"milk", "奶蛙", "暖黄 · 奶油 · 苔绿"}, {"system", "原生", "跟随系统样式"}} {
-			on := a.settings.MobileTheme == choice.id || (choice.id == "milk" && a.settings.MobileTheme == "")
+		for _, choice := range []struct{ id, label, hint string }{{"milk", "奶蛙", "暖黄 · 奶油 · 苔绿"}, {"system", "原生", "简洁 · 中性色"}} {
+			on := (choice.id == "milk") == a.milkTheme()
 			bg := p.bg
 			if on {
 				bg = p.hover
 			}
-			preview := paletteFor(ui.LightTheme())
+			preview := paletteFor(c.Theme())
 			green := preview.accent
 			if choice.id == "milk" {
-				preview.bg = ui.Hex("#faf6e9")
-				preview.text = ui.Hex("#423520")
+				preview = milkPalette(c.Theme())
 				green = ui.Hex("#526c3c")
+				if preview.dark {
+					green = ui.Hex("#b6cf91")
+				}
 			}
 			ui.ButtonBase(c.Key(choice.id)).Label(choice.label + "主题").Checked(on).Column().Grow(1).Basis(0).MinWidth(0).Padding(12).Gap(10).Radius(17).Background(bg).OnClick(func() {
-				a.settings.MobileTheme = choice.id
-				a.settings.save()
-				a.redraw()
+				if phone {
+					a.settings.MobileTheme = choice.id
+				} else {
+					a.settings.DesktopTheme = choice.id
+				}
+				a.themeChanged()
 			}).Children(func() {
 				ui.Row(c).FillWidth().Height(52).Radius(12).Background(preview.bg).PaddingX(10).AlignItems(ui.Center).Gap(5).Children(func() {
 					if choice.id == "milk" {
@@ -236,7 +258,7 @@ func (a *app) mobileThemePicker(c *ui.Context) {
 					ui.Text(c, choice.label).FontSize(14).FontWeight(700)
 					ui.Spacer(c)
 					if on {
-						ui.Icon(c, iconCheck).Size(17, 17).TextColor(a.selectedText())
+						ui.Icon(c, iconCheck).Size(17, 17).TextColor(a.selectedTextFor(p))
 					}
 				})
 				ui.Text(c, choice.hint).FontSize(10).SingleLine().TextColor(p.muted)

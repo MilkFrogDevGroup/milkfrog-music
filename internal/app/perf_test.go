@@ -429,3 +429,25 @@ func TestMilkProgressFrameBudget(t *testing.T) {
 		t.Fatal("inactive progress kept requesting frames")
 	}
 }
+
+// Neither desktop skin may start animation loops in an idle page or its settings window.
+func TestDesktopThemeIdleFrameBudget(t *testing.T) {
+	for _, skin := range []string{"milk", "system"} {
+		t.Run(skin, func(t *testing.T) {
+			a := newTestApp()
+			a.settings = defaultSettings()
+			a.settings.DesktopTheme = skin
+			for _, view := range []func(*ui.Context){a.view, a.settingsView} {
+				tt := ui.NewTester(view, 1200, 800)
+				tt.Advance(2 * time.Second)
+				tt.Frame()
+				for range 60 {
+					tt.Advance(time.Second / 60)
+					if tt.FramePending() {
+						t.Fatal("idle desktop requested animation frames")
+					}
+				}
+			}
+		})
+	}
+}
