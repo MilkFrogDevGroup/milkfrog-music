@@ -168,6 +168,10 @@ func (a *app) nowPlayingView(c *ui.Context) {
 		tint = shown.tint
 	}
 	accent := tint.Mix(white, 0.45)
+	if a.milkTheme() {
+		// Like the phone player, keep the immersive artwork dark in either appearance.
+		accent = milkPalette(ui.DarkTheme()).accent
+	}
 
 	root := ui.Box(c.Key("now-playing")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 		Background(ui.Hex("#0b0b0d")).TextColor(white)

@@ -191,6 +191,9 @@ func (a *app) volumeButton(c *ui.Context, color ui.Color) {
 	}
 	b.HandleInput(func(ev ui.InputEvent) bool { return a.scrollVolume(ev) })
 	pop := popoverColors(a.pal.dark)
+	if a.milkTheme() {
+		pop = popover{fill: a.pal.sidebar, edge: a.pal.hairline, track: a.pal.press, knob: a.pal.text}
+	}
 	ui.PopoverBase(c.Key("volume-popover"), b, &a.volumeOpen, func(panel ui.Element) {
 		const arrow = 7
 		panel.AttachTo(b, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, arrow+3, 0).Width(52).Padding(11, 0, 12, 0).
@@ -334,6 +337,10 @@ func (a *app) transport(c *ui.Context, color, dim, on ui.Color, size float32) {
 			if a.phonePlayButton(c.Key("play"), pl.Playing()).Clicked() {
 				pl.TogglePlay()
 			}
+		} else if a.milkTheme() {
+			if a.themedPlayButton(c.Key("play"), pl.Playing(), size*1.25+16).Clicked() {
+				pl.TogglePlay()
+			}
 		} else {
 			if playButton(c.Key("play"), pl.Playing(), size*1.25, color).Clicked() {
 				pl.TogglePlay()
@@ -410,7 +417,7 @@ func (a *app) playerBar(c *ui.Context) {
 					case pl.Loading():
 						sub = "正在缓冲…"
 					case pl.Err() != "":
-						sub, color = pl.Err(), p.accent
+						sub, color = pl.Err(), c.Theme().Danger
 					}
 					if sub == "" {
 						a.artistLinks(c, tr, p.muted, p.text).FontSize(12).SingleLine()
@@ -427,7 +434,7 @@ func (a *app) playerBar(c *ui.Context) {
 
 		// Controls over the progress.
 		ui.Column(c).Width(440).Shrink(1).MinWidth(300).Gap(0).AlignItems(ui.Stretch).Children(func() {
-			a.transport(c, p.text, p.muted, p.accent, 18)
+			a.transport(c, p.text, p.muted, a.selectedText(), 18)
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(-4, 0, 0, 0).Children(func() {
 				ui.Text(c, clock(pl.Position())).FontSize(10.5).FontFeatures("tnum").TextColor(p.faint).Width(34).TextAlign(ui.End)
 				a.scrubber(c.Key("bar-scrub"), &a.barScrub, p.press, p.text.Alpha(0.75), 14, p.accent).Grow(1)
@@ -439,7 +446,7 @@ func (a *app) playerBar(c *ui.Context) {
 		ui.Row(c).Grow(1).Basis(0).MinWidth(controls).Justify(ui.End).AlignItems(ui.Center).Gap(4).Children(func() {
 			lyr := p.muted
 			if a.nowPlaying {
-				lyr = p.accent
+				lyr = a.selectedText()
 			}
 			label := "歌词"
 			if tr != nil && tr.ProgramID != 0 {

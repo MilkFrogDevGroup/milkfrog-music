@@ -493,7 +493,7 @@ func (a *app) dailyPage(c *ui.Context) {
 		ui.Row(c).Gap(gap).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
 			a.dailyArt(c, now, art)
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-				ui.Text(c, "每日推荐").FontSize(12).FontWeight(600).TextColor(p.accent)
+				ui.Text(c, "每日推荐").FontSize(12).FontWeight(600).TextColor(a.selectedText())
 				ui.Text(c, "每日歌曲推荐").FontSize(titleSize).FontWeight(800).LetterSpacing(-0.6)
 				if loading {
 					s.text(c, 13, 1.3).Width(240)

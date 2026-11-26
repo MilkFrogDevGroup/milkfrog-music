@@ -15,6 +15,7 @@ type demoSettings struct {
 	scroll                                 ui.ScrollState
 	toolsOpen                              bool
 	mirror                                 bool
+ audioURL string
 }
 type toolState struct {
 	Busy     bool   `json:"busy"`
@@ -25,10 +26,11 @@ type toolState struct {
 	Total    int64  `json:"total"`
 	Versions string `json:"versions"`
 	Size     int64  `json:"size"`
+ AudioResult string `json:"audio_result,omitempty"`
 }
 
 func defaultDemoSettings() demoSettings {
-	return demoSettings{theme: themeMilk, sources: [2]string{"网易云音乐", "QQ 音乐"}, sourceEnabled: [2]bool{true, true}, quality: 2, unlock: true, mirror: true}
+	return demoSettings{theme: themeMilk, sources: [2]string{"网易云音乐", "QQ 音乐"}, sourceEnabled: [2]bool{true, true}, quality: 2, unlock: true, mirror: true, audioURL: "https://www.youtube.com/watch?v=jNQXAC9IVRw"}
 }
 
 var iconSettings = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path d="M4 7h16M4 17h16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="9" cy="7" r="3" fill="currentColor"/><circle cx="15" cy="17" r="3" fill="currentColor"/></svg>`))
@@ -75,13 +77,13 @@ func (a *demo) settingsView(c *ui.Context, top, right, bottom, left float32) {
 					a.toolsSettings(c, p)
 				} else {
 					a.settingsCard(c, p, "音源与工具", func() {
-						status := "安装后启用 YouTube 补源"
+						status := "安装后可验证 YouTube 独立音轨"
 						if a.tools.Ready {
 							status = "已安装 · 点击管理"
 						} else if a.tools.Busy {
 							status = a.tools.Stage
 						}
-						a.settingsLink(c, p, "补源工具", "Python / yt-dlp / FFmpeg / JS", status, func() { a.settings.toolsOpen = true; a.settings.scroll = ui.ScrollState{} })
+						a.settingsLink(c, p, "补源工具", "Python / yt-dlp / JS", status, func() { a.settings.toolsOpen = true; a.settings.scroll = ui.ScrollState{} })
 						a.settingSwitch(c, p, "解锁灰色歌曲", "优先酷我，失败后尝试其他音源", &a.settings.unlock)
 						a.settingSwitch(c, p, "YouTube 补源", "需安装工具；网络可用时生效", &a.settings.youtube)
 					})
@@ -202,8 +204,8 @@ func (a *demo) toolsSettings(c *ui.Context, p demoPalette) {
 		a.settingsLink(c, p, "返回设置", "音源与工具", "", func() { a.settings.toolsOpen = false })
 		ui.Column(c).FillWidth().Padding(0, 16, 14, 16).Gap(10).Children(func() {
 			ui.Text(c, "在手机里，一次装好").FontSize(20).FontWeight(750)
-			ui.Text(c, "安装 Python、yt-dlp、FFmpeg / ffprobe 与 QuickJS。仅保存在应用内，不需要 Termux。").FontSize(12).LineHeight(1.6).TextColor(p.muted)
-			for _, name := range []string{"Python 3 · 解析运行环境", "yt-dlp · 音源解析", "FFmpeg / ffprobe · 音频处理", "QuickJS · JavaScript 运行时"} {
+			ui.Text(c, "安装 Python、yt-dlp、EJS、证书与 QuickJS；直接下载独立音轨，不安装 FFmpeg。").FontSize(12).LineHeight(1.6).TextColor(p.muted)
+			for _, name := range []string{"Python 3 · 解析运行环境", "yt-dlp · 音源解析", "EJS · YouTube 签名解析", "certifi · HTTPS 证书", "QuickJS · JavaScript 运行时"} {
 				status := "待安装"
 				if a.tools.Ready {
 					status = "已就绪"
@@ -226,7 +228,7 @@ func (a *demo) toolsSettings(c *ui.Context, p demoPalette) {
 					}).Disabled(a.tools.Busy).Children(func() { ui.Text(c, source.label).FontSize(12).FontWeight(600) })
 				}
 			})
-			ui.Text(c, "阿里云 Maven Central 镜像 · 与上游 SHA-256 校验一致\n完整归档下载约 189 MiB，按需保留 ARM64 资源。").FontSize(10).LineHeight(1.5).TextColor(p.muted)
+			ui.Text(c, "阿里云 Maven Central 镜像 · 与上游 SHA-256 校验一致\n阿里云 PyPI 镜像 · Python 依赖也校验固定 SHA-256\n完整归档下载约 59.7 MiB，按需保留 ARM64 资源。").FontSize(10).LineHeight(1.5).TextColor(p.muted)
 			stage := "点击安装后开始下载，失败可重试。"
 			if a.tools.Stage != "" {
 				stage = a.tools.Stage
@@ -257,7 +259,12 @@ func (a *demo) toolsSettings(c *ui.Context, p demoPalette) {
 				}
 				ui.Button(c.Key("install-tools"), title).Label("安装或检测补源工具").FillWidth().Height(48).OnClick(func() { a.startTools() })
 			}
-			ui.Text(c, "工具就绪不等于音源可访问；此 demo 不接入真实歌曲播放。").FontSize(10).LineHeight(1.5).TextColor(p.muted)
+			ui.TextInputBase(c.Key("audio-url"), &a.settings.audioURL).FillWidth().Height(44).FontSize(12).Label("YouTube 验证地址").Placeholder("HTTPS YouTube 视频地址").Capitalize(ui.CapitalizeNone)
+            ui.Button(c.Key("verify-audio"), "下载并验证独立音轨").Label("下载并验证独立音轨").FillWidth().Height(48).Disabled(!a.tools.Ready || a.tools.Busy).OnClick(func() {
+                if a.toolsAction != nil { a.toolsAction("verify-audio", a.settings.mirror) }
+            })
+            if a.tools.AudioResult != "" { ui.Text(c, a.tools.AudioResult).FontSize(11).LineHeight(1.5).TextColor(p.green) }
+            ui.Text(c, "验证会真实下载音轨并用 Android 解码，完成后删除临时音频。网络需能访问 YouTube；不转 MP3，不接入此 demo 的模拟播放器。").FontSize(10).LineHeight(1.5).TextColor(p.muted)
 		})
 	})
 }

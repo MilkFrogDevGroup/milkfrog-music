@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"context"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -23,22 +24,36 @@ type toolEnvironment struct {
 	Native string `json:"native"`
 	Cache  string `json:"cache"`
 }
+
+//go:embed assets/youtube_audio.py
+var youtubeAudioScript []byte
+
+const toolBundle = "python-audio-2026.11.24"
+
 type toolArchive struct {
 	name, hash string
 	size       int64
+	path       string
 }
 
 var toolArchives = []toolArchive{
-	{"library", "579b5fb480892b1abc2b218c2089699d52759cc8d7ba256bf876453f0365faef", 59213110},
-	{"ffmpeg", "0a87ffa6cf912b0fe76c1a99b9107f543ee2f247935fae2c71f0822eb7bc5f49", 139371444},
+	{"library", "579b5fb480892b1abc2b218c2089699d52759cc8d7ba256bf876453f0365faef", 59213110, "io/github/junkfood02/youtubedl-android/library/0.18.1/library-0.18.1.aar"},
+	{"yt-dlp", "e9188e0c559905f7ee05acc1ba0b6fb3f310e7565bf6dea5f62b5300e0775e35", 3186416, "packages/30/1e/f4bf64ca733135e609696c6df77a6c22c6d4909b6e293e4563ae51ea335c/yt_dlp-2026.11.23-py3-none-any.whl"},
+	{"yt-dlp-ejs", "79300e5fca7f937a1eeede11f0456862c1b41107ce1d726871e0207424f4bdb4", 53443, "packages/e3/bd/520769863744b669440a924271a6159ddd82ad5ae26b4ac4d4b69e9f8d44/yt_dlp_ejs-0.8.0-py3-none-any.whl"},
+	{"certifi", "7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f", 127913, "packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl"},
 }
 
 func toolURL(a toolArchive, mirror bool) string {
-	base := "https://repo.maven.apache.org/maven2/"
-	if mirror {
-		base = "https://maven.aliyun.com/repository/central/"
+	base := "https://files.pythonhosted.org/"
+	if a.name == "library" {
+		base = "https://repo.maven.apache.org/maven2/"
+		if mirror {
+			base = "https://maven.aliyun.com/repository/central/"
+		}
+	} else if mirror {
+		base = "https://mirrors.aliyun.com/pypi/"
 	}
-	return base + "io/github/junkfood02/youtubedl-android/" + a.name + "/0.18.1/" + a.name + "-0.18.1.aar"
+	return base + a.path
 }
 
 type progressWriter struct {
@@ -239,7 +254,7 @@ func unpackPayload(ctx context.Context, archive, stage, name string) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if entry.Name == payload || (name == "python" && entry.Name == "res/raw/ytdlp") {
+		if entry.Name == payload {
 			if entry.UncompressedSize64 > 64<<20 {
 				return errors.New("资源超过大小限制")
 			}
@@ -277,16 +292,18 @@ func unpackPayload(ctx context.Context, archive, stage, name string) error {
 	os.Remove(path)
 	return err
 }
+func toolCommandEnv(e toolEnvironment, root string) []string {
+	return append(os.Environ(), "LD_LIBRARY_PATH="+root+"/python/usr/lib", "PYTHONPATH="+filepath.Join(root, "packages"), "PYTHONNOUSERSITE=1", "PYTHONHOME="+root+"/python/usr", "HOME="+root+"/python/usr", "SSL_CERT_FILE="+root+"/packages/certifi/cacert.pem", "TMPDIR="+e.Cache)
+}
 func probeTools(ctx context.Context, e toolEnvironment, root string) (string, error) {
-	env := append(os.Environ(), "LD_LIBRARY_PATH="+root+"/python/usr/lib:"+root+"/ffmpeg/usr/lib", "PYTHONHOME="+root+"/python/usr", "HOME="+root+"/python/usr", "SSL_CERT_FILE="+root+"/python/usr/etc/tls/cert.pem", "TMPDIR="+e.Cache)
+	env := toolCommandEnv(e, root)
 	probes := []struct {
 		name, bin string
 		args      []string
 	}{
 		{"Python", "libpython.so", []string{"--version"}},
-		{"yt-dlp", "libpython.so", []string{filepath.Join(root, "yt-dlp"), "--version"}},
-		{"FFmpeg", "libffmpeg.so", []string{"-version"}},
-		{"ffprobe", "libffprobe.so", []string{"-version"}},
+		{"yt-dlp", "libpython.so", []string{"-m", "yt_dlp", "--version"}},
+		{"Python 音轨模块", "libpython.so", []string{filepath.Join(root, "youtube_audio.py"), "--probe"}},
 		{"QuickJS", "libqjs.so", []string{"-e", "console.log('ready')"}},
 	}
 	var versions []string
@@ -334,8 +351,18 @@ func installedTools(ctx context.Context, e toolEnvironment) (toolState, error) {
 		return toolState{}, fmt.Errorf("当前 demo 工具包仅支持 ARM64，设备为 %s", e.ABI)
 	}
 	root := filepath.Join(e.Root, "current")
-	if _, err := os.Stat(filepath.Join(root, "installed.json")); err != nil {
+	meta, err := os.ReadFile(filepath.Join(root, "installed.json"))
+	if os.IsNotExist(err) {
 		return toolState{Stage: "尚未安装"}, nil
+	}
+	if err != nil {
+		return toolState{}, err
+	}
+	var installed struct {
+		Bundle string `json:"bundle"`
+	}
+	if json.Unmarshal(meta, &installed) != nil || installed.Bundle != toolBundle {
+		return toolState{Stage: "需要更新为 Python 独立音轨方案（不再安装 FFmpeg）"}, nil
 	}
 	versions, err := probeTools(ctx, e, root)
 	if err != nil {
@@ -355,10 +382,13 @@ func installTools(ctx context.Context, e toolEnvironment, mirror bool, report fu
 		return toolState{}, err
 	}
 	defer os.RemoveAll(stage)
-	total := toolArchives[0].size + toolArchives[1].size
+	var total int64
+	for _, archive := range toolArchives {
+		total += archive.size
+	}
 	var downloaded int64
 	client := &http.Client{Timeout: 20 * time.Minute}
-	for i, archive := range toolArchives {
+	for _, archive := range toolArchives {
 		filename := filepath.Join(stage, archive.name+".aar")
 		last := time.Time{}
 		report(toolState{Busy: true, Stage: "下载并校验 " + archive.name, Done: downloaded, Total: total})
@@ -373,21 +403,30 @@ func installTools(ctx context.Context, e toolEnvironment, mirror bool, report fu
 		}
 		downloaded += archive.size
 		report(toolState{Busy: true, Stage: "正在展开 " + archive.name, Done: downloaded, Total: total})
-		name := "python"
-		if i == 1 {
-			name = "ffmpeg"
+		if archive.name == "library" {
+			err = unpackPayload(ctx, filename, stage, "python")
+		} else {
+			var wheel *zip.ReadCloser
+			wheel, err = zip.OpenReader(filename)
+			if err == nil {
+				err = extractToolZip(ctx, &wheel.Reader, filepath.Join(stage, "packages"))
+				wheel.Close()
+			}
 		}
-		if err = unpackPayload(ctx, filename, stage, name); err != nil {
+		if err != nil {
 			return toolState{}, err
 		}
 		os.Remove(filename)
+	}
+	if err = os.WriteFile(filepath.Join(stage, "youtube_audio.py"), youtubeAudioScript, 0600); err != nil {
+		return toolState{}, err
 	}
 	report(toolState{Busy: true, Stage: "实际运行工具，检测版本", Done: total, Total: total})
 	versions, err := probeTools(ctx, e, stage)
 	if err != nil {
 		return toolState{}, err
 	}
-	metadata, _ := json.Marshal(map[string]string{"bundle": "0.18.1", "versions": versions})
+	metadata, _ := json.Marshal(map[string]string{"bundle": toolBundle, "versions": versions})
 	if err = os.WriteFile(filepath.Join(stage, "installed.json"), metadata, 0600); err != nil {
 		return toolState{}, err
 	}

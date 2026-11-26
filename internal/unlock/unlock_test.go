@@ -32,6 +32,33 @@ func TestScorePicksTheOriginal(t *testing.T) {
 	}
 }
 
+// Kuwo's River accompaniment must not outrank the vocal original just because its duration is closer.
+func TestScoreSeparatesVocalAndAccompaniment(t *testing.T) {
+	q := Query{Name: "River", Artists: []string{"Anonymouz"}, Duration: 197997 * time.Millisecond}
+	vocal := candidate{name: "River", artist: "Anonymouz", duration: 197 * time.Second}
+	if _, ok := scoreCandidate(q, vocal); !ok {
+		t.Fatal("the vocal original did not match")
+	}
+	requested := q
+	requested.Name = "River (Instrumental)"
+	if _, ok := scoreCandidate(requested, vocal); ok {
+		t.Error("matched the vocal original for the requested accompaniment")
+	}
+	for _, name := range []string{
+		"River (Instrumental)", "River - Off Vocal", "River【Ｏｆｆ‑Ｖｏｃａｌ】", "River (Karaoke Version)", "River (伴奏)",
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := candidate{name: name, artist: "Anonymouz", duration: 198 * time.Second}
+			if _, ok := scoreCandidate(q, c); ok {
+				t.Error("matched an accompaniment for the vocal original")
+			}
+			if _, ok := scoreCandidate(requested, c); !ok {
+				t.Error("did not match the requested accompaniment")
+			}
+		})
+	}
+}
+
 // A song of the same name by another artist, and one much longer or
 // shorter, are another song.
 func TestScoreRejectsAnotherSong(t *testing.T) {

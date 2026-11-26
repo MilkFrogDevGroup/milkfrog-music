@@ -34,7 +34,9 @@ func (a *demo) bindPlatform(w *mygo.Window) {
 		if a.tools.Busy {
 			return
 		}
-		a.tools = toolState{Busy: true, Stage: "准备工具环境"}
+		previous := a.tools
+        audioURL := a.settings.audioURL
+        a.tools = toolState{Busy: true, Ready: previous.Ready, Stage: "准备工具环境"}
 		ctx, cancel := context.WithCancel(context.Background())
 		cancelInstall = cancel
 		go func() {
@@ -55,15 +57,34 @@ func (a *demo) bindPlatform(w *mygo.Window) {
 				if err = recoverTools(env.Root); err != nil {
 					return toolState{}, err
 				}
-				if op == "status" {
+				if op == "verify-audio" {
+                    state, err := installedTools(ctx, env)
+                    if err != nil { return state, err }
+                    if !state.Ready { return state, errors.New("请先安装补源工具") }
+                    result, err := verifyYouTubeAudio(ctx, env, audioURL, native.InspectAudio)
+                    state.AudioResult = result
+                    state.Stage = "音轨验证完成"
+                    return state, err
+                }
+                if op == "status" {
 					return installedTools(ctx, env)
 				}
 				return installTools(ctx, env, mirror, func(state toolState) { w.Update(func() { a.tools = state }) })
 			}()
 			if err != nil {
-				result = toolState{Stage: "安装未完成，可重试", Error: err.Error()}
+				if op == "verify-audio" {
+                    result = previous
+                    result.Busy = false
+                    result.Stage = "音轨验证未完成，可重试"
+                    result.AudioResult = ""
+                    result.Error = err.Error()
+                } else {
+                    result = toolState{Stage: "安装未完成，可重试", Error: err.Error()}
+                }
 				if errors.Is(err, context.Canceled) {
-					result = toolState{Stage: "安装已取消"}
+					result = previous
+                    result.Busy = false
+                    result.Stage = "操作已取消"
 				}
 			}
 			w.Update(func() { a.tools = result; cancelInstall = nil })

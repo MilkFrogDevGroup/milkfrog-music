@@ -49,6 +49,8 @@ type settings struct {
 	Appearance string `json:"appearance"`
 	// MobileTheme changes phone styling independently of light/dark appearance.
 	MobileTheme string `json:"mobileTheme,omitempty"`
+	// DesktopTheme selects the desktop skin independently of the phone and appearance.
+	DesktopTheme string `json:"desktopTheme,omitempty"`
 	// FontFamily replaces the font in every app window; empty follows the system.
 	FontFamily string `json:"fontFamily,omitempty"`
 	// Smoke makes the progress bars comets trailing smoke as music plays,
@@ -171,13 +173,18 @@ func normalizeLyricSources(in []lyricSourceSetting) []lyricSourceSetting {
 }
 
 func loadSettings() settings {
-	s := defaultSettings()
 	if path, err := settingsPath(); err == nil {
-		if b, err := os.ReadFile(path); err == nil {
-			json.Unmarshal(b, &s)
-		}
-		s.path = path
+		return loadSettingsFile(path)
 	}
+	return defaultSettings()
+}
+
+func loadSettingsFile(path string) settings {
+	s := defaultSettings()
+	if b, err := os.ReadFile(path); err == nil {
+		json.Unmarshal(b, &s)
+	}
+	s.path = path
 	s.LyricsSources = normalizeLyricSources(s.LyricsSources)
 	return s
 }
@@ -199,15 +206,18 @@ func (s settings) save() error {
 	return os.WriteFile(path, b, 0o600)
 }
 
+// Keep the native appearance effect replaceable in headless interaction tests.
+var setThemeSource = mygo.Theme.SetSource
+
 // applyAppearance makes the windows light, dark, or follow the system.
 func (s settings) applyAppearance() {
 	switch s.Appearance {
 	case "light":
-		mygo.Theme.SetSource(mygo.ThemeLight)
+		setThemeSource(mygo.ThemeLight)
 	case "dark":
-		mygo.Theme.SetSource(mygo.ThemeDark)
+		setThemeSource(mygo.ThemeDark)
 	default:
-		mygo.Theme.SetSource(mygo.ThemeSystem)
+		setThemeSource(mygo.ThemeSystem)
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -179,13 +180,18 @@ func (q Query) keyword() string {
 	return q.Name + " " + strings.Join(q.Artists, " ")
 }
 
-// markers are what a title says of a version that the original isn't.
-var markers = []string{"伴奏", "纯音乐", "KARAOKE", "翻唱", "COVER", "DJ", "LIVE", "现场"}
+// Match accompaniment labels before titleParts strips version suffixes.
+var accompanimentVersion = regexp.MustCompile(`(?i)\b(?:instrumental|karaoke|off[[:space:]\p{Pd}_]*vocal)\b|伴奏|纯音乐|純音樂`)
+
+var otherVersionMarkers = []string{"翻唱", "COVER", "DJ", "LIVE", "现场"}
 
 // scoreCandidate says how well c answers q, from 0 to 1, or false if it
-// is another song: a cover, a live take, or of another artist.
+// is another song: a different version, or one by another artist.
 func scoreCandidate(q Query, c candidate) (float64, bool) {
-	if hasMarker(c.name, markers) && !hasMarker(q.Name, markers) {
+	if accompanimentVersion.MatchString(width.Narrow.String(c.name)) != accompanimentVersion.MatchString(width.Narrow.String(q.Name)) {
+		return 0, false
+	}
+	if hasMarker(c.name, otherVersionMarkers) && !hasMarker(q.Name, otherVersionMarkers) {
 		return 0, false
 	}
 	title := titleScore(q.Name, c.name)

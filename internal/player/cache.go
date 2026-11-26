@@ -14,6 +14,14 @@ import (
 	"rookie-music/internal/netease"
 )
 
+// Older sidecars do not identify their source and may contain a mismatched replacement.
+const cacheVersion = 1
+
+type cacheMetadata struct {
+	netease.Stream
+	Version int `json:"version"`
+}
+
 // Cache keeps the songs played on disk, so that they play again at once,
 // and without the network: each as <id>-<level>.mp3 or .flac, with what
 // its stream was beside it in <id>-<level>.json. Once they take more than
@@ -63,14 +71,15 @@ func (c *Cache) lookup(id int64, level string) (*download, *netease.Stream, bool
 	at := max(slices.Index(netease.Levels, level), 0)
 	for _, lv := range netease.Levels[at:] {
 		key := cacheKey(id, lv)
-		meta, err := os.ReadFile(filepath.Join(c.dir, key+".json"))
+		data, err := os.ReadFile(filepath.Join(c.dir, key+".json"))
 		if err != nil {
 			continue
 		}
-		var st netease.Stream
-		if json.Unmarshal(meta, &st) != nil || !keepable(lv, st.Type) {
+		var meta cacheMetadata
+		if json.Unmarshal(data, &meta) != nil || meta.Version != cacheVersion || !keepable(lv, meta.Type) {
 			continue
 		}
+		st := &meta.Stream
 		path := filepath.Join(c.dir, key+"."+st.Type)
 		f, err := os.Open(path)
 		if err != nil {
@@ -83,7 +92,7 @@ func (c *Cache) lookup(id int64, level string) (*download, *netease.Stream, bool
 		// Played now: the last to go.
 		now := time.Now()
 		os.Chtimes(path, now, now)
-		return opened(f, st.Size), &st, true
+		return opened(f, st.Size), st, true
 	}
 	return nil, nil, false
 }
@@ -167,7 +176,7 @@ func (c *Cache) keep(id int64, st *netease.Stream, part string, n int64) (string
 		return part, false
 	}
 	key := cacheKey(id, kept.Level)
-	meta, _ := json.Marshal(kept)
+	meta, _ := json.Marshal(cacheMetadata{Stream: kept, Version: cacheVersion})
 	path := filepath.Join(c.dir, key+"."+kept.Type)
 	if os.Rename(part, path) != nil {
 		return part, false

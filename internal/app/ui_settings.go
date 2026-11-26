@@ -55,6 +55,21 @@ func (a *app) changed() {
 	a.redraw()
 }
 
+// Appearance changes update the native mode without restarting source tools or playback.
+func (a *app) appearanceChanged() {
+	a.settings.applyAppearance()
+	a.themeChanged()
+}
+
+// Skin-only changes need no native appearance update and repaint both open windows.
+func (a *app) themeChanged() {
+	a.settings.save()
+	a.redraw()
+	if a.settingsWin != nil {
+		a.settingsWin.Invalidate()
+	}
+}
+
 // youtubeHint says whether yt-dlp and ffmpeg are ready for the YouTube
 // source, and where they are.
 func youtubeHint() string {
@@ -84,7 +99,7 @@ func (a *app) settingsView(c *ui.Context) {
 	a.applyAppFont(c)
 	t := *c.Theme()
 	p := a.appPalette(&t)
-	if phone {
+	if phone || a.milkTheme() {
 		applyPalette(&t, p)
 	} else {
 		t.Accent, t.AccentText = p.accent, p.onAccent
@@ -174,27 +189,38 @@ func (a *app) settingsBody(c *ui.Context) {
 			group("音源与工具", toolControls)
 			return
 		}
-		if phone {
-			title := "主题"
-			if mobile {
-				title = "外观"
-			}
-			group(title, func() {
-				a.mobileThemePicker(c)
-				if mobile {
-					dark := c.Theme().Dark
-					row("深色模式", "使用当前主题的深色配色", func() {
-						if ui.Switch(c.Key("milk-dark"), &dark).Label("深色模式").Changed() {
-							s.Appearance = "light"
-							if dark {
-								s.Appearance = "dark"
-							}
-							a.changed()
-						}
-					})
+		appearanceRow := func() {
+			row("颜色模式", "", func() {
+				modes := []string{"system", "light", "dark"}
+				i := 0
+				for k, mode := range modes {
+					if mode == s.Appearance {
+						i = k
+					}
+				}
+				if segmented(c.Key("appearance"), &i, "跟随系统", "浅色", "深色") {
+					s.Appearance = modes[i]
+					a.appearanceChanged()
 				}
 			})
 		}
+		group("外观", func() {
+			a.themePicker(c)
+			if mobile {
+				dark := c.Theme().Dark
+				row("深色模式", "使用当前主题的深色配色", func() {
+					if ui.Switch(c.Key("milk-dark"), &dark).Label("深色模式").Changed() {
+						s.Appearance = "light"
+						if dark {
+							s.Appearance = "dark"
+						}
+						a.appearanceChanged()
+					}
+				})
+			} else {
+				appearanceRow()
+			}
+		})
 
 		// Only on macOS: elsewhere the icon is always in the notification
 		// area.
@@ -387,25 +413,11 @@ func (a *app) settingsBody(c *ui.Context) {
 			})
 		})
 
-		appearance := "外观"
-		if mobile {
-			appearance = "字体与显示"
-		}
-		group(appearance, func() {
+		group("字体与显示", func() {
 			row("全局字体", "主界面、设置与歌词统一使用；词岛可单独覆盖，缺少的字形自动回退", func() { a.appFontPicker(c) })
-			row("外观", "", func() {
-				modes := []string{"system", "light", "dark"}
-				i := 0
-				for k, m := range modes {
-					if m == s.Appearance {
-						i = k
-					}
-				}
-				if segmented(c.Key("appearance"), &i, "跟随系统", "浅色", "深色") {
-					s.Appearance = modes[i]
-					a.changed()
-				}
-			})
+			if mobile {
+				appearanceRow()
+			}
 		})
 
 		group("实验性功能", func() {

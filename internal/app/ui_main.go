@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"rookie-music/internal/netease"
+	"rookie-music/resources"
 )
 
 const sidebarWidth = 232
@@ -18,7 +19,7 @@ func (a *app) view(c *ui.Context) {
 	t := *c.Theme()
 	a.pal = a.appPalette(&t)
 	p := a.pal
-	if phone {
+	if phone || a.milkTheme() {
 		applyPalette(&t, p)
 	} else {
 		t.Accent, t.AccentText = p.accent, p.onAccent
@@ -69,8 +70,10 @@ func (a *app) view(c *ui.Context) {
 		return
 	}
 
-	if c.Vibrancy() {
+	if c.Vibrancy() && !a.milkTheme() {
 		c.Root().Background(ui.Transparent)
+	} else {
+		c.Root().Background(p.bg)
 	}
 	root := ui.Box(c).Fill()
 	if !c.Focused(a.searchBox) {
@@ -95,7 +98,7 @@ func (a *app) view(c *ui.Context) {
 				return
 			}
 			side := ui.Column(c).Width(sidebarWidth)
-			if !c.Vibrancy() {
+			if !c.Vibrancy() || a.milkTheme() {
 				side.Background(p.sidebar)
 			}
 			side.Children(func() { a.sidebar(c) })
@@ -223,6 +226,12 @@ func (a *app) sidebar(c *ui.Context) {
 	// Where nothing in it takes the press, the sidebar moves the window, as
 	// the title bar it reaches up into would.
 	ui.Column(c).Fill().Padding(top, 14, 14, 14).Gap(4).DragWindow().Children(func() {
+		if a.milkTheme() {
+			ui.Row(c.Key("milk-brand")).Height(40).PaddingX(8).Gap(9).AlignItems(ui.Center).Margin(0, 0, 8, 0).Children(func() {
+				ui.Image(c, resources.AppIcon()).Size(32, 32).Fit(ui.Contain).Shrink(0)
+				ui.Text(c, "MilkFrog Music").FontSize(15).FontWeight(700).TextColor(a.pal.text)
+			})
+		}
 		a.searchField(c)
 
 		ui.Scroll(c.Key("nav")).TrackScroll(&a.navScroll).Grow(1).Margin(0, -6).Padding(0, 6).Gap(4).Children(func() {
@@ -260,7 +269,7 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
 	color := p.text
 	if selected {
-		color = p.accent
+		color = a.selectedText()
 	}
 	b.Children(func() {
 		ui.Icon(c, icon).Size(17, 17).TextColor(color)

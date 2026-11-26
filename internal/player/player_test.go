@@ -207,6 +207,41 @@ func TestCache(t *testing.T) {
 	}
 }
 
+// A previously cached accompaniment must not bypass source matching, but its replacement should play from cache.
+func TestCacheRefreshesUnverifiedSong(t *testing.T) {
+	const id, level = 2009677539, "exhigh"
+	dir := t.TempDir()
+	c := NewCache(dir, 1<<20)
+	base := filepath.Join(dir, "2009677539-exhigh")
+	if err := os.WriteFile(base+".mp3", []byte("instrumental"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(base+".json", []byte(`{"size":12,"type":"mp3","level":"exhigh","gain":0,"peak":0}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if dl, _, ok := c.lookup(id, level); ok {
+		dl.Close()
+		t.Error("reused the old unverified stream")
+	}
+
+	const vocal = "vocal original"
+	part := filepath.Join(dir, "replacement.part")
+	if err := os.WriteFile(part, []byte(vocal), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.keep(id, &netease.Stream{Level: level, Type: "mp3"}, part, int64(len(vocal))); !ok {
+		t.Fatal("did not store the replacement stream")
+	}
+	dl, _, ok := c.lookup(id, level)
+	if !ok {
+		t.Fatal("did not find the replacement stream in cache")
+	}
+	defer dl.Close()
+	if got := string(dl.peek(0, len(vocal))); got != vocal {
+		t.Errorf("cached content: got %q, want %q", got, vocal)
+	}
+}
+
 // Leaving a radio keeps the song playing and those before it, drops those
 // it queued after, and asks it for no more.
 func TestEndRadio(t *testing.T) {

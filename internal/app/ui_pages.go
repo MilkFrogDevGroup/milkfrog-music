@@ -59,6 +59,16 @@ func (a *app) section(c *ui.Context, title string) ui.Element {
 		})
 		return row
 	}
+	if a.milkTheme() {
+		row := ui.Row(c).AlignItems(ui.Center).Gap(9).Margin(top, 0, 14, 0)
+		row.Children(func() {
+			ui.Box(c).Size(24, 16).Radius(8).Shrink(0).Background(a.pal.accent).Center().Children(func() {
+				ui.Icon(c, milkEyes).Size(19, 8).TextColor(a.pal.onAccent)
+			})
+			ui.Text(c, title).FontSize(size).FontWeight(700).LetterSpacing(-0.3)
+		})
+		return row
+	}
 	return ui.Text(c, title).FontSize(size).FontWeight(700).LetterSpacing(-0.3).Margin(top, 0, 14, 0)
 }
 
@@ -299,14 +309,18 @@ func (a *app) playlistHeader(c *ui.Context, pl *netease.Playlist) {
 	p := a.pal
 	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
 		ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
-			a.coverFill(c, pl.Cover(), 600, 14)
+			if a.milkTheme() && pl.SpecialType == 5 {
+				a.favoriteCover(c, 212, 14)
+			} else {
+				a.coverFill(c, pl.Cover(), 600, 14)
+			}
 		})
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
 			kind := "PLAYLIST"
 			if pl.UpdateFreq != "" {
 				kind = "榜单 · " + pl.UpdateFreq
 			}
-			ui.Text(c, kind).FontSize(12).FontWeight(600).TextColor(p.accent)
+			ui.Text(c, kind).FontSize(12).FontWeight(600).TextColor(a.selectedText())
 			ui.Text(c, pl.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
 			var meta []string
 			if pl.Creator.Nickname != "" {
@@ -529,11 +543,11 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 				ui.RichText(c, spans...).FontSize(14).SingleLine()
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					if !a.canPlay(tr) {
-						ui.Text(c, "VIP").FontSize(9).FontWeight(800).TextColor(p.accent).Padding(0, 4).Radius(3).Border(1, p.accent.Alpha(0.6))
+						ui.Text(c, "VIP").FontSize(9).FontWeight(800).TextColor(a.selectedText()).Padding(0, 4).Radius(3).Border(1, a.selectedText().Alpha(0.6))
 					}
 					a.artistLinks(c, tr, p.muted, p.text).FontSize(12.5).SingleLine().Shrink(1).MinWidth(0)
 					if tr.Reason != "" {
-						ui.Text(c, tr.Reason).FontSize(10.5).FontWeight(600).TextColor(p.accent).Padding(1, 6).Radius(999).Background(p.accent.Alpha(0.1)).SingleLine()
+						ui.Text(c, tr.Reason).FontSize(10.5).FontWeight(600).TextColor(a.selectedText()).Padding(1, 6).Radius(999).Background(p.accent.Alpha(0.1)).SingleLine()
 					}
 				})
 			})
@@ -566,7 +580,7 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 
 // nowPlayingBars dance in the row of the track playing.
 func (a *app) nowPlayingBars(c *ui.Context) {
-	color := a.pal.accent
+	color := a.selectedText()
 	ui.Box(c).Size(16, 14).Draw(func(p *ui.Painter, r ui.Rect) {
 		lv, live := a.pl.Levels()
 		a.rowBars.step(p.Now(), lv, live)
