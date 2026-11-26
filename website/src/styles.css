@@ -976,6 +976,29 @@ main {
   align-items: center;
   gap: 18px;
 }
+.shot {
+  margin: 0;
+  width: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow:
+    0 60px 100px -78px var(--shadow),
+    0 0 0 1px rgb(255 255 255 / 0.03) inset;
+}
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.shot-main {
+  max-width: 1080px;
+}
+.shot-side {
+  max-width: 880px;
+  margin-top: clamp(14px, 2vw, 26px);
+}
 .hint {
   font-size: 13px;
   color: var(--ink-3);
@@ -1665,8 +1688,27 @@ main {
   font-size: 9px;
   color: var(--app-ink);
 }
+.phone-shot {
+  border-radius: 26px;
+  overflow: hidden;
+  aspect-ratio: 9 / 20.2;
+  background: var(--app-bg);
+  border: 1px solid var(--line-strong);
+  box-shadow:
+    0 40px 70px -55px var(--shadow),
+    0 0 0 4px light-dark(rgb(66 53 32 / 0.04), rgb(0 0 0 / 0.3));
+}
+.phone-shot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 .phone:nth-child(2) .phone-body {
   aspect-ratio: 9 / 18.6;
+  transform: translateY(-16px);
+}
+.phone:nth-child(2) .phone-shot {
   transform: translateY(-16px);
 }
 .phone figcaption {

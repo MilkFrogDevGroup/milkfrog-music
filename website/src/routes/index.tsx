@@ -1,8 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/solid-router'
 import { For, createSignal, type JSX } from 'solid-js'
 import { Layout } from '../components/Layout'
-import { AppWindow } from '../components/AppWindow'
-import { PhoneMock } from '../components/PhoneMock'
 import { ScrollStory } from '../components/ScrollStory'
 import { Cover } from '../components/Cover'
 import { GitHubMark, Icon, type IconName } from '../components/Icon'
@@ -129,8 +127,24 @@ function Desktop() {
         </p>
       </div>
       <div class="desk-window">
-        <AppWindow />
-        <p class="hint">点一下播放，或者拖动进度，喜欢这首歌试试。</p>
+        <figure class="shot shot-main">
+          <img
+            src="/shots/desktop-home.webp"
+            alt="奶蛙音乐桌面版的首页：左边是歌单，中间是每日推荐和推荐歌单，底下是播放条"
+            width={1600}
+            height={1003}
+          />
+        </figure>
+        <figure class="shot shot-side">
+          <img
+            src="/shots/desktop-queue.webp"
+            alt="正在播放的队列：封面铺成整页的底色，曲目一条条排下去"
+            width={1600}
+            height={1003}
+            loading="lazy"
+          />
+        </figure>
+        <p class="hint">真实界面，截自 macOS 版 0.2.1。</p>
       </div>
     </section>
   )
@@ -326,7 +340,36 @@ function Mobile() {
         </div>
         <p class="fine">Google Play 用 .aab 上传；包名 com.rookie.music</p>
       </div>
-      <PhoneMock />
+      <div class="phones">
+        <For
+          each={[
+            {
+              src: '/shots/phone-discover.webp',
+              alt: 'Android 版的发现页：每日推荐、私人 FM 和推荐歌单',
+              cap: '发现',
+            },
+            {
+              src: '/shots/phone-player.webp',
+              alt: '播放页：封面占满上半屏，底下是进度条和控件',
+              cap: '播放',
+            },
+            {
+              src: '/shots/phone-lyrics.webp',
+              alt: '歌词页：中英双语歌词浮在封面颜色的底上',
+              cap: '歌词',
+            },
+          ]}
+        >
+          {(p) => (
+            <figure class="phone">
+              <div class="phone-shot">
+                <img src={p.src} alt={p.alt} width={720} height={1616} loading="lazy" />
+              </div>
+              <figcaption>{p.cap}</figcaption>
+            </figure>
+          )}
+        </For>
+      </div>
     </section>
   )
 }
