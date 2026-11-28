@@ -128,6 +128,20 @@ func extractQRCText(s string) (string, error) {
 	if !strings.HasPrefix(strings.TrimSpace(s), "<") {
 		return s, nil
 	}
+	// QQ sometimes writes literal double quotes inside the LyricContent
+	// attribute. Repair only the known self-closing lyric element; the rest
+	// of the document still has to pass strict XML parsing.
+	const attr = `<Lyric_1 LyricType="1" LyricContent="`
+	if opening := strings.Index(s, attr); opening >= 0 {
+		start := opening + len(attr)
+		const close = `"/>`
+		if end := strings.Index(s[start:], close); end >= 0 {
+			end += start
+			if strings.HasPrefix(strings.TrimSpace(s[end+len(close):]), "</LyricInfo>") {
+				s = s[:start] + strings.ReplaceAll(s[start:end], `"`, "&quot;") + s[end:]
+			}
+		}
+	}
 	dec := xml.NewDecoder(strings.NewReader(s))
 	var text string
 	for {
@@ -200,12 +214,17 @@ func parseQRC(s string) []lyrics.Line {
 				return nil
 			}
 			d, ok := qrcTime(raw[m[6]:m[7]])
-			if !ok || start+d > maxLyricTime || start < at || start+d > line.End {
+			// Some QQ lines have a header shorter than the last sung word.
+			// Accept a short tail, but not a word before the line or far
+			// past the declared end.
+			if !ok || start+d > maxLyricTime || start < at || start+d > at+dur+time.Second {
 				return nil
 			}
 			if len(line.Words) > 0 && start < line.Words[len(line.Words)-1].Start {
 				return nil
 			}
+			// Keep the actual word end, not the shorter line header.
+			line.End = max(line.End, start+d)
 			line.Words = append(line.Words, lyrics.Word{Text: text, Start: start, End: start + d})
 			textBuilder.WriteString(text)
 			offset = m[1]

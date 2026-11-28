@@ -16,12 +16,24 @@ import (
 type fixtureTransport func(*http.Request) (*http.Response, error)
 
 func (f fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// Legacy search fixtures isolate the mobile and desktop routes by returning
+// no matches from the primary catalogue. Catalogue tests use fixtureTransport.
+func legacyQQTransport(next fixtureTransport) fixtureTransport {
+	return func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/soso/fcgi-bin/search_for_qq_cp" {
+			return fixtureResponse(200, `{"code":0,"data":{"song":{"list":[]}}}`), nil
+		}
+		return next(r)
+	}
+}
+
 func fixtureResponse(code int, body string) *http.Response {
 	return &http.Response{StatusCode: code, Status: "200 OK", Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: nil}
 }
 func TestQQProviderMobileSearchAndLRCFallback(t *testing.T) {
 	var searches, lyricRequests int
-	client := &http.Client{Transport: fixtureTransport(func(r *http.Request) (*http.Response, error) {
+	client := &http.Client{Transport: legacyQQTransport(func(r *http.Request) (*http.Response, error) {
 		switch {
 		case strings.Contains(r.URL.Path, "musicu.fcg"):
 			searches++
@@ -54,14 +66,14 @@ func TestQQMatchingNormalizesUnicodeAndRequiresArtistSetEquality(t *testing.T) {
 }
 func TestQQProviderFallsBackToDesktopSearch(t *testing.T) {
 	var searches int
-	client := &http.Client{Transport: fixtureTransport(func(r *http.Request) (*http.Response, error) {
+	client := &http.Client{Transport: legacyQQTransport(func(r *http.Request) (*http.Response, error) {
 		searches++
 		b, _ := io.ReadAll(r.Body)
 		if searches == 1 {
 			if !strings.Contains(string(b), "DoSearchForQQMusicMobile") {
 				t.Fatalf("first protocol is not mobile: %s", b)
 			}
-			return fixtureResponse(200, `{"music.search.SearchCgiService.DoSearchForQQMusicMobile":{"code":2001,"data":{"body":{"item_song":[{"id":1,"name":"Track","interval":180,"singer":[{"name":"Singer"}]}]}}}}`), nil
+			return fixtureResponse(200, `{"music.search.SearchCgiService.DoSearchForQQMusicMobile":{"code":2002,"data":{"body":{"item_song":[{"id":1,"name":"Track","interval":180,"singer":[{"name":"Singer"}]}]}}}}`), nil
 		}
 		if !strings.Contains(string(b), "DoSearchForQQMusicDesktop") {
 			t.Fatalf("fallback protocol is not desktop: %s", b)
@@ -79,7 +91,7 @@ func TestQQSearchShapesAndOrdinaryLRC(t *testing.T) {
 	for _, desktop := range []bool{false, true} {
 		t.Run(fmt.Sprint("desktop=", desktop), func(t *testing.T) {
 			searches, lyricRequests := 0, 0
-			client := &http.Client{Transport: fixtureTransport(func(r *http.Request) (*http.Response, error) {
+			client := &http.Client{Transport: legacyQQTransport(func(r *http.Request) (*http.Response, error) {
 				switch {
 				case strings.Contains(r.URL.Path, "musicu.fcg"):
 					searches++
@@ -140,7 +152,7 @@ func TestQQCandidateRankingAndCap(t *testing.T) {
 		qqFixtureSong(5, "Track", "Singer", "Album", 180),
 	}
 	var attempted []string
-	client := &http.Client{Transport: fixtureTransport(func(r *http.Request) (*http.Response, error) {
+	client := &http.Client{Transport: legacyQQTransport(func(r *http.Request) (*http.Response, error) {
 		if strings.Contains(r.URL.Path, "musicu.fcg") {
 			b, _ := json.Marshal(map[string]any{"music.search.SearchCgiService.DoSearchForQQMusicMobile": map[string]any{"data": map[string]any{"body": map[string]any{"item_song": songs}}}})
 			return fixtureResponse(200, string(b)), nil
@@ -174,7 +186,7 @@ func TestQQMatchingMetadataAndDurationBoundary(t *testing.T) {
 	} {
 		t.Run(fmt.Sprintf("%s/%s/%v", tc.title, tc.artist, tc.duration), func(t *testing.T) {
 			requests := 0
-			client := &http.Client{Transport: fixtureTransport(func(r *http.Request) (*http.Response, error) {
+			client := &http.Client{Transport: legacyQQTransport(func(r *http.Request) (*http.Response, error) {
 				if strings.Contains(r.URL.Path, "musicu.fcg") {
 					return fixtureResponse(200, `{"music.search.SearchCgiService.DoSearchForQQMusicMobile":{"data":{"body":{"item_song":[{"id":1,"name":"Track","interval":182,"singer":[{"name":"Singer"}]}]}}}}`), nil
 				}
@@ -192,7 +204,7 @@ func TestQQMatchingMetadataAndDurationBoundary(t *testing.T) {
 // A nonempty Mobile result can still be the wrong recording; try Desktop before giving up.
 func TestQQDesktopAfterRejectedMobileMatches(t *testing.T) {
 	searches := 0
-	c := &http.Client{Transport: fixtureTransport(func(r *http.Request) (*http.Response, error) {
+	c := &http.Client{Transport: legacyQQTransport(func(r *http.Request) (*http.Response, error) {
 		if strings.Contains(r.URL.Path, "musicu.fcg") {
 			searches++
 			if searches == 1 {
@@ -214,7 +226,7 @@ func TestQQDesktopAfterRejectedMobileMatches(t *testing.T) {
 // Ordinary QQ translation may supplement QRC without replacing its original word timestamps.
 func TestQQSupplementsTranslationWithoutLosingQRC(t *testing.T) {
 	lrcCalls := 0
-	c := &http.Client{Transport: fixtureTransport(func(r *http.Request) (*http.Response, error) {
+	c := &http.Client{Transport: legacyQQTransport(func(r *http.Request) (*http.Response, error) {
 		switch {
 		case strings.Contains(r.URL.Path, "musicu.fcg"):
 			return fixtureResponse(200, `{"music.search.SearchCgiService.DoSearchForQQMusicMobile":{"data":{"body":{"item_song":[{"id":1,"mid":"mid1","name":"Track","interval":180,"singer":[{"name":"Singer"}]}]}}}}`), nil

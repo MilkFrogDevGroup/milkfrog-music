@@ -36,6 +36,18 @@ func TestQRCFullReference(t *testing.T) {
 	}
 }
 
+// Literal quotes and a short sung tail used to discard an entire QQ lyric.
+func TestQRCQQQuotesAndShortTail(t *testing.T) {
+	raw, err := extractQRCText(`<QrcInfos><LyricInfo><Lyric_1 LyricType="1" LyricContent="[1000,1000]Say (1000,500)"hi"(1500,1100)"/></LyricInfo></QrcInfos>`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := parseQRC(raw)
+	if len(lines) != 1 || lines[0].At != time.Second || lines[0].Text != `Say "hi"` || len(lines[0].Words) != 2 || lines[0].Words[1].Start != 1500*time.Millisecond || lines[0].Words[1].End != 2600*time.Millisecond || lines[0].End != 2600*time.Millisecond {
+		t.Fatalf("lost line or original word timing: %+v", lines)
+	}
+}
+
 // Damaged or oversized QRC input must fail without yielding an alternate invalid timeline.
 func TestQRCRejectsInvalidInputs(t *testing.T) {
 	for _, s := range []string{"", "xyz", "00", strings.Repeat("0", 16), strings.Repeat("0", (4<<20)+2)} {
@@ -46,7 +58,7 @@ func TestQRCRejectsInvalidInputs(t *testing.T) {
 	for _, s := range []string{
 		"[999999999999999999999999,1]x(0,1)", "[86400000,1]x(86400000,1)",
 		"[0,2000]x(0,99999999999999999999999)", "[1000,2000]x(0,500)",
-		"[0,1000]x(0,1500)", "[0,1000]x(800,100)y(200,100)",
+		"[0,1000]x(0,2001)", "[0,1000]x(2001,1)", "[0,1000]x(800,100)y(200,100)",
 		"[0,1000]x(0,500)unparsed", "[2000,1000]x(2000,500)\n[0,1000]y(0,500)",
 	} {
 		if got := parseQRC(s); len(got) != 0 {

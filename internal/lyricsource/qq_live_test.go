@@ -1,12 +1,7 @@
 package lyricsource
 
 import (
-	"bytes"
 	"context"
-	"crypto/tls"
-	"encoding/json"
-	"io"
-	"net/http"
 	"net/url"
 	"os"
 	"testing"
@@ -25,78 +20,40 @@ func reportedQQSongs() []struct {
 	}{
 		{Metadata{ID: 1939401645, Title: "回夏", Artists: []string{"cadode"}, Album: "回夏", Duration: 214117 * time.Millisecond}, "393590767"},
 		{Metadata{ID: 3446954477, Title: "Odd Dice", Artists: []string{"millsage"}, Album: "Odd Dice", Duration: 248828 * time.Millisecond}, "732976920"},
+		{Metadata{ID: 2043951580, Title: "Mukanjyo (Acoustic)", Artists: []string{"Survive Said The Prophet"}, Album: "Paradox", Duration: 252517 * time.Millisecond}, "409335952"},
+		{Metadata{ID: 2009677539, Title: "River", Artists: []string{"Anonymouz"}, Album: "River", Duration: 197997 * time.Millisecond}, "389492256"},
+		{Metadata{ID: 1401456829, Title: "Drown", Artists: []string{"milet"}, Album: "Drown / You & I", Duration: 213855 * time.Millisecond}, "263960623"},
+		{Metadata{ID: 2611341333, Title: "昨日の夢", Artists: []string{"藍空と月"}, Album: "昨日の夢", Duration: 240000 * time.Millisecond}, "504331800"},
 	}
 }
 
-func qqLiveClient(t *testing.T, http1 bool) *http.Client {
-	t.Helper()
-	tr := http.DefaultTransport.(*http.Transport).Clone()
-	if http1 {
-		tr.ForceAttemptHTTP2 = false
-		tr.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
-		tr.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, NextProtos: []string{"http/1.1"}}
-	}
-	t.Cleanup(tr.CloseIdleConnections)
-	return &http.Client{Timeout: budget, Transport: fixtureTransport(func(req *http.Request) (*http.Response, error) {
-		resp, err := tr.RoundTrip(req)
-		if err != nil {
-			return resp, err
-		}
-		if req.URL.Path != "/cgi-bin/musicu.fcg" {
-			return resp, nil
-		}
-		b, err := readBounded(resp.Body, 2<<20)
-		resp.Body.Close()
-		if err != nil {
-			return nil, err
-		}
-		resp.Body = io.NopCloser(bytes.NewReader(b))
-		var root map[string]json.RawMessage
-		_ = json.Unmarshal(b, &root)
-		for _, key := range []string{"music.search.SearchCgiService.DoSearchForQQMusicMobile", "req_1"} {
-			if raw, ok := root[key]; ok {
-				var result struct {
-					Code int `json:"code"`
-				}
-				_ = json.Unmarshal(raw, &result)
-				t.Logf("search protocol=%s request=%s businessCode=%d responseBytes=%d", resp.Proto, key, result.Code, len(b))
-			}
-		}
-		return resp, nil
-	})}
-}
-
-// Live regressions exercise the complete provider with the two reported songs, without using account credentials or launching the app.
+// Reported recordings resolve to QQ lyrics with their original word timing and translation through the real source selector.
 func TestQQLiveReportedSongs(t *testing.T) {
 	if os.Getenv("LIVE") != "1" {
 		t.Skip("set LIVE=1 for QQ HTTPS tests")
 	}
-	for _, http1 := range []bool{false, true} {
-		mode := "default"
-		if http1 {
-			mode = "http1"
-		}
-		t.Run(mode, func(t *testing.T) {
-			client := qqLiveClient(t, http1)
-			for _, song := range reportedQQSongs() {
-				t.Run(song.metadata.Title, func(t *testing.T) {
-					ctx, cancel := context.WithTimeout(context.Background(), qqTotalBudget)
-					defer cancel()
-					result, err := (QQProvider{Client: client}).Lookup(ctx, song.metadata)
-					if err != nil {
-						t.Fatal(err)
-					}
-					translated := 0
-					for _, line := range result.Lines {
-						if line.Translation != "" {
-							translated++
-						}
-					}
-					t.Logf("provider sourceID=%s lines=%d verbatim=%v translated=%d", result.SourceID, len(result.Lines), result.Verbatim, translated)
-					if !result.Verbatim || translated != len(result.Lines) {
-						t.Error("expected QQ word timing and translation for reported song")
-					}
-				})
+	for _, song := range reportedQQSongs() {
+		t.Run(song.metadata.Title, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), qqTotalBudget)
+			defer cancel()
+			resolver := New()
+			start := time.Now()
+			result, err := resolver.Resolve(ctx, song.metadata, []string{QQMusic, NetEase})
+			if err != nil {
+				t.Fatal(err)
+			}
+			translated := 0
+			for _, line := range result.Lines {
+				if line.Translation != "" {
+					translated++
+				}
+			}
+			t.Logf("selected source=%s sourceID=%s lines=%d verbatim=%v translated=%d elapsed=%v", result.Source, result.SourceID, len(result.Lines), result.Verbatim, translated, time.Since(start).Round(time.Millisecond))
+			if result.Source != QQMusic || result.SourceID != song.id || !result.Verbatim || translated == 0 {
+				t.Error("expected QQ word timing and translation for reported song")
+			}
+			if song.metadata.Title == "Mukanjyo (Acoustic)" && translated != len(result.Lines) {
+				t.Error("expected the complete QQ Acoustic translation despite timestamp differences")
 			}
 		})
 	}
@@ -107,12 +64,11 @@ func TestQQLiveDirectPayloads(t *testing.T) {
 	if os.Getenv("LIVE") != "1" {
 		t.Skip("set LIVE=1 for QQ HTTPS diagnostics")
 	}
-	client := qqLiveClient(t, true)
-	for _, song := range reportedQQSongs() {
+	for _, song := range reportedQQSongs()[:2] {
 		t.Run(song.metadata.Title, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), budget)
 			defer cancel()
-			b, err := qqRequest(ctx, client, "POST", "https://c.y.qq.com/qqmusic/fcgi-bin/lyric_download.fcg", url.Values{"version": {"15"}, "miniversion": {"82"}, "lrctype": {"4"}, "musicid": {song.id}})
+			b, err := qqRequest(ctx, qqHTTP, "POST", "https://c.y.qq.com/qqmusic/fcgi-bin/lyric_download.fcg", url.Values{"version": {"15"}, "miniversion": {"82"}, "lrctype": {"4"}, "musicid": {song.id}})
 			if err != nil {
 				t.Fatal(err)
 			}

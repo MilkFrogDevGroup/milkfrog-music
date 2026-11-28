@@ -2,6 +2,7 @@ package lyricsource
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -25,7 +26,22 @@ type QQProvider struct{ Client *http.Client }
 
 func (QQProvider) Name() string { return QQMusic }
 
-var qqHTTP = &http.Client{Timeout: budget}
+var qqHTTP = newQQHTTPClient()
+
+func newQQHTTPClient() *http.Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	// The QQ legacy endpoints can stall on a negotiated HTTP/2 connection,
+	// while the same requests succeed over HTTPS with HTTP/1.1. Keep this
+	// workaround confined to QQ; leave the app's other HTTP clients alone.
+	transport.ForceAttemptHTTP2 = false
+	transport.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
+	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, NextProtos: []string{"http/1.1"}}
+	return &http.Client{Transport: transport, Timeout: budget}
+}
+
+type qqSinger struct {
+	Name string `json:"name"`
+}
 
 type qqSong struct {
 	ID       json.RawMessage `json:"id"`
@@ -36,13 +52,12 @@ type qqSong struct {
 	Album    struct {
 		Name string `json:"name"`
 	} `json:"album"`
-	Singer []struct {
-		Name string `json:"name"`
-	} `json:"singer"`
+	Singer []qqSinger `json:"singer"`
 }
 
 const (
 	qqAttemptBudget = 3 * time.Second
+	qqRetrySpacing  = 250 * time.Millisecond
 	qqRetries       = 3
 	qqTotalBudget   = (qqRetries + 1) * qqAttemptBudget
 )
@@ -54,6 +69,10 @@ var errQQTransient = errors.New("temporary qq response")
 func (q QQProvider) Lookup(ctx context.Context, m Metadata) (Result, error) {
 	var last error
 	var partial Result
+	// Reuse only this lookup's validated matches so a slow search does not
+	// consume the lyric request window again after a download timeout.
+	var candidates []qqCandidate
+	routes := []string{"catalog", "mobile", "desktop"}
 	for attempt := 0; attempt <= qqRetries; attempt++ {
 		if err := ctx.Err(); err != nil {
 			if errors.Is(err, context.DeadlineExceeded) {
@@ -61,8 +80,9 @@ func (q QQProvider) Lookup(ctx context.Context, m Metadata) (Result, error) {
 			}
 			return Result{}, err
 		}
+		started := time.Now()
 		round, cancel := context.WithTimeout(ctx, qqAttemptBudget)
-		got, err := q.lookup(round, m)
+		got, err := q.lookup(round, m, routes, &candidates)
 		timeout := round.Err()
 		cancel()
 		if usableLines(got.Lines) && (!usableLines(partial.Lines) || got.Verbatim && !partial.Verbatim || got.Verbatim == partial.Verbatim && hasTranslation(got.Lines)) {
@@ -84,7 +104,17 @@ func (q QQProvider) Lookup(ctx context.Context, m Metadata) (Result, error) {
 		if !qqRetryable(err) || attempt == qqRetries {
 			break
 		}
-		logf("retry source=qqmusic attempt=%d reason=timeout-or-transient", attempt+1)
+		logf("retry source=qqmusic next_attempt=%d/%d reason=timeout-or-transient", attempt+2, qqRetries+1)
+		// Avoid immediately repeating a failed fast response, without adding
+		// any wait after slow requests or timeouts.
+		if wait := qqRetrySpacing - time.Since(started); wait > 0 {
+			timer := time.NewTimer(wait)
+			select {
+			case <-timer.C:
+			case <-ctx.Done():
+			}
+			timer.Stop()
+		}
 	}
 	if usableLines(partial.Lines) {
 		return partial, nil
@@ -97,7 +127,49 @@ func qqRetryable(err error) bool {
 	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, errQQTransient) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.As(err, &networkErr) && (networkErr.Timeout() || networkErr.Temporary())
 }
 
-func (q QQProvider) lookup(ctx context.Context, m Metadata) (Result, error) {
+func searchQQCandidates(ctx context.Context, c *http.Client, m Metadata, routes []string) ([]qqCandidate, error) {
+	query := strings.TrimSpace(m.Title + " " + strings.Join(m.Artists, " "))
+	var cs []qqCandidate
+	var searchErr error
+	for i, route := range routes {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		started := time.Now()
+		var songs []qqSong
+		var err error
+		if route == "catalog" {
+			songs, err = qqCatalogSearch(ctx, c, query)
+		} else {
+			songs, err = qqSearch(ctx, c, query, route == "mobile")
+		}
+		if err != nil {
+			// A later route returning no matches must not erase a temporary failure.
+			searchErr = errors.Join(searchErr, err)
+		} else {
+			cs = matchQQCandidates(songs, m)
+		}
+		if len(cs) > 0 {
+			logf("match source=qqmusic route=%s candidates=%d", route, len(cs))
+			break
+		}
+		logf("search fallback source=qqmusic route=%s reason=no-reliable-match-or-request-failed elapsed=%v", route, time.Since(started).Round(time.Millisecond))
+		if i == 0 && err != nil && time.Since(started) >= qqAttemptBudget/2 {
+			// The remaining routes can still run in this round. On a retry,
+			// give them a fresh window before repeating the slow endpoint.
+			defer func() { copy(routes, routes[1:]); routes[len(routes)-1] = route }()
+		}
+	}
+	if len(cs) == 0 {
+		if searchErr != nil {
+			return nil, searchErr
+		}
+		return nil, errors.New("qq matching rejected all candidates")
+	}
+	return cs, nil
+}
+
+func (q QQProvider) lookup(ctx context.Context, m Metadata, routes []string, candidates *[]qqCandidate) (Result, error) {
 	if canonical(m.Title) == "" || !sameArtists(m.Artists, m.Artists) || m.Duration <= 0 || m.Duration > 24*time.Hour {
 		logf("match rejected source=qqmusic reason=missing-metadata")
 		return Result{}, errors.New("insufficient metadata for qq matching")
@@ -106,28 +178,14 @@ func (q QQProvider) lookup(ctx context.Context, m Metadata) (Result, error) {
 	if c == nil {
 		c = qqHTTP
 	}
-	var cs []qqCandidate
-	var searchErr error
-	for _, mobile := range []bool{true, false} {
-		if err := ctx.Err(); err != nil {
+	if len(*candidates) == 0 {
+		cs, err := searchQQCandidates(ctx, c, m, routes)
+		if err != nil {
 			return Result{}, err
 		}
-		songs, err := qqSearch(ctx, c, m, mobile)
-		searchErr = err
-		if err == nil {
-			cs = matchQQCandidates(songs, m)
-		}
-		if len(cs) > 0 {
-			break
-		}
-		logf("search fallback source=qqmusic mobile=%v reason=no-reliable-match-or-request-failed", mobile)
+		*candidates = cs
 	}
-	if len(cs) == 0 {
-		if searchErr != nil {
-			return Result{}, searchErr
-		}
-		return Result{}, errors.New("qq matching rejected all candidates")
-	}
+	cs := *candidates
 	var lyricErr error
 	for _, cnd := range cs[:min(3, len(cs))] {
 		id := qqSongID(cnd.s.ID)
@@ -138,6 +196,7 @@ func (q QQProvider) lookup(ctx context.Context, m Metadata) (Result, error) {
 			return Result{}, err
 		}
 		raw, trans, e := qqLyrics(ctx, c, id)
+		logf("download source=qqmusic id=%s qrc_available=%v translation_payload=%v retryable=%v", id, e == nil, trans != "", qqRetryable(e))
 		// A usable LRC fallback must not hide a temporary QRC failure from
 		// the source-level retry loop. Keep it as a fallback while retrying.
 		var retryErr error
@@ -159,15 +218,19 @@ func (q QQProvider) lookup(ctx context.Context, m Metadata) (Result, error) {
 			usedLRC = true
 			raw, trans, e = qqLRC(ctx, c, cnd.s)
 			if e != nil {
-				lyricErr = e
+				lyricErr = errors.Join(lyricErr, retryErr, e)
 				continue
 			}
 			lines = lyrics.Build(raw, "", "")
 		}
 		if !usableLines(lines) {
+			lyricErr = errors.Join(lyricErr, retryErr)
 			continue
 		}
-		attachQQTranslations(lines, qqLyricLines(trans))
+		translated := qqLyricLines(trans)
+		if !lines[0].Timed || !attachQQParallelTranslations(lines, translated) {
+			attachQQTranslations(lines, translated)
+		}
 		// QQ's download and ordinary lyric endpoints can expose different
 		// translation availability. Keep QRC timing while supplementing from the
 		// same candidate only; failure must not discard a valid original.
@@ -205,9 +268,10 @@ func matchQQCandidates(songs []qqSong, m Metadata) []qqCandidate {
 		for _, a := range s.Singer {
 			names = append(names, a.Name)
 		}
-		title := s.Name
+		// QQ's name can omit the version, e.g. Mukanjyo (Acoustic).
+		title := s.Title
 		if title == "" {
-			title = s.Title
+			title = s.Name
 		}
 		if qqSongID(s.ID) == "" || s.Interval <= 0 || s.Interval > 86400 {
 			logf("match rejected source=qqmusic candidate=%d reason=duration", i)
@@ -269,8 +333,73 @@ func attachQQTranslations(lines, translations []lyrics.Line) {
 	}
 }
 
-func qqSearch(ctx context.Context, c *http.Client, m Metadata, mobile bool) ([]qqSong, error) {
-	query := strings.TrimSpace(m.Title + " " + strings.Join(m.Artists, " "))
+// The translation in the same download can use a slightly different clock
+// (e.g. the acoustic cut of Mukanjyo). Use close times only when the entire
+// pair of timelines agrees and no adjacent line could be the intended match.
+func attachQQParallelTranslations(lines, translations []lyrics.Line) bool {
+	const tolerance = 60 * time.Millisecond
+	if len(lines) < 2 || len(lines) != len(translations) {
+		return false
+	}
+	for i, line := range lines {
+		at := translations[i].At
+		if absDuration(line.At-at) > tolerance || i > 0 &&
+			(at-translations[i-1].At <= 0 || line.At-lines[i-1].At <= 0 ||
+				at-lines[i-1].At <= tolerance || line.At-translations[i-1].At <= tolerance) {
+			return false
+		}
+	}
+	for i := range lines {
+		lines[i].Translation = translations[i].Text
+	}
+	return true
+}
+
+const qqCatalogURL = "https://c.y.qq.com/soso/fcgi-bin/search_for_qq_cp"
+
+// Use the anonymous web catalogue first. The two musicu search methods share
+// a host and can both reject anonymous searches with business code 2001.
+func qqCatalogSearch(ctx context.Context, c *http.Client, query string) ([]qqSong, error) {
+	endpoint := qqCatalogURL + "?w=" + url.QueryEscape(query) + "&p=1&n=30&format=json"
+	body, err := qqFetch(ctx, c, http.MethodGet, endpoint, "", "Mozilla/5.0", 2<<20)
+	if err != nil {
+		return nil, err
+	}
+	var doc struct {
+		Code int `json:"code"`
+		Data struct {
+			Song struct {
+				List json.RawMessage `json:"list"`
+			} `json:"song"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(body, &doc) != nil {
+		return nil, fmt.Errorf("%w: invalid catalog JSON", errQQTransient)
+	}
+	if doc.Code != 0 {
+		return nil, fmt.Errorf("qq catalog business code=%d", doc.Code)
+	}
+	var entries []struct {
+		ID       json.RawMessage `json:"songid"`
+		Name     string          `json:"songname"`
+		Mid      string          `json:"songmid"`
+		Interval int             `json:"interval"`
+		Album    string          `json:"albumname"`
+		Singer   []qqSinger      `json:"singer"`
+	}
+	if json.Unmarshal(doc.Data.Song.List, &entries) != nil {
+		return nil, fmt.Errorf("%w: missing or invalid catalog list", errQQTransient)
+	}
+	songs := make([]qqSong, 0, len(entries))
+	for _, entry := range entries {
+		song := qqSong{ID: entry.ID, Name: entry.Name, Mid: entry.Mid, Interval: entry.Interval, Singer: entry.Singer}
+		song.Album.Name = entry.Album
+		songs = append(songs, song)
+	}
+	return cleanQQSongs(songs), nil
+}
+
+func qqSearch(ctx context.Context, c *http.Client, query string, mobile bool) ([]qqSong, error) {
 	method := "DoSearchForQQMusicDesktop"
 	module := "music.search.SearchCgiService"
 	reqKey := "req_1"
@@ -309,14 +438,14 @@ func qqSearch(ctx context.Context, c *http.Client, m Metadata, mobile bool) ([]q
 	}
 	var root map[string]json.RawMessage
 	if json.Unmarshal(body, &root) != nil {
-		return nil, errors.New("invalid qq search json")
+		return nil, fmt.Errorf("%w: invalid search JSON", errQQTransient)
 	}
 	if err := qqSearchCode(root); err != nil {
 		return nil, err
 	}
 	var reqObj map[string]json.RawMessage
 	if json.Unmarshal(root[reqKey], &reqObj) != nil || reqObj == nil {
-		return nil, errors.New("missing qq search result")
+		return nil, fmt.Errorf("%w: missing search result", errQQTransient)
 	}
 	if err := qqSearchCode(reqObj); err != nil {
 		return nil, err
@@ -329,12 +458,23 @@ func qqSearch(ctx context.Context, c *http.Client, m Metadata, mobile bool) ([]q
 	_ = json.Unmarshal(bodyObj["song"], &songObj)
 	var songs []qqSong
 	// Mobile returns body.item_song; Desktop uses body.song.list.
+	validList := false
 	if mobile {
-		_ = json.Unmarshal(bodyObj["item_song"], &songs)
+		validList = json.Unmarshal(bodyObj["item_song"], &songs) == nil
 	}
-	if len(songs) == 0 {
-		_ = json.Unmarshal(songObj["list"], &songs)
+	if !validList || len(songs) == 0 {
+		var desktopSongs []qqSong
+		if json.Unmarshal(songObj["list"], &desktopSongs) == nil {
+			songs, validList = desktopSongs, true
+		}
 	}
+	if !validList {
+		return nil, fmt.Errorf("%w: missing or invalid search list", errQQTransient)
+	}
+	return cleanQQSongs(songs), nil
+}
+
+func cleanQQSongs(songs []qqSong) []qqSong {
 	clean := strings.NewReplacer("<em>", "", "</em>", "")
 	for i := range songs {
 		songs[i].Name = clean.Replace(songs[i].Name)
@@ -344,13 +484,18 @@ func qqSearch(ctx context.Context, c *http.Client, m Metadata, mobile bool) ([]q
 			songs[i].Singer[j].Name = clean.Replace(songs[i].Singer[j].Name)
 		}
 	}
-	return songs, nil
+	return songs
 }
+
 func qqSearchCode(obj map[string]json.RawMessage) error {
 	if raw, ok := obj["code"]; ok {
 		var code int
 		if json.Unmarshal(raw, &code) != nil {
-			return errors.New("invalid qq search status")
+			return fmt.Errorf("%w: invalid search status", errQQTransient)
+		}
+		if code == 2001 {
+			// The same anonymous query can succeed on a later request.
+			return fmt.Errorf("%w: search business code=%d", errQQTransient, code)
 		}
 		if code != 0 {
 			return fmt.Errorf("qq search business code=%d", code)
@@ -384,8 +529,11 @@ func qqLRC(ctx context.Context, c *http.Client, s qqSong) (string, string, error
 		Lyric string `json:"lyric"`
 		Trans string `json:"trans"`
 	}
-	if err = json.Unmarshal(b, &doc); err != nil || doc.Code != 0 {
-		return "", "", errors.New("invalid qq lrc response")
+	if err = json.Unmarshal(b, &doc); err != nil {
+		return "", "", fmt.Errorf("%w: invalid LRC JSON", errQQTransient)
+	}
+	if doc.Code != 0 {
+		return "", "", fmt.Errorf("qq lrc business code=%d", doc.Code)
 	}
 	text, err := base64.StdEncoding.DecodeString(doc.Lyric)
 	if err != nil {
@@ -407,17 +555,23 @@ const qqRequestBudget = 2500 * time.Millisecond
 // One stalled endpoint must leave time for the alternative protocol in the
 // source's three-second attempt. Only transient transport/5xx failures retry.
 func qqPost(ctx context.Context, c *http.Client, endpoint, body, agent string, limit int64) ([]byte, error) {
+	return qqFetch(ctx, c, http.MethodPost, endpoint, body, agent, limit)
+}
+
+func qqFetch(ctx context.Context, c *http.Client, method, endpoint, body, agent string, limit int64) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, qqRequestBudget)
 	defer cancel()
 	for attempt := 0; attempt < 2; attempt++ {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(body))
+		req, err := http.NewRequestWithContext(ctx, method, endpoint, strings.NewReader(body))
 		if err != nil {
 			return nil, err
 		}
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if method == http.MethodPost {
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
 		req.Header.Set("Referer", "https://y.qq.com/")
 		req.Header.Set("User-Agent", agent)
 		resp, err := c.Do(req)

@@ -37,7 +37,7 @@ func TestQQRequestTransientRetry(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := 0
-			client := &http.Client{Transport: fixtureTransport(func(r *http.Request) (*http.Response, error) {
+			client := &http.Client{Transport: legacyQQTransport(func(r *http.Request) (*http.Response, error) {
 				calls++
 				if r.Header.Get("Referer") != "https://y.qq.com/" {
 					t.Fatal("missing referer")
@@ -69,7 +69,7 @@ func TestQQRequestTransientRetry(t *testing.T) {
 		})
 	}
 	calls := 0
-	client := &http.Client{Transport: fixtureTransport(func(*http.Request) (*http.Response, error) {
+	client := &http.Client{Transport: legacyQQTransport(func(*http.Request) (*http.Response, error) {
 		calls++
 		return fixtureResponse(503, "busy"), nil
 	})}
@@ -82,7 +82,7 @@ func TestQQRequestTransientRetry(t *testing.T) {
 func TestQQStalledQRCFallsBackWithinBudget(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		calls := 0
-		client := &http.Client{Transport: fixtureTransport(func(r *http.Request) (*http.Response, error) {
+		client := &http.Client{Transport: legacyQQTransport(func(r *http.Request) (*http.Response, error) {
 			calls++
 			switch {
 			case strings.Contains(r.URL.Path, "musicu.fcg"):
@@ -96,12 +96,12 @@ func TestQQStalledQRCFallsBackWithinBudget(t *testing.T) {
 		})}
 		start := time.Now()
 		got, err := (QQProvider{Client: client}).Lookup(context.Background(), Metadata{Title: "Track", Artists: []string{"Singer"}, Duration: 180 * time.Second})
-		if err != nil || len(got.Lines) != 1 || got.Lines[0].Text != "hello" || calls != 12 || time.Since(start) != 4*qqRequestBudget {
+		if err != nil || len(got.Lines) != 1 || got.Lines[0].Text != "hello" || calls != 9 || time.Since(start) != 4*qqRequestBudget {
 			t.Fatalf("fallback=%+v error=%v calls=%d elapsed=%v", got, err, calls, time.Since(start))
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		started := make(chan struct{})
-		client.Transport = fixtureTransport(func(r *http.Request) (*http.Response, error) {
+		client.Transport = legacyQQTransport(func(r *http.Request) (*http.Response, error) {
 			calls++
 			close(started)
 			<-r.Context().Done()
@@ -115,7 +115,7 @@ func TestQQStalledQRCFallsBackWithinBudget(t *testing.T) {
 		<-started
 		cancel()
 		synctest.Wait()
-		if err := <-done; !errors.Is(err, context.Canceled) || calls != 13 {
+		if err := <-done; !errors.Is(err, context.Canceled) || calls != 10 {
 			t.Fatalf("cancellation retried: calls=%d error=%v", calls, err)
 		}
 	})
@@ -126,7 +126,7 @@ func TestQQThreeSecondSourceRetries(t *testing.T) {
 	for _, succeed := range []bool{false, true} {
 		synctest.Test(t, func(t *testing.T) {
 			mobileCalls, calls := 0, 0
-			client := &http.Client{Transport: fixtureTransport(func(r *http.Request) (*http.Response, error) {
+			client := &http.Client{Transport: legacyQQTransport(func(r *http.Request) (*http.Response, error) {
 				calls++
 				if strings.Contains(r.URL.Path, "musicu.fcg") {
 					mobile := strings.Contains(readRequestBody(t, r), "DoSearchForQQMusicMobile")
@@ -168,11 +168,90 @@ func readRequestBody(t *testing.T, r *http.Request) string {
 	return string(data)
 }
 
+// A slow catalogue match must leave the next round free to retry the lyric download for the exact recording.
+func TestQQCatalogueVersionAndDownloadRetry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		searches, downloads := 0, 0
+		client := &http.Client{Transport: fixtureTransport(func(r *http.Request) (*http.Response, error) {
+			switch r.URL.Path {
+			case "/soso/fcgi-bin/search_for_qq_cp":
+				searches++
+				if r.Method != http.MethodGet || r.URL.Query().Get("w") != "Track (Acoustic) Singer" {
+					t.Fatalf("wrong catalogue query: %s %s", r.Method, r.URL.RawQuery)
+				}
+				time.Sleep(2400 * time.Millisecond)
+				return fixtureResponse(200, `{"code":0,"data":{"song":{"list":[
+					{"songid":41,"songname":"Track","interval":180,"albumname":"Release","singer":[{"name":"Singer"}]},
+					{"songid":42,"songname":"Track (Acoustic)","songmid":"002TrackAcoustic","interval":180,"albumname":"Acoustic Release","singer":[{"name":"Singer"}]},
+					{"songid":43,"songname":"Track (Acoustic)","interval":180,"albumname":"Release","singer":[{"name":"Cover Artist"}]}
+				]}}}`), nil
+			case "/qqmusic/fcgi-bin/lyric_download.fcg":
+				downloads++
+				if err := r.ParseForm(); err != nil || r.Form.Get("musicid") != "42" {
+					t.Fatalf("requested the wrong recording: %v (%v)", r.Form, err)
+				}
+				select {
+				case <-r.Context().Done():
+					return nil, r.Context().Err()
+				case <-time.After(time.Second):
+					return fixtureResponse(200, `<root><content>[1000,1000]hello(1000,1000)</content><contentts>[00:01.00]translation</contentts></root>`), nil
+				}
+			default:
+				t.Fatalf("catalogue match should not depend on the legacy endpoints: %s", r.URL.Path)
+				return nil, nil
+			}
+		})}
+		fallback := &fakeProvider{result: Result{Lines: []lyrics.Line{{Text: "fallback", Translation: "translation"}}}}
+		r := &Resolver{Providers: map[string]Provider{QQMusic: QQProvider{Client: client}, NetEase: fallback}}
+		got, err := r.Resolve(context.Background(), Metadata{Title: "Track (Acoustic)", Artists: []string{"Singer"}, Duration: 180 * time.Second}, []string{QQMusic, NetEase})
+		if err != nil || got.Source != QQMusic || got.SourceID != "42" || !got.Verbatim || !hasTranslation(got.Lines) || searches != 1 || downloads != 2 || fallback.calls != 0 {
+			t.Fatalf("result=%+v err=%v searches=%d downloads=%d fallback=%d", got, err, searches, downloads, fallback.calls)
+		}
+	})
+}
+
+// Repeating a slow catalog first can starve the legacy search, even when that search recovers from a temporary 2001.
+func TestQQSearchRetryStartsWithAnotherRoute(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		catalogCalls, mobileCalls := 0, 0
+		client := &http.Client{Transport: fixtureTransport(func(r *http.Request) (*http.Response, error) {
+			switch r.URL.Path {
+			case "/soso/fcgi-bin/search_for_qq_cp":
+				catalogCalls++
+				<-r.Context().Done()
+				return nil, r.Context().Err()
+			case "/cgi-bin/musicu.fcg":
+				if strings.Contains(readRequestBody(t, r), "DoSearchForQQMusicDesktop") {
+					return fixtureResponse(200, `{"req_1":{"code":2001}}`), nil
+				}
+				mobileCalls++
+				if mobileCalls == 1 {
+					return fixtureResponse(200, `{"music.search.SearchCgiService.DoSearchForQQMusicMobile":{"code":2001}}`), nil
+				}
+				time.Sleep(time.Second)
+				if err := r.Context().Err(); err != nil {
+					return nil, err
+				}
+				return fixtureResponse(200, `{"music.search.SearchCgiService.DoSearchForQQMusicMobile":{"data":{"body":{"item_song":[{"id":42,"name":"Track","interval":180,"singer":[{"name":"Singer"}]}]}}}}`), nil
+			case "/qqmusic/fcgi-bin/lyric_download.fcg":
+				return fixtureResponse(200, `<root><content>[1000,1000]hello(1000,1000)</content><contentts>[00:01.00]translation</contentts></root>`), nil
+			default:
+				t.Fatalf("unexpected endpoint: %s", r.URL.Path)
+				return nil, nil
+			}
+		})}
+		got, err := (QQProvider{Client: client}).Lookup(context.Background(), Metadata{Title: "Track", Artists: []string{"Singer"}, Duration: 180 * time.Second})
+		if err != nil || !got.Verbatim || !hasTranslation(got.Lines) || catalogCalls != 1 || mobileCalls != 2 {
+			t.Fatalf("result=%+v err=%v catalog=%d mobile=%d", got, err, catalogCalls, mobileCalls)
+		}
+	})
+}
+
 // Canceling partway through a round must never start a retry or the lower-priority source.
 func TestQQSourceRetryParentCancellation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		calls := 0
-		client := &http.Client{Transport: fixtureTransport(func(r *http.Request) (*http.Response, error) {
+		client := &http.Client{Transport: legacyQQTransport(func(r *http.Request) (*http.Response, error) {
 			calls++
 			<-r.Context().Done()
 			return nil, r.Context().Err()
@@ -198,13 +277,14 @@ func TestQQSourceRetryParentCancellation(t *testing.T) {
 func TestQQPartialDoesNotShortCircuitRetries(t *testing.T) {
 	for _, translationFailure := range []bool{false, true} {
 		synctest.Test(t, func(t *testing.T) {
-			rounds := 0
-			client := &http.Client{Transport: fixtureTransport(func(r *http.Request) (*http.Response, error) {
+			rounds, searches := 0, 0
+			client := &http.Client{Transport: legacyQQTransport(func(r *http.Request) (*http.Response, error) {
 				switch {
 				case strings.Contains(r.URL.Path, "musicu.fcg"):
-					rounds++
+					searches++
 					return fixtureResponse(200, `{"music.search.SearchCgiService.DoSearchForQQMusicMobile":{"data":{"body":{"item_song":[{"id":42,"name":"Track","interval":180,"singer":[{"name":"Singer"}]}]}}}}`), nil
 				case strings.Contains(r.URL.Path, "lyric_download.fcg"):
+					rounds++
 					if rounds == 1 && !translationFailure {
 						<-r.Context().Done()
 						return nil, r.Context().Err()
@@ -224,8 +304,8 @@ func TestQQPartialDoesNotShortCircuitRetries(t *testing.T) {
 			})}
 			start := time.Now()
 			got, err := (QQProvider{Client: client}).Lookup(context.Background(), Metadata{Title: "Track", Artists: []string{"Singer"}, Duration: 180 * time.Second})
-			if err != nil || rounds != 2 || !got.Verbatim || !hasTranslation(got.Lines) || time.Since(start) != qqRequestBudget {
-				t.Fatalf("translationFailure=%v rounds=%d result=%+v err=%v elapsed=%v", translationFailure, rounds, got, err, time.Since(start))
+			if err != nil || rounds != 2 || searches != 1 || !got.Verbatim || !hasTranslation(got.Lines) || time.Since(start) != qqRequestBudget {
+				t.Fatalf("translationFailure=%v rounds=%d searches=%d result=%+v err=%v elapsed=%v", translationFailure, rounds, searches, got, err, time.Since(start))
 			}
 		})
 	}
@@ -236,18 +316,16 @@ func TestQQPartialAtEnvelopeDeadlineAndCancellation(t *testing.T) {
 	for _, cancelParent := range []bool{false, true} {
 		synctest.Test(t, func(t *testing.T) {
 			rounds := 0
-			client := &http.Client{Transport: fixtureTransport(func(r *http.Request) (*http.Response, error) {
+			client := &http.Client{Transport: legacyQQTransport(func(r *http.Request) (*http.Response, error) {
 				if strings.Contains(r.URL.Path, "musicu.fcg") {
-					if rounds > 0 {
-						<-r.Context().Done()
-						return nil, r.Context().Err()
-					}
-					rounds++
-					time.Sleep(500 * time.Millisecond)
 					return fixtureResponse(200, `{"music.search.SearchCgiService.DoSearchForQQMusicMobile":{"data":{"body":{"item_song":[{"id":42,"name":"Track","interval":180,"singer":[{"name":"Singer"}]}]}}}}`), nil
 				}
 				if strings.Contains(r.URL.Path, "lyric_download.fcg") {
-					return fixtureResponse(200, `<root><content>[1000,1000]hello(1000,1000)</content></root>`), nil
+					rounds++
+					if rounds == 1 {
+						time.Sleep(1500 * time.Millisecond)
+						return fixtureResponse(200, `<root><content>[1000,1000]hello(1000,1000)</content></root>`), nil
+					}
 				}
 				<-r.Context().Done()
 				return nil, r.Context().Err()
@@ -268,6 +346,76 @@ func TestQQPartialAtEnvelopeDeadlineAndCancellation(t *testing.T) {
 			} else if err != nil || got.Source != QQMusic || !got.Verbatim || fallback.calls != 1 || time.Since(start) != qqTotalBudget {
 				t.Fatalf("deadline result=%+v err=%v fallback=%d elapsed=%v", got, err, fallback.calls, time.Since(start))
 			}
+		})
+	}
+}
+
+// A temporary QQ error must survive an empty search or lyric fallback in the same round.
+func TestQQRetrySurvivesFallback(t *testing.T) {
+	for _, failure := range []string{"mobile-timeout", "mobile-malformed", "qrc-timeout", "qrc-then-lrc-not-found", "lrc-malformed"} {
+		t.Run(failure, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				searches, downloads := 0, 0
+				start := time.Now()
+				client := &http.Client{Transport: legacyQQTransport(func(r *http.Request) (*http.Response, error) {
+					switch {
+					case strings.Contains(r.URL.Path, "musicu.fcg"):
+						if strings.Contains(readRequestBody(t, r), "DoSearchForQQMusicDesktop") {
+							return fixtureResponse(200, `{"req_1":{"data":{"body":{"song":{"list":[]}}}}}`), nil
+						}
+						searches++
+						if searches == 1 && failure == "mobile-timeout" {
+							<-r.Context().Done()
+							return nil, r.Context().Err()
+						}
+						if searches == 1 && failure == "mobile-malformed" {
+							return fixtureResponse(200, `{"music.search.SearchCgiService.DoSearchForQQMusicMobile":{"data":{"body":{}}}}`), nil
+						}
+						return fixtureResponse(200, `{"music.search.SearchCgiService.DoSearchForQQMusicMobile":{"data":{"body":{"item_song":[{"id":42,"name":"Track","interval":180,"singer":[{"name":"Singer"}]}]}}}}`), nil
+					case strings.Contains(r.URL.Path, "lyric_download.fcg"):
+						downloads++
+						// A 503 retries once within the same HTTP request window.
+						wantDownloads := 2
+						if failure == "qrc-then-lrc-not-found" {
+							wantDownloads = 3
+						}
+						if searches > 1 || downloads >= wantDownloads {
+							return fixtureResponse(200, `<root><content>[1000,1000]hello(1000,1000)</content><contentts>[00:01.00]translation</contentts></root>`), nil
+						}
+						switch failure {
+						case "qrc-timeout":
+							<-r.Context().Done()
+							return nil, r.Context().Err()
+						case "qrc-then-lrc-not-found":
+							return fixtureResponse(503, "busy"), nil
+						default:
+							return fixtureResponse(404, "not found"), nil
+						}
+					default:
+						switch failure {
+						case "qrc-timeout":
+							return fixtureResponse(200, `{"code":0,"lyric":""}`), nil
+						case "lrc-malformed":
+							return fixtureResponse(200, `<html>gateway error</html>`), nil
+						default:
+							return fixtureResponse(404, "not found"), nil
+						}
+					}
+				})}
+				fallback := &fakeProvider{result: Result{Lines: []lyrics.Line{{Text: "fallback", Translation: "translation"}}}}
+				resolver := &Resolver{Providers: map[string]Provider{QQMusic: QQProvider{Client: client}, NetEase: fallback}}
+				got, err := resolver.Resolve(context.Background(), Metadata{Title: "Track", Artists: []string{"Singer"}, Duration: 3 * time.Minute}, []string{QQMusic, NetEase})
+				if err != nil || got.Source != QQMusic || !got.Verbatim || !hasTranslation(got.Lines) || fallback.calls != 0 {
+					t.Fatalf("result=%+v err=%v searches=%d downloads=%d fallback=%d", got, err, searches, downloads, fallback.calls)
+				}
+				wantDelay := 250 * time.Millisecond
+				if strings.HasSuffix(failure, "timeout") {
+					wantDelay = qqRequestBudget
+				}
+				if elapsed := time.Since(start); elapsed != wantDelay {
+					t.Fatalf("retry elapsed=%v want=%v", elapsed, wantDelay)
+				}
+			})
 		})
 	}
 }

@@ -82,14 +82,41 @@ func TestQQTranslationRejectsAmbiguousOrDifferentTimes(t *testing.T) {
 	}
 }
 
+// QQ sometimes gives the original and its complete translation slightly different timestamps; align only a clearly paired timeline.
+func TestQQSameDownloadTranslationClock(t *testing.T) {
+	const original = "[1000,500]One(1000,500)\n[2000,1300]Two(2000,1300)\n[4000,500]Three(4000,500)"
+	good := lyrics.Build("[00:00.95]first\n[00:02.05]second\n[00:04.06]third", "", "")
+	lines := parseQRC(original)
+	want := parseQRC(original)
+	for i := range want {
+		want[i].Translation = good[i].Text
+	}
+	if !attachQQParallelTranslations(lines, good) || !reflect.DeepEqual(lines, want) {
+		t.Fatalf("missed complete translation or modified the original timeline: %+v", lines)
+	}
+	for _, alternate := range [][]lyrics.Line{
+		good[:2],
+		lyrics.Build("[00:00.95]first\n[00:02.07]second\n[00:04.06]third", "", ""),
+	} {
+		lines = parseQRC(original)
+		if attachQQParallelTranslations(lines, alternate) || !reflect.DeepEqual(lines, parseQRC(original)) {
+			t.Fatal("loosely paired a missing or mismatched line")
+		}
+	}
+	close := parseQRC("[1000,1]x(1000,1)\n[1050,1]y(1050,1)")
+	if attachQQParallelTranslations(close, lyrics.Build("[00:01.01]first\n[00:01.06]second", "", "")) {
+		t.Fatal("loosely paired adjacent lines within the same tolerance")
+	}
+}
+
 // HTTP 200 with QQ business errors must fail instead of accepting even populated song data.
 func TestQQSearchBusinessErrors(t *testing.T) {
 	for _, body := range []string{
 		`{"code":2001,"req_1":{"data":{"body":{"song":{"list":[{"id":1}]}}}}}`,
 		`{"code":0,"req_1":{"code":2001,"data":{"body":{"song":{"list":[{"id":1}]}}}}}`,
 	} {
-		client := &http.Client{Transport: fixtureTransport(func(*http.Request) (*http.Response, error) { return fixtureResponse(200, body), nil })}
-		if _, err := qqSearch(context.Background(), client, Metadata{Title: "Song"}, false); err == nil || !strings.Contains(err.Error(), "2001") {
+		client := &http.Client{Transport: legacyQQTransport(func(*http.Request) (*http.Response, error) { return fixtureResponse(200, body), nil })}
+		if _, err := qqSearch(context.Background(), client, "Song", false); err == nil || !strings.Contains(err.Error(), "2001") {
 			t.Fatalf("business error ignored: %v", err)
 		}
 	}
