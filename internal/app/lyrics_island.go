@@ -1,9 +1,9 @@
 package app
 
 import (
-	"rookie-music/internal/island"
-	"rookie-music/internal/lyrics"
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/island"
+	"milkfrog-music/internal/lyrics"
+	"milkfrog-music/internal/netease"
 	"runtime"
 	"time"
 )

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"rookie-music/internal/loudness"
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/loudness"
+	"milkfrog-music/internal/netease"
 )
 
 func calibrationSource() (*preparedSource, context.Context) {

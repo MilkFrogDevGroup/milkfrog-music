@@ -6,7 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/netease"
 )
 
 // These load a page of a thread's comments, and like a comment or unlike

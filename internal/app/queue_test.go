@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"rookie-music/internal/netease"
-	"rookie-music/internal/player"
+	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/player"
 )
 
 func editableQueue(t *testing.T, n int) (*app, *ui.Tester) {

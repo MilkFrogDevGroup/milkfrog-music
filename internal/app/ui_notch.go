@@ -7,9 +7,9 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"rookie-music/internal/island"
-	"rookie-music/internal/netease"
-	"rookie-music/internal/player"
+	"milkfrog-music/internal/island"
+	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/player"
 )
 
 // notch is the quick player around the camera housing at the top of the

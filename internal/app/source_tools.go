@@ -8,7 +8,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"rookie-music/internal/unlock"
+	"milkfrog-music/internal/unlock"
 )
 
 var (

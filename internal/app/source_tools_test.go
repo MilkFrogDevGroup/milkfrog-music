@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"rookie-music/internal/unlock"
+	"milkfrog-music/internal/unlock"
 )
 
 func fakeSourceTools(t *testing.T, paths func() unlock.ToolPaths) string {

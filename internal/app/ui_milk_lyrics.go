@@ -8,8 +8,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 
-	"rookie-music/internal/lyrics"
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/lyrics"
+	"milkfrog-music/internal/netease"
 )
 
 func (a *app) milkLyricsPage(c *ui.Context, tr *netease.Track, art *artwork, moving, visible bool) {

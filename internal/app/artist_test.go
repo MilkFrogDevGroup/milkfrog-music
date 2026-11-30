@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/netease"
 )
 
 // Each artist's name opens their page: from Now Playing, which closes, and

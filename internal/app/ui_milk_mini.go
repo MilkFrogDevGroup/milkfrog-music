@@ -6,9 +6,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"rookie-music/internal/artcolor"
-	"rookie-music/internal/netease"
-	"rookie-music/resources"
+	"milkfrog-music/internal/artcolor"
+	"milkfrog-music/internal/netease"
+	"milkfrog-music/resources"
 )
 
 const milkMiniEmission = .16

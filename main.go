@@ -3,7 +3,7 @@ package main
 import (
 	"log"
 
-	"rookie-music/internal/app"
+	"milkfrog-music/internal/app"
 )
 
 func main() {

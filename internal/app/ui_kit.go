@@ -6,8 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"rookie-music/internal/netease"
-	"rookie-music/internal/player"
+	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/player"
 )
 
 // palette holds the app's colors, for the light and the dark appearance.

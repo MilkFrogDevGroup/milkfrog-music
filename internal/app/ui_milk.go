@@ -2,7 +2,7 @@ package app
 
 import (
 	"github.com/egoist/mygo/ui"
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/netease"
 )
 
 // A yellow oval and two dots are enough to suggest the character off the playback controls.

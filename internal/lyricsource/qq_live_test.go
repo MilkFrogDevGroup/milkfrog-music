@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"rookie-music/internal/lyrics"
+	"milkfrog-music/internal/lyrics"
 )
 
 func reportedQQSongs() []struct {

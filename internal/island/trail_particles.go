@@ -6,7 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"rookie-music/resources"
+	"milkfrog-music/resources"
 )
 
 const trailInterval = 42 * time.Millisecond

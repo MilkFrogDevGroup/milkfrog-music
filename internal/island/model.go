@@ -7,7 +7,7 @@ import (
 	"time"
 	"unicode/utf16"
 
-	"rookie-music/internal/lyrics"
+	"milkfrog-music/internal/lyrics"
 )
 
 // Lyrics use absolute song time. Text ranges are UTF-16, as MyGo TextLayout requires.

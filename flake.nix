@@ -1,8 +1,8 @@
 {
   description = "Nix flake for MilkFrog Music, a third-party NetEase Cloud Music client built with MyGo";
 
-  # This is a private repository. Fetch it from a local clone, over SSH, or
-  # with a gh token (see the NixOS section of README.md).
+  # The repository is public: fetch it straight from GitHub
+  # (see the Nix section of README.md).
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
   outputs = {
@@ -22,7 +22,6 @@
         package = (pkgsFor system).callPackage ./nix/package.nix {};
       in {
         default = package;
-        rookie-music = package; # Compatibility with existing flake consumers.
         milkfrog-music = package;
       }
     );
@@ -65,7 +64,7 @@
     formatter = forAllSystems (system: (pkgsFor system).alejandra);
 
     overlays.default = final: _prev: {
-      rookie-music = final.callPackage ./nix/package.nix {};
+      milkfrog-music = final.callPackage ./nix/package.nix {};
     };
 
     nixosModules.default = import ./nix/module.nix {inherit self;};

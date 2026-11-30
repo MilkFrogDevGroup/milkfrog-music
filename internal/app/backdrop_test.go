@@ -11,8 +11,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"rookie-music/internal/netease"
-	"rookie-music/internal/player"
+	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/player"
 )
 
 // The drift eases in as the music plays and glides to a stop as it

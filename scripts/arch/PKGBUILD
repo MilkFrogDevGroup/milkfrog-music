@@ -4,7 +4,7 @@ pkgver=@pkgver@
 pkgrel=1
 pkgdesc='第三方网易云音乐桌面客户端'
 arch=('@arch@')
-url='https://github.com/Beriholic/rookie-music'
+url='https://github.com/MilkFrogDevGroup/milkfrog-music'
 license=('AGPL-3.0-only')
 
 # MyGo loads these with purego at run time, so list every library the app

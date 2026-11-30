@@ -5,9 +5,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"rookie-music/internal/lyrics"
-	"rookie-music/internal/netease"
-	"rookie-music/internal/player"
+	"milkfrog-music/internal/lyrics"
+	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/player"
 )
 
 var milkTabMotion = ui.Animation{Duration: 240 * time.Millisecond, Ease: ui.CubicBezier(.25, .10, .25, 1)}

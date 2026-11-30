@@ -57,7 +57,7 @@ def main():
     top, bottom = min(i // width for i in points), max(i // width for i in points)
     side = max(right - left + 1, bottom - top + 1)
     x, y = (left + right + 1 - side) // 2, (top + bottom + 1 - side) // 2
-    with tempfile.TemporaryDirectory(prefix="rookie-icon-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="milkfrog-icon-") as tmp:
         mask = Path(tmp) / "alpha.pgm"
         mask.write_bytes(f"P5\n{width} {height}\n255\n".encode() + alpha)
         subprocess.run([

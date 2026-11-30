@@ -10,7 +10,7 @@ import (
 
 	"github.com/egoist/mygo/audio"
 
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/netease"
 )
 
 func queueFixture() *Player {

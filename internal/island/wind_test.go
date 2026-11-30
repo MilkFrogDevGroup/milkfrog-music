@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"rookie-music/internal/lyrics"
+	"milkfrog-music/internal/lyrics"
 )
 
 func windFixture(now time.Time) *Model {

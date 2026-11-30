@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"rookie-music/internal/lyrics"
+	"milkfrog-music/internal/lyrics"
 )
 
 // Choosing a style from the stage's menu sets its lyrics in it, and

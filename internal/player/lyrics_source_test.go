@@ -3,9 +3,9 @@ package player
 import (
 	"context"
 	"errors"
-	"rookie-music/internal/lyrics"
-	"rookie-music/internal/lyricsource"
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/lyrics"
+	"milkfrog-music/internal/lyricsource"
+	"milkfrog-music/internal/netease"
 	"testing"
 	"testing/synctest"
 	"time"

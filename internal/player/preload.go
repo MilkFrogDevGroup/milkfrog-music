@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/netease"
 )
 
 // A slot is owned by the main thread. Workers carry the source pointer, never

@@ -26,13 +26,13 @@ SITE_BASE=/sub/path/ bun run build   # 挂在子路径下的构建
 | `public/icon.png` | `resources/milkfrog.png`，应用图标 1024 |
 | `public/apple-touch-icon.png` | 上面那张缩到 512 |
 | `public/mascot.png` | `internal/app/assets/milkfrog-mascot.png` |
-| `public/art/*.jpg` | `demos/lyrics-focus/assets/frog-*.jpg`，奶蛙博物馆的三张油画 |
+| `public/art/*.jpg` | 奶蛙博物馆的三张油画，原图另存在 `public/art/` 里 |
 | `public/og.png` | 由脚本按奶蛙配色生成，1200×630 |
-| `public/favicon.svg` | `demos/lyrics-focus/milk_theme.go` 里的 `milkMark` |
+| `public/favicon.svg` | 手写 SVG：奶蛙的耳朵与嘴 |
 
-配色取自 `demos/lyrics-focus/theme.go` 的 `milkPalette`：浅色 `#faf6e9` 纸、`#f2cc48` 主色、`#423520` 墨、`#526c3c` 绿；深色 `#1f1c13` 纸、`#f2cf58` 主色、`#f5ecd7` 墨。
+配色写在 `src/styles.css` 的变量里：浅色 `#faf6e9` 纸、`#f2cc48` 主色、`#423520` 墨、`#526c3c` 绿；深色 `#1f1c13` 纸、`#f2cf58` 主色、`#f5ecd7` 墨。
 
-三张油画由 `demos/lyrics-focus/assets/ARTWORKS.md` 记着出处：取自用户提供的俱乐部站点，未声明原创或开放许可。正式发行前要先向俱乐部确认，届时换掉 `public/art/` 里的文件即可。
+三张油画取自用户提供的俱乐部站点，未声明原创或开放许可。正式发行前要先向俱乐部确认，届时换掉 `public/art/` 里的文件即可。
 
 ## 更新下载页
 

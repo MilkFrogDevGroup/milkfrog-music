@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"rookie-music/internal/lyricsource"
-	"rookie-music/internal/netease"
-	"rookie-music/internal/unlock"
+	"milkfrog-music/internal/lyricsource"
+	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/unlock"
 )
 
 // Every manual transport keeps the selected occurrence even if its source fails.

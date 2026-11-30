@@ -8,8 +8,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"rookie-music/internal/netease"
-	"rookie-music/internal/speech"
+	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/speech"
 )
 
 const sec = time.Second

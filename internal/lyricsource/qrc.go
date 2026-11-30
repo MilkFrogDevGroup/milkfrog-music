@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"rookie-music/internal/lyrics"
+	"milkfrog-music/internal/lyrics"
 )
 
 const qqKey = "!@#)(*$%123ZXC!@!@#)(NHL"

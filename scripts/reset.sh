@@ -13,7 +13,7 @@
 set -euo pipefail
 
 name="MilkFrog Music"
-id="com.rookie.music"
+id="bond.naiwagroup.music"
 release=0 keep_login=0 songs=0
 for arg in "$@"; do
 	case "$arg" in
@@ -41,16 +41,6 @@ if [[ $(uname) != Darwin ]]; then
 fi
 data="$HOME/Library/Application Support/$name"
 cache="$HOME/Library/Caches/$name"
-# Until the app first opens under its name, it still keeps them under an
-# old one, newest first: clear the one that is there.
-for old in "Rookie Music" "MyGo 云音乐" "网易云音乐"; do
-	old_data="$HOME/Library/Application Support/$old"
-	if [[ ! -d $data ]] && [[ -d $old_data ]]; then
-		data="$old_data"
-		cache="$HOME/Library/Caches/$old"
-	fi
-done
-
 if pgrep -f "/$name.app/Contents/MacOS/" >/dev/null; then
 	echo "quitting $name…"
 	osascript -e "tell application id \"$id\" to quit" >/dev/null 2>&1 || true

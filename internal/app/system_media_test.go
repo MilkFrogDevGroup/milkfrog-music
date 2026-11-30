@@ -9,7 +9,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/audio"
 
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/netease"
 )
 
 type mediaSample struct {

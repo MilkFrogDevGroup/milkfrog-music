@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/netease"
 )
 
 // A login picks up the last stretch of listening on one device, oldest

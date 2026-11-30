@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/audio"
-	"rookie-music/internal/analysis"
-	"rookie-music/internal/loudness"
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/analysis"
+	"milkfrog-music/internal/loudness"
+	"milkfrog-music/internal/netease"
 )
 
 // preloadFixture supplies deterministic local audio without playback, while

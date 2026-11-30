@@ -6,8 +6,8 @@ import (
 	"os"
 	"time"
 
-	"rookie-music/internal/netease"
-	"rookie-music/internal/unlock"
+	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/unlock"
 )
 
 var sourceNames = unlock.SourceNames

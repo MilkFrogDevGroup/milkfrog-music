@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/netease"
 )
 
 // The Android adapter must hear buffering metadata and later cover/position updates, not just ready audio.

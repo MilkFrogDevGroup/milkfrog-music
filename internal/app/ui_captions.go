@@ -6,9 +6,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"rookie-music/internal/lyrics"
-	"rookie-music/internal/netease"
-	"rookie-music/internal/speech"
+	"milkfrog-music/internal/lyrics"
+	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/speech"
 )
 
 // captionsPane shows the episode playing's captions as lyrics show, in

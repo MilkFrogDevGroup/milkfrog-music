@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"rookie-music/internal/androidmedia"
+	"milkfrog-music/internal/androidmedia"
 )
 
 // A delayed system scrubber release must not seek a different track after a queue change.

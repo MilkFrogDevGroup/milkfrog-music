@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/netease"
 )
 
 // Older sidecars do not identify their source and may contain a mismatched replacement.

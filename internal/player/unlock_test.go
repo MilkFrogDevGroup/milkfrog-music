@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"rookie-music/internal/netease"
-	"rookie-music/internal/unlock"
+	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/unlock"
 )
 
 // A song NetEase only previews plays from another platform when unlocking

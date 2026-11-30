@@ -15,7 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/image/font/gofont/goregular"
 
-	"rookie-music/internal/island"
+	"milkfrog-music/internal/island"
 )
 
 // fakeIslandFont points the download at a directory and a font of the test's,
