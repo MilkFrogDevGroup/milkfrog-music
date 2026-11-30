@@ -69,6 +69,7 @@ const platforms: { os: OS; name: string; builds: Build[] }[] = [
 
 const installSh = `curl -fsSL ${repo}/releases/latest/download/install.sh | sh`
 const installPs = `irm ${repo}/releases/latest/download/install.ps1 | iex`
+const domesticDownload = { url: 'https://wwbac.lanzoue.com/b01jtlbqrg', password: '84sl' }
 
 const asset = (b: Build) => release.assets.find((a) => b.match(a.name))
 
@@ -96,7 +97,9 @@ function Download() {
     else if (/Linux|X11/.test(ua)) setOS('linux')
   })
 
-  const checks = release.assets.filter((a) => a.name !== 'SHA256SUMS').slice(0, 3)
+  const [source, setSource] = createSignal<'github' | 'command'>('github')
+  const [domesticOpen, setDomesticOpen] = createSignal(false)
+  let domesticDialog!: HTMLDialogElement
 
   return (
     <Layout>
@@ -113,68 +116,56 @@ function Download() {
           <p class="fine download-version">
             版本 {release.tag_name.replace(/^v/, '')} · 发布于 {day(release.published_at)} · 桌面与 Android 同一个版本号
           </p>
+          <div class="segmented download-sources" role="group" aria-label="下载源">
+            <button
+              type="button"
+              classList={{ on: !domesticOpen() && source() === 'github' }}
+              aria-pressed={source() === 'github'}
+              aria-controls="github-downloads"
+              onClick={() => setSource('github')}
+            >
+              <GitHubMark size={16} /> GitHub 直源下载
+            </button>
+            <button
+              type="button"
+              classList={{ on: domesticOpen() }}
+              aria-haspopup="dialog"
+              aria-controls="domestic-download"
+              onClick={(event) => {
+                event.currentTarget.focus({ preventScroll: true })
+                domesticDialog.showModal()
+                setDomesticOpen(true)
+              }}
+            >
+              <Icon name="cloud" size={16} /> 国内网盘下载
+            </button>
+            <button
+              type="button"
+              classList={{ on: !domesticOpen() && source() === 'command' }}
+              aria-pressed={source() === 'command'}
+              aria-controls="command-install"
+              onClick={() => setSource('command')}
+            >
+              <Icon name="terminal" size={16} /> 命令行安装
+            </button>
+          </div>
         </div>
 
-        <div class="platforms">
-          <For each={platforms}>
-            {(p) => (
-              <article class="platform">
-                <div class="platform-head">
-                  <h2>{p.name}</h2>
-                  <Show when={os() === p.os}>
-                    <span class="pill">你的系统</span>
-                  </Show>
-                </div>
-                <div class="platform-builds">
-                  <For each={p.builds}>
-                    {(b) => {
-                      const a = asset(b)
-                      return (
-                        <a
-                          class="build"
-                          classList={{ primary: b.primary }}
-                          href={a ? downloadUrl(a.name) : edition}
-                        >
-                          <Icon name="download" size={16} />
-                          <span class="build-label">{b.label}</span>
-                          <span class="build-kind">{b.kind}</span>
-                          <Show when={a}>{(x) => <span class="build-size">{megabytes(x().size)}</span>}</Show>
-                        </a>
-                      )
-                    }}
-                  </For>
-                </div>
-              </article>
-            )}
-          </For>
+        <div id="github-downloads" hidden={source() !== 'github'}>
+          <GitHubDownloads os={os()} />
         </div>
-
-        <div class="install">
-          <h2>用一行命令安装</h2>
-          <p>下载最新版本，装到你的用户目录，以后同样自动更新。</p>
-          <Command label="macOS 与 Linux" text={installSh} />
-          <Command label="Windows PowerShell" text={installPs} />
+        <div id="command-install" hidden={source() !== 'command'}>
+          <div class="install">
+            <h2>用一行命令安装</h2>
+            <p>下载最新版本，装到你的用户目录，以后同样自动更新。</p>
+            <Command label="macOS 与 Linux" text={installSh} />
+            <Command label="Windows PowerShell" text={installPs} />
+          </div>
         </div>
-
-        <div class="checks">
-          <h2>校验</h2>
-          <p>
-            下载之后，可以对着 <a href={downloadUrl('SHA256SUMS')}>SHA256SUMS</a> 核一遍。下面是最常下的几个文件的体积：
-          </p>
-          <ul class="check-list">
-            <For each={checks}>
-              {(a) => (
-                <li>
-                  <code>{a.name}</code>
-                  <span>{megabytes(a.size)}</span>
-                </li>
-              )}
-            </For>
-          </ul>
-          <pre class="check-cmd">
-            <code>{`shasum -a 256 -c SHA256SUMS --ignore-missing`}</code>
-          </pre>
-        </div>
+        <DomesticDownloadDialog
+          ref={(dialog) => { domesticDialog = dialog }}
+          onClose={() => setDomesticOpen(false)}
+        />
 
         <p class="fine download-more">
           <GitHubMark size={14} />
@@ -182,6 +173,97 @@ function Download() {
         </p>
       </section>
     </Layout>
+  )
+}
+
+function GitHubDownloads(props: { os?: OS }) {
+  const checks = release.assets.filter((a) => a.name !== 'SHA256SUMS').slice(0, 3)
+
+  return (
+    <>
+      <div class="platforms">
+        <For each={platforms}>
+          {(p) => (
+            <article class="platform">
+              <div class="platform-head">
+                <h2>{p.name}</h2>
+                <Show when={props.os === p.os}>
+                  <span class="pill">你的系统</span>
+                </Show>
+              </div>
+              <div class="platform-builds">
+                <For each={p.builds}>
+                  {(b) => {
+                    const a = asset(b)
+                    return (
+                      <a
+                        class="build"
+                        classList={{ primary: b.primary }}
+                        href={a ? downloadUrl(a.name) : edition}
+                      >
+                        <Icon name="download" size={16} />
+                        <span class="build-label">{b.label}</span>
+                        <span class="build-kind">{b.kind}</span>
+                        <Show when={a}>{(x) => <span class="build-size">{megabytes(x().size)}</span>}</Show>
+                      </a>
+                    )
+                  }}
+                </For>
+              </div>
+            </article>
+          )}
+        </For>
+      </div>
+
+      <div class="checks">
+        <h2>校验</h2>
+        <p>
+          下载之后，可以对着 <a href={downloadUrl('SHA256SUMS')}>SHA256SUMS</a> 核一遍。下面是最常下的几个文件的体积：
+        </p>
+        <ul class="check-list">
+          <For each={checks}>
+            {(a) => (
+              <li>
+                <code>{a.name}</code>
+                <span>{megabytes(a.size)}</span>
+              </li>
+            )}
+          </For>
+        </ul>
+        <pre class="check-cmd">
+          <code>{`shasum -a 256 -c SHA256SUMS --ignore-missing`}</code>
+        </pre>
+      </div>
+    </>
+  )
+}
+
+function DomesticDownloadDialog(props: { ref: (dialog: HTMLDialogElement) => void; onClose: () => void }) {
+  return (
+    <dialog
+      ref={props.ref}
+      id="domestic-download"
+      class="download-dialog"
+      aria-labelledby="domestic-download-title"
+      onClose={props.onClose}
+    >
+      <h2 id="domestic-download-title">国内网盘下载</h2>
+      <p>打开蓝奏云后，输入提取码即可查看安装包。</p>
+      <dl class="download-share">
+        <dt>分享链接</dt>
+        <dd><code>{domesticDownload.url}</code></dd>
+        <dt>提取码</dt>
+        <dd><code>{domesticDownload.password}</code></dd>
+      </dl>
+      <div class="actions">
+        <form method="dialog">
+          <button type="submit" class="btn btn-ghost">关闭</button>
+        </form>
+        <a class="btn btn-primary" href={domesticDownload.url} target="_blank" rel="noopener noreferrer">
+          前往蓝奏云 <Icon name="arrow" size={16} />
+        </a>
+      </div>
+    </dialog>
   )
 }
 

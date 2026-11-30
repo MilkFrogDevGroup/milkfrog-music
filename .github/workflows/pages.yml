@@ -1,7 +1,8 @@
 # Publishes the website to GitHub Pages, at https://music.naiwagroup.bond/,
-# when a release tag is pushed, and again when its draft release is
-# published, by which time the build jobs of release.yml have uploaded the
-# installers the download page links to. The site is prerendered to plain
+# when the website changes on main, when a release tag is pushed, and
+# again when its draft release is published, by which time the build jobs
+# of release.yml have uploaded the installers the download page links to.
+# The site is prerendered to plain
 # files by `bun run build`, so Pages only serves them: no server, no Worker.
 # The custom domain is the page's name in the repository settings; GitHub
 # reads CNAME from the deployed files and issues the certificate for it.
@@ -9,7 +10,13 @@ name: Pages
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
+    paths:
+      - "website/**"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/pages.yml"
   release:
     types: [published]
   workflow_dispatch:
