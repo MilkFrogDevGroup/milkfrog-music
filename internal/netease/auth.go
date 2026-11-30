@@ -31,9 +31,25 @@ func sessionFile() (string, error) {
 	return filepath.Join(dir, "session"), nil
 }
 
+// legacyIdentifier is the app's identifier before it took the site's domain.
+// The keychain keeps each secret under the identifier, so the session of a
+// renamed install is read from there once and moved to the new name.
+const legacyIdentifier = "com.rookie.music"
+
 func readSession() ([]byte, error) {
 	if !mygo.IsDev() {
-		return mygo.Secrets.Get(sessionSecret)
+		b, err := mygo.Secrets.Get(sessionSecret)
+		if err == nil || !errors.Is(err, mygo.ErrSecretNotFound) {
+			return b, err
+		}
+		old, oldErr := mygo.Secrets.Service(legacyIdentifier).Get(sessionSecret)
+		if oldErr != nil {
+			return nil, err
+		}
+		if mygo.Secrets.Set(sessionSecret, old) == nil {
+			mygo.Secrets.Service(legacyIdentifier).Delete(sessionSecret)
+		}
+		return old, nil
 	}
 	path, err := sessionFile()
 	if err != nil {

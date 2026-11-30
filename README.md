@@ -71,7 +71,7 @@ scripts/android.sh build -platform android/arm64  # 打包到 build/android/
 密钥和口令都不进仓库：CI 里密钥来自 `ANDROID_KEYSTORE`（base64），口令来自
 `MYGO_ANDROID_KEYSTORE_PASSWORD` 与 `MYGO_ANDROID_KEY_PASSWORD` 两个 secret。
 
-包名是 `com.rookie.music`，来自 `mygo.json` 的 `identifier`；这个字段也是 macOS/Windows/Linux 的 bundle id，
+包名是 `bond.naiwagroup.music`，来自 `mygo.json` 的 `identifier`（官网域名倒过来）；这个字段也是 macOS/Windows/Linux 的 bundle id，
 换掉它等于换一个应用身份。显示名称固定为 `MilkFrog Music`（奶蛙音乐），安装包文件名前缀为 `milkfrog-music`；重命名不会更换应用身份，旧版本的登录、设置和缓存会继续保留。
 
 ## Linux 安装包

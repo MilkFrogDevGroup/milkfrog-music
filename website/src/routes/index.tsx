@@ -6,7 +6,7 @@ import { Cover } from '../components/Cover'
 import { GitHubMark, Icon, type IconName } from '../components/Icon'
 import { MilkMark } from '../components/MilkMark'
 import { ThemeSwitch } from '../theme'
-import { asset, downloadUrl, edition, mygo, release, repo } from '../site'
+import { apk, asset, downloadUrl, edition, mygo, release, repo } from '../site'
 
 export const Route = createFileRoute('/')({
   component: Home,
@@ -330,15 +330,15 @@ function Mobile() {
           <For each={points}>{(p) => <li>{p}</li>}</For>
         </ul>
         <div class="actions">
-          <a class="btn btn-primary" href={downloadUrl(`rookie-music-${release.tag_name.replace(/^v/, '')}-arm64-v8a.apk`)}>
+          <a class="btn btn-primary" href={downloadUrl(apk('arm64-v8a'))}>
             <Icon name="download" size={17} />
             下载 APK（ARM64）
           </a>
-          <a class="btn btn-ghost" href={downloadUrl('rookie-music-0.2.1-armeabi-v7a.apk')}>
+          <a class="btn btn-ghost" href={downloadUrl(apk('armeabi-v7a'))}>
             32 位版本
           </a>
         </div>
-        <p class="fine">Google Play 用 .aab 上传；包名 com.rookie.music</p>
+        <p class="fine">Google Play 用 .aab 上传；包名 bond.naiwagroup.music</p>
       </div>
       <div class="phones">
         <For
@@ -432,7 +432,7 @@ function Get() {
           <b>macOS · Windows · Linux</b>
           <span>.dmg / .exe / .deb / .rpm / .pkg.tar.zst / .tar.gz</span>
         </Link>
-        <a class="get-tile" href={downloadUrl(`rookie-music-${release.tag_name.replace(/^v/, '')}-arm64-v8a.apk`)}>
+        <a class="get-tile" href={downloadUrl(apk('arm64-v8a'))}>
           <Icon name="download" size={22} />
           <b>Android</b>
           <span>APK，ARM64 与 armeabi-v7a</span>

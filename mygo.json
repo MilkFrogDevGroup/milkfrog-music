@@ -1,13 +1,13 @@
 {
   "name": "MilkFrog Music",
-  "identifier": "com.rookie.music",
+  "identifier": "bond.naiwagroup.music",
   "slug": "milkfrog-music",
   "version": "0.3.0",
   "out": "build",
   "icon": "resources/milkfrog.png",
   "updates": {
     "publicKey": "kUr76ZefJXOFFkWrWN4pbD2tKGsyi9kIAvh6w/kXWOU=",
-    "github": "Beriholic/rookie-music"
+    "github": "MilkFrogDevGroup/milkfrog-music"
   },
   "macos": {
     "minimumSystemVersion": "13.0",
