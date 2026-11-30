@@ -12,6 +12,8 @@
     systems = [
       "x86_64-linux"
       "aarch64-linux"
+      "x86_64-darwin"
+      "aarch64-darwin"
     ];
 
     forAllSystems = nixpkgs.lib.genAttrs systems;
@@ -43,21 +45,22 @@
         pkgs = pkgsFor system;
         package = self.packages.${system}.default;
       in {
-        default = pkgs.mkShell {
+        default = pkgs.mkShell ({
           packages = with pkgs; [
             go
             gopls
             gotools
             alejandra
           ];
-
+        } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           # MyGo loads GTK and the rest with purego, so `go tool mygo dev`
-          # needs them on LD_LIBRARY_PATH too.
+          # needs them on LD_LIBRARY_PATH too. macOS takes its frameworks
+          # from the system.
           buildInputs = package.passthru.runtimeLibs;
           shellHook = ''
             export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath package.passthru.runtimeLibs}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           '';
-        };
+        });
       }
     );
 

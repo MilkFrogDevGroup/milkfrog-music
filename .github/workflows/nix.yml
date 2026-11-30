@@ -1,0 +1,90 @@
+# Builds the Nix package on Linux and macOS, on every pull request and again
+# on main after a merge, so a Go dependency change that outdates
+# nix/package.nix's vendorHash fails here instead of in a user's rebuild. The
+# job builds the package the flake installs and does not launch the app.
+name: Nix
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read # the checkout
+
+# A push to a pull request whose run is still going replaces that run,
+# rather than spending two runners on what the newer commit answers.
+concurrency:
+  group: nix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  nix:
+    name: ${{ matrix.system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, system: x86_64-linux }
+          # The Apple silicon runner; Intel Macs share the package and the
+          # module hash, so one Darwin build covers both.
+          - { os: macos-latest, system: aarch64-darwin }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      # The package builds the repository it comes from, and Nix copies only
+      # the files git tracks, so the checkout has to be the flake's source.
+      - uses: cachix/install-nix-action@v32
+      # A run shares almost every store path with the run before it, and the
+      # toolchain and Go module set are the slow ones to fetch: without this
+      # each commit downloads them again.
+      - uses: nix-community/cache-nix-action@v7
+        with:
+          primary-key: nix-${{ matrix.system }}-${{ hashFiles('**/*.nix', 'flake.lock', 'go.mod', 'go.sum') }}
+          restore-prefixes-first-match: nix-${{ matrix.system }}-
+      - name: Build the package
+        run: nix build .#default --print-build-logs --no-link
+      # A version bump moves mygo.json, which the package reads as it
+      # evaluates: this catches a flake that stopped evaluating at all.
+      - name: Check the version the package reports
+        run: |
+          test "$(nix eval --raw .#default.version)" = "$(jq -r .version mygo.json)"
+      # The macOS package is a plain binary and has no desktop item to read;
+      # the icon install and the wrapper are Linux's.
+      - name: Check the installed app
+        if: matrix.system == 'x86_64-linux'
+        run: |
+          app="$(nix build .#default --print-out-paths --no-link)"
+          test -x "$app/bin/milkfrog-music"
+          test -f "$app/share/applications/milkfrog-music.desktop"
+      # A stale vendorHash is the failure this workflow exists to catch, and
+      # the hash it wants is in the derivation's log rather than somewhere a
+      # contributor can look: put it in the summary and on the file, so a Go
+      # dependency change comes with its fix instead of with a research task.
+      - name: Say the hash the package needs
+        if: failure()
+        run: |
+          set -o pipefail
+          log="$(mktemp)"
+          if nix build .#default.goModules --no-link --print-build-logs >"$log" 2>&1; then
+            # The job failed, but the hash is current: something else broke.
+            exit 0
+          fi
+          got="$(grep -oE 'got: +sha256-[A-Za-z0-9+/=]+' "$log" | head -1 | awk '{print $2}')"
+          if [ -z "$got" ]; then
+            tail -n 40 "$log"
+            echo "::error::the package did not build, and not because of its hash"
+            exit 1
+          fi
+          {
+            echo "### vendorHash is out of date"
+            echo
+            echo '`nix/package.nix` records the hash of the Go module set, and the dependencies moved since. Replace its line with:'
+            echo
+            echo '```nix'
+            echo "vendorHash = \"$got\";"
+            echo '```'
+            echo
+            echo 'Or run Actions → Nix vendor hash → Run workflow, which rewrites it and opens a pull request.'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error file=nix/package.nix::vendorHash is out of date: vendorHash = \"$got\";"

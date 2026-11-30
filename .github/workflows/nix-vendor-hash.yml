@@ -1,0 +1,42 @@
+# Rewrites the vendorHash nix/package.nix records for the Go module set and
+# opens a pull request with it. Run it from Actions → Nix vendor hash → Run
+# workflow after changing go.mod or go.sum: the Nix build on that pull request
+# is the check, so the hash never lands on main unbuilt. The repository
+# protects main, which is why this opens a branch instead of pushing.
+name: Nix vendor hash
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write # the branch the fix lands on
+  pull-requests: write # the pull request that carries it
+
+jobs:
+  vendor-hash:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      # The script exits without touching the file when the hash is current,
+      # so running this after a dependency change that did not move the hash
+      # is harmless.
+      - name: Rewrite the hash the Go dependencies need
+        run: ./scripts/nix-vendor-hash.sh
+      - name: Open the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet; then
+            echo "vendorHash is already current; no pull request needed."
+            exit 0
+          fi
+          branch="nix/vendor-hash-$(date -u +%Y%m%d%H%M%S)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "chore🧹(nix): update the vendor hash"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "chore🧹(nix): update the vendor hash" \
+            --body "The Go dependencies changed, so [nix/package.nix](nix/package.nix) needs the hash of the new module set. \`scripts/nix-vendor-hash.sh\` wrote it and built the package."
