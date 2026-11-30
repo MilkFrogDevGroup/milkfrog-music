@@ -2107,11 +2107,6 @@ main {
   font-size: 22px;
   font-weight: 900;
 }
-.platform-note {
-  font-size: 13px;
-  color: var(--ink-2);
-  min-height: 2.6em;
-}
 .platform-builds {
   display: flex;
   flex-direction: column;

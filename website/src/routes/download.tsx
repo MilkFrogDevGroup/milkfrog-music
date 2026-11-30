@@ -21,11 +21,10 @@ const has = (...parts: string[]) => (name: string) => {
   return parts.every((p) => n.includes(p))
 }
 
-const platforms: { os: OS; name: string; note: string; builds: Build[] }[] = [
+const platforms: { os: OS; name: string; builds: Build[] }[] = [
   {
     os: 'mac',
     name: 'macOS',
-    note: 'macOS 13 或更新，已签名并经过 Apple 公证',
     builds: [
       { label: 'Apple 芯片', kind: '.dmg', match: has('arm64.dmg'), primary: true },
       { label: 'Intel', kind: '.dmg', match: has('amd64.dmg') },
@@ -36,7 +35,6 @@ const platforms: { os: OS; name: string; note: string; builds: Build[] }[] = [
   {
     os: 'windows',
     name: 'Windows',
-    note: 'Windows 10 或更新；安装到当前用户，不需要管理员权限',
     builds: [
       { label: 'x64', kind: '安装程序', match: has('setup', 'amd64', '.exe'), primary: true },
       { label: 'ARM64', kind: '安装程序', match: has('setup', 'arm64', '.exe') },
@@ -47,7 +45,6 @@ const platforms: { os: OS; name: string; note: string; builds: Build[] }[] = [
   {
     os: 'linux',
     name: 'Linux',
-    note: 'Debian/Ubuntu 用 .deb，Fedora/RHEL 用 .rpm，Arch 用 .pkg.tar.zst，其他发行版用压缩包',
     builds: [
       { label: 'x64', kind: '.deb', match: has('_amd64.deb'), primary: true },
       { label: 'ARM64', kind: '.deb', match: has('_arm64.deb') },
@@ -62,7 +59,6 @@ const platforms: { os: OS; name: string; note: string; builds: Build[] }[] = [
   {
     os: 'android',
     name: 'Android',
-    note: '侧载用 .apk；上架 Google Play 的是 .aab。包名 com.rookie.music',
     builds: [
       { label: 'ARM64', kind: '.apk', match: has('arm64-v8a.apk'), primary: true },
       { label: 'armeabi-v7a', kind: '.apk', match: has('armeabi-v7a.apk') },
@@ -129,7 +125,6 @@ function Download() {
                     <span class="pill">你的系统</span>
                   </Show>
                 </div>
-                <p class="platform-note">{p.note}</p>
                 <div class="platform-builds">
                   <For each={p.builds}>
                     {(b) => {
