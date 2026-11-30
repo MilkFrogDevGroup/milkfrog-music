@@ -2,7 +2,7 @@ package island
 
 import (
 	"github.com/egoist/mygo/ui"
-	"rookie-music/internal/artcolor"
+	"milkfrog-music/internal/artcolor"
 )
 
 const particleLightness = .70

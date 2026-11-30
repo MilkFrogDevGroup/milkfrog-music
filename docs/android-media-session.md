@@ -48,21 +48,19 @@ MyGo 原生插件机制支持 Kotlin 源文件、Gradle 依赖及 Manifest 的 a
 
 ## Manifest 与服务职责
 
-以下只是注册示意，类名需与实际插件对应；尚未加入项目 Manifest：
+项目里由 `internal/androidmedia/mygo-plugin.json` 合并进 Manifest，实际声明是：
 
 ```xml
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
 <application>
     <service
-        android:name="com.rookie.music.PlaybackService"
-        android:exported="true"
-        android:foregroundServiceType="mediaPlayback">
-        <intent-filter>
-            <action android:name="androidx.media3.session.MediaSessionService" />
-        </intent-filter>
-    </service>
+        android:name="dev.mygo.MilkfrogePlaybackService"
+        android:exported="false"
+        android:stopWithTask="false"
+        android:foregroundServiceType="mediaPlayback" />
 </application>
 ```
 

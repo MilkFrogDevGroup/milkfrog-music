@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/ui"
 
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/netease"
 )
 
 // Dragging the progress bar seeks once, where it is let go: not as the

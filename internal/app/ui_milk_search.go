@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/netease"
 )
 
 const (

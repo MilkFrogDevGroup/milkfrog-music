@@ -4,16 +4,16 @@
   pkgs,
   ...
 }: let
-  cfg = config.programs.rookie-music;
+  cfg = config.programs.milkfrog-music;
   system = pkgs.stdenv.hostPlatform.system;
 in {
-  options.programs.rookie-music = {
+  options.programs.milkfrog-music = {
     enable = lib.mkEnableOption "the MilkFrog Music desktop client";
 
     package = lib.mkOption {
       type = lib.types.package;
       default = self.packages.${system}.default;
-      defaultText = lib.literalExpression "inputs.rookie-music.packages.${system}.default";
+      defaultText = lib.literalExpression "inputs.milkfrog-music.packages.${system}.default";
       description = "The MilkFrog Music package to install.";
     };
 

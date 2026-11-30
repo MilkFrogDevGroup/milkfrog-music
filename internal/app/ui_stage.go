@@ -6,8 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"rookie-music/internal/lyrics"
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/lyrics"
+	"milkfrog-music/internal/netease"
 )
 
 // The stage shows lyrics as Folia's classic visualizer does: one line at a

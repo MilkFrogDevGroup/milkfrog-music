@@ -5,7 +5,7 @@ import (
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/netease"
 )
 
 // copyText puts text on the clipboard; tests replace it.

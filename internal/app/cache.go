@@ -6,9 +6,9 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"rookie-music/internal/analysis"
-	"rookie-music/internal/loudness"
-	"rookie-music/internal/player"
+	"milkfrog-music/internal/analysis"
+	"milkfrog-music/internal/loudness"
+	"milkfrog-music/internal/player"
 )
 
 // newSongCache returns the cache of songs played, in the app's cache

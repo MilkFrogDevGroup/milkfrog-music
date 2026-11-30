@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/netease"
 )
 
 func TestStreamLive(t *testing.T) {

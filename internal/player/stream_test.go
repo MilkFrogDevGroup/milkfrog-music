@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/netease"
 )
 
 func TestFrameSize(t *testing.T) {

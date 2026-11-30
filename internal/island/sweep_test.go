@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"rookie-music/internal/lyrics"
+	"milkfrog-music/internal/lyrics"
 )
 
 // Long English words used to light their first half at onset because the radius grew with word width.

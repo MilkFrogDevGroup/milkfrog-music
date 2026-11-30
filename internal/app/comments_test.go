@@ -6,7 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/netease"
 )
 
 // The count on the comments' tab holds the last song's while the next

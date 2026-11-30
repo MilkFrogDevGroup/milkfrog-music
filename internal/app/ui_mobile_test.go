@@ -9,8 +9,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"rookie-music/internal/lyrics"
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/lyrics"
+	"milkfrog-music/internal/netease"
 )
 
 // asPhone lays the view out as a phone's for the test, and puts it back

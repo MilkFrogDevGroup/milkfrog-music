@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"rookie-music/internal/loudness"
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/loudness"
+	"milkfrog-music/internal/netease"
 )
 
 // preparedSource owns exactly one download. Its root is never handed to audio;

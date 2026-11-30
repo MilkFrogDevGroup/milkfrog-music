@@ -1,4 +1,4 @@
-module rookie-music
+module milkfrog-music
 
 go 1.27.3
 

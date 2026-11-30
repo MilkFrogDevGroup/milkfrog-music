@@ -6,8 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"rookie-music/internal/lyrics"
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/lyrics"
+	"milkfrog-music/internal/netease"
 )
 
 // quietApp is Now Playing a song sung from 20 s to 30 s, quiet before and

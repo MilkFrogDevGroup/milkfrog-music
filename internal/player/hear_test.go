@@ -5,8 +5,8 @@ import (
 	"math"
 	"testing"
 
-	"rookie-music/internal/analysis"
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/analysis"
+	"milkfrog-music/internal/netease"
 )
 
 // clickSong is a song of clicks on the beat, with a kick on every bar, as

@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/ui"
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/netease"
 )
 
 // Changing the desktop skin recolors both windows and persists without touching the phone or playback.

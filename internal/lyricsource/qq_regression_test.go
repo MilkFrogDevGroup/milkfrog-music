@@ -9,7 +9,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"rookie-music/internal/lyrics"
+	"milkfrog-music/internal/lyrics"
 )
 
 // QQ's malformed miniversion metadata must not discard valid QRC or line translations.

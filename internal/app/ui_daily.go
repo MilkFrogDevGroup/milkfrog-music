@@ -8,8 +8,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"rookie-music/internal/netease"
-	"rookie-music/internal/player"
+	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/player"
 )
 
 // dailyArt is the cover of the day's songs: their first cover, blurred,

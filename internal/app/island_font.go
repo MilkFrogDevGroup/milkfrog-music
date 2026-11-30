@@ -15,7 +15,7 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"rookie-music/internal/island"
+	"milkfrog-music/internal/island"
 )
 
 // The lyric island is set in the listener's system font, unless they

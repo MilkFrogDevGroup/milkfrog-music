@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"rookie-music/internal/lyrics"
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/lyrics"
+	"milkfrog-music/internal/netease"
 )
 
 const (

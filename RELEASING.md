@@ -45,7 +45,7 @@
 6. Check the update feed shows the new version:
 
    ```bash
-   curl -sL https://github.com/Beriholic/mygo-cloudmusic/releases/latest/download/update-darwin-arm64.json
+   curl -sL https://github.com/MilkFrogDevGroup/milkfrog-music/releases/latest/download/update-darwin-arm64.json
    ```
 
 ## The speech recognition libraries

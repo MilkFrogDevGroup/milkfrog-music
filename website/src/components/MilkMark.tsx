@@ -2,7 +2,7 @@ import { Show } from 'solid-js'
 
 // The frog's face, in the two shapes the app already uses for it: a yellow
 // oval with two dots for the mark, and the clock-face body it sits in on
-// every play control. Both come from demos/lyrics-focus/milk_theme.go.
+// every play control. Both are drawn here by hand.
 export function MilkMark(props: { size?: number; class?: string; belly?: boolean }) {
   return (
     <svg

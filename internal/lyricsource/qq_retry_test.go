@@ -10,7 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"rookie-music/internal/lyrics"
+	"milkfrog-music/internal/lyrics"
 )
 
 type truncatedQQBody struct{}

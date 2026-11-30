@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"rookie-music/internal/androidmedia"
+	"milkfrog-music/internal/androidmedia"
 )
 
 func (a *app) configureAndroidMedia() {

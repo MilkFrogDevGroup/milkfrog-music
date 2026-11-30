@@ -100,8 +100,7 @@ in
     ];
 
     postInstall = ''
-      # Go keeps the module name for imports; installed binaries use the app slug.
-      mv $out/bin/rookie-music $out/bin/${pname}
+      # The Go module names the binary after itself, which is the app slug.
       test -x $out/bin/${pname}
       install -Dm644 ${source}/resources/milkfrog.png \
         $out/share/icons/hicolor/1024x1024/apps/${pname}.png
@@ -121,7 +120,7 @@ in
 
     meta = {
       description = "Third-party NetEase Cloud Music desktop client built with MyGo";
-      homepage = "https://github.com/Beriholic/rookie-music";
+      homepage = "https://github.com/MilkFrogDevGroup/milkfrog-music";
       license = lib.licenses.agpl3Only;
       mainProgram = pname;
       platforms = [

@@ -1,7 +1,7 @@
 package island
 
 import (
-	"rookie-music/internal/lyrics"
+	"milkfrog-music/internal/lyrics"
 	"testing"
 	"time"
 )

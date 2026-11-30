@@ -9,10 +9,10 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mobile"
 
-	"rookie-music/internal/androidmedia"
-	"rookie-music/internal/lyricsource"
-	"rookie-music/internal/netease"
-	"rookie-music/internal/player"
+	"milkfrog-music/internal/androidmedia"
+	"milkfrog-music/internal/lyricsource"
+	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/player"
 )
 
 type pageKind int
@@ -243,7 +243,6 @@ func Run() error {
 		cacheUsed:  -1,
 	}
 	mygo.App.OnSecondInstance(func([]string, string) { a.showMain() })
-	moveOldData()
 	a.useUpdater()
 	mygo.App.WhenReady(func() {
 		a.settings = loadSettings()

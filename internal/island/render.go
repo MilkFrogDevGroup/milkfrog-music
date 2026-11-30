@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 
-	"rookie-music/resources"
+	"milkfrog-music/resources"
 )
 
 const Width = 800

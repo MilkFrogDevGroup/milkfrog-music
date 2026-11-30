@@ -3,7 +3,7 @@ package lyricsource
 import (
 	"context"
 	"errors"
-	"rookie-music/internal/lyrics"
+	"milkfrog-music/internal/lyrics"
 	"testing"
 	"testing/synctest"
 	"time"

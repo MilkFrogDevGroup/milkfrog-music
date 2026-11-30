@@ -5,8 +5,8 @@ import (
 	"slices"
 	"time"
 
-	"rookie-music/internal/netease"
-	"rookie-music/internal/player"
+	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/player"
 )
 
 // Signed in, the listener finds what they played last, on their phone or

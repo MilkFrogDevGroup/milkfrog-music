@@ -1,8 +1,8 @@
 package app
 
 import (
-	"rookie-music/internal/netease"
-	"rookie-music/internal/player"
+	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/player"
 )
 
 func newTestApp() *app {

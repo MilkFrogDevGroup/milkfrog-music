@@ -8,8 +8,8 @@ import (
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 
-	"rookie-music/internal/netease"
-	"rookie-music/resources"
+	"milkfrog-music/internal/netease"
+	"milkfrog-music/resources"
 )
 
 const sidebarWidth = 232

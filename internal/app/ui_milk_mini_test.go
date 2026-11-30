@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"rookie-music/internal/artcolor"
+	"milkfrog-music/internal/artcolor"
 )
 
 // Pausing freezes rotation, while resume and track changes preserve the independent animation phase.

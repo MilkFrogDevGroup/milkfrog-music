@@ -11,8 +11,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"rookie-music/internal/netease"
-	"rookie-music/internal/unlock"
+	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/unlock"
 )
 
 func stubSourceOrder(t *testing.T) {

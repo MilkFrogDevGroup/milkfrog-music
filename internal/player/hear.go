@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"rookie-music/internal/analysis"
-	"rookie-music/internal/netease"
+	"milkfrog-music/internal/analysis"
+	"milkfrog-music/internal/netease"
 )
 
 // heardFor is how much of a song is heard: a few minutes is plenty of
