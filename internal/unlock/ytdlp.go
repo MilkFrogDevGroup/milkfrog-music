@@ -50,8 +50,7 @@ func (y ytDlp) searchEntries(ctx context.Context, keyword, language string) ([]y
 		args = append(args, "--extractor-args", "youtube:lang="+language)
 	}
 	args = append(args, fmt.Sprintf("ytsearch%d:%s", ytDlpSearchLimit, keyword))
-	cmd := youtubeCommand(ctx, y.bin, args...)
-	cmd.Env = toolEnv(y.bin, y.ffmpeg)
+	cmd := youtubeCommand(ctx, y.bin, y.ffmpeg, args...)
 	var out, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &stderr
 	runErr := cmd.Run()
@@ -104,12 +103,11 @@ func (y ytDlp) stream(ctx context.Context, c candidate, lossless bool) (_ *Strea
 		"--no-playlist", "--no-warnings", "--quiet",
 		"-o", filepath.Join(dir, name+".%(ext)s"),
 	}
-	if t := DetectTools(); y.ffmpeg != "" && (t.FFprobe == "" || filepath.Dir(t.FFprobe) == filepath.Dir(y.ffmpeg)) {
+	if t := DetectTools(); t.androidHome == "" && y.ffmpeg != "" && (t.FFprobe == "" || filepath.Dir(t.FFprobe) == filepath.Dir(y.ffmpeg)) {
 		args = append([]string{"--ffmpeg-location", y.ffmpeg}, args...)
 	}
 	args = append(args, c.id)
-	cmd := youtubeCommand(ctx, y.bin, args...)
-	cmd.Env = toolEnv(y.bin, y.ffmpeg)
+	cmd := youtubeCommand(ctx, y.bin, y.ffmpeg, args...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
@@ -134,6 +132,7 @@ var ytSeq atomic.Uint64
 type ToolPaths struct {
 	YtDlp, FFmpeg, FFprobe string
 	Runtime, RuntimeName   string
+	androidHome            string
 }
 
 func (t ToolPaths) Missing() []string {
@@ -174,6 +173,7 @@ func DetectTools() ToolPaths {
 	defer toolMu.Unlock()
 	if !toolsCached {
 		cachedTools = detectTools(findSystemTool, toolDir, managedToolDir)
+		cachedTools = selectAndroidTools(cachedTools, managedToolDir)
 		toolsCached = true
 	}
 	return cachedTools
@@ -186,6 +186,9 @@ func detectTools(system func(string, string) string, configured, managed string)
 		}
 		if path := toolInDir(configured, name); path != "" {
 			return path
+		}
+		if runtime.GOOS == "android" {
+			return ""
 		}
 		return managedToolPath(managed, name)
 	}
@@ -203,7 +206,7 @@ func detectTools(system func(string, string) string, configured, managed string)
 			return t
 		}
 	}
-	if path := managedToolPath(managed, "deno"); path != "" {
+	if path := managedToolPath(managed, "deno"); runtime.GOOS != "android" && path != "" {
 		t.Runtime, t.RuntimeName = path, "deno"
 	}
 	return t
@@ -241,12 +244,18 @@ func findSystemTool(name, env string) string {
 
 // youtubeCommand explicitly enables the detected JS runtime and ignores user
 // yt-dlp configuration, so it cannot change MyGo's output paths or format.
-func youtubeCommand(ctx context.Context, bin string, args ...string) *exec.Cmd {
+func youtubeCommand(ctx context.Context, bin, ffmpeg string, args ...string) *exec.Cmd {
 	options := []string{"--ignore-config", "--no-plugin-dirs"}
-	if t := DetectTools(); t.Runtime != "" {
+	t := DetectTools()
+	if t.Runtime != "" {
 		options = append(options, "--js-runtimes", t.RuntimeName+":"+t.Runtime)
 	}
+	if t.androidHome != "" && t.YtDlp == bin {
+		options = append(options, "--ffmpeg-location", t.FFmpeg)
+		return androidPythonCommand(ctx, filepath.Dir(t.FFmpeg), t, append(options, args...)...)
+	}
 	cmd := exec.CommandContext(ctx, bin, append(options, args...)...)
+	cmd.Env = toolEnv(bin, ffmpeg)
 	hideToolWindow(cmd)
 	// A killed downloader's child may briefly hold stderr open. Do not let it
 	// prevent cancellation from returning to the playback task.

@@ -45,6 +45,9 @@ type settings struct {
 	// ToolDir supplies missing source tools after system detection, before
 	// the private online-install directory; empty uses automatic discovery.
 	ToolDir string `json:"toolDir,omitempty"`
+	// The Android setup and network notice can each be dismissed independently.
+	SourceToolsIntroSeen bool `json:"sourceToolsIntroSeen,omitempty"`
+	YouTubeNoticeSeen    bool `json:"youtubeNoticeSeen,omitempty"`
 	// Appearance is light, dark, or system to follow the system.
 	Appearance string `json:"appearance"`
 	// MobileTheme changes phone styling independently of light/dark appearance.

@@ -190,3 +190,65 @@ func TestSourceToolsSettingsFrames(t *testing.T) {
 		}
 	}
 }
+
+// Skipping setup persists across launches without disabling YouTube or downloading tools.
+func TestPhoneSourceToolsSkip(t *testing.T) {
+	asPhone(t)
+	fakeSourceTools(t, func() unlock.ToolPaths { return sourceToolFixture(false) })
+	installSourceTools = func(context.Context, string, func(unlock.ToolProgress)) error {
+		t.Error("startup or skip started a download")
+		return nil
+	}
+	a := phoneApp()
+	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+	a.offerSourceToolsSetup()
+	tt := phoneFrame(a)
+	tt.Frame()
+	if err := tt.Click("暂不安装"); err != nil {
+		t.Fatal(err)
+	}
+	b := phoneApp()
+	b.settings = loadSettingsFile(a.settings.path)
+	b.offerSourceToolsSetup()
+	if a.sourceTools.installing || b.sourceTools.setupOpen || b.sourceTools.networkOpen || !b.settings.YouTube || !b.settings.Unlock {
+		t.Fatal("skipping setup did not leave the existing source preferences intact")
+	}
+}
+
+// Finishing setup shows the separate network notice once, without reinstalling on later launches.
+func TestPhoneSourceToolsInstallNotice(t *testing.T) {
+	asPhone(t)
+	var ready atomic.Bool
+	fakeSourceTools(t, func() unlock.ToolPaths { return sourceToolFixture(ready.Load()) })
+	installSourceTools = func(context.Context, string, func(unlock.ToolProgress)) error {
+		ready.Store(true)
+		return nil
+	}
+	a := phoneApp()
+	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+	updates := make(chan func(), 1)
+	a.sourceTools.run = func(fn func()) { updates <- fn }
+	a.offerSourceToolsSetup()
+	tt := phoneFrame(a)
+	tt.Frame()
+	if err := tt.Click("在线安装"); err != nil {
+		t.Fatal(err)
+	}
+	if !a.sourceTools.installing || a.sourceTools.networkOpen {
+		t.Fatal("the network notice should wait for installation to finish")
+	}
+	(<-updates)()
+	tt.Frame()
+	if a.sourceTools.setupOpen || !a.sourceTools.networkOpen {
+		t.Fatal("successful setup did not advance to the network notice")
+	}
+	if err := tt.Click("我知道了"); err != nil {
+		t.Fatal(err)
+	}
+	b := phoneApp()
+	b.settings = loadSettingsFile(a.settings.path)
+	b.offerSourceToolsSetup()
+	if a.sourceTools.networkOpen || b.sourceTools.setupOpen || b.sourceTools.networkOpen {
+		t.Fatal("acknowledged setup or network notice came back")
+	}
+}

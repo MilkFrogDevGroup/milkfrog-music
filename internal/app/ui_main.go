@@ -62,7 +62,9 @@ func (a *app) view(c *ui.Context) {
 		a.loginDialog(c)
 		a.playlistNameDialog(c)
 		a.deletePlaylistDialog(c)
-		a.releasePrompt(c)
+		if !a.sourceToolsPrompt(c) {
+			a.releasePrompt(c)
+		}
 		if a.toast != "" {
 			c.Toast(a.toast)
 			a.toast = ""
