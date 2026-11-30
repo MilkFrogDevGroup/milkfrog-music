@@ -107,7 +107,7 @@ function Museum() {
       </div>
       <p class="museum-note">
         <MilkMark size={18} />
-        应用里叫「奶蛙博物馆」：歌单封面是这三张画，播放页的底色跟着封面走。
+        应用/官网部分美术资源来源为「奶蛙博物馆」
       </p>
     </section>
   )
