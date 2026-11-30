@@ -46,6 +46,14 @@ different framework version.
 Verification notes on 2026-11-24: both `TestMorphTakesOverWhereItIs` and
 `TestPainterRichTextKeepsSpans` fail with the same results on the unmodified pinned
 MyGo source (glyph count and allocation count, respectively). These unrelated
-upstream baseline failures are not changed by this input patch. The application
-also has an existing `internal/island/TestWordSweepGeometry` failure for the long
-light-theme word; it is outside this fix.
+upstream baseline failures are not changed by this input patch.
+
+`internal/island/TestWordSweepGeometry` failed on Linux, and only there: it shaped
+a word alone and scaled that width by the ratio of the two font sizes, which holds
+only where glyph advances scale exactly. It now shapes the word at the size the
+line's words were shaped with. With that, the whole suite runs green on the Linux
+runner, CGO off.
+
+CI runs `go build ./...` and `go test ./internal/...` through this wrapper on every
+pull request (`.github/workflows/test.yml`), and `main` requires that job's check,
+`test`, before a pull request merges.

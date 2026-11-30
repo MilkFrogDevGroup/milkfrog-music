@@ -45,7 +45,14 @@ func (a *app) pickUp(uid int64) {
 			if d := deviceName(last.Device); d != "" {
 				where = "在" + d + "上"
 			}
-			a.toast = "已接上你" + where + "听的《" + last.Track.Name + "》，按空格键继续"
+			// How to start it again is the platform's: a phone has the
+			// player bar's play button under the thumb, a desktop has the
+			// space bar.
+			resume := "，按空格键继续"
+			if phone {
+				resume = "，点播放键继续"
+			}
+			a.toast = "已接上你" + where + "听的《" + last.Track.Name + "》" + resume
 		})
 	}()
 }

@@ -2082,6 +2082,83 @@ main {
 .download-version {
   font-variant-numeric: tabular-nums;
 }
+.download-sources {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+.download-sources button {
+  flex: 0 0 auto;
+  justify-content: center;
+  min-height: 44px;
+  padding-inline: 15px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.download-sources button.on {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.download-sources button:focus-visible {
+  outline-offset: -2px;
+  border-radius: 99px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .download-sources button {
+    transition: none;
+  }
+}
+.download-dialog {
+  width: min(440px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: clamp(20px, 5vw, 30px);
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: 0 24px 64px var(--shadow);
+}
+.download-dialog::backdrop {
+  background: rgb(22 18 10 / 0.55);
+}
+.download-dialog h2 {
+  font-family: var(--serif);
+  font-size: 24px;
+}
+.download-dialog p {
+  margin-top: 4px;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.download-share {
+  display: grid;
+  gap: 4px;
+  margin: 18px 0 22px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.download-share dt {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.download-share dt:not(:first-child) {
+  margin-top: 6px;
+}
+.download-share dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.download-share code {
+  font-family: var(--mono);
+  font-size: 14px;
+}
+.download-dialog .actions {
+  justify-content: flex-end;
+}
 .platforms {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2153,10 +2230,12 @@ main {
 }
 .install,
 .checks {
-  margin-top: clamp(36px, 5vw, 64px);
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+.checks {
+  margin-top: clamp(36px, 5vw, 64px);
 }
 .install h2,
 .checks h2 {

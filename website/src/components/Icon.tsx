@@ -18,6 +18,8 @@ const paths = {
   sun: () => <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>,
   moon: () => <path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z" />,
   monitor: () => <><rect x="2" y="4" width="20" height="13" rx="2" /><path d="M8 21h8M12 17v4" /></>,
+  cloud: () => <path d="M7 18h11a4 4 0 0 0 .6-8 6 6 0 0 0-11.5-1.2A4.6 4.6 0 0 0 7 18Z" />,
+  terminal: () => <><rect x="2" y="4" width="20" height="16" rx="3" /><path d="m6 9 3 3-3 3m6 0h5" /></>,
   download: () => <path d="M12 3v12M7 10l5 5 5-5M5 21h14" />,
   arrow: () => <path d="M5 12h14M13 6l6 6-6 6" />,
   qr: () => <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2M14 18v2M18 18h2v2" />,
