@@ -1,0 +1,53 @@
+# Runs the Go tests on every pull request, and again on main after a merge,
+# so a pull request waits for them: main's branch protection requires this
+# job, whose check is named "test". A red main is a red pull request, since a
+# pull request is checked against the merged result.
+#
+# The tests go through scripts/with-mygo-fix.sh. The pinned MyGo carries two
+# touch regressions, which patches/ fixes and the wrapper applies to a
+# temporary copy of the module; a plain `go test` tests the unpatched
+# dependency and fails the app's touch tests on purpose. The wrapper edits
+# neither go.mod nor the module cache, and refuses to run against a version
+# the patches were not written for.
+#
+# CGO stays off: the tests drive the headless UI tester rather than a window,
+# so the runner needs no windowing libraries to link against.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read # the checkout
+
+# A push to a pull request whose run is still going replaces that run,
+# rather than spending a second runner on what the newer commit answers.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      # The wrapper needs patch(1) and bash; both are on the runner image,
+      # and this says so instead of letting a missing one fail as a patch
+      # error on a copied module.
+      - name: Check the wrapper's tools
+        run: |
+          set -euo pipefail
+          patch --version | head -1
+          bash --version | head -1
+      # A build of every package, the phone and desktop code included, before
+      # the tests, so a compile error names itself instead of surfacing as yet
+      # another failing package.
+      - name: Build
+        run: CGO_ENABLED=0 scripts/with-mygo-fix.sh go build ./...
+      - name: Test
+        run: CGO_ENABLED=0 scripts/with-mygo-fix.sh go test ./internal/...
