@@ -1,0 +1,36 @@
+# Builds the Nix package on every pull request, and again on main after a
+# merge, so a Go dependency change that outdates nix/package.nix's
+# vendorHash fails here instead of in a NixOS user's rebuild. The job builds
+# the package the flake installs and does not launch the app; the package
+# builds for Linux only, which is what the runner is.
+name: Nix
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read # the checkout
+
+# A push to a pull request whose run is still going replaces that run,
+# rather than spending a second runner on what the newer commit answers.
+concurrency:
+  group: nix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  nix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # The package builds the repository it comes from, and Nix copies only
+      # the files git tracks, so the checkout has to be the flake's source.
+      - uses: cachix/install-nix-action@v32
+      - name: Build the package
+        run: nix build .#default --print-build-logs --no-link
+      # A version bump moves mygo.json, which the package reads as it
+      # evaluates: this catches a flake that stopped evaluating at all.
+      - name: Check the version the package reports
+        run: |
+          test "$(nix eval --raw .#default.version)" = "$(jq -r .version mygo.json)"
