@@ -6,7 +6,7 @@ import { Cover } from '../components/Cover'
 import { GitHubMark, Icon, type IconName } from '../components/Icon'
 import { MilkMark } from '../components/MilkMark'
 import { ThemeSwitch } from '../theme'
-import { downloadUrl, edition, mygo, release, repo } from '../site'
+import { asset, downloadUrl, edition, mygo, release, repo } from '../site'
 
 export const Route = createFileRoute('/')({
   component: Home,
@@ -61,10 +61,10 @@ function Hero() {
 
       <div class="hero-visual">
         <div class="frame" aria-hidden="true">
-          <img src="/milkfrog.webp" alt="" width="1200" height="1200" fetchpriority="high" />
+          <img src={asset('milkfrog.webp')} alt="" width="1200" height="1200" fetchpriority="high" />
         </div>
         <div class="now-card" aria-hidden="true">
-          <Cover src="/art/lilies.jpg" size={38} radius={9} />
+          <Cover src={asset('art/lilies.jpg')} size={38} radius={9} />
           <span class="now-text">
             <b>睡莲</b>
             <i>MilkFrog Ensemble</i>
@@ -86,9 +86,9 @@ function Hero() {
 // the app shows them, not as site illustrations of their own.
 function Museum() {
   const works = [
-    { src: '/art/lilies.jpg', title: '睡莲池边', note: '莫奈的光，停在水面上', w: 523, h: 700 },
-    { src: '/art/starry.jpg', title: '星夜散步', note: '梵高的旋涡，卷着蛙的叫', w: 900, h: 672 },
-    { src: '/art/sunflower.jpg', title: '向日葵', note: '一整块夏天的黄', w: 527, h: 700 },
+    { src: asset('/art/lilies.jpg'), title: '睡莲池边', note: '莫奈的光，停在水面上', w: 523, h: 700 },
+    { src: asset('/art/starry.jpg'), title: '星夜散步', note: '梵高的旋涡，卷着蛙的叫', w: 900, h: 672 },
+    { src: asset('/art/sunflower.jpg'), title: '向日葵', note: '一整块夏天的黄', w: 527, h: 700 },
   ]
   return (
     <section class="museum" aria-label="奶蛙博物馆">
@@ -129,7 +129,7 @@ function Desktop() {
       <div class="desk-window">
         <figure class="shot shot-main">
           <img
-            src="/shots/desktop-home.webp"
+            src={asset('shots/desktop-home.webp')}
             alt="奶蛙音乐桌面版的首页：左边是歌单，中间是每日推荐和推荐歌单，底下是播放条"
             width={1600}
             height={1003}
@@ -137,7 +137,7 @@ function Desktop() {
         </figure>
         <figure class="shot shot-side">
           <img
-            src="/shots/desktop-queue.webp"
+            src={asset('shots/desktop-queue.webp')}
             alt="正在播放的队列：封面铺成整页的底色，曲目一条条排下去"
             width={1600}
             height={1003}
@@ -330,7 +330,7 @@ function Mobile() {
           <For each={points}>{(p) => <li>{p}</li>}</For>
         </ul>
         <div class="actions">
-          <a class="btn btn-primary" href={downloadUrl('rookie-music-0.2.1-arm64-v8a.apk')}>
+          <a class="btn btn-primary" href={downloadUrl(`rookie-music-${release.tag_name.replace(/^v/, '')}-arm64-v8a.apk`)}>
             <Icon name="download" size={17} />
             下载 APK（ARM64）
           </a>
@@ -344,17 +344,17 @@ function Mobile() {
         <For
           each={[
             {
-              src: '/shots/phone-discover.webp',
+              src: asset('/shots/phone-discover.webp'),
               alt: 'Android 版的发现页：每日推荐、私人 FM 和推荐歌单',
               cap: '发现',
             },
             {
-              src: '/shots/phone-player.webp',
+              src: asset('/shots/phone-player.webp'),
               alt: '播放页：封面占满上半屏，底下是进度条和控件',
               cap: '播放',
             },
             {
-              src: '/shots/phone-lyrics.webp',
+              src: asset('/shots/phone-lyrics.webp'),
               alt: '歌词页：中英双语歌词浮在封面颜色的底上',
               cap: '歌词',
             },
@@ -427,12 +427,12 @@ function Get() {
         </p>
       </div>
       <div class="get-row">
-        <a class="get-tile" href="/download">
+        <Link class="get-tile" to="/download">
           <Icon name="monitor" size={22} />
           <b>macOS · Windows · Linux</b>
           <span>.dmg / .exe / .deb / .rpm / .pkg.tar.zst / .tar.gz</span>
-        </a>
-        <a class="get-tile" href={downloadUrl('rookie-music-0.2.1-arm64-v8a.apk')}>
+        </Link>
+        <a class="get-tile" href={downloadUrl(`rookie-music-${release.tag_name.replace(/^v/, '')}-arm64-v8a.apk`)}>
           <Icon name="download" size={22} />
           <b>Android</b>
           <span>APK，ARM64 与 armeabi-v7a</span>

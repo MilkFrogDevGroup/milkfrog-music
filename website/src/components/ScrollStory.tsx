@@ -1,6 +1,7 @@
 import { For, Show, createSignal, onCleanup, onMount } from 'solid-js'
 import { Icon } from './Icon'
 import { MilkMark } from './MilkMark'
+import { asset } from '../site'
 
 type Act = { kicker: string; title: string; body: string }
 
@@ -39,7 +40,7 @@ const acts: Act[] = [
 // A blurred copy of the sleeve behind each act, the way the player itself
 // tints its background with the cover.
 function art(src: string) {
-  return { '--art': `url(${src})` }
+  return { '--art': `url(${asset(src)})` }
 }
 
 export function ScrollStory() {
@@ -125,7 +126,7 @@ function DailyCard() {
       </div>
       <div class="stage-daily">
         <div class="stage-art">
-          <img src="/art/lilies.jpg" alt="奶蛙在睡莲池上，莫奈笔触的油画" loading="lazy" />
+          <img src={asset('art/lilies.jpg')} alt="奶蛙在睡莲池上，莫奈笔触的油画" loading="lazy" />
         </div>
         <div class="stage-daily-text">
           <b>今天有 30 首</b>

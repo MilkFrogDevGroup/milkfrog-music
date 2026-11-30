@@ -4,6 +4,7 @@
     "jsx": "preserve",
     "jsxImportSource": "solid-js",
     "moduleResolution": "Bundler",
+    "resolveJsonModule": true,
     "module": "ESNext",
     "target": "ES2022",
     "lib": ["DOM", "DOM.Iterable", "ES2022"],

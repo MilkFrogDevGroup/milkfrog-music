@@ -1,13 +1,16 @@
 # 网站
 
-奶蛙音乐的主页，用 TanStack Start 与 Solid 写成。构建时预渲染为静态文件，部署到 Cloudflare（Workers 静态资源，不运行 Worker 脚本）。
+奶蛙音乐的主页，用 TanStack Start 与 Solid 写成。构建时预渲染为静态文件，部署到 Cloudflare（Workers 静态资源，不运行 Worker 脚本），发布 tag 时也由 `.github/workflows/pages.yml` 部署到 GitHub Pages：<https://music.naiwagroup.bond/>。
 
 ```bash
 bun install          # 在仓库根目录
 bun run dev          # http://localhost:3000
 bun run build        # 输出到 website/dist/client
 bun run deploy       # 构建并用 wrangler 部署
+SITE_BASE=/sub/path/ bun run build   # 挂在子路径下的构建
 ```
+
+站点从根路径提供（自定义域名 `music.naiwagroup.bond`），所以 Pages 的构建不需要 `SITE_BASE`；`src/site.ts` 的 `asset()` 负责给 `public/` 里的文件拼上 `BASE_URL`，挂在子路径下时同样成立。Pages 的构建在 tag 上跑 `scripts/release.mjs`，用该 tag 的 release 覆盖 `src/release.json`，下载页因此指向这次发版的文件。
 
 ## 页面
 

@@ -1,0 +1,67 @@
+# Publishes the website to GitHub Pages, at https://music.naiwagroup.bond/,
+# when a release tag is pushed, and again when its draft release is
+# published, by which time the build jobs of release.yml have uploaded the
+# installers the download page links to. The site is prerendered to plain
+# files by `bun run build`, so Pages only serves them: no server, no Worker.
+# The custom domain is the page's name in the repository settings; GitHub
+# reads CNAME from the deployed files and issues the certificate for it.
+name: Pages
+
+on:
+  push:
+    tags: ["v*"]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read # the checkout, and the release the site links to
+  pages: write # the deploy
+  id-token: write # the OIDC token deploy-pages trades for Pages
+
+# One site, one deploy at a time: a second push to a tag whose first run is
+# still going replaces it instead of racing it.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # The download page links the release of the tag this deploy is for.
+      # A tag pushed a moment ago has a draft release without assets yet, so
+      # the checked-in release.json still stands, and the deploy the
+      # published release triggers rewrites it.
+      - name: Point the download page at this release
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          GH_TOKEN: ${{ github.token }}
+        run: node website/scripts/release.mjs
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      # The custom domain lives in the settings, and in the deployed files
+      # too, so a page that loses the setting comes back on the next deploy.
+      - run: |
+          set -euo pipefail
+          echo music.naiwagroup.bond > website/dist/client/CNAME
+          # Jekyll would skip the assets directory only if it started with an
+          # underscore; this skips Jekyll for the whole site.
+          touch website/dist/client/.nojekyll
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: website/dist/client
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

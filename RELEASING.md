@@ -22,7 +22,13 @@
    gh release delete v0.1.8 --yes
    ```
 
-4. `.github/workflows/release.yml` builds macOS, Windows and Linux, ad hoc signed without a Developer ID or notarization, and uploads them to a draft release. The Linux job also builds Arch Linux packages (`.pkg.tar.zst`) for pacman. Wait for every job to pass:
+4. Pushing the tag also starts `.github/workflows/pages.yml`, which prerenders the website and publishes it to GitHub Pages at <https://music.naiwagroup.bond/>. Its download page links the release of the tag the run was started for, so a run that beats `release.yml` to the draft release keeps the previous version's files, and the deploy that publishing the draft triggers points the page at the new one:
+
+   ```bash
+   gh run list --workflow pages.yml -L1
+   ```
+
+   `.github/workflows/release.yml` builds macOS, Windows and Linux, ad hoc signed without a Developer ID or notarization, and uploads them to a draft release. The Linux job also builds Arch Linux packages (`.pkg.tar.zst`) for pacman. Wait for every job to pass:
 
    ```bash
    gh run watch "$(gh run list --workflow release.yml -L1 --json databaseId -q '.[0].databaseId')" --exit-status

@@ -2,7 +2,11 @@ import { defineConfig } from 'vite'
 import { tanstackStart } from '@tanstack/solid-start/plugin/vite'
 import solid from 'vite-plugin-solid'
 
+// The site is served from the root everywhere it is deployed; SITE_BASE is
+// for hosting it under a subpath, such as a project page without a custom
+// domain.
 export default defineConfig({
+  base: process.env.SITE_BASE || '/',
   plugins: [
     // Every page is rendered at build time, so the site is plain files that
     // a static host serves as assets. The release the download page links to

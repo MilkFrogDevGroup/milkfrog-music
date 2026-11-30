@@ -2,7 +2,7 @@ import { HeadContent, Scripts, createRootRoute } from '@tanstack/solid-router'
 import { HydrationScript } from 'solid-js/web'
 import { Suspense, type JSX } from 'solid-js'
 import { NotFound } from '../components/NotFound'
-import { site } from '../site'
+import { asset, origin, site } from '../site'
 import { themeScript } from '../theme'
 import css from '../styles.css?url'
 
@@ -20,15 +20,15 @@ export const Route = createRootRoute({
       { property: 'og:site_name', content: site.name },
       { property: 'og:title', content: site.title },
       { property: 'og:description', content: site.description },
-      { property: 'og:image', content: '/og.png' },
+      { property: 'og:image', content: origin + asset('og.png') },
       { property: 'og:image:width', content: '1200' },
       { property: 'og:image:height', content: '630' },
       { name: 'twitter:card', content: 'summary_large_image' },
-      { name: 'twitter:image', content: '/og.png' },
+      { name: 'twitter:image', content: origin + asset('og.png') },
     ],
     links: [
-      { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
-      { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
+      { rel: 'icon', href: asset('favicon.svg'), type: 'image/svg+xml' },
+      { rel: 'apple-touch-icon', href: asset('apple-touch-icon.png') },
       { rel: 'stylesheet', href: css },
     ],
   }),

@@ -8,5 +8,6 @@
     "dev": "bun --filter website dev",
     "build": "bun --filter website build",
     "deploy": "bun --filter website deploy"
-  }
+  },
+  "packageManager": "bun@1.3.14"
 }

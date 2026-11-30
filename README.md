@@ -2,6 +2,8 @@
 
 用 Go 和 [MyGo](https://github.com/egoist/mygo) 写的第三方网易云音乐桌面客户端，原生界面，无 WebView。前身是「MyGo 云音乐」。
 
+下载与截图：<https://music.naiwagroup.bond/>
+
 ## 功能
 
 - 扫码登录，登录态保存在系统凭据存储中
