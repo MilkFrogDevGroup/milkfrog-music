@@ -4,10 +4,8 @@
     "android": {
       "sources": ["android/*.kt"],
       "class": "MilkfrogToolsPlugin",
-      "dependencies": [
-        "io.github.junkfood02.youtubedl-android:library:0.18.1@aar",
-        "io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1@aar"
-      ]
+      "permissions": ["REQUEST_INSTALL_PACKAGES"],
+      "application": ["<receiver android:name=\"dev.mygo.MilkfrogToolsInstallResult\" android:exported=\"false\" />"]
     }
   }
 }
