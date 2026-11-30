@@ -47,6 +47,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
+      # MyGo reads, merges and replaces the draft's shared SHA256SUMS.
+      # Serialize the matrix so two desktop uploads cannot race that update.
+      max-parallel: 1
       matrix:
         include:
           # macOS: cross-compiles both architectures, so an Intel runner does
