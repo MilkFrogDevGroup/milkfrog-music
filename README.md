@@ -172,7 +172,9 @@ nix build
 nix develop
 ```
 
-Nix 只复制 git 跟踪的文件；第一次加完 flake 后先 `git add flake.nix flake.lock nix/ README.md .gitignore`（或直接提交），`nix build` 才能看到它们。改了 Go 依赖后，把 `nix/package.nix` 里的 `vendorHash` 换成 `lib.fakeHash`，`nix build` 的报错会给出新值。播客转写用的 sherpa-onnx 运行库仍由应用首次使用时下载，没有打进 Nix 包。
+Nix 只复制 git 跟踪的文件；第一次加完 flake 后先 `git add flake.nix flake.lock nix/ README.md .gitignore`（或直接提交），`nix build` 才能看到它们。播客转写用的 sherpa-onnx 运行库仍由应用首次使用时下载，没有打进 Nix 包。
+
+`nix/package.nix` 里的 `vendorHash` 是 Go 模块集合的哈希，改了 `go.mod` / `go.sum` 之后它会过期。有 Nix 的话跑 `./scripts/nix-vendor-hash.sh`，它按 Nix 报的新值改好文件并把包构建一遍；CI 的 Nix job 失败时也会把这个值写进运行摘要，手边没有 Nix 就在 Actions 里手动跑一次 Nix vendor hash，同样会改好并开 PR。
 
 ## 目录
 
