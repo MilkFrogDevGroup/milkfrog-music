@@ -105,12 +105,19 @@ func TestLikeEpisode(t *testing.T) {
 // signed out since is dropped.
 func TestEpisodeLikeClickBeatsAnswer(t *testing.T) {
 	programsLiked = func([]int64) (map[int64]bool, error) { return nil, nil }
-	likeProgram = func(int64, bool) error { return nil }
+	likes := make(chan int64, 1)
+	likeProgram = func(id int64, like bool) error { likes <- id; return nil }
 	defer func() { programsLiked, likeProgram = netease.ProgramsLiked, netease.LikeProgram }()
 	a := newTestApp()
 	a.profile = &netease.Profile{UserID: 1}
 	a.askProgramLikes([]int64{3, 4})
 	a.toggleLike(&netease.Track{ID: 13, ProgramID: 3})
+	// The like goes to NetEase in a goroutine. Wait for it: a call that
+	// resolved the stub after this test swapped it back landed in the next
+	// test's stub, as program 3 in TestLikeEpisodeRow.
+	if id := wait(t, likes, "the episode like"); id != 3 {
+		t.Fatalf("liked program %d", id)
+	}
 	a.programLikesAnswered(1, []int64{3, 4}, map[int64]bool{4: true})
 	if !a.likedPrograms[3] || !a.likedPrograms[4] {
 		t.Fatalf("liked %v", a.likedPrograms)
@@ -525,7 +532,8 @@ func TestSegmentedFrames(t *testing.T) {
 
 // ⌘D likes the song playing, and again unlikes it, saying so in a toast.
 func TestLikeCurrent(t *testing.T) {
-	likeSong = func(int64, bool) error { return nil }
+	songs := make(chan int64, 2)
+	likeSong = func(id int64, like bool) error { songs <- id; return nil }
 	defer func() { likeSong = netease.Like }()
 	a := newTestApp()
 	a.pl.Cue([]netease.Track{{ID: 7, Name: "宝船"}})
@@ -534,16 +542,28 @@ func TestLikeCurrent(t *testing.T) {
 	if !a.liked[7] || a.toast != "已添加到我喜欢的音乐" {
 		t.Fatalf("liked %v, toast %q", a.liked[7], a.toast)
 	}
+	// The likes go to NetEase in goroutines, and each is waited for, so one
+	// that resolved its stub late cannot land in the next test's stub.
+	if id := wait(t, songs, "the like"); id != 7 {
+		t.Errorf("liked song %d", id)
+	}
 	a.likeCurrent()
 	if a.liked[7] || a.toast != "已取消喜欢" {
 		t.Fatalf("unliked: liked %v, toast %q", a.liked[7], a.toast)
 	}
+	if id := wait(t, songs, "the unlike"); id != 7 {
+		t.Errorf("unliked song %d", id)
+	}
 	// An episode playing: the episode, not its audio.
-	likeProgram = func(int64, bool) error { return nil }
+	episodes := make(chan int64, 1)
+	likeProgram = func(id int64, like bool) error { episodes <- id; return nil }
 	defer func() { likeProgram = netease.LikeProgram }()
 	a.pl.Cue([]netease.Track{{ID: 13, Name: "第一期", ProgramID: 3}})
 	a.likeCurrent()
 	if !a.likedPrograms[3] || a.liked[13] {
 		t.Fatalf("episode liked %v, its audio %v", a.likedPrograms[3], a.liked[13])
+	}
+	if id := wait(t, episodes, "the episode like"); id != 3 {
+		t.Errorf("liked program %d", id)
 	}
 }
