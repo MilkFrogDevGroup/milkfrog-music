@@ -21,9 +21,15 @@ if [[ -z "$source" ]]; then
 	source="$(go list -m -f '{{.Dir}}' "$module")"
 fi
 work="$(mktemp -d "${TMPDIR:-/tmp}/milk-mygo-touch.XXXXXXXX")"
-trap 'rm -rf "$work"' EXIT
+# The module cache is read-only and cp keeps those modes: a copy thereof
+# cannot be patched, and on Linux rm cannot empty its directories either.
+cleanup() {
+	chmod -R u+w "$work" 2>/dev/null || true
+	rm -rf "$work"
+}
+trap cleanup EXIT
 cp -R "$source" "$work/mygo"
-chmod u+w "$work/mygo/ui/input.go" "$work/mygo/ui/touch.go" "$work/mygo/ui/touch_test.go"
+chmod -R u+w "$work/mygo"
 for fix in mygo-touch-pointer.patch mygo-touch-fling.patch; do
 	patch --batch --fuzz=0 -s -d "$work/mygo" -p1 < "$root/patches/$fix"
 done
