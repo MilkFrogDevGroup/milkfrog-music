@@ -2,7 +2,7 @@
   "name": "MilkFrog Music",
   "identifier": "com.rookie.music",
   "slug": "milkfrog-music",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "out": "build",
   "icon": "resources/milkfrog.png",
   "updates": {
