@@ -1,24 +1,118 @@
 {
-  "tag_name": "v0.2.1",
-  "published_at": "2026-11-18T13:10:35Z",
+  "tag_name": "v0.3.0",
+  "published_at": "2026-11-30T02:52:48Z",
   "assets": [
-    { "name": "install.sh", "size": 21186 },
-    { "name": "install.ps1", "size": 6995 },
-    { "name": "rookie-music-0.2.1-arm64.dmg", "size": 8687104 },
-    { "name": "rookie-music-0.2.1-amd64.dmg", "size": 9744384 },
-    { "name": "rookie-music-setup-0.2.1-amd64.exe", "size": 7732717 },
-    { "name": "rookie-music-setup-0.2.1-arm64.exe", "size": 6659606 },
-    { "name": "rookie-music_0.2.1_amd64.deb", "size": 9218290 },
-    { "name": "rookie-music_0.2.1_arm64.deb", "size": 8384438 },
-    { "name": "rookie-music-0.2.1-1.x86_64.rpm", "size": 9219341 },
-    { "name": "rookie-music-0.2.1-1.aarch64.rpm", "size": 8384792 },
-    { "name": "rookie-music-0.2.1-1-x86_64.pkg.tar.zst", "size": 8909567 },
-    { "name": "rookie-music-0.2.1-1-aarch64.pkg.tar.zst", "size": 8046258 },
-    { "name": "rookie-music-0.2.1-linux-amd64.tar.gz", "size": 9704764 },
-    { "name": "rookie-music-0.2.1-linux-arm64.tar.gz", "size": 8870963 },
-    { "name": "rookie-music-0.2.1-arm64-v8a.apk", "size": 23454823 },
-    { "name": "rookie-music-0.2.1-armeabi-v7a.apk", "size": 23059745 },
-    { "name": "rookie-music-0.2.1.aab", "size": 27009586 },
-    { "name": "SHA256SUMS", "size": 1564 }
+    {
+      "name": "install.ps1",
+      "size": 7032
+    },
+    {
+      "name": "install.sh",
+      "size": 21219
+    },
+    {
+      "name": "milkfrog-music_0.3.0_amd64.deb",
+      "size": 12922456
+    },
+    {
+      "name": "milkfrog-music_0.3.0_arm64.deb",
+      "size": 12067676
+    },
+    {
+      "name": "milkfrog-music-0.2.1-to-0.3.0-darwin-amd64.delta",
+      "size": 13816068
+    },
+    {
+      "name": "milkfrog-music-0.2.1-to-0.3.0-darwin-arm64.delta",
+      "size": 12942544
+    },
+    {
+      "name": "milkfrog-music-0.2.1-to-0.3.0-linux-amd64.delta",
+      "size": 12687169
+    },
+    {
+      "name": "milkfrog-music-0.2.1-to-0.3.0-linux-arm64.delta",
+      "size": 11835545
+    },
+    {
+      "name": "milkfrog-music-0.2.1-to-0.3.0-windows-amd64.delta",
+      "size": 12502656
+    },
+    {
+      "name": "milkfrog-music-0.2.1-to-0.3.0-windows-arm64.delta",
+      "size": 11496428
+    },
+    {
+      "name": "milkfrog-music-0.3.0-1-aarch64.pkg.tar.zst",
+      "size": 8413086
+    },
+    {
+      "name": "milkfrog-music-0.3.0-1-x86_64.pkg.tar.zst",
+      "size": 9309272
+    },
+    {
+      "name": "milkfrog-music-0.3.0-1.aarch64.rpm",
+      "size": 12070130
+    },
+    {
+      "name": "milkfrog-music-0.3.0-1.x86_64.rpm",
+      "size": 12924392
+    },
+    {
+      "name": "milkfrog-music-0.3.0-amd64.dmg",
+      "size": 13344768
+    },
+    {
+      "name": "milkfrog-music-0.3.0-arm64-v8a.apk",
+      "size": 27581969
+    },
+    {
+      "name": "milkfrog-music-0.3.0-arm64.dmg",
+      "size": 12294656
+    },
+    {
+      "name": "milkfrog-music-0.3.0-armeabi-v7a.apk",
+      "size": 27222003
+    },
+    {
+      "name": "milkfrog-music-0.3.0-darwin-amd64.tar.gz",
+      "size": 14541430
+    },
+    {
+      "name": "milkfrog-music-0.3.0-darwin-arm64.tar.gz",
+      "size": 13663845
+    },
+    {
+      "name": "milkfrog-music-0.3.0-linux-amd64.tar.gz",
+      "size": 13410634
+    },
+    {
+      "name": "milkfrog-music-0.3.0-linux-arm64.tar.gz",
+      "size": 12555566
+    },
+    {
+      "name": "milkfrog-music-0.3.0-windows-amd64.tar.gz",
+      "size": 13225439
+    },
+    {
+      "name": "milkfrog-music-0.3.0-windows-arm64.tar.gz",
+      "size": 12217318
+    },
+    {
+      "name": "milkfrog-music-0.3.0.aab",
+      "size": 32899065
+    },
+    {
+      "name": "milkfrog-music-setup-0.3.0-amd64.exe",
+      "size": 10186475
+    },
+    {
+      "name": "milkfrog-music-setup-0.3.0-arm64.exe",
+      "size": 9093230
+    },
+    {
+      "name": "SHA256SUMS",
+      "size": 2282
+    }
   ]
 }
