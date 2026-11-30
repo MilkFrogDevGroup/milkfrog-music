@@ -457,6 +457,12 @@ func (a *app) settingsBody(c *ui.Context) {
 			})
 		})
 
+		// A phone installs its updates from an APK, so it checks the release
+		// itself instead of the updater plugin, which needs an installed app.
+		if phone {
+			a.releaseGroup(c, p, group, row)
+		}
+
 		if a.updates {
 			group("更新", func() {
 				desc := "每天检查一次是否有新版本"

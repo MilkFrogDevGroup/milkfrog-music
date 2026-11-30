@@ -170,8 +170,9 @@ type app struct {
 	settings    settings
 	settingsWin *mygo.Window
 	sourceTools sourceToolsState
-	cacheUsed   int64 // the bytes the song cache takes, -1 until measured
-	updates     bool  // the update plugin is used (useUpdater)
+	cacheUsed   int64        // the bytes the song cache takes, -1 until measured
+	updates     bool         // the update plugin is used (useUpdater)
+	release     releaseState // the phone's last check of the release feed
 
 	restored     bool   // playback picked up where it was left
 	savedSession string // the session as last kept
