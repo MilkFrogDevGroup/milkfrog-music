@@ -248,7 +248,7 @@ func TestYouTubeCommandUsesRuntime(t *testing.T) {
 	cachedTools, toolsCached = ToolPaths{Runtime: "C:/tools/node.exe", RuntimeName: "node"}, true
 	toolMu.Unlock()
 	defer func() { toolMu.Lock(); cachedTools, toolsCached = old, oldCached; toolMu.Unlock() }()
-	cmd := youtubeCommand(context.Background(), "yt-dlp.exe", "--version")
+	cmd := youtubeCommand(context.Background(), "yt-dlp.exe", "", "--version")
 	joined := strings.Join(cmd.Args, "|")
 	if !strings.Contains(joined, "--js-runtimes|node:C:/tools/node.exe") || !strings.Contains(joined, "--ignore-config") {
 		t.Fatalf("args: %v", cmd.Args)
@@ -279,7 +279,7 @@ func TestLiveSourceToolsInstall(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	cmd := youtubeCommand(ctx, managedToolPath(root, "yt-dlp"), "--version")
+	cmd := youtubeCommand(ctx, managedToolPath(root, "yt-dlp"), FfmpegPath(), "--version")
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("yt-dlp --version: %s %v", output, err)
 	} else {

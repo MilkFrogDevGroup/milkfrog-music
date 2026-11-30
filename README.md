@@ -41,11 +41,13 @@
 
 **补源**：网易云拿不到播放地址时，按 网易云 → 酷我 → YouTube 轮流找同一首歌，最多三轮，每个可用来源最多试三次，成功即停。关掉补源就只试网易云；关掉 YouTube 或缺少必需工具时跳过 YouTube；付费电台节目不跨平台补源。预算：网易云单次 2 秒，酷我每轮 8 秒，YouTube 每轮 60 秒（含搜索、下载与转码）；预算不嵌套，切歌会取消旧的查源任务。`NM_QUEUE=1` 时日志记来源、轮次与耗时，不含签名下载地址。
 
-YouTube 补源需要 yt-dlp、FFmpeg（含 ffprobe）与 Deno，只用于音源，不用于歌词。设置 → 音源与工具 → 补源工具 会先查环境变量、PATH 与常见安装位置，再查「音源工具目录」，最后查 MyGo 用户数据目录的 `tools/`；工具齐全时不会出现安装按钮，点「重新检测」可发现后来装上的工具。
+YouTube 补源需要 yt-dlp、FFmpeg（含 ffprobe）与 JavaScript 运行时，只用于音源，不用于歌词。设置 → 音源与工具 → 补源工具 会先查环境变量、PATH 与常见安装位置，再查「音源工具目录」，最后查 MyGo 用户数据目录的 `tools/`；工具齐全时不会出现安装按钮，点「重新检测」可发现后来装上的工具。
 
-Windows x64 / ARM64 可以直接在线安装缺失的工具：从上游 GitHub Release 取 yt-dlp、FFmpeg 和 Deno，只补缺的组件，已有的系统 Node / Deno、FFmpeg 可复用。不需要管理员权限，不改系统 PATH，下载可取消，失败保留旧版本。安装器要求上游提供 SHA-256 摘要，验证通过才发布新工具集；工具放在用户数据目录而不是安装目录，应用更新后仍可复用。下载优先走代理环境变量，没配时复用 Windows 当前用户的静态系统代理（不执行 PAC / WPAD 脚本）。其他平台用系统包管理器或指定工具目录。
+Windows x64 / ARM64 可以直接在线安装缺失的工具：从上游 GitHub Release 取 yt-dlp、FFmpeg 和 Deno，只补缺的组件，已有的系统 Node / Deno、FFmpeg 可复用。不需要管理员权限，不改系统 PATH，下载可取消，失败保留旧版本。安装器要求上游提供 SHA-256 摘要，验证通过才发布新工具集；工具放在用户数据目录而不是安装目录，应用更新后仍可复用。下载优先走代理环境变量，没配时复用 Windows 当前用户的静态系统代理（不执行 PAC / WPAD 脚本）。
 
-三件工具各有自己的许可证：yt-dlp（GPLv3+ 及第三方许可）、FFmpeg（LGPL 构建）、Deno（MIT）。每次安装会把上游版本与来源写进 `SOURCES.json`，这些二进制不进源码仓库或安装包。
+Android 安装包包含适配该架构的 Python、FFmpeg/ffprobe 和 QuickJS。首次在设置里点「在线安装缺失工具」时，应用从 yt-dlp 上游下载通用 zipapp，校验 SHA-256，并在四项运行自检通过后启用补源。不要求安装 Termux 或其他应用。其他平台用系统包管理器或指定工具目录。
+
+每次在线安装会把版本与来源写进 `SOURCES.json`。Windows 使用上游 yt-dlp（GPLv3+ 及第三方许可）、FFmpeg（LGPL 构建）、Deno（MIT）；Android 的打包运行时来自 [youtubedl-android v0.18.1](https://github.com/junkfood02/youtubedl-android/tree/0.18.1) 的 `library` 与 `ffmpeg` AAR，源码、构建说明及组件许可见其上游仓库。二进制不加入本仓库。
 
 ## 单实例与系统媒体
 

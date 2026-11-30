@@ -47,9 +47,9 @@ type toolInstaller struct{ client *http.Client }
 
 var toolInstallLock = make(chan struct{}, 1)
 
-// OnlineToolsSupported leaves non-Windows platforms' existing manual setup intact.
+// OnlineToolsSupported requires an installer for this platform and ABI.
 func OnlineToolsSupported() bool {
-	return runtime.GOOS == "windows" && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64")
+	return (runtime.GOOS == "windows" && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64")) || androidToolsBin() != ""
 }
 
 // InstallMissingTools rechecks availability before requesting anything. Every
@@ -74,7 +74,11 @@ func InstallMissingTools(ctx context.Context, root string, progress func(ToolPro
 	defer cancel()
 	client := toolHTTPClient()
 	defer client.CloseIdleConnections()
-	return (toolInstaller{client: client}).install(ctx, root, tools, runtime.GOARCH, progress)
+	in := toolInstaller{client: client}
+	if bin := androidToolsBin(); bin != "" {
+		return in.installAndroid(ctx, root, bin, progress)
+	}
+	return in.install(ctx, root, tools, runtime.GOARCH, progress)
 }
 
 func trustedToolURL(u *url.URL) bool {
@@ -107,7 +111,11 @@ func neededToolPackages(t ToolPaths, arch string) []toolPackage {
 }
 
 func (in toolInstaller) install(ctx context.Context, root string, tools ToolPaths, arch string, progress func(ToolProgress)) error {
-	packages := neededToolPackages(tools, arch)
+	const sources = "Downloaded directly from upstream GitHub releases; SHA-256 verified. yt-dlp: github.com/yt-dlp/yt-dlp (GPLv3+ standalone); FFmpeg: github.com/FFmpeg-Builds/FFmpeg-Builds (LGPL build); Deno: github.com/denoland/deno (MIT). See each upstream repository for licenses and sources."
+	return in.installPackages(ctx, root, neededToolPackages(tools, arch), sources, nil, progress)
+}
+
+func (in toolInstaller) installPackages(ctx context.Context, root string, packages []toolPackage, sources string, prepare func(context.Context, string) error, progress func(ToolProgress)) error {
 	if len(packages) == 0 {
 		return nil
 	}
@@ -164,14 +172,18 @@ func (in toolInstaller) install(ctx context.Context, root string, tools ToolPath
 	if err = ctx.Err(); err != nil {
 		return err
 	}
+	if prepare != nil {
+		if err = prepare(ctx, stage); err != nil {
+			return err
+		}
+	}
 	// Directory names never come from downloaded metadata.
 	version := "installed-" + strings.TrimPrefix(filepath.Base(stage), ".pending-")
 	final := filepath.Join(root, version)
 	info, _ := json.MarshalIndent(struct {
 		Versions map[string]string `json:"versions"`
 		Note     string            `json:"note"`
-	}{versions,
-		"Downloaded directly from upstream GitHub releases; SHA-256 verified. yt-dlp: github.com/yt-dlp/yt-dlp (GPLv3+ standalone); FFmpeg: github.com/FFmpeg-Builds/FFmpeg-Builds (LGPL build); Deno: github.com/denoland/deno (MIT). See each upstream repository for licenses and sources."}, "", "  ")
+	}{versions, sources}, "", "  ")
 	if err = os.WriteFile(filepath.Join(stage, "SOURCES.json"), info, 0600); err != nil {
 		return err
 	}
