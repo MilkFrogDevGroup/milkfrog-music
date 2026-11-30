@@ -93,12 +93,20 @@ type settings struct {
 	LyricsSources []lyricSourceSetting `json:"lyricsSources,omitempty"`
 	// SearchHistory keeps submitted keywords, most recent first.
 	SearchHistory []string `json:"searchHistory,omitempty"`
+	// SkippedVersion is the release the listener skipped: the check stops
+	// asking about it.
+	SkippedVersion string `json:"skippedVersion,omitempty"`
+	// UpdateRemindAt is when to ask about a new release again, in Unix
+	// seconds, after the listener put it off; 0 asks as the app starts.
+	UpdateRemindAt int64 `json:"updateRemindAt,omitempty"`
+	// CheckUpdates looks for a new release as the app starts.
+	CheckUpdates bool `json:"checkUpdates"`
 
 	path string // where they were loaded from, and are saved to
 }
 
 func defaultSettings() settings {
-	return settings{LyricsSources: defaultLyricSources(), NotchActivity: true, Quality: "exhigh", Unlock: true, YouTube: true, Appearance: "system", Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, Captions: true}
+	return settings{LyricsSources: defaultLyricSources(), NotchActivity: true, Quality: "exhigh", Unlock: true, YouTube: true, Appearance: "system", Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, Captions: true, CheckUpdates: true}
 }
 
 func settingsPath() (string, error) {

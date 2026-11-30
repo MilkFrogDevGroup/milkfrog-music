@@ -37,9 +37,21 @@ type releaseState struct {
 	notes    string // its notes, as the row shows them
 	url      string // its APK for this phone
 	err      string
+	// auto is a check the app started itself, which may ask about what it
+	// found rather than wait for the listener to open the settings.
+	auto bool
 	// Tests supply a main-thread dispatcher without opening a native window.
 	run func(func())
 }
+
+// updatePrompt asks, once the app found a newer release by itself, whether
+// to install it now, be reminded later, or skip that version.
+type updatePrompt struct {
+	open bool
+}
+
+// updateNow is the clock the check reads; tests move it.
+var updateNow = time.Now
 
 type release struct {
 	TagName string         `json:"tag_name"`
@@ -104,13 +116,14 @@ func checkRelease(ctx context.Context, current, goarch string) (releaseState, er
 }
 
 // startReleaseCheck asks for the newest release in the background, and
-// redraws when the answer comes.
-func (a *app) startReleaseCheck() {
+// redraws when the answer comes. A check the app started itself asks about
+// what it found, unless the listener skipped that version or put it off.
+func (a *app) startReleaseCheck(auto bool) {
 	s := &a.release
 	if s.checking {
 		return
 	}
-	s.checking, s.err = true, ""
+	s.checking, s.err, s.auto = true, "", auto
 	run := s.run
 	if run == nil {
 		run = a.post
@@ -126,9 +139,48 @@ func (a *app) startReleaseCheck() {
 				next.err = err.Error()
 			}
 			*s = next
+			if auto && err == nil && updateWanted(a.settings, next.version, updateNow()) {
+				a.upd.open = true
+			}
 		})
 	}()
 }
+
+// startAutoReleaseCheck looks for a newer release as the app starts, unless
+// the listener turned that off or asked to be reminded later.
+func (a *app) startAutoReleaseCheck() {
+	if !a.settings.CheckUpdates || a.settings.UpdateRemindAt > updateNow().Unix() {
+		return
+	}
+	a.startReleaseCheck(true)
+}
+
+// updateWanted reports whether an automatic check may ask about version: not
+// one the listener skipped, and not while a reminder is pending.
+func updateWanted(s settings, version string, now time.Time) bool {
+	if version == "" || s.SkippedVersion == version {
+		return false
+	}
+	return s.UpdateRemindAt == 0 || now.Unix() >= s.UpdateRemindAt
+}
+
+// remindUpdateLater keeps the release for another day, and asks again then.
+func (a *app) remindUpdateLater() {
+	a.settings.UpdateRemindAt = updateNow().Add(remindInterval).Unix()
+	a.settings.save()
+	a.upd.open = false
+}
+
+// skipUpdateVersion stops asking about the release found.
+func (a *app) skipUpdateVersion() {
+	a.settings.SkippedVersion = a.release.version
+	a.settings.save()
+	a.upd.open = false
+}
+
+// remindInterval is how long 晚点提醒 waits before asking about a release
+// again.
+const remindInterval = 24 * time.Hour
 
 // versionParts reads the numbers of a version such as 0.10.0 or v1.2: the
 // digits of each dotted part before any hyphen.
@@ -214,6 +266,11 @@ func releaseNotes(body string) string {
 func (a *app) releaseGroup(c *ui.Context, p palette, group func(string, func()), row func(string, string, func())) {
 	s := &a.release
 	group("关于", func() {
+		row("自动检查更新", "打开应用时检查新版本，发现后提醒", func() {
+			if ui.Switch(c.Key("phone-auto-check"), &a.settings.CheckUpdates).Label("自动检查更新").Changed() {
+				a.settings.save()
+			}
+		})
 		desc := ""
 		switch {
 		case s.checking:
@@ -235,7 +292,7 @@ func (a *app) releaseGroup(c *ui.Context, p palette, group func(string, func()),
 				}
 			default:
 				if ui.Button(c.Key("phone-check-update"), "检查更新").Clicked() {
-					a.startReleaseCheck()
+					a.startReleaseCheck(false)
 				}
 			}
 		})
@@ -245,5 +302,44 @@ func (a *app) releaseGroup(c *ui.Context, p palette, group func(string, func()),
 				ui.Text(c, s.notes).FontSize(11.5).TextColor(p.muted).LineHeight(1.45)
 			})
 		}
+	})
+}
+
+// releasePrompt asks about a release an automatic check found: install it
+// now, be reminded in a day, or skip that version for good. It shows the
+// notes the check brought, so the answer needs no trip to the settings.
+func (a *app) releasePrompt(c *ui.Context) {
+	d := &a.upd
+	s := &a.release
+	if s.url == "" {
+		return
+	}
+	p := a.pal
+	ui.DialogBase(c.Key("update-prompt"), &d.open, func(backdrop, panel ui.Element) {
+		backdrop.Background(ui.RGBA(0, 0, 0, 0.35))
+		panel.Width(380).Padding(24).Radius(18).Gap(12).
+			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
+			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
+		ui.Text(c, "发现新版本 "+s.version).FontSize(17).FontWeight(700)
+		ui.Text(c, "当前版本 "+appVersion()).FontSize(12).TextColor(p.muted)
+		if s.notes != "" {
+			ui.Scroll(c.Key("update-notes")).MaxHeight(200).Children(func() {
+				ui.Text(c, s.notes).FontSize(12).TextColor(p.muted).LineHeight(1.5)
+			})
+		}
+		ui.Column(c).Gap(8).Margin(4, 0, 0, 0).Children(func() {
+			if pillButton(c.Key("update-now"), nil, "更新", p.accent, p.onAccent).Clicked() {
+				openRelease(s.url)
+				d.open = false
+			}
+			ui.Row(c).Gap(10).Children(func() {
+				if pillButton(c.Key("update-later"), nil, "晚点提醒", p.hover.Over(p.bg), p.text).Clicked() {
+					a.remindUpdateLater()
+				}
+				if pillButton(c.Key("update-skip"), nil, "跳过此版本", p.hover.Over(p.bg), p.muted).Clicked() {
+					a.skipUpdateVersion()
+				}
+			})
+		})
 	})
 }
