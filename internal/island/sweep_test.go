@@ -54,12 +54,21 @@ func TestWordSweepGeometry(t *testing.T) {
 					t.Fatal("axis ran backwards at word end")
 				}
 			}
-			// The same timed word alone has no leading/trailing inter-word whitespace.
+			// The same timed word alone has no leading/trailing inter-word
+			// whitespace. It is shaped at the size this line shaped its
+			// words with: a line wider than 560 shrinks its font, and
+			// rescaling a width measured at the other size assumes glyph
+			// advances scale exactly, which they only do on a shaper that
+			// rounds the same way.
 			word := m.Lines[0].Words[0]
-			alone := NewRenderer([]Line{{Text: word.Text, Words: []Word{{Text: word.Text, From: 0, To: word.To - word.From}}}})
-			expected := alone.lines[0].words[0].width * r.lines[0].words[0].fontSize / alone.lines[0].words[0].fontSize
-			if math.Abs(float64(expected-r.lines[0].words[0].width)) > .1 {
-				t.Fatal("spaces included in word speed")
+			g := r.lines[0].words[0]
+			alone := ui.ShapeText(word.Text, ui.Font{Family: r.family, Size: g.fontSize, Weight: 400}, 0)
+			var expected float32
+			for _, part := range alone.SelectionRects(ui.TextInputRange{Start: 0, End: word.To - word.From}) {
+				expected += part.W
+			}
+			if math.Abs(float64(expected-g.width)) > .1 {
+				t.Fatalf("spaces included in word speed: %v wide, %v alone", g.width, expected)
 			}
 
 		})
