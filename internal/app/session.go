@@ -48,6 +48,16 @@ func (a *app) saveSession() {
 	}
 }
 
+// saveSessionNow keeps where playback is as the app leaves the screen: a
+// phone is not quit, the system ends it, so the timed save may never come
+// round before the process goes.
+func (a *app) saveSessionNow() {
+	if a.pl == nil {
+		return
+	}
+	a.saveSession()
+}
+
 // sessionEvery is how long after playback changed, and how often as it
 // plays, the session is kept.
 const sessionEvery = 30 * time.Second
