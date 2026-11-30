@@ -130,9 +130,9 @@ var ytSeq atomic.Uint64
 
 // ToolPaths records the tools actually selected, not merely ones installed by MyGo.
 type ToolPaths struct {
-	YtDlp, FFmpeg, FFprobe string
-	Runtime, RuntimeName   string
-	androidHome            string
+	YtDlp, FFmpeg, FFprobe  string
+	Runtime, RuntimeName    string
+	androidHome, androidBin string
 }
 
 func (t ToolPaths) Missing() []string {
@@ -251,8 +251,8 @@ func youtubeCommand(ctx context.Context, bin, ffmpeg string, args ...string) *ex
 		options = append(options, "--js-runtimes", t.RuntimeName+":"+t.Runtime)
 	}
 	if t.androidHome != "" && t.YtDlp == bin {
-		options = append(options, "--ffmpeg-location", t.FFmpeg)
-		return androidPythonCommand(ctx, filepath.Dir(t.FFmpeg), t, append(options, args...)...)
+		options = append(options, "--ffmpeg-location", filepath.Dir(t.FFmpeg))
+		return androidPythonCommand(ctx, t.androidBin, t, append(options, args...)...)
 	}
 	cmd := exec.CommandContext(ctx, bin, append(options, args...)...)
 	cmd.Env = toolEnv(bin, ffmpeg)

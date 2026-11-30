@@ -135,7 +135,7 @@ func (a *app) sourceToolsView(c *ui.Context, p palette) {
 		if len(missing) > 0 && onlineSourceToolsSupported() {
 			description := "从上游 GitHub 获取并校验 SHA-256；网络不可达时可手动配置。"
 			if runtime.GOOS == "android" {
-				description = "在线下载并校验 yt-dlp；FFmpeg 和 JavaScript 运行时由应用提供。"
+				description = "通过下载镜像获取补源组件，并验证签名。无需 YouTube 补源可跳过。"
 			}
 			ui.Text(c, description).FontSize(11.5).TextColor(p.muted).LineHeight(1.4)
 		}
@@ -163,8 +163,10 @@ func (s *sourceToolsState) status(missing []string) string {
 	switch {
 	case s.cancelling:
 		return "正在取消安装…"
-	case s.installing && s.progress.Total > 0:
+	case s.installing && s.progress.Done > 0 && s.progress.Total > 0:
 		return fmt.Sprintf("正在下载 %s · %.1f / %.1f MB", s.progress.Name, float64(s.progress.Done)/(1<<20), float64(s.progress.Total)/(1<<20))
+	case s.installing && s.progress.Done > 0:
+		return fmt.Sprintf("正在下载 %s · %.1f MB", s.progress.Name, float64(s.progress.Done)/(1<<20))
 	case s.installing:
 		return s.progress.Name
 	case s.err != "":
@@ -230,7 +232,7 @@ func (a *app) sourceToolsPrompt(c *ui.Context) bool {
 			return
 		}
 		ui.Text(c, "安装 YouTube 补源工具？").FontSize(17).FontWeight(700)
-		ui.Text(c, "奶蛙音乐会从 GitHub 下载并校验 yt-dlp。安装可跳过，以后也能在设置 → 补源工具中安装；YouTube 补源还需要当前网络能访问 YouTube。").FontSize(13).TextColor(p.muted).LineHeight(1.45)
+		ui.Text(c, "主应用不内置补源工具。需要时可从下载镜像获取独立组件（约 53 MB），并由系统确认安装。也可以先跳过，之后在设置 → 音源与工具中安装。").FontSize(13).TextColor(p.muted).LineHeight(1.45)
 		if s.installing || s.err != "" {
 			ui.Text(c, s.status(nil)).FontSize(12).TextColor(p.muted).LineHeight(1.4)
 		}

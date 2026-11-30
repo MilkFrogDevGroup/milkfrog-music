@@ -49,11 +49,12 @@ var toolInstallLock = make(chan struct{}, 1)
 
 // OnlineToolsSupported requires an installer for this platform and ABI.
 func OnlineToolsSupported() bool {
-	return (runtime.GOOS == "windows" && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64")) || androidToolsBin() != ""
+	return (runtime.GOOS == "windows" && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64")) || (runtime.GOOS == "android" && androidToolsABI(runtime.GOARCH) != "")
 }
 
 // InstallMissingTools rechecks availability before requesting anything. Every
-// executable is verified against its upstream GitHub release's SHA-256 digest.
+// Windows executable is checked against the upstream SHA-256 digest; Android
+// uses a component APK signed by the same key as the app.
 // A single manifest publication makes the completed set visible. The old tools
 // remain untouched, including any executable a playing song is still using.
 func InstallMissingTools(ctx context.Context, root string, progress func(ToolProgress)) error {
@@ -72,12 +73,12 @@ func InstallMissingTools(ctx context.Context, root string, progress func(ToolPro
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	defer cancel()
+	if runtime.GOOS == "android" {
+		return installAndroid(ctx, root, progress)
+	}
 	client := toolHTTPClient()
 	defer client.CloseIdleConnections()
 	in := toolInstaller{client: client}
-	if bin := androidToolsBin(); bin != "" {
-		return in.installAndroid(ctx, root, bin, progress)
-	}
 	return in.install(ctx, root, tools, runtime.GOARCH, progress)
 }
 
@@ -119,6 +120,47 @@ func (in toolInstaller) installPackages(ctx context.Context, root string, packag
 	if len(packages) == 0 {
 		return nil
 	}
+	return publishTools(ctx, root, sources, func(ctx context.Context, stage string, versions map[string]string) error {
+		var err error
+		for _, pkg := range packages {
+			if err = ctx.Err(); err != nil {
+				return err
+			}
+			if progress != nil {
+				progress(ToolProgress{Name: "查询 " + pkg.files[0]})
+			}
+			asset, tag, e := in.release(ctx, pkg)
+			if e != nil {
+				return fmt.Errorf("%s：%w", pkg.files[0], e)
+			}
+			archive := filepath.Join(stage, "download.part")
+			if err = in.download(ctx, asset, archive, pkg.files[0], progress); err != nil {
+				return fmt.Errorf("%s：%w", pkg.files[0], err)
+			}
+			if strings.HasSuffix(pkg.asset, ".zip") {
+				err = extractToolZip(ctx, archive, stage, pkg.files)
+			} else {
+				err = os.Rename(archive, filepath.Join(stage, pkg.files[0]))
+			}
+			if err != nil {
+				return fmt.Errorf("%s：安装包无效或无法解压", pkg.files[0])
+			}
+			_ = os.Remove(archive)
+			for _, file := range pkg.files {
+				versions[file] = tag
+			}
+		}
+		if err = ctx.Err(); err != nil {
+			return err
+		}
+		if prepare != nil {
+			return prepare(ctx, stage)
+		}
+		return nil
+	})
+}
+
+func publishTools(ctx context.Context, root, sources string, prepare func(context.Context, string, map[string]string) error) error {
 	if strings.TrimSpace(root) == "" {
 		return errors.New("未配置 MilkFrog Music 工具目录")
 	}
@@ -141,42 +183,10 @@ func (in toolInstaller) installPackages(ctx context.Context, root string, packag
 	}()
 	installed := readToolManifest(root)
 	versions := make(map[string]string)
-	for _, pkg := range packages {
-		if err = ctx.Err(); err != nil {
-			return err
-		}
-		if progress != nil {
-			progress(ToolProgress{Name: "查询 " + pkg.files[0]})
-		}
-		asset, tag, e := in.release(ctx, pkg)
-		if e != nil {
-			return fmt.Errorf("%s：%w", pkg.files[0], e)
-		}
-		archive := filepath.Join(stage, "download.part")
-		if err = in.download(ctx, asset, archive, pkg.files[0], progress); err != nil {
-			return fmt.Errorf("%s：%w", pkg.files[0], err)
-		}
-		if strings.HasSuffix(pkg.asset, ".zip") {
-			err = extractToolZip(ctx, archive, stage, pkg.files)
-		} else {
-			err = os.Rename(archive, filepath.Join(stage, pkg.files[0]))
-		}
-		if err != nil {
-			return fmt.Errorf("%s：安装包无效或无法解压", pkg.files[0])
-		}
-		_ = os.Remove(archive)
-		for _, file := range pkg.files {
-			versions[file] = tag
-		}
-	}
-	if err = ctx.Err(); err != nil {
+	if err = prepare(ctx, stage, versions); err != nil {
 		return err
 	}
-	if prepare != nil {
-		if err = prepare(ctx, stage); err != nil {
-			return err
-		}
-	}
+
 	// Directory names never come from downloaded metadata.
 	version := "installed-" + strings.TrimPrefix(filepath.Base(stage), ".pending-")
 	final := filepath.Join(root, version)
