@@ -362,6 +362,35 @@ func TestQueueUntouchedSession(t *testing.T) {
 	}
 }
 
+// Leaving a song as the phone goes to the background must keep it at once, with its position: the system may end the app before the timed save comes due.
+func TestQueueSessionKeptOnBackground(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "session.json")
+	old := sessionPath
+	sessionPath = func() (string, error) { return path, nil }
+	t.Cleanup(func() { sessionPath = old })
+	a := newTestApp()
+	a.pl.Cue([]netease.Track{{ID: 7, Name: "晚风"}})
+	a.pl.Hold(73 * time.Second)
+	a.saveSessionNow() // what going to the background does, without sessionEvery.
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s player.Session
+	if err := json.Unmarshal(b, &s); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Queue) != 1 || s.Queue[0].ID != 7 || s.Position != 73000 {
+		t.Fatalf("background save kept %v at %dms", s.Queue, s.Position)
+	}
+	// The launch after the system ended the app comes back to that song and second, paused.
+	next := newTestApp()
+	next.restoreSession()
+	if tr := next.pl.Current(); tr == nil || tr.ID != 7 || next.pl.Position() != 73*time.Second || next.pl.Playing() {
+		t.Fatalf("restored %v at %v (playing %v)", tr, next.pl.Position(), next.pl.Playing())
+	}
+}
+
 // Removing the only row closes Now Playing cleanly and leaves no clickable stale queue on later frames.
 func TestQueueRemoveOnlyRow(t *testing.T) {
 	a, tt := editableQueue(t, 1)

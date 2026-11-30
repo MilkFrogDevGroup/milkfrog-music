@@ -243,6 +243,15 @@ func Run() error {
 		cacheUsed:  -1,
 	}
 	mygo.App.OnSecondInstance(func([]string, string) { a.showMain() })
+	// A phone's app is not quit: the system ends it as it leaves the screen.
+	// Keep where playback is then, or a song played and left within the
+	// timed save's half minute comes back not at all.
+	mygo.App.OnSaveState(func() []byte {
+		a.saveSessionNow()
+		return nil // session.json is the app's own record of playback.
+	})
+	// The warning is the last word before the system ends a background app.
+	mygo.App.OnMemoryWarning(a.saveSessionNow)
 	a.useUpdater()
 	mygo.App.WhenReady(func() {
 		a.settings = loadSettings()
