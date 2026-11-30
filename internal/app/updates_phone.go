@@ -225,18 +225,20 @@ func newerVersion(latest, current string) bool {
 // named after mygo.json's slug, the version and the ABI, as
 // milkfrog-music-0.3.0-arm64-v8a.apk.
 func apkAsset(rel release, goarch string) string {
-	want := "arm64-v8a"
-	if goarch == "arm" {
-		want = "v7"
+	var suffixes []string
+	switch goarch {
+	case "arm64":
+		suffixes = []string{"-arm64-v8a.apk"}
+	case "arm":
+		suffixes = []string{"-armeabi-v7a.apk", "-armv7a.apk"}
+	case "amd64":
+		suffixes = []string{"-x86_64.apk"}
 	}
-	for _, a := range rel.Assets {
-		if strings.HasSuffix(a.Name, ".apk") && strings.Contains(a.Name, want) {
-			return a.URL
-		}
-	}
-	for _, a := range rel.Assets {
-		if strings.HasSuffix(a.Name, ".apk") {
-			return a.URL
+	for _, suffix := range suffixes {
+		for _, asset := range rel.Assets {
+			if asset.Name == "milkfrog-music-"+strings.TrimPrefix(rel.TagName, "v")+suffix {
+				return asset.URL
+			}
 		}
 	}
 	return ""

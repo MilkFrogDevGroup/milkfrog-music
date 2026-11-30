@@ -18,6 +18,9 @@ func newerRelease(version string) func(context.Context) (release, error) {
 			Assets: []releaseAsset{{
 				Name: "milkfrog-music-" + version + "-arm64-v8a.apk",
 				URL:  "https://example.com/" + version + ".apk",
+			}, {
+				Name: "milkfrog-music-" + version + "-x86_64.apk",
+				URL:  "https://example.com/" + version + ".apk",
 			}},
 		}, nil
 	}

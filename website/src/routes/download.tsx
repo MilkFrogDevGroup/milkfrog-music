@@ -3,7 +3,7 @@ import { For, Show, createSignal, onMount } from 'solid-js'
 import { Layout } from '../components/Layout'
 import { GitHubMark, Icon } from '../components/Icon'
 import { MilkMark } from '../components/MilkMark'
-import { downloadUrl, edition, release, repo, site } from '../site'
+import { apk, downloadUrl, edition, release, repo, site } from '../site'
 
 export const Route = createFileRoute('/download')({
   head: () => ({ meta: [{ title: `下载 · ${site.name}` }] }),
@@ -60,8 +60,8 @@ const platforms: { os: OS; name: string; builds: Build[] }[] = [
     os: 'android',
     name: 'Android',
     builds: [
-      { label: 'ARM64', kind: '.apk', match: has('arm64-v8a.apk'), primary: true },
-      { label: 'armeabi-v7a', kind: '.apk', match: has('armeabi-v7a.apk') },
+      { label: 'ARM64', kind: '.apk', match: (name) => name === apk('arm64-v8a'), primary: true },
+      { label: 'armeabi-v7a', kind: '.apk', match: (name) => name === apk('armeabi-v7a') },
       { label: 'Google Play', kind: '.aab', match: has('.aab') },
     ],
   },

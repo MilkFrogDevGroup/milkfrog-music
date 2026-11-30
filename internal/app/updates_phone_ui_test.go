@@ -24,6 +24,7 @@ func TestCheckUpdatesFromPhoneSettings(t *testing.T) {
 			Body:    "### 界面\n\n- 新主题",
 			Assets: []releaseAsset{
 				{Name: "milkfrog-music-0.4.0-arm64-v8a.apk", URL: "https://example.com/arm64.apk"},
+				{Name: "milkfrog-music-0.4.0-x86_64.apk", URL: "https://example.com/arm64.apk"},
 			},
 		}, nil
 	}

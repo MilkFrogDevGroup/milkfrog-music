@@ -19,11 +19,8 @@ export const origin = 'https://music.naiwagroup.bond'
 
 export const downloadUrl = (name: string) => `${repo}/releases/download/${release.tag_name}/${name}`
 
-// The APK a release ships for an ABI. The files are named after mygo.json's
-// slug, so the site asks the release rather than spelling a name.
-export const apk = (abi: string) =>
-  release.assets.find((a) => a.name.endsWith(`-${abi}.apk`))?.name ??
-  `milkfrog-music-${release.tag_name.replace(/^v/, '')}-${abi}.apk`
+// Use the main app's name, not the optional tools APK's matching ABI suffix.
+export const apk = (abi: string) => `milkfrog-music-${release.tag_name.replace(/^v/, '')}-${abi}.apk`
 
 export const site = {
   name: '奶蛙音乐',

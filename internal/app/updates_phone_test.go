@@ -32,6 +32,7 @@ func TestCheckRelease(t *testing.T) {
 		TagName: "v0.4.0",
 		Body:    "### 界面\n\n- 新主题\n- 新的播放页",
 		Assets: []releaseAsset{
+			{Name: "milkfrog-source-tools-arm64-v8a.apk", URL: "https://example.com/tools.apk"},
 			{Name: "milkfrog-music-0.4.0-arm64-v8a.apk", URL: "https://example.com/arm64.apk"},
 			{Name: "milkfrog-music-0.4.0-armv7a.apk", URL: "https://example.com/v7a.apk"},
 			{Name: "milkfrog-music-0.4.0.aab", URL: "https://example.com/bundle.aab"},
@@ -69,9 +70,9 @@ func TestCheckRelease(t *testing.T) {
 		t.Fatalf("up to date check = %+v", got)
 	}
 
-	// A release whose build of Android has not landed yet offers nothing.
+	// A release with only the optional component must not offer it as a main app update.
 	fetchRelease = func(context.Context) (release, error) {
-		return release{TagName: "v0.4.0"}, nil
+		return release{TagName: "v0.4.0", Assets: rel.Assets[:1]}, nil
 	}
 	if _, err := checkRelease(context.Background(), "0.3.0", "arm64"); err == nil {
 		t.Fatal("offered a release without a phone build")
