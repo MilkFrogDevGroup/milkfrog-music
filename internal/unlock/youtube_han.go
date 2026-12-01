@@ -16,7 +16,7 @@ var youtubeHanDictionary string
 var youtubeHanForms, youtubeSimplifiedHints = func() (map[rune]rune, map[rune]bool) {
 	forms, simplified := make(map[rune]rune), make(map[rune]bool)
 	for line := range strings.SplitSeq(youtubeHanDictionary, "\n") {
-		key, values, ok := strings.Cut(line, "\t")
+		key, values, ok := strings.Cut(strings.TrimSuffix(line, "\r"), "\t")
 		if !ok || utf8.RuneCountInString(key) != 1 {
 			continue
 		}
