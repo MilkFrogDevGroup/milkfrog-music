@@ -70,14 +70,19 @@ func (a *app) themeChanged() {
 	}
 }
 
-// youtubeHint says whether yt-dlp and ffmpeg are ready for the YouTube
-// source, and where they are.
+// youtubeHint summarizes the availability of the YouTube source.
 func youtubeHint() string {
 	t := detectSourceTools()
+	if runtime.GOOS == "android" {
+		if len(t.Missing()) > 0 {
+			return "未检测到可用的 yt-dlp，当前只使用网易云和酷我"
+		}
+		return "酷我找不到时，直接获取 YouTube M4A 音轨并在应用内播放"
+	}
 	if len(t.Missing()) > 0 {
 		return "酷我找不到时用 YouTube 补源；请在下方检测或安装缺失工具"
 	}
-	return "工具已就绪；酷我找不到时，搜索 YouTube 并转换为 MP3"
+	return "工具已就绪；酷我找不到时，使用 YouTube 补源"
 }
 
 type lyricSourceDrag struct{ id string }
@@ -173,16 +178,20 @@ func (a *app) settingsBody(c *ui.Context) {
 						ui.Text(c, desc).FontSize(12).TextColor(p.muted).LineHeight(1.4)
 					}
 				})
-				control()
+				if control != nil {
+					control()
+				}
 			})
 		}
 
 		toolControls := func() {
-			row("音源工具目录", "系统未找到工具时，再从此目录查找 yt-dlp、FFmpeg、ffprobe 与 Deno / Node", func() {
-				if ui.TextInput(c.Key("tool-dir"), &s.ToolDir).Placeholder("自动查找").Label("音源工具目录").Width(150).Changed() {
-					a.changed()
-				}
-			})
+			if runtime.GOOS != "android" {
+				row("音源工具目录", "系统未找到工具时，再从此目录查找 yt-dlp、Deno / Node 和可选的 FFmpeg", func() {
+					if ui.TextInput(c.Key("tool-dir"), &s.ToolDir).Placeholder("自动查找").Label("音源工具目录").Width(150).Changed() {
+						a.changed()
+					}
+				})
+			}
 			a.sourceToolsView(c, p)
 		}
 		if mobile && a.route.id == milkToolsSettings {
@@ -331,7 +340,11 @@ func (a *app) settingsBody(c *ui.Context) {
 				ui.ButtonBase(c.Key("source-tools-link")).Label("补源工具").FillWidth().MinHeight(74).Padding(10, 16).Gap(8).AlignItems(ui.Center).OnClick(func() { a.open(route{page: pageSettings, id: milkToolsSettings}) }).Children(func() {
 					ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
 						ui.Text(c, "补源工具").FontSize(14).FontWeight(650)
-						ui.Text(c, "yt-dlp / FFmpeg / JavaScript").FontSize(11).TextColor(p.muted)
+						tools := "yt-dlp / FFmpeg / JavaScript"
+						if runtime.GOOS == "android" {
+							tools = "yt-dlp"
+						}
+						ui.Text(c, tools).FontSize(11).TextColor(p.muted)
 					})
 					ui.Icon(c, iconForward).Size(18, 18).TextColor(p.muted)
 				})

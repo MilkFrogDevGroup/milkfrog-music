@@ -19,6 +19,10 @@ import (
 // playback, transition and analysis each lease an independent decoder instead.
 // Only the last lease may close the root and cancel the shared download.
 type preparedSource struct {
+	statusMu      sync.Mutex
+	status        string
+	statusChanged func()
+
 	background       context.Context
 	cancelBackground context.CancelFunc
 	mu               sync.Mutex
@@ -38,7 +42,7 @@ type preparedSource struct {
 	measureErr       error
 }
 
-func newPreparedSource(gate *download, duration int64, normalize bool, store *loudness.Store, open func(context.Context) (*netease.Stream, stream, error)) *preparedSource {
+func newPreparedSource(gate *download, duration int64, normalize bool, store *loudness.Store, open func(context.Context, func(string)) (*netease.Stream, stream, error)) *preparedSource {
 	ctx, cancel := context.WithCancel(context.Background())
 	measureCtx, measureCancel := context.WithCancel(ctx)
 	background, cancelBackground := context.WithCancel(ctx)
@@ -60,7 +64,7 @@ func newPreparedSource(gate *download, duration int64, normalize bool, store *lo
 		var root stream
 		err := ctx.Err()
 		if err == nil {
-			info, root, err = open(ctx)
+			info, root, err = open(ctx, s.report)
 		}
 		s.mu.Lock()
 		if s.refs == 0 {
@@ -91,6 +95,33 @@ func newPreparedSource(gate *download, duration int64, normalize bool, store *lo
 		}
 	}()
 	return s
+}
+
+// A preload remembers its phase even before it has a foreground listener.
+func (s *preparedSource) report(status string) {
+	s.statusMu.Lock()
+	if s.status == status {
+		s.statusMu.Unlock()
+		return
+	}
+	s.status = status
+	changed := s.statusChanged
+	s.statusMu.Unlock()
+	if changed != nil {
+		changed()
+	}
+}
+
+func (s *preparedSource) watchStatus(changed func()) {
+	s.statusMu.Lock()
+	s.statusChanged = changed
+	s.statusMu.Unlock()
+}
+
+func (s *preparedSource) currentStatus() string {
+	s.statusMu.Lock()
+	defer s.statusMu.Unlock()
+	return s.status
 }
 
 // A failed preload is not a reusable source: selecting it gets a fresh attempt.
@@ -155,6 +186,8 @@ func (s *preparedSource) lease(ctx context.Context) (*netease.Stream, stream, er
 		d.spec = newSpectrum(d.rate, d.frames)
 	case *flacStream:
 		d.spec = newSpectrum(d.SampleRate(), d.Len())
+	case interface{ enableSpectrum() }:
+		d.enableSpectrum()
 	}
 	return s.info, &sourceStream{stream: decoder, owner: s}, nil
 }

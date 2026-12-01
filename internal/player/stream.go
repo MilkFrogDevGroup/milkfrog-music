@@ -28,16 +28,17 @@ import (
 // app's memory, as much again as the song. Songs the cache would not keep
 // come into memory.
 type download struct {
-	traceOp uint64 // immutable diagnostic identity; no URL or credentials
-	mu      sync.Mutex
-	cond    sync.Cond
-	file    *os.File // where the song is, or nil: then data
-	data    []byte
-	n       int64 // the bytes in so far
-	size    int64 // expected, or 0 if unknown
-	done    bool
-	err     error
-	cancel  context.CancelFunc
+	traceOp  uint64 // immutable diagnostic identity; no URL or credentials
+	mu       sync.Mutex
+	cond     sync.Cond
+	file     *os.File // where the song is, or nil: then data
+	data     []byte
+	localM4A bool  // only complete, file-backed AAC from the YouTube fallback
+	n        int64 // the bytes in so far
+	size     int64 // expected, or 0 if unknown
+	done     bool
+	err      error
+	cancel   context.CancelFunc
 	// part is the file's path until the cache keeps it, which keep does
 	// once the song has all come in: the path it is at then.
 	part string
@@ -381,9 +382,16 @@ type stream interface {
 	Err() error
 }
 
-// openStream opens the song dl fetches, MP3 or FLAC, as its first bytes
-// say. An MP3 says nothing of its length: durationMs is it.
+// openStream opens the song dl fetches. An MP3 says nothing of its length:
+// durationMs is it.
 func openStream(dl *download, durationMs int64) (stream, error) {
+	return openDecoder(dl, durationMs, false)
+}
+
+func openDecoder(dl *download, durationMs int64, shared bool) (stream, error) {
+	if dl.localM4A {
+		return openM4AStream(dl, shared)
+	}
 	off := id3Size(dl)
 	if dl.waitFor(off+4) >= off+4 && string(dl.peek(off, 4)) == "fLaC" {
 		return openFLACStream(dl)
@@ -398,7 +406,7 @@ func openShared(dl *download, durationMs int64) (stream, error) {
 	if !dl.share() {
 		return nil, errors.New("player: the song is gone")
 	}
-	s, err := openStream(dl, durationMs)
+	s, err := openDecoder(dl, durationMs, true)
 	if err != nil {
 		dl.release()
 		return nil, err

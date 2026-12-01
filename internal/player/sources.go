@@ -27,11 +27,26 @@ func snapshotSourceLookup() sourceLookup {
 // resolveSource rotates providers, rather than exhausting NetEase retries before
 // looking elsewhere. A round is one lookup per enabled, available provider.
 func (p *Player) resolveSource(ctx context.Context, t netease.Track, level string, enabled, youtube bool, op uint64) (*netease.Stream, error) {
-	return snapshotSourceLookup().resolve(ctx, p, t, level, enabled, youtube, op)
+	return snapshotSourceLookup().resolve(ctx, p, t, level, enabled, youtube, op, nil)
 }
 
-func (lookup sourceLookup) resolve(ctx context.Context, p *Player, t netease.Track, level string, enabled, youtube bool, op uint64) (*netease.Stream, error) {
+func (lookup sourceLookup) resolve(ctx context.Context, p *Player, t netease.Track, level string, enabled, youtube bool, op uint64, report func(string)) (*netease.Stream, error) {
 	opts := unlock.Options{Dir: p.Cache.Dir(), YouTube: youtube}
+	if unlock.DesktopDirectAudio {
+		opts.CheckM4A = checkDesktopM4A
+	}
+	if report != nil {
+		opts.YouTubeProgress = func(stage unlock.YouTubeStage) {
+			switch stage {
+			case unlock.YouTubeSearching:
+				report("正在搜索 YouTube 音源…")
+			case unlock.YouTubeResolving:
+				report("正在解析 YouTube 音轨…")
+			case unlock.YouTubeDownloading:
+				report("正在下载 YouTube 音轨…")
+			}
+		}
+	}
 	names := []string{"netease"}
 	if enabled && t.ProgramID == 0 {
 		names = append(names, lookup.names(opts)...)
@@ -42,8 +57,12 @@ func (lookup sourceLookup) resolve(ctx context.Context, p *Player, t netease.Tra
 	}
 	query := unlock.Query{Name: t.Name, Artists: artists, Duration: t.Length()}
 	var primary, failure error
+	youtubeExhausted := false
 	for round := 1; round <= 3; round++ {
 		for _, name := range names {
+			if name == unlock.SourceYouTube && youtubeExhausted {
+				continue
+			}
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
@@ -52,8 +71,14 @@ func (lookup sourceLookup) resolve(ctx context.Context, p *Player, t netease.Tra
 			var info *netease.Stream
 			var err error
 			if name == "netease" {
+				if report != nil {
+					report("正在查找网易云音源…")
+				}
 				info, err = lookup.url(ctx, t.ID, level)
 			} else {
+				if name == unlock.SourceKuwo && report != nil {
+					report("正在查找酷我音源…")
+				}
 				opts.Source = name
 				if queueDebug {
 					opts.Trace = func(format string, args ...any) {
@@ -89,6 +114,8 @@ func (lookup sourceLookup) resolve(ctx context.Context, p *Player, t netease.Tra
 			}
 			if name == "netease" {
 				primary = err
+			} else if name == unlock.SourceYouTube && errors.Is(err, unlock.ErrYouTubeNoMatch) {
+				youtubeExhausted = true
 			}
 			if !errors.Is(err, netease.ErrUnavailable) && !errors.Is(err, unlock.ErrNotFound) {
 				failure = err

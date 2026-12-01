@@ -12,23 +12,42 @@ import android.os.*
 import android.util.Base64
 import org.json.JSONObject
 
+private const val START_PLAYBACK = "milkfroge.media.start"
+
 /** One service owns the system session; audio stays in the existing Go player. */
 class MilkfrogeMediaPlugin : MyGoPlugin {
-    companion object { internal var starting = false }
+    companion object {
+        // Both components run on the same main thread. Keep the latest snapshot
+        // here so a large cover never travels through Binder in the start Intent.
+        private var pendingStart: JSONObject? = null
+        internal fun takePendingStart(): JSONObject? = pendingStart.also { pendingStart = null }
+    }
     override fun call(method: String, args: JSONObject, reply: PluginReply) {
         try {
             when (method) {
                 "update" -> {
                     val running = MilkfrogePlaybackService.instance
-                    if (running != null) { starting = false; running.update(args) }
-                    else if (args.optBoolean("active") || starting) {
-                        starting = true
-                        PluginHost.context.startForegroundService(Intent(PluginHost.context,
-                            MilkfrogePlaybackService::class.java).putExtra("state", args.toString()))
+                    when {
+                        pendingStart != null -> pendingStart = args
+                        running != null -> running.update(args)
+                        args.optBoolean("active") -> {
+                            pendingStart = args
+                            try {
+                                PluginHost.context.startForegroundService(Intent(PluginHost.context,
+                                    MilkfrogePlaybackService::class.java).setAction(START_PLAYBACK))
+                            } catch (e: Exception) {
+                                pendingStart = null
+                                throw e
+                            }
+                        }
                     }
                     reply.success(null)
                 }
-                "close" -> { starting = false; MilkfrogePlaybackService.instance?.shutdown(); reply.success(null) }
+                "close" -> {
+                    if (pendingStart != null) pendingStart = JSONObject()
+                    else MilkfrogePlaybackService.instance?.shutdown()
+                    reply.success(null)
+                }
                 else -> reply.failure(PluginFailure("NoMethod", method))
             }
         } catch (e: Exception) { reply.failure(PluginFailure("MediaSession", e.toString())) }
@@ -67,7 +86,6 @@ class MilkfrogePlaybackService : Service() {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        MilkfrogeMediaPlugin.starting = false
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "音乐播放", NotificationManager.IMPORTANCE_LOW))
         wake = getSystemService(PowerManager::class.java).newWakeLock(
@@ -152,10 +170,7 @@ class MilkfrogePlaybackService : Service() {
                 SystemClock.elapsedRealtime()).build())
         val notification = notification()
         if (active) {
-            if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION, notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
-            else startForeground(NOTIFICATION, notification)
-            foreground = true
+            promote(notification)
             // Held through buffering/track changes; no UI, Activity or screen dependency.
             if (!wake.isHeld) wake.acquire()
             if (!focused && !resumeOnFocus) {
@@ -171,11 +186,19 @@ class MilkfrogePlaybackService : Service() {
         }
     }
 
+    private fun promote(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION, notification,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        else startForeground(NOTIFICATION, notification)
+        foreground = true
+    }
+
     private fun action(name: String): PendingIntent = PendingIntent.getService(this, name.hashCode(),
         Intent(this, MilkfrogePlaybackService::class.java).setAction(ACTION + name),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
-    private fun notification(): Notification {
+    private fun notification(state: JSONObject = this.state): Notification {
+        val active = state.optBoolean("active")
         val launch = packageManager.getLaunchIntentForPackage(packageName)?.let {
             it.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -194,8 +217,13 @@ class MilkfrogePlaybackService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        intent?.getStringExtra("state")?.let { update(JSONObject(it)) }
-        intent?.action?.takeIf { it.startsWith(ACTION) }?.removePrefix(ACTION)?.let {
+        if (intent?.action == START_PLAYBACK) {
+            val next = MilkfrogeMediaPlugin.takePendingStart() ?: JSONObject()
+            // Honor the foreground start before decoding artwork, even if the
+            // latest snapshot already paused playback or cleared the queue.
+            promote(notification(next))
+            update(next)
+        } else intent?.action?.takeIf { it.startsWith(ACTION) }?.removePrefix(ACTION)?.let {
             resumeOnFocus = false
             command(it)
         }

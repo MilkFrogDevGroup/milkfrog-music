@@ -6,6 +6,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"os"
+	"runtime"
 	"slices"
 	"sync"
 	"time"
@@ -103,17 +104,18 @@ type Player struct {
 	awaiting    bool // at the queue's end, for what the feed gives
 	awaitManual bool // preserve a manual skip across asynchronous radio refill
 
-	track   *netease.Track
-	out     *audio.Player
-	stream  stream
-	info    *netease.Stream // what the current track streams
-	fade    fader
-	gain    float64 // the current track's normalizing gain
-	loading bool
-	playing bool // what the listener wants: false while paused
-	err     string
-	gen     int  // counts loads, to drop the results of stale ones
-	retried bool // the song broke once, and was carried on from there
+	track         *netease.Track
+	out           *audio.Player
+	stream        stream
+	info          *netease.Stream // what the current track streams
+	fade          fader
+	gain          float64         // the current track's normalizing gain
+	loadingSource *preparedSource // phase notifications come only from the foreground load
+	loading       bool
+	playing       bool // what the listener wants: false while paused
+	err           string
+	gen           int  // counts loads, to drop the results of stale ones
+	retried       bool // the song broke once, and was carried on from there
 
 	// hearing is the song playing being heard, and hearingNext the one
 	// after it: both on the main thread, as the queue is. fetching is the
@@ -598,6 +600,30 @@ func (p *Player) Playing() bool { return p.playing }
 // Loading reports whether the current track is still loading.
 func (p *Player) Loading() bool { return p.loading || p.awaiting }
 
+// LoadingStatus describes the foreground load, including a promoted preload.
+func (p *Player) LoadingStatus() string {
+	if p.loading && p.loadingSource != nil {
+		if status := p.loadingSource.currentStatus(); status != "" {
+			return status
+		}
+	}
+	return "正在缓冲…"
+}
+
+func (p *Player) watchLoadingSource(src *preparedSource) {
+	if p.loadingSource != nil {
+		p.loadingSource.watchStatus(nil)
+	}
+	p.loadingSource = src
+	if src != nil {
+		src.watchStatus(func() {
+			// post schedules a redraw. LoadingStatus reads the current
+			// foreground source, never a status captured by an old job.
+			p.post(func() {})
+		})
+	}
+}
+
 // Ready reports whether the current track has loaded, to play.
 func (p *Player) Ready() bool { return p.out != nil }
 
@@ -887,6 +913,7 @@ func (p *Player) Levels() ([Bands]float32, bool) {
 }
 
 func (p *Player) stop() {
+	p.watchLoadingSource(nil)
 	if p.lyricCancel != nil {
 		p.lyricCancel()
 		p.lyricCancel = nil
@@ -1034,6 +1061,9 @@ func (p *Player) loadWith(at, skipped int, play bool, from time.Duration, manual
 	p.at = at
 	p.track = &t
 	p.loading, p.playing, p.err = true, play, ""
+	if runtime.GOOS == "android" {
+		p.watchLoadingSource(src)
+	}
 	p.retried = false
 	p.awaiting, p.awaitManual = false, false
 	p.lyrics, p.lyricsLoaded, p.lyricSource = nil, false, ""
@@ -1086,6 +1116,7 @@ func (p *Player) loadWith(at, skipped int, play bool, from time.Duration, manual
 				return
 			}
 			p.loading = false
+			p.watchLoadingSource(nil)
 			if err != nil {
 				p.queueTrace("load-failed-"+playbackErrorKind(err), entryID, t.ID)
 				playbackLog("load-outcome gen=%d entry=%d track=%d manual=%t elapsed_ms=%d %s", gen, entryID, t.ID, manual, time.Since(started).Milliseconds(), safePlaybackError(err))
@@ -1190,10 +1221,10 @@ func (p *Player) openOptions(t netease.Track, level string, unlockEnabled, youtu
 	return p.openOptionsContext(context.Background(), t, level, unlockEnabled, youtube)
 }
 func (p *Player) openOptionsContext(ctx context.Context, t netease.Track, level string, unlockEnabled, youtube bool) (*netease.Stream, stream, error) {
-	return p.openSourceContext(ctx, t, level, unlockEnabled, youtube, snapshotSourceLookup())
+	return p.openSourceContext(ctx, t, level, unlockEnabled, youtube, snapshotSourceLookup(), nil)
 }
 
-func (p *Player) openSourceContext(ctx context.Context, t netease.Track, level string, unlockEnabled, youtube bool, lookup sourceLookup) (*netease.Stream, stream, error) {
+func (p *Player) openSourceContext(ctx context.Context, t netease.Track, level string, unlockEnabled, youtube bool, lookup sourceLookup, report func(string)) (*netease.Stream, stream, error) {
 	op := playbackOperation.Add(1)
 	started := time.Now()
 	stage := func(name string, err error) {
@@ -1205,7 +1236,7 @@ func (p *Player) openSourceContext(ctx context.Context, t netease.Track, level s
 	} else {
 		stage("cache-miss", nil)
 		var err error
-		info, err = lookup.resolve(ctx, p, t, level, unlockEnabled, youtube, op)
+		info, err = lookup.resolve(ctx, p, t, level, unlockEnabled, youtube, op, report)
 		stage("source-resolve", err)
 		if err == nil {
 			err = ctx.Err()
@@ -1224,7 +1255,7 @@ func (p *Player) openSourceContext(ctx context.Context, t netease.Track, level s
 		}
 		// Reuse the actual available level, which may be below the requested one.
 		if info.Path == "" && info.Level != "" {
-			if kept, _, ok := p.Cache.lookup(t.ID, info.Level); ok {
+			if kept, _, ok := p.Cache.lookupAudio(t.ID, info.Level, false); ok {
 				dl = kept
 				stage("actual-level-cache-hit", nil)
 			}
@@ -1239,10 +1270,16 @@ func (p *Player) openSourceContext(ctx context.Context, t netease.Track, level s
 				}
 			} else {
 				stage("download-start", nil)
+				if report != nil {
+					report("正在下载音轨…")
+				}
 				dl = p.Cache.download(t.ID, info)
 				playbackLog("source op=%d track=%d download_op=%d", op, t.ID, dl.traceOp)
 			}
 		}
+	}
+	if report != nil && (ok || info.Path != "" || info.URL == "") {
+		report("正在解码音轨…")
 	}
 	s, err := openStream(dl, t.Duration)
 	if err != nil {
@@ -1259,6 +1296,7 @@ func (p *Player) openSourceContext(ctx context.Context, t netease.Track, level s
 		dl.Close()
 		return nil, nil, &playbackStageError{"decode-open", err}
 	}
+	p.Cache.keepM4A(t.ID, info, dl)
 	stage("decoder-ready", nil)
 	playbackLog("source op=%d track=%d rate=%d channels=%d frames=%d", op, t.ID, s.SampleRate(), s.Channels(), s.Len())
 	return info, s, nil

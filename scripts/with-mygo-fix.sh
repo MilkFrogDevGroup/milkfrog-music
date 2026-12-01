@@ -30,7 +30,7 @@ cleanup() {
 trap cleanup EXIT
 cp -R "$source" "$work/mygo"
 chmod -R u+w "$work/mygo"
-for fix in mygo-touch-pointer.patch mygo-touch-fling.patch mygo-android-tools.patch; do
+for fix in mygo-touch-pointer.patch mygo-touch-fling.patch mygo-android-packaging.patch; do
 	patch --batch --fuzz=0 -s -d "$work/mygo" -p1 < "$root/patches/$fix"
 done
 export GOWORK="$work/go.work"

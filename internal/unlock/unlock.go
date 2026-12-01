@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -33,13 +34,22 @@ type Stream struct {
 	// Path is where a source fetched the song to a file, rather than
 	// found a URL: the player opens it, and removes it when done.
 	Path   string
-	Type   string // mp3, or flac
+	Type   string // mp3, flac or m4a
 	Size   int64  // in bytes, 0 if the platform didn't say
 	Level  string // the stream level it stands for
 	Source string // kuwo, or youtube
 	// Bitrate is what the platform says the song is, in bits a second.
 	Bitrate int
 }
+
+// YouTubeStage describes real tool work, separately from diagnostic logs.
+type YouTubeStage uint8
+
+const (
+	YouTubeSearching YouTubeStage = iota + 1
+	YouTubeResolving
+	YouTubeDownloading
+)
 
 // Options say where a source may write, and which sources to search.
 type Options struct {
@@ -52,7 +62,11 @@ type Options struct {
 	// Empty preserves the legacy Kuwo-then-YouTube lookup.
 	Source string
 	// Trace receives only structured diagnostics, never URLs or raw tool errors.
-	Trace func(string, ...any)
+	Trace           func(string, ...any)
+	YouTubeProgress func(YouTubeStage)
+	// CheckM4A lets the desktop player reject an unsupported download before
+	// selecting it, so an installed FFmpeg can still provide the old fallback.
+	CheckM4A func(path string) error
 }
 
 const (
@@ -63,7 +77,7 @@ const (
 // SourceNames lists usable fallbacks in playback order, without starting I/O.
 func SourceNames(opts Options) []string {
 	names := []string{SourceKuwo}
-	if opts.YouTube && YtDlpPath() != "" && FfmpegPath() != "" {
+	if opts.YouTube && DetectTools().youtubeReady() {
 		names = append(names, SourceYouTube)
 	}
 	return names
@@ -86,7 +100,7 @@ type source interface {
 
 // Find searches the other platforms for q, and returns the closest stream
 // there is: flac where level is lossless and the platform has it, else
-// 320k mp3. It returns ErrNotFound if none has the song.
+// a lossy audio track. It returns ErrNotFound if none has the song.
 func Find(q Query, level string, opts Options) (*Stream, error) {
 	return FindContext(context.Background(), q, level, opts)
 }
@@ -107,8 +121,15 @@ func FindContext(ctx context.Context, q Query, level string, opts Options) (*Str
 		return nil, ErrNotFound
 	}
 	if opts.Source != SourceKuwo && opts.YouTube {
-		if bin, ffmpeg := YtDlpPath(), FfmpegPath(); bin != "" && ffmpeg != "" {
-			sources = append(sources, ytDlp{bin: bin, ffmpeg: ffmpeg, dir: opts.Dir, trace: opts.Trace})
+		tools := DetectTools()
+		const android = runtime.GOOS == "android"
+		y := ytDlp{bin: tools.YtDlp, ffmpeg: tools.FFmpeg, android: android,
+			direct: DesktopDirectAudio || android, checkM4A: opts.CheckM4A,
+			dir: opts.Dir, trace: opts.Trace, progress: opts.YouTubeProgress}
+		if tools.youtubeReady() {
+			sources = append(sources, y)
+		}
+		if len(sources) > 0 && sources[len(sources)-1].name() == SourceYouTube {
 			timeout = 60 * time.Second
 		}
 	}
@@ -123,6 +144,7 @@ func find(ctx context.Context, q Query, level string, sources []source) (*Stream
 	}
 	lossless := level == "lossless" || level == "hires"
 	var failure error
+	miss := ErrNotFound
 	for _, src := range sources {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -132,7 +154,9 @@ func find(ctx context.Context, q Query, level string, sources []source) (*Stream
 			return nil, ctx.Err()
 		}
 		if err != nil {
-			if !errors.Is(err, ErrNotFound) {
+			if errors.Is(err, ErrYouTubeNoMatch) {
+				miss = ErrYouTubeNoMatch
+			} else if !errors.Is(err, ErrNotFound) {
 				failure = err
 			}
 			continue
@@ -169,7 +193,7 @@ func find(ctx context.Context, q Query, level string, sources []source) (*Stream
 	if failure != nil {
 		return nil, failure
 	}
-	return nil, ErrNotFound
+	return nil, miss
 }
 
 // keyword is what to search a platform by.

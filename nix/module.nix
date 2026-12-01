@@ -31,8 +31,8 @@ in {
       type = lib.types.bool;
       default = false;
       description = ''
-        Whether to install yt-dlp and ffmpeg, which the app uses as a
-        fallback source when a song is unavailable on NetEase.
+        Whether to install yt-dlp and Deno for the YouTube audio fallback.
+        FFmpeg is not needed to play a directly downloaded AAC track.
       '';
     };
   };
@@ -42,7 +42,7 @@ in {
       [cfg.package]
       ++ lib.optionals cfg.youtubeSupport [
         pkgs.yt-dlp
-        pkgs.ffmpeg
+        pkgs.deno
       ];
 
     services.gnome.gnome-keyring.enable = lib.mkDefault cfg.enableKeyring;

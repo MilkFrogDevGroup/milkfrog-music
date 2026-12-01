@@ -2,6 +2,7 @@ package player
 
 import (
 	"context"
+	"runtime"
 	"time"
 
 	"milkfrog-music/internal/netease"
@@ -50,8 +51,15 @@ func (p *Player) following() (netease.Track, bool) {
 // RefreshPreparation rechecks the actual successor after settings/queue changes.
 // The active song's normalization policy is deliberately left untouched.
 func (p *Player) RefreshPreparation() {
+	p.refreshPreparation(runtime.GOOS == "android")
+}
+
+func (p *Player) refreshPreparation(android bool) {
 	t, ok := p.following()
 	enabled := p.Normalize != nil && p.Normalize() || p.AutoMix != nil && p.AutoMix()
+	// The Android YouTube path needs a complete audio file before decoding.
+	// Prefetch independently of loudness or mixing, using the same single slot.
+	enabled = enabled || android && t.ProgramID == 0 && p.Unlock != nil && p.Unlock() && p.YouTube != nil && p.YouTube()
 	if !ok || !enabled || p.stream == nil {
 		p.dropPreparation()
 		return
@@ -68,11 +76,12 @@ func (p *Player) RefreshPreparation() {
 	p.prepared = &nextPreparation{key, src}
 	loudLog("preload queued track=%d quality=%s (after current download)", t.ID, key.quality)
 }
+
 func (p *Player) prepareSource(t netease.Track, key preparationKey, gate *download) *preparedSource {
 	lookup := snapshotSourceLookup()
-	return newPreparedSource(gate, t.Duration, key.normalize, p.Loudness, func(ctx context.Context) (*netease.Stream, stream, error) {
+	return newPreparedSource(gate, t.Duration, key.normalize, p.Loudness, func(ctx context.Context, report func(string)) (*netease.Stream, stream, error) {
 		loudLog("opening track=%d quality=%s", t.ID, key.quality)
-		return p.openSourceContext(ctx, t, key.quality, key.unlock, key.youtube, lookup)
+		return p.openSourceContext(ctx, t, key.quality, key.unlock, key.youtube, lookup, report)
 	})
 }
 

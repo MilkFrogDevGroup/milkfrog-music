@@ -34,8 +34,8 @@ type SongURLRetryError struct {
 func (e *SongURLRetryError) Error() string { return e.Err.Error() }
 func (e *SongURLRetryError) Unwrap() error { return e.Err }
 
-// SongURLOnceContext makes one two-second request. Playback owns cross-source
-// retries, so a temporary refusal must yield to the other sources immediately.
+// SongURLOnceContext looks up the track within one two-second budget. Only an
+// EAPI -460 response gets one WEAPI attempt before playback tries other sources.
 func SongURLOnceContext(ctx context.Context, id int64, level string) (*Stream, error) {
 	requestCtx, stop := context.WithTimeout(ctx, 2*time.Second)
 	defer stop()
@@ -43,6 +43,10 @@ func SongURLOnceContext(ctx context.Context, id int64, level string) (*Stream, e
 		return nil, err
 	}
 	info, err := songURLAttempt(requestCtx, id, level)
+	var status *SongURLStatusError
+	if requestCtx.Err() == nil && errors.As(err, &status) && status.Code == -460 {
+		info, err = weapiSongURL(requestCtx, id, level)
+	}
 	if requestCtx.Err() != nil {
 		return nil, requestCtx.Err()
 	}
@@ -87,15 +91,19 @@ func SongURLContext(ctx context.Context, id int64, level string) (*Stream, error
 
 func songURLAttempt(ctx context.Context, id int64, level string) (*Stream, error) {
 	var res songURL
+	if err := eapiPostContext(ctx, "/api/song/enhance/player/url/v1", songURLData(id, level), &res); err != nil {
+		return nil, err
+	}
+	return res.stream(level)
+}
+
+// Each request gets its own data: EAPI adds a header with the session cookies.
+func songURLData(id int64, level string) map[string]any {
 	encode := "mp3"
 	if Lossless(level) {
 		encode = "flac"
 	}
-	data := map[string]any{"ids": fmt.Sprintf("[%d]", id), "level": level, "encodeType": encode}
-	if err := eapiPostContext(ctx, "/api/song/enhance/player/url/v1", data, &res); err != nil {
-		return nil, err
-	}
-	return res.stream(level)
+	return map[string]any{"ids": fmt.Sprintf("[%d]", id), "level": level, "encodeType": encode}
 }
 
 func temporarySongURL(err error) bool {

@@ -124,12 +124,85 @@ func TestYouTubeMatchingSafety(t *testing.T) {
 	}
 }
 
+// YouTube's Traditional title and Topic credits used to miss the Simplified request.
+func TestYouTubeChineseScriptMatch(t *testing.T) {
+	q := Query{Name: "你不是一个人", Artists: []string{"张信哲", "薛之谦"}, Duration: 264369 * time.Millisecond}
+	topic := ytEntry{
+		ID: "H-vCa-tHNeY", Title: "你不是一個人", Duration: 265, Channel: "Jeff Chang - Topic",
+		Description: "Provided to YouTube by YOYOROCK 你不是一個人· 張信哲· 薛之謙你不是一個人℗ 潮水音樂有限公司",
+	}
+	var calls []string
+	found, err := (ytDlp{}).searchWith(context.Background(), q, func(_ context.Context, key, _ string) ([]ytEntry, error) {
+		calls = append(calls, key)
+		if len(calls) == 1 {
+			return []ytEntry{{ID: topic.ID, Title: topic.Title, Duration: 265}}, nil
+		}
+		return []ytEntry{topic}, nil
+	})
+	if err != nil || len(found) != 1 || found[0].name != topic.Title || !strings.HasSuffix(found[0].id, "="+topic.ID) {
+		t.Fatalf("found=%v err=%v", found, err)
+	}
+	if len(calls) != 2 || calls[0] != "你不是一个人 张信哲 薛之谦" || calls[1] != "你不是一个人 张信哲" {
+		t.Fatalf("conversion changed the search terms or skipped credit verification: %v", calls)
+	}
+	if _, ok := scoreCandidate(q, candidate{name: topic.Title, artist: "張信哲", duration: 265 * time.Second}); ok {
+		t.Fatal("the general (Kuwo) matcher also folded the title")
+	}
+	traditional := Query{Name: topic.Title, Artists: []string{"張信哲", "薛之謙"}, Duration: q.Duration}
+	if _, ok := scoreYouTube(traditional, ytEntry{Title: q.Name, Channel: q.Artists[0], Duration: topic.Duration}); !ok {
+		t.Fatal("Traditional requests should also match Simplified results")
+	}
+}
+
+// The Chinese fallback must not substitute a different artist, version, or duration for the original song.
+func TestYouTubeChineseScriptMatchRequiresEvidence(t *testing.T) {
+	q := Query{Name: "你不是一个人", Artists: []string{"张信哲", "薛之谦"}, Duration: 264369 * time.Millisecond}
+	for _, e := range []ytEntry{
+		{Title: "你不是一個人", Channel: "Another artist", Duration: 265},
+		{Title: "你不是一個人", Channel: "Another artist", Duration: 265, Description: "張信哲 · 薛之謙 original"},
+		{Title: "你不是一個人", Channel: "Another artist", Duration: 265, Description: "Provided to YouTube by distributor 你不是一個人· 張信哲你不是一個人℗ Label"},
+		{Title: "你不是一個人", Channel: "Another artist - Topic", Duration: 265, Description: "Provided to YouTube by distributor 你不是一個人· Other album by 張信哲℗ Label"},
+		{Title: "你不是一個人 (伴奏)", Channel: "張信哲", Duration: 265},
+		{Title: "你不是一個人 (純音樂)", Channel: "張信哲", Duration: 265},
+		{Title: "你不是一個人", Channel: "張信哲", Duration: 278},
+	} {
+		if _, ok := scoreYouTube(q, e); ok {
+			t.Fatalf("accepted an unverified source: %+v", e)
+		}
+	}
+}
+
+// Kana, explicit language metadata, and ambiguous all-kanji Japanese must keep the original matcher.
+func TestYouTubeChineseScriptMatchLeavesJapaneseAlone(t *testing.T) {
+	for _, tc := range []struct {
+		name, title, artist, channel, lang string
+	}{
+		{"櫻色", "樱色", "𠮷田美奈子", "𠮷田美奈子", ""}, // rare kanji in the artist name
+		{"舊都", "旧都", "山田一郎", "山田一郎", ""},   // all kanji, no Chinese evidence
+		{"你不是一个人 (ﾒﾛﾃﾞｨ)", "你不是一個人", "張信哲", "張信哲", ""},
+		{"你不是一个人", "你不是一個人", "張信哲", "張信哲の音楽", ""},
+		{"你不是一个人", "你不是一個人", "張信哲", "張信哲", "ja-JP"},
+		{"你不是一个人", "你不是一個人", "張信哲", "張信哲", "jpn"},
+	} {
+		q := Query{Name: tc.name, Artists: []string{tc.artist}, Duration: 200 * time.Second}
+		e := ytEntry{Title: tc.title, Channel: tc.channel, Language: tc.lang, Duration: 200}
+		if _, ok := scoreYouTube(q, e); ok {
+			t.Fatalf("script folding permitted for %+v", tc)
+		}
+		// Exact matches still work for these same language/script inputs.
+		e.Title = q.Name
+		if _, ok := scoreYouTube(q, e); !ok {
+			t.Fatalf("normal match failed for %+v", tc)
+		}
+	}
+}
+
 // Retries share cancellation, preserve actual search failures, retain partial
 // results, and never run simpler queries after the first acceptable result.
 func TestYouTubeSearchFailureAndCancellation(t *testing.T) {
 	q := Query{Name: "Song feat. Guest", Artists: []string{"Artist", "Guest"}, Duration: 200 * time.Second}
 	good := ytEntry{ID: "public-video", Title: "Song / Artist", Duration: 200, Channel: "Artist"}
-	for _, tc := range []string{"cancel", "deadline", "failure", "partial", "deduplicate"} {
+	for _, tc := range []string{"cancel", "deadline", "failure", "partial", "deduplicate", "miss"} {
 		t.Run(tc, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
@@ -152,6 +225,8 @@ func TestYouTubeSearchFailureAndCancellation(t *testing.T) {
 					return nil, nil
 				case "partial":
 					return []ytEntry{good}, failure
+				case "miss":
+					return []ytEntry{{ID: "other", Title: "Different song", Duration: 200}}, nil
 				default:
 					return []ytEntry{good, good}, nil
 				}
@@ -164,6 +239,10 @@ func TestYouTubeSearchFailureAndCancellation(t *testing.T) {
 			case "deadline":
 				if !errors.Is(err, context.DeadlineExceeded) || calls != 3 {
 					t.Fatalf("calls=%d err=%v", calls, err)
+				}
+			case "miss":
+				if !errors.Is(err, ErrYouTubeNoMatch) || !errors.Is(err, ErrNotFound) || calls != 3 || len(found) != 0 {
+					t.Fatalf("calls=%d found=%v err=%v", calls, found, err)
 				}
 			case "failure":
 				if !errors.Is(err, failure) || calls != 3 {

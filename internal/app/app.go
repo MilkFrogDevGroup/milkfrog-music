@@ -305,7 +305,7 @@ func Run() error {
 		if phone {
 			// A phone has nothing that updates it by itself: the app looks
 			// for a new release as it starts, and asks about it.
-			a.offerSourceToolsSetup()
+			a.offerYouTubeNotice()
 			a.startAutoReleaseCheck()
 		}
 		// Keep the existing menu-bar panel on macOS; Windows shares its UI.

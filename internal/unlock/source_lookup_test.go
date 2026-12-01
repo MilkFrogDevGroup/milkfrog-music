@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -64,18 +65,44 @@ func TestSourceNamesAvailability(t *testing.T) {
 	oldTools, oldCached := cachedTools, toolsCached
 	toolMu.Unlock()
 	defer func() { toolMu.Lock(); cachedTools, toolsCached = oldTools, oldCached; toolMu.Unlock() }()
-	for _, tools := range []ToolPaths{{}, {YtDlp: "yt"}, {FFmpeg: "ff"}, {YtDlp: "yt", FFmpeg: "ff"}} {
+	for _, tc := range []struct {
+		tools ToolPaths
+		ready bool
+	}{
+		{tools: ToolPaths{}},
+		{ToolPaths{YtDlp: "yt"}, runtime.GOOS == "android"},
+		{ToolPaths{YtDlp: "yt", Runtime: "node"}, DesktopDirectAudio || runtime.GOOS == "android"},
+		{tools: ToolPaths{FFmpeg: "ff"}},
+		{ToolPaths{YtDlp: "yt", FFmpeg: "ff"}, true},
+	} {
 		for _, enabled := range []bool{false, true} {
 			toolMu.Lock()
-			cachedTools, toolsCached = tools, true
+			cachedTools, toolsCached = tc.tools, true
 			toolMu.Unlock()
 			want := []string{SourceKuwo}
-			if enabled && tools.YtDlp != "" && tools.FFmpeg != "" {
+			if enabled && tc.ready {
 				want = []string{SourceKuwo, SourceYouTube}
 			}
 			if got := SourceNames(Options{YouTube: enabled}); !reflect.DeepEqual(got, want) {
 				t.Fatalf("got=%v want=%v", got, want)
 			}
+		}
+	}
+}
+
+// Android allows direct M4A with yt-dlp alone, but never adds YouTube without it.
+func TestAndroidYouTubeRequiresDownloader(t *testing.T) {
+	for _, tc := range []struct {
+		tools ToolPaths
+		ready bool
+	}{
+		{tools: ToolPaths{}},
+		{tools: ToolPaths{FFmpeg: "ff", Runtime: "node"}},
+		{tools: ToolPaths{YtDlp: "yt"}, ready: true},
+		{tools: ToolPaths{YtDlp: "yt", Runtime: "node"}, ready: true},
+	} {
+		if got := tc.tools.youtubeReadyOn(true); got != tc.ready {
+			t.Fatalf("tools=%+v ready=%t, want %t", tc.tools, got, tc.ready)
 		}
 	}
 }

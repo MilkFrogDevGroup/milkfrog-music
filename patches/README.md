@@ -20,6 +20,9 @@ inertia across sub-millisecond frames whose float32 decay rounds to no movement.
 It applies after the local pointer patch, so following the finger and resumed
 scrolling work together without upgrading unrelated framework code.
 
+`mygo-android-packaging.patch` keeps per-ABI APKs split and compresses native
+libraries to keep the install download small. It is unrelated to touch handling.
+
 Run patched builds/tests through:
 
 ```sh
@@ -39,7 +42,8 @@ touch regressions intentionally fail; use the wrapper until the pinned dependenc
 contains both fixes.
 
 When upgrading MyGo, re-check both regressions and remove each patch once the
-new pin contains its fix. Remove the wrapper integration once neither is needed.
+new pin contains its fix. Remove the wrapper once the Android packaging changes
+are also available upstream.
 A version mismatch fails the build rather than applying a stale patch to a
 different framework version.
 

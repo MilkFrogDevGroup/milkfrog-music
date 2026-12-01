@@ -40,14 +40,13 @@ type settings struct {
 	// another platform, which may have them.
 	Unlock bool `json:"unlock"`
 	// YouTube searches YouTube with yt-dlp when the other platforms have
-	// no song, and makes an mp3 of it.
+	// no song.
 	YouTube bool `json:"youtube"`
 	// ToolDir supplies missing source tools after system detection, before
 	// the private online-install directory; empty uses automatic discovery.
 	ToolDir string `json:"toolDir,omitempty"`
-	// The Android setup and network notice can each be dismissed independently.
-	SourceToolsIntroSeen bool `json:"sourceToolsIntroSeen,omitempty"`
-	YouTubeNoticeSeen    bool `json:"youtubeNoticeSeen,omitempty"`
+	// YouTubeNoticeSeen remembers acknowledgment of the phone network notice.
+	YouTubeNoticeSeen bool `json:"youtubeNoticeSeen,omitempty"`
 	// Appearance is light, dark, or system to follow the system.
 	Appearance string `json:"appearance"`
 	// MobileTheme changes phone styling independently of light/dark appearance.
