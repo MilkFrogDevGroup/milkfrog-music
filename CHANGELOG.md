@@ -4,7 +4,7 @@
 
 - 网易云播放请求遇到特定的接口错误时，会尝试备用的 WEAPI；音源仍按网易云 → 酷我 → YouTube 的顺序查找。
 - Android 和桌面端可直接播放 YouTube 的 AAC/M4A 音轨，无需先转成 MP3；桌面保留可选的 FFmpeg 回退。
-- Android 主安装包不包含 YouTube 补源工具，需要时仍可从首次启动提示或设置按需下载；补源组件不再包含 FFmpeg。
+- Android 移除独立 YouTube 补源 APK 及安装入口，主包仍不内置工具。未检测到可用 yt-dlp 时只使用网易云和酷我。
 
 ## 0.3.2
 

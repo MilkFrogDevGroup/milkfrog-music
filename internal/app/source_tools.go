@@ -27,7 +27,7 @@ var (
 
 type sourceToolsState struct {
 	checked, installing, cancelling bool
-	setupOpen, networkOpen          bool
+	networkOpen                     bool
 	paths                           unlock.ToolPaths
 	progress                        unlock.ToolProgress
 	err                             string
@@ -56,14 +56,7 @@ func (a *app) startSourceToolsInstall() {
 	}
 	// Recheck both system and configured tools at click time, not just page entry.
 	a.refreshSourceTools()
-	if len(s.paths.Missing()) == 0 {
-		if s.setupOpen {
-			s.setupOpen = false
-			a.offerYouTubeNotice()
-		}
-		return
-	}
-	if !onlineSourceToolsSupported() {
+	if len(s.paths.Missing()) == 0 || !onlineSourceToolsSupported() {
 		return
 	}
 	dir, err := sourceToolsDir()
@@ -95,10 +88,6 @@ func (a *app) startSourceToolsInstall() {
 				s.err = err.Error()
 			}
 			a.refreshSourceTools()
-			if err == nil && !cancelled && len(s.paths.Missing()) == 0 {
-				s.setupOpen = false
-				a.offerYouTubeNotice()
-			}
 			a.invalidateSettings()
 		})
 	}()
@@ -119,7 +108,11 @@ func (a *app) sourceToolsView(c *ui.Context, p palette) {
 	}
 	ui.Column(c).Padding(12, 16).Gap(6).Children(func() {
 		ui.Text(c, "补源工具").FontSize(13.5).FontWeight(500)
-		ui.Text(c, "先检测系统，再检测配置目录与 MilkFrog Music 私有目录；仅安装缺失项，不修改系统 PATH。").FontSize(12).TextColor(p.muted).LineHeight(1.4)
+		if runtime.GOOS == "android" {
+			ui.Text(c, "仅检测已有工具，不下载或安装额外应用。").FontSize(12).TextColor(p.muted).LineHeight(1.4)
+		} else {
+			ui.Text(c, "先检测系统，再检测配置目录与 MilkFrog Music 私有目录；仅安装缺失项，不修改系统 PATH。").FontSize(12).TextColor(p.muted).LineHeight(1.4)
+		}
 		for _, tool := range []struct{ name, path string }{{"yt-dlp", s.paths.YtDlp}, {"FFmpeg", s.paths.FFmpeg}, {"ffprobe", s.paths.FFprobe}, {"JavaScript", s.paths.Runtime}} {
 			if tool.name == "FFmpeg" || tool.name == "ffprobe" {
 				if runtime.GOOS == "android" || unlock.DesktopDirectAudio && tool.path == "" {
@@ -129,6 +122,9 @@ func (a *app) sourceToolsView(c *ui.Context, p palette) {
 					tool.name += "（可选回退）"
 				}
 			}
+			if runtime.GOOS == "android" && tool.name == "JavaScript" {
+				tool.name += "（可选）"
+			}
 			path := tool.path
 			if path == "" {
 				path = "未检测到"
@@ -137,13 +133,12 @@ func (a *app) sourceToolsView(c *ui.Context, p palette) {
 		}
 		missing := s.paths.Missing()
 		ui.Text(c, s.status(missing)).FontSize(12).TextColor(p.muted).LineHeight(1.4)
-		if len(missing) > 0 && !onlineSourceToolsSupported() {
-			ui.Text(c, "此构建不支持在线安装；可使用系统已有工具或指定可执行工具目录。").FontSize(12).TextColor(p.muted)
-		}
-		if len(missing) > 0 && onlineSourceToolsSupported() {
-			description := "从上游 GitHub 获取并校验 SHA-256；网络不可达时可手动配置。"
+		if len(missing) > 0 {
+			description := "此构建不支持在线安装；可使用系统已有工具或指定可执行工具目录。"
 			if runtime.GOOS == "android" {
-				description = "通过下载镜像获取补源组件，并验证签名。无需 YouTube 补源可跳过。"
+				description = "未检测到可用的 YouTube 工具；网易云和酷我不受影响。"
+			} else if onlineSourceToolsSupported() {
+				description = "从上游 GitHub 获取并校验 SHA-256；网络不可达时可手动配置。"
 			}
 			ui.Text(c, description).FontSize(11.5).TextColor(p.muted).LineHeight(1.4)
 		}
@@ -186,75 +181,35 @@ func (s *sourceToolsState) status(missing []string) string {
 	}
 }
 
-// The Android startup offer is optional and uses the same installation as Settings.
-func (a *app) offerSourceToolsSetup() {
-	if !a.settings.Unlock || !a.settings.YouTube || !onlineSourceToolsSupported() ||
-		a.settings.SourceToolsIntroSeen && a.settings.YouTubeNoticeSeen {
-		return
-	}
-	s := &a.sourceTools
-	s.paths, s.checked = detectSourceTools(), true
-	if len(s.paths.Missing()) == 0 {
-		a.offerYouTubeNotice()
-	} else if !a.settings.SourceToolsIntroSeen {
-		s.setupOpen = true
-	}
-}
-
+// The startup notice applies only when the phone already has usable tools.
 func (a *app) offerYouTubeNotice() {
-	if phone && a.settings.Unlock && a.settings.YouTube && !a.settings.YouTubeNoticeSeen {
+	if phone && a.settings.Unlock && a.settings.YouTube && !a.settings.YouTubeNoticeSeen && detectSourceTools().YtDlp != "" {
 		a.sourceTools.networkOpen = true
 	}
 }
 
-func (a *app) dismissSourceToolsPrompt(network bool) {
-	if network {
-		a.sourceTools.networkOpen = false
-		a.settings.YouTubeNoticeSeen = true
-	} else {
-		a.sourceTools.setupOpen = false
-	}
-	a.settings.SourceToolsIntroSeen = true
+func (a *app) dismissYouTubeNotice() {
+	a.sourceTools.networkOpen = false
+	a.settings.YouTubeNoticeSeen = true
 	a.settings.save()
 }
 
-// sourceToolsPrompt keeps the setup and network notice separate from release prompts.
+// sourceToolsPrompt keeps the network notice separate from release prompts.
 func (a *app) sourceToolsPrompt(c *ui.Context) bool {
 	s, p := &a.sourceTools, a.pal
-	if !s.setupOpen && !s.networkOpen {
+	if !s.networkOpen {
 		return false
 	}
-	open, key := &s.setupOpen, "source-tools-setup"
-	network := !s.setupOpen
-	if network {
-		open, key = &s.networkOpen, "youtube-network-notice"
-	}
-	panel := ui.DialogBase(c.Key(key), open, func(backdrop, panel ui.Element) {
+	panel := ui.DialogBase(c.Key("youtube-network-notice"), &s.networkOpen, func(backdrop, panel ui.Element) {
 		backdrop.Background(ui.RGBA(0, 0, 0, 0.35))
 		panel.WidthPercent(92).MaxWidth(360).Padding(22).Radius(18).Gap(10).
 			Background(p.bg).Border(1, p.hairline)
-		if network {
-			ui.Text(c, "YouTube 补源网络提示").FontSize(17).FontWeight(700)
-			ui.Text(c, "工具已就绪。YouTube 补源需要当前网络能访问 YouTube；安装成功不代表 YouTube 可访问。网易云和酷我不依赖这些工具。").FontSize(13).TextColor(p.muted).LineHeight(1.45)
-			ui.PrimaryButton(c.Key("acknowledge"), "我知道了").OnClick(func() { a.dismissSourceToolsPrompt(true) })
-			return
-		}
-		ui.Text(c, "安装 YouTube 补源工具？").FontSize(17).FontWeight(700)
-		ui.Text(c, "主应用不内置补源工具。需要时可从下载镜像获取独立组件，并由系统确认安装。也可以先跳过，之后在设置 → 音源与工具中安装。").FontSize(13).TextColor(p.muted).LineHeight(1.45)
-		if s.installing || s.err != "" {
-			ui.Text(c, s.status(nil)).FontSize(12).TextColor(p.muted).LineHeight(1.4)
-		}
-		ui.Row(c).Gap(8).Children(func() {
-			if s.installing {
-				ui.Button(c.Key("cancel"), "取消安装").Disabled(s.cancelling).OnClick(a.cancelSourceToolsInstall)
-			} else {
-				ui.PrimaryButton(c.Key("install"), "在线安装").OnClick(a.startSourceToolsInstall)
-				ui.Button(c.Key("skip"), "暂不安装").OnClick(func() { a.dismissSourceToolsPrompt(false) })
-			}
-		})
+		ui.Text(c, "YouTube 补源网络提示").FontSize(17).FontWeight(700)
+		ui.Text(c, "YouTube 补源需要当前网络能访问 YouTube；网易云和酷我不依赖这些工具。").FontSize(13).TextColor(p.muted).LineHeight(1.45)
+		ui.PrimaryButton(c.Key("acknowledge"), "我知道了").OnClick(a.dismissYouTubeNotice)
 	})
 	if panel.Dismissed() {
-		a.dismissSourceToolsPrompt(network)
+		a.dismissYouTubeNotice()
 	}
 	return true
 }

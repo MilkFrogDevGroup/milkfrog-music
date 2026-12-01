@@ -72,14 +72,17 @@ func (a *app) themeChanged() {
 
 // youtubeHint summarizes the availability of the YouTube source.
 func youtubeHint() string {
-	if runtime.GOOS == "android" {
-		return "直接获取 YouTube M4A 音轨，在应用内解码播放"
-	}
 	t := detectSourceTools()
+	if runtime.GOOS == "android" {
+		if len(t.Missing()) > 0 {
+			return "未检测到可用的 yt-dlp，当前只使用网易云和酷我"
+		}
+		return "酷我找不到时，直接获取 YouTube M4A 音轨并在应用内播放"
+	}
 	if len(t.Missing()) > 0 {
 		return "酷我找不到时用 YouTube 补源；请在下方检测或安装缺失工具"
 	}
-	return "工具已就绪；酷我找不到时，搜索 YouTube 并转换为 MP3"
+	return "工具已就绪；酷我找不到时，使用 YouTube 补源"
 }
 
 type lyricSourceDrag struct{ id string }
@@ -339,7 +342,7 @@ func (a *app) settingsBody(c *ui.Context) {
 						ui.Text(c, "补源工具").FontSize(14).FontWeight(650)
 						tools := "yt-dlp / FFmpeg / JavaScript"
 						if runtime.GOOS == "android" {
-							tools = "yt-dlp / JavaScript"
+							tools = "yt-dlp"
 						}
 						ui.Text(c, tools).FontSize(11).TextColor(p.muted)
 					})

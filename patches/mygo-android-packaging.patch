@@ -13,16 +13,8 @@
          }
      }
 -    packaging { jniLibs { useLegacyPackaging = false } }
-+    // A per-ABI APK compresses the Go library; the optional source tools are not in this app.
++    // Compress the Go library in per-ABI APKs to keep downloads small.
 +    packaging { jniLibs { useLegacyPackaging = true } }
      compileOptions {
          sourceCompatibility = JavaVersion.VERSION_17
          targetCompatibility = JavaVersion.VERSION_17
---- a/cmd/mygo/android.go
-+++ b/cmd/mygo/android.go
-@@ -239,2 +239,5 @@
- 	}
-+	if slices.Contains(perms, "android.permission.REQUEST_INSTALL_PACKAGES") {
-+		b.WriteString("    <queries><package android:name=\"bond.naiwagroup.music.sourcetools\" /></queries>\n")
-+	}
- 	theme := "Theme.MyGo"

@@ -8,7 +8,7 @@ import (
 )
 
 // A cancelled lookup must stop QuickJS descendants as well as Python.
-func androidProcessGroup(cmd *exec.Cmd) {
+func hideToolWindow(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {
 		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)

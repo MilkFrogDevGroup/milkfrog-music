@@ -49,12 +49,11 @@ var toolInstallLock = make(chan struct{}, 1)
 
 // OnlineToolsSupported requires an installer for this platform and ABI.
 func OnlineToolsSupported() bool {
-	return (runtime.GOOS == "windows" && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64")) || (runtime.GOOS == "android" && androidToolsABI(runtime.GOARCH) != "")
+	return runtime.GOOS == "windows" && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64")
 }
 
 // InstallMissingTools rechecks availability before requesting anything. Every
-// Windows executable is checked against the upstream SHA-256 digest; Android
-// uses a separately downloaded component signed by the same key as the app.
+// Windows executable is checked against the upstream SHA-256 digest.
 // A single manifest publication makes the completed set visible. The old tools
 // remain untouched, including any executable a playing song is still using.
 func InstallMissingTools(ctx context.Context, root string, progress func(ToolProgress)) error {
@@ -73,9 +72,6 @@ func InstallMissingTools(ctx context.Context, root string, progress func(ToolPro
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	defer cancel()
-	if runtime.GOOS == "android" {
-		return installAndroid(ctx, root, progress)
-	}
 	client := toolHTTPClient()
 	defer client.CloseIdleConnections()
 	in := toolInstaller{client: client}
@@ -113,10 +109,10 @@ func neededToolPackages(t ToolPaths, arch string) []toolPackage {
 
 func (in toolInstaller) install(ctx context.Context, root string, tools ToolPaths, arch string, progress func(ToolProgress)) error {
 	const sources = "Downloaded directly from upstream GitHub releases; SHA-256 verified. yt-dlp: github.com/yt-dlp/yt-dlp (GPLv3+ standalone); FFmpeg: github.com/FFmpeg-Builds/FFmpeg-Builds (LGPL build); Deno: github.com/denoland/deno (MIT). See each upstream repository for licenses and sources."
-	return in.installPackages(ctx, root, neededToolPackages(tools, arch), sources, nil, progress)
+	return in.installPackages(ctx, root, neededToolPackages(tools, arch), sources, progress)
 }
 
-func (in toolInstaller) installPackages(ctx context.Context, root string, packages []toolPackage, sources string, prepare func(context.Context, string) error, progress func(ToolProgress)) error {
+func (in toolInstaller) installPackages(ctx context.Context, root string, packages []toolPackage, sources string, progress func(ToolProgress)) error {
 	if len(packages) == 0 {
 		return nil
 	}
@@ -150,13 +146,7 @@ func (in toolInstaller) installPackages(ctx context.Context, root string, packag
 				versions[file] = tag
 			}
 		}
-		if err = ctx.Err(); err != nil {
-			return err
-		}
-		if prepare != nil {
-			return prepare(ctx, stage)
-		}
-		return nil
+		return ctx.Err()
 	})
 }
 

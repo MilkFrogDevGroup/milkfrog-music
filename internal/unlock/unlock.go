@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -121,8 +122,9 @@ func FindContext(ctx context.Context, q Query, level string, opts Options) (*Str
 	}
 	if opts.Source != SourceKuwo && opts.YouTube {
 		tools := DetectTools()
-		y := ytDlp{bin: tools.YtDlp, ffmpeg: tools.FFmpeg, android: tools.androidHome != "",
-			direct: DesktopDirectAudio || tools.androidHome != "", checkM4A: opts.CheckM4A,
+		const android = runtime.GOOS == "android"
+		y := ytDlp{bin: tools.YtDlp, ffmpeg: tools.FFmpeg, android: android,
+			direct: DesktopDirectAudio || android, checkM4A: opts.CheckM4A,
 			dir: opts.Dir, trace: opts.Trace, progress: opts.YouTubeProgress}
 		if tools.youtubeReady() {
 			sources = append(sources, y)

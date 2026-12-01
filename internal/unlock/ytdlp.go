@@ -157,7 +157,7 @@ func (y ytDlp) download(ctx context.Context, id, output, format string, light bo
 	args := append(youtubeAudioArgs(format, light),
 		"--no-playlist", "--no-warnings", "--quiet",
 		"-o", output+".%(ext)s")
-	if t := DetectTools(); format == "mp3" && t.androidHome == "" && y.ffmpeg != "" && (t.FFprobe == "" || filepath.Dir(t.FFprobe) == filepath.Dir(y.ffmpeg)) {
+	if t := DetectTools(); format == "mp3" && !y.android && y.ffmpeg != "" && (t.FFprobe == "" || filepath.Dir(t.FFprobe) == filepath.Dir(y.ffmpeg)) {
 		args = append([]string{"--ffmpeg-location", y.ffmpeg}, args...)
 	}
 	var resolveTimer *time.Timer
@@ -261,22 +261,36 @@ var ytSeq atomic.Uint64
 
 // ToolPaths records the tools actually selected, not merely ones installed by MyGo.
 type ToolPaths struct {
-	YtDlp, FFmpeg, FFprobe  string
-	Runtime, RuntimeName    string
-	androidHome, androidBin string
+	YtDlp, FFmpeg, FFprobe string
+	Runtime, RuntimeName   string
 }
 
 // DesktopDirectAudio reports whether the player has its Go AAC decoder.
 const DesktopDirectAudio = runtime.GOOS == "windows" || runtime.GOOS == "darwin" || runtime.GOOS == "linux"
 
 func (t ToolPaths) youtubeReady() bool {
-	return t.YtDlp != "" && (t.FFmpeg != "" || (DesktopDirectAudio || t.androidHome != "") && t.Runtime != "")
+	return t.youtubeReadyOn(runtime.GOOS == "android")
+}
+
+func (t ToolPaths) youtubeReadyOn(android bool) bool {
+	if android {
+		// The device may already have a working downloader; enable a JS runtime
+		// if discovered, but don't use its absence to disable direct M4A.
+		return t.YtDlp != ""
+	}
+	return t.YtDlp != "" && (t.FFmpeg != "" || DesktopDirectAudio && t.Runtime != "")
 }
 
 func (t ToolPaths) Missing() []string {
+	if runtime.GOOS == "android" {
+		if !t.youtubeReady() {
+			return []string{"yt-dlp"}
+		}
+		return nil
+	}
 	var missing []string
 	for _, tool := range []struct{ name, path string }{{"yt-dlp", t.YtDlp}, {"ffmpeg", t.FFmpeg}, {"ffprobe", t.FFprobe}, {"JavaScript 运行时", t.Runtime}} {
-		if (runtime.GOOS == "android" || DesktopDirectAudio) && (tool.name == "ffmpeg" || tool.name == "ffprobe") {
+		if DesktopDirectAudio && (tool.name == "ffmpeg" || tool.name == "ffprobe") {
 			continue
 		}
 		if tool.path == "" {
@@ -314,7 +328,6 @@ func DetectTools() ToolPaths {
 	defer toolMu.Unlock()
 	if !toolsCached {
 		cachedTools = detectTools(findSystemTool, toolDir, managedToolDir)
-		cachedTools = selectAndroidTools(cachedTools, managedToolDir)
 		toolsCached = true
 	}
 	return cachedTools
@@ -329,6 +342,7 @@ func detectTools(system func(string, string) string, configured, managed string)
 			return path
 		}
 		if runtime.GOOS == "android" {
+			// Older installs may still have a zipapp in this directory, not an executable.
 			return ""
 		}
 		return managedToolPath(managed, name)
@@ -361,24 +375,43 @@ func toolInDir(dir, name string) string {
 		return ""
 	}
 	for _, path := range []string{filepath.Join(dir, name), filepath.Join(dir, name+".exe")} {
-		if fileExists(path) {
-			return path
+		if found := detectedToolPath(path); found != "" {
+			return found
 		}
 	}
 	return ""
 }
 
 func findSystemTool(name, env string) string {
-	if path := os.Getenv(env); path != "" && fileExists(path) {
+	if path := detectedToolPath(os.Getenv(env)); path != "" {
 		return path
 	}
 	if path, err := exec.LookPath(name); err == nil {
 		return path
 	}
 	for _, path := range toolCandidates(name) {
-		if fileExists(path) {
-			return path
+		if found := detectedToolPath(path); found != "" {
+			return found
 		}
+	}
+	return ""
+}
+
+func detectedToolPath(path string) string {
+	if path == "" {
+		return ""
+	}
+	if runtime.GOOS == "android" {
+		// Check execution permission on the exact file without launching it.
+		abs, err := filepath.Abs(path)
+		if err != nil {
+			return ""
+		}
+		if exe, err := exec.LookPath(abs); err == nil {
+			return exe
+		}
+	} else if fileExists(path) {
+		return path
 	}
 	return ""
 }
@@ -390,9 +423,6 @@ func youtubeCommand(ctx context.Context, bin, ffmpeg string, args ...string) *ex
 	t := DetectTools()
 	if t.Runtime != "" {
 		options = append(options, "--js-runtimes", t.RuntimeName+":"+t.Runtime)
-	}
-	if t.androidHome != "" && t.YtDlp == bin {
-		return androidPythonCommand(ctx, t.androidBin, t, append(options, args...)...)
 	}
 	cmd := exec.CommandContext(ctx, bin, append(options, args...)...)
 	cmd.Env = toolEnv(bin, ffmpeg)
