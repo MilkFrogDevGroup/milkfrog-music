@@ -103,7 +103,7 @@ func neededToolPackages(t ToolPaths, arch string) []toolPackage {
 	if t.YtDlp == "" {
 		result = append(result, toolPackage{"yt-dlp/yt-dlp", yt, []string{"yt-dlp.exe"}})
 	}
-	if t.FFmpeg == "" || t.FFprobe == "" {
+	if !DesktopDirectAudio && (t.FFmpeg == "" || t.FFprobe == "") {
 		result = append(result, toolPackage{"FFmpeg-Builds/FFmpeg-Builds", ff, []string{"ffmpeg.exe", "ffprobe.exe"}})
 	}
 	if t.Runtime == "" {

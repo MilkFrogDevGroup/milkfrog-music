@@ -183,7 +183,7 @@ func (a *app) settingsBody(c *ui.Context) {
 
 		toolControls := func() {
 			if runtime.GOOS != "android" {
-				row("音源工具目录", "系统未找到工具时，再从此目录查找 yt-dlp、FFmpeg、ffprobe 与 Deno / Node", func() {
+				row("音源工具目录", "系统未找到工具时，再从此目录查找 yt-dlp、Deno / Node 和可选的 FFmpeg", func() {
 					if ui.TextInput(c.Key("tool-dir"), &s.ToolDir).Placeholder("自动查找").Label("音源工具目录").Width(150).Changed() {
 						a.changed()
 					}

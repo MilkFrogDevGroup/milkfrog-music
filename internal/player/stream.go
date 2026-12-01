@@ -33,7 +33,7 @@ type download struct {
 	cond     sync.Cond
 	file     *os.File // where the song is, or nil: then data
 	data     []byte
-	localM4A bool  // only complete, file-backed AAC from Android's YouTube fallback
+	localM4A bool  // only complete, file-backed AAC from the YouTube fallback
 	n        int64 // the bytes in so far
 	size     int64 // expected, or 0 if unknown
 	done     bool

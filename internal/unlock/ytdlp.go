@@ -16,7 +16,6 @@ import (
 	"time"
 )
 
-// Android plays YouTube's AAC directly. Desktop still converts to MP3.
 const (
 	youtubeSource    = "youtube"
 	ytDlpSearchLimit = 8
@@ -28,6 +27,8 @@ type ytDlp struct {
 	bin      string
 	ffmpeg   string
 	direct   bool
+	android  bool
+	checkM4A func(string) error
 	dir      string
 	trace    func(string, ...any)
 	progress func(YouTubeStage)
@@ -43,7 +44,7 @@ func (y *bundledYouTube) search(ctx context.Context, q Query) ([]candidate, erro
 	if err != nil {
 		return nil, err
 	}
-	y.bin, y.direct = tools.YtDlp, true
+	y.bin, y.direct, y.android = tools.YtDlp, true, true
 	return y.ytDlp.search(ctx, q)
 }
 
@@ -123,27 +124,54 @@ func (y ytDlp) stream(ctx context.Context, c candidate, lossless bool) (_ *Strea
 		return nil, err
 	}
 	output := filepath.Join(dir, fmt.Sprintf("yt-%d-%d", time.Now().UnixNano(), ytSeq.Add(1)))
-	if y.direct {
-		st, err := y.download(ctx, c.id, output, true)
+	return y.fetchAudio(ctx, c.id, output, started, y.download)
+}
+
+// fetchAudio keeps Android's short extractor attempt local to Android. The
+// desktop takes the normal extraction path and converts only as a fallback.
+func (y ytDlp) fetchAudio(ctx context.Context, id, output string, started time.Time, download func(context.Context, string, string, string, bool) (*Stream, error)) (*Stream, error) {
+	if y.direct && y.android {
+		st, err := download(ctx, id, output, "m4a", true)
 		if err == nil || ctx.Err() != nil {
 			return st, err
 		}
 		y.log("stage=resolve-fallback elapsed_ms=%d error_type=%T", time.Since(started).Milliseconds(), err)
 		y.report(YouTubeResolving)
 	}
-	return y.download(ctx, c.id, output, false)
+	if y.direct {
+		st, err := download(ctx, id, output, "m4a", false)
+		if err == nil && !y.android && y.checkM4A != nil {
+			err = y.checkM4A(st.Path)
+			if err != nil {
+				os.Remove(st.Path)
+				st = nil
+			}
+		}
+		if ctx.Err() != nil {
+			if st != nil {
+				os.Remove(st.Path)
+			}
+			return nil, ctx.Err()
+		}
+		if err == nil || y.android || y.ffmpeg == "" {
+			return st, err
+		}
+		y.log("stage=mp3-fallback elapsed_ms=%d error_type=%T", time.Since(started).Milliseconds(), err)
+		y.report(YouTubeResolving)
+	}
+	return download(ctx, id, output, "mp3", false)
 }
 
-func (y ytDlp) download(ctx context.Context, id, output string, light bool) (*Stream, error) {
+func (y ytDlp) download(ctx context.Context, id, output, format string, light bool) (*Stream, error) {
 	started := time.Now()
-	format, level, bitrate := "mp3", "exhigh", 320000
-	if y.direct {
-		format, level, bitrate = "m4a", "higher", 0
+	level, bitrate := "exhigh", 320000
+	if format == "m4a" {
+		level, bitrate = "higher", 0
 	}
 	args := append(youtubeAudioArgs(format, light),
 		"--no-playlist", "--no-warnings", "--quiet",
 		"-o", output+".%(ext)s")
-	if t := DetectTools(); t.androidHome == "" && y.ffmpeg != "" && (t.FFprobe == "" || filepath.Dir(t.FFprobe) == filepath.Dir(y.ffmpeg)) {
+	if t := DetectTools(); format == "mp3" && t.androidHome == "" && y.ffmpeg != "" && (t.FFprobe == "" || filepath.Dir(t.FFprobe) == filepath.Dir(y.ffmpeg)) {
 		args = append([]string{"--ffmpeg-location", y.ffmpeg}, args...)
 	}
 	var resolveTimer *time.Timer
@@ -156,7 +184,7 @@ func (y ytDlp) download(ctx context.Context, id, output string, light bool) (*St
 		resolveTimer = time.AfterFunc(youtubeLightResolveLimit, cancel)
 		defer resolveTimer.Stop()
 	}
-	notice := light || y.direct && (y.progress != nil || y.trace != nil)
+	notice := light || format == "m4a" && (y.progress != nil || y.trace != nil)
 	if notice {
 		// Print only a fixed marker after the format is resolved and just
 		// before the downloader runs. --print alone can imply --simulate.
@@ -252,14 +280,17 @@ type ToolPaths struct {
 	androidHome, androidBin string
 }
 
+// DesktopDirectAudio reports whether the player has its Go AAC decoder.
+const DesktopDirectAudio = runtime.GOOS == "windows" || runtime.GOOS == "darwin" || runtime.GOOS == "linux"
+
 func (t ToolPaths) youtubeReady() bool {
-	return t.YtDlp != "" && (t.FFmpeg != "" || t.androidHome != "" && t.Runtime != "")
+	return t.YtDlp != "" && (t.FFmpeg != "" || (DesktopDirectAudio || t.androidHome != "") && t.Runtime != "")
 }
 
 func (t ToolPaths) Missing() []string {
 	var missing []string
 	for _, tool := range []struct{ name, path string }{{"yt-dlp", t.YtDlp}, {"ffmpeg", t.FFmpeg}, {"ffprobe", t.FFprobe}, {"JavaScript 运行时", t.Runtime}} {
-		if runtime.GOOS == "android" && (tool.name == "ffmpeg" || tool.name == "ffprobe") {
+		if (runtime.GOOS == "android" || DesktopDirectAudio) && (tool.name == "ffmpeg" || tool.name == "ffprobe") {
 			continue
 		}
 		if tool.path == "" {

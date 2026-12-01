@@ -32,6 +32,9 @@ func (p *Player) resolveSource(ctx context.Context, t netease.Track, level strin
 
 func (lookup sourceLookup) resolve(ctx context.Context, p *Player, t netease.Track, level string, enabled, youtube bool, op uint64, report func(string)) (*netease.Stream, error) {
 	opts := unlock.Options{Dir: p.Cache.Dir(), YouTube: youtube || p.YouTubeOnly}
+	if unlock.DesktopDirectAudio {
+		opts.CheckM4A = checkDesktopM4A
+	}
 	if report != nil {
 		opts.YouTubeProgress = func(stage unlock.YouTubeStage) {
 			switch stage {

@@ -36,9 +36,19 @@ in
 
       # Updated with `nix build` after a dependency change; every platform
       # asks for the same module set, so one hash covers them all.
-      vendorHash = "sha256-ZIvmSQtjnKrZGRfBsZyVlYFluzM/j04uK1fTZQI3Lec=";
+      vendorHash = "sha256-Q2B/qj/cvg5TcQgd/DhprN58nStJZV4kXCYuE42i8PA=";
 
       env.CGO_ENABLED = "0";
+
+      postInstall = ''
+        mkdir -p $out/share/licenses/${pname}
+        install -m644 ${source}/resources/{Desktop-Audio-Notices.md,go-aac-*.txt,go-m4a-MIT.txt,simd-MIT.txt} \
+          $out/share/licenses/${pname}/
+      '' + lib.optionalString stdenv.hostPlatform.isLinux ''
+        test -x $out/bin/${pname}
+        install -Dm644 ${source}/resources/milkfrog.png \
+          $out/share/icons/hicolor/1024x1024/apps/${pname}.png
+      '';
 
       # Only the app's main package, not icon/, scripts/sherpa/ and the like.
       subPackages = ["."];
@@ -100,13 +110,6 @@ in
           terminal = false;
         })
       ];
-
-      postInstall = ''
-        # The Go module names the binary after itself, which is the app slug.
-        test -x $out/bin/${pname}
-        install -Dm644 ${source}/resources/milkfrog.png \
-          $out/share/icons/hicolor/1024x1024/apps/${pname}.png
-      '';
 
       preFixup = ''
         gappsWrapperArgs+=(

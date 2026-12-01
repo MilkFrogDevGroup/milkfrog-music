@@ -125,8 +125,13 @@ func (a *app) sourceToolsView(c *ui.Context, p palette) {
 			ui.Text(c, "先检测系统，再检测配置目录与 MilkFrog Music 私有目录；仅安装缺失项，不修改系统 PATH。").FontSize(12).TextColor(p.muted).LineHeight(1.4)
 		}
 		for _, tool := range []struct{ name, path string }{{"yt-dlp", s.paths.YtDlp}, {"FFmpeg", s.paths.FFmpeg}, {"ffprobe", s.paths.FFprobe}, {"JavaScript", s.paths.Runtime}} {
-			if runtime.GOOS == "android" && (tool.name == "FFmpeg" || tool.name == "ffprobe") {
-				continue
+			if tool.name == "FFmpeg" || tool.name == "ffprobe" {
+				if runtime.GOOS == "android" || unlock.DesktopDirectAudio && tool.path == "" {
+					continue
+				}
+				if unlock.DesktopDirectAudio {
+					tool.name += "（可选回退）"
+				}
 			}
 			path := tool.path
 			if path == "" {

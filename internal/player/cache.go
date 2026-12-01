@@ -24,7 +24,7 @@ type cacheMetadata struct {
 
 // Cache keeps the songs played on disk, so that they play again at once,
 // and without the network: each as <id>-<level>.mp3 or .flac, with what
-// its stream was beside it in <id>-<level>.json. Android's direct YouTube
+// its stream was beside it in <id>-<level>.json. Direct YouTube
 // audio keeps a separate <id>-youtube.m4a entry. Once they take more than
 // the limit, those played longest ago go first.
 type Cache struct {
@@ -95,7 +95,7 @@ func (c *Cache) lookupAudio(id int64, level string, fallback bool) (*download, *
 		}
 		st := &meta.Stream
 		path := filepath.Join(c.dir, key+"."+st.Type)
-		f, err := os.Open(path)
+		f, err := openCachedAudio(path, st.Type)
 		if err != nil {
 			continue
 		}
@@ -149,7 +149,7 @@ func (c *Cache) openLocal(id int64, st *netease.Stream, path string) (*download,
 			return opened(f, size), nil
 		}
 	}
-	f, err := os.Open(path)
+	f, err := openCachedAudio(path, st.Type)
 	if err != nil {
 		return nil, err
 	}
@@ -158,8 +158,15 @@ func (c *Cache) openLocal(id int64, st *netease.Stream, path string) (*download,
 	return d, nil
 }
 
+func openCachedAudio(path, format string) (*os.File, error) {
+	if format == "m4a" && supportsM4A {
+		return openM4AFile(path)
+	}
+	return os.Open(path)
+}
+
 // Keep a direct download only once its track has been opened successfully.
-// Android supports renaming the file while its decoder holds the descriptor.
+// The AAC file handle allows renaming while its decoders are reading.
 func (c *Cache) keepM4A(id int64, st *netease.Stream, d *download) {
 	if c == nil || !d.localM4A {
 		return

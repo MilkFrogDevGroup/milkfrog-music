@@ -64,6 +64,9 @@ type Options struct {
 	// Trace receives only structured diagnostics, never URLs or raw tool errors.
 	Trace           func(string, ...any)
 	YouTubeProgress func(YouTubeStage)
+	// CheckM4A lets the desktop player reject an unsupported download before
+	// selecting it, so an installed FFmpeg can still provide the old fallback.
+	CheckM4A func(path string) error
 }
 
 const (
@@ -120,7 +123,9 @@ func FindContext(ctx context.Context, q Query, level string, opts Options) (*Str
 	}
 	if opts.Source != SourceKuwo && opts.YouTube {
 		tools := DetectTools()
-		y := ytDlp{bin: tools.YtDlp, ffmpeg: tools.FFmpeg, direct: tools.androidHome != "", dir: opts.Dir, trace: opts.Trace, progress: opts.YouTubeProgress}
+		y := ytDlp{bin: tools.YtDlp, ffmpeg: tools.FFmpeg, android: tools.androidHome != "",
+			direct: DesktopDirectAudio || tools.androidHome != "", checkM4A: opts.CheckM4A,
+			dir: opts.Dir, trace: opts.Trace, progress: opts.YouTubeProgress}
 		if tools.youtubeReady() {
 			sources = append(sources, y)
 		} else if _, _, bundled := bundledAndroidTools(); bundled {

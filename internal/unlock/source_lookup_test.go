@@ -70,6 +70,7 @@ func TestSourceNamesAvailability(t *testing.T) {
 	}{
 		{tools: ToolPaths{}},
 		{tools: ToolPaths{YtDlp: "yt"}},
+		{ToolPaths{YtDlp: "yt", Runtime: "node"}, DesktopDirectAudio},
 		{tools: ToolPaths{FFmpeg: "ff"}},
 		{ToolPaths{YtDlp: "yt", FFmpeg: "ff"}, true},
 		{tools: ToolPaths{YtDlp: "yt", androidHome: "home"}},

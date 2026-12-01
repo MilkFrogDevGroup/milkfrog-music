@@ -139,7 +139,7 @@ dd if=/dev/zero of="$path" bs=1024 count=128 2>/dev/null
 			t.Setenv("TEST_YTDLP_RESULT", scenario)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			y := ytDlp{bin: bin, direct: true, dir: t.TempDir()}
+			y := ytDlp{bin: bin, direct: true, android: true, dir: t.TempDir()}
 			if scenario == "cancel" {
 				y.progress = func(stage YouTubeStage) {
 					if stage == YouTubeDownloading {
@@ -163,5 +163,90 @@ dd if=/dev/zero of="$path" bs=1024 count=128 2>/dev/null
 				t.Fatalf("resolvers ran %q, want %q (read error: %v)", got, want, err)
 			}
 		})
+	}
+}
+
+// The desktop tries native AAC first, retries with installed FFmpeg only when
+// the native download fails validation, and never falls back after cancellation.
+func TestDesktopYouTubeFormatFallback(t *testing.T) {
+	for _, tt := range []struct {
+		name                   string
+		ffmpeg, reject, cancel bool
+		want                   string
+	}{
+		{name: "direct-without-ffmpeg", want: "m4a"},
+		{name: "direct-even-with-ffmpeg", ffmpeg: true, want: "m4a"},
+		{name: "convert-when-rejected", ffmpeg: true, reject: true, want: "mp3"},
+		{name: "no-converter", reject: true},
+		{name: "cancel-before-conversion", ffmpeg: true, reject: true, cancel: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			root := filepath.Join(t.TempDir(), "audio")
+			bad := errors.New("unsupported AAC")
+			var calls []string
+			y := ytDlp{direct: true, checkM4A: func(path string) error {
+				if path != root+".m4a" {
+					t.Fatalf("checked wrong file %q", path)
+				}
+				if tt.cancel {
+					cancel()
+				}
+				if tt.reject {
+					return bad
+				}
+				return nil
+			}}
+			if tt.ffmpeg {
+				y.ffmpeg = "installed-ffmpeg"
+			}
+			got, err := y.fetchAudio(ctx, "video", root, time.Now(), func(_ context.Context, id, output, format string, light bool) (*Stream, error) {
+				if light || id != "video" || output != root {
+					t.Fatal("desktop used an unexpected extraction path")
+				}
+				calls = append(calls, format)
+				path := output + "." + format
+				if err := os.WriteFile(path, []byte(format), 0600); err != nil {
+					t.Fatal(err)
+				}
+				return &Stream{Type: format, Path: path}, nil
+			})
+			switch {
+			case tt.cancel:
+				if got != nil || !errors.Is(err, context.Canceled) {
+					t.Fatalf("got %+v, %v", got, err)
+				}
+			case tt.want == "":
+				if got != nil || !errors.Is(err, bad) {
+					t.Fatalf("got %+v, %v", got, err)
+				}
+			default:
+				if got == nil || err != nil || got.Type != tt.want {
+					t.Fatalf("got %+v, %v; want %s", got, err, tt.want)
+				}
+			}
+			want := "m4a"
+			if tt.want == "mp3" {
+				want = "m4a,mp3"
+			}
+			if strings.Join(calls, ",") != want {
+				t.Fatalf("format attempts %v, want %s", calls, want)
+			}
+			if _, err := os.Stat(root + ".m4a"); tt.reject && !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("rejected file left behind: %v", err)
+			}
+		})
+	}
+}
+
+// An existing extractor and runtime must not trigger a desktop FFmpeg download.
+func TestDesktopYouTubeToolsWithoutFFmpeg(t *testing.T) {
+	if !DesktopDirectAudio {
+		t.Skip("desktop AAC decoder is not built for this platform")
+	}
+	tools := ToolPaths{YtDlp: "yt-dlp", Runtime: "deno"}
+	if !tools.youtubeReady() || len(tools.Missing()) != 0 || len(neededToolPackages(tools, "amd64")) != 0 {
+		t.Fatalf("desktop tool setup still requires a converter: %v", tools.Missing())
 	}
 }

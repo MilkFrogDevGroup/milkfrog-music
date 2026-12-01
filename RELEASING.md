@@ -34,7 +34,7 @@
    gh run watch "$(gh run list --workflow release.yml -L1 --json databaseId -q '.[0].databaseId')" --exit-status
    ```
 
-   If a job fails, don't publish; fix it first. Verify that the Android APK and AAB ship the built-in YouTube runtime, without FFmpeg. Before publishing Android builds with this runtime, make the corresponding source and third-party notices available with the release (see [Android source tools](docs/android-source-tools.md)).
+   If a job fails, don't publish; fix it first. Verify that the Android APK and AAB ship the built-in YouTube runtime, without FFmpeg. Before publishing Android builds with this runtime, make the corresponding source and third-party notices available with the release (see [Android source tools](docs/android-source-tools.md)). For desktop distributions, ship the AAC decoder notices and provide the exact corresponding sources and build instructions (see [desktop audio notices](resources/Desktop-Audio-Notices.md)).
 
 5. Publish the draft and mark it latest:
 

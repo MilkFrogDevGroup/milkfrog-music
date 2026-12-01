@@ -84,6 +84,7 @@ trap 'rm -rf "$work"' EXIT
 
 cp "$stage/$slug" "$stage/$slug.desktop" \
   "$stage/$slug.png" "$root/LICENSE" "$work/"
+cp "$root/resources/"{Desktop-Audio-Notices.md,go-aac-*.txt,go-m4a-MIT.txt,simd-MIT.txt} "$work/"
 sed -e "s|@slug@|$slug|g" -e "s|@pkgver@|$pkgver|g" -e "s|@arch@|$arch|g" \
   "$root/scripts/arch/PKGBUILD" >"$work/PKGBUILD"
 
