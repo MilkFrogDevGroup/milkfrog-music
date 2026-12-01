@@ -70,9 +70,11 @@ func (a *app) themeChanged() {
 	}
 }
 
-// youtubeHint says whether yt-dlp and ffmpeg are ready for the YouTube
-// source, and where they are.
+// youtubeHint summarizes the availability of the YouTube source.
 func youtubeHint() string {
+	if runtime.GOOS == "android" {
+		return "直接获取 YouTube M4A 音轨，在应用内解码播放"
+	}
 	t := detectSourceTools()
 	if len(t.Missing()) > 0 {
 		return "酷我找不到时用 YouTube 补源；请在下方检测或安装缺失工具"
@@ -173,16 +175,20 @@ func (a *app) settingsBody(c *ui.Context) {
 						ui.Text(c, desc).FontSize(12).TextColor(p.muted).LineHeight(1.4)
 					}
 				})
-				control()
+				if control != nil {
+					control()
+				}
 			})
 		}
 
 		toolControls := func() {
-			row("音源工具目录", "系统未找到工具时，再从此目录查找 yt-dlp、FFmpeg、ffprobe 与 Deno / Node", func() {
-				if ui.TextInput(c.Key("tool-dir"), &s.ToolDir).Placeholder("自动查找").Label("音源工具目录").Width(150).Changed() {
-					a.changed()
-				}
-			})
+			if runtime.GOOS != "android" {
+				row("音源工具目录", "系统未找到工具时，再从此目录查找 yt-dlp、FFmpeg、ffprobe 与 Deno / Node", func() {
+					if ui.TextInput(c.Key("tool-dir"), &s.ToolDir).Placeholder("自动查找").Label("音源工具目录").Width(150).Changed() {
+						a.changed()
+					}
+				})
+			}
 			a.sourceToolsView(c, p)
 		}
 		if mobile && a.route.id == milkToolsSettings {
@@ -310,6 +316,10 @@ func (a *app) settingsBody(c *ui.Context) {
 		}
 
 		sourceRows := func() {
+			if a.pl.YouTubeOnly {
+				row("YouTube 验收模式", "所有歌曲均可点播，仅搜索 YouTube 音源，不使用网易云或酷我音源。", nil)
+				return
+			}
 			row("解锁灰色歌曲", "VIP 或付费专辑的歌曲，从酷我音乐寻找同一首歌播放：多为 320k，无损音质下优先 FLAC；找不到时跳过", func() {
 				if ui.Switch(c.Key("unlock"), &s.Unlock).Label("解锁灰色歌曲").Changed() {
 					a.pl.PlaybackSettingsChanged()
@@ -331,7 +341,11 @@ func (a *app) settingsBody(c *ui.Context) {
 				ui.ButtonBase(c.Key("source-tools-link")).Label("补源工具").FillWidth().MinHeight(74).Padding(10, 16).Gap(8).AlignItems(ui.Center).OnClick(func() { a.open(route{page: pageSettings, id: milkToolsSettings}) }).Children(func() {
 					ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
 						ui.Text(c, "补源工具").FontSize(14).FontWeight(650)
-						ui.Text(c, "yt-dlp / FFmpeg / JavaScript").FontSize(11).TextColor(p.muted)
+						tools := "yt-dlp / FFmpeg / JavaScript"
+						if runtime.GOOS == "android" {
+							tools = "yt-dlp / JavaScript"
+						}
+						ui.Text(c, tools).FontSize(11).TextColor(p.muted)
 					})
 					ui.Icon(c, iconForward).Size(18, 18).TextColor(p.muted)
 				})

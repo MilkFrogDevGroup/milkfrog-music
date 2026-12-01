@@ -15,6 +15,56 @@ import (
 	"milkfrog-music/internal/unlock"
 )
 
+// A completed YouTube miss used to rerun the same queries; only this playback attempt should skip them.
+func TestSourceRotationSkipsOnlyCompletedYouTubeMiss(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		miss error
+		want []string
+	}{
+		{"completed", unlock.ErrYouTubeNoMatch, []string{"netease", "kuwo", "youtube", "netease", "kuwo", "netease", "kuwo"}},
+		{"timeout", context.DeadlineExceeded, []string{"netease", "kuwo", "youtube", "netease", "kuwo", "youtube"}},
+		{"download-miss", unlock.ErrNotFound, []string{"netease", "kuwo", "youtube", "netease", "kuwo", "youtube"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls []string
+			attempts := 0
+			lookup := sourceLookup{
+				names: func(unlock.Options) []string { return []string{unlock.SourceKuwo, unlock.SourceYouTube} },
+				url: func(context.Context, int64, string) (*netease.Stream, error) {
+					calls = append(calls, "netease")
+					return nil, netease.ErrUnavailable
+				},
+				fallback: func(_ context.Context, _ unlock.Query, _ string, opts unlock.Options) (*unlock.Stream, error) {
+					calls = append(calls, opts.Source)
+					if opts.Source == unlock.SourceKuwo {
+						return nil, unlock.ErrNotFound
+					}
+					attempts++
+					if attempts == 1 {
+						return nil, tc.miss
+					}
+					return &unlock.Stream{URL: "youtube-audio"}, nil
+				},
+			}
+			p, ctx := &Player{}, context.Background()
+			info, err := lookup.resolve(ctx, p, netease.Track{ID: 1}, "higher", true, true, 0, nil)
+			if !reflect.DeepEqual(calls, tc.want) {
+				t.Fatalf("provider calls=%v, want %v", calls, tc.want)
+			}
+			if tc.miss == unlock.ErrYouTubeNoMatch {
+				if info != nil || !errors.Is(err, unlock.ErrNotFound) {
+					t.Fatalf("first play returned %+v, %v", info, err)
+				}
+				info, err = lookup.resolve(ctx, p, netease.Track{ID: 1}, "higher", true, true, 0, nil)
+			}
+			if err != nil || info == nil || info.URL != "youtube-audio" {
+				t.Fatalf("YouTube did not recover: %+v, %v", info, err)
+			}
+		})
+	}
+}
+
 func stubSourceOrder(t *testing.T) {
 	t.Helper()
 	oldURL, oldFind, oldNames := songURL, findStream, sourceNames
@@ -24,6 +74,33 @@ func stubSourceOrder(t *testing.T) {
 			return []string{unlock.SourceKuwo, unlock.SourceYouTube}
 		}
 		return []string{unlock.SourceKuwo}
+	}
+}
+
+// The acceptance build searches only YouTube, even if both source preferences are off.
+func TestYouTubeOnlySource(t *testing.T) {
+	for _, wantErr := range []error{nil, unlock.ErrNotFound} {
+		p := &Player{YouTubeOnly: true}
+		lookup := sourceLookup{
+			url: func(context.Context, int64, string) (*netease.Stream, error) {
+				t.Fatal("requested a NetEase stream in the YouTube-only build")
+				return nil, nil
+			},
+			fallback: func(_ context.Context, _ unlock.Query, _ string, opts unlock.Options) (*unlock.Stream, error) {
+				if opts.Source != unlock.SourceYouTube || !opts.YouTube {
+					t.Fatalf("requested source %q with YouTube enabled: %t", opts.Source, opts.YouTube)
+				}
+				if wantErr != nil {
+					return nil, wantErr
+				}
+				return &unlock.Stream{Path: "audio.m4a", Type: "m4a"}, nil
+			},
+		}
+		track := netease.Track{ID: 1, Name: "Song", Privilege: &netease.Privilege{St: -200}}
+		info, err := lookup.resolve(context.Background(), p, track, "exhigh", false, false, 1, nil)
+		if !errors.Is(err, wantErr) || wantErr == nil && (info == nil || info.Path != "audio.m4a") {
+			t.Fatalf("resolved stream %v with %v; want error %v", info, err, wantErr)
+		}
 	}
 }
 

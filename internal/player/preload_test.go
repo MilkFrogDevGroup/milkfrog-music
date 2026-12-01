@@ -288,7 +288,7 @@ func TestRemovedSlotKeepsActiveLease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := newPreparedSource(nil, 5000, false, nil, func(context.Context) (*netease.Stream, stream, error) {
+	src := newPreparedSource(nil, 5000, false, nil, func(context.Context, func(string)) (*netease.Stream, stream, error) {
 		s, err := openStream(downloaded(data), 5000)
 		return &netease.Stream{}, s, err
 	})
@@ -490,5 +490,22 @@ func TestRadioRefillPreservesManualCalibration(t *testing.T) {
 				t.Fatalf("radio selection: %v gain=%v", p.track, p.gain)
 			}
 		})
+	}
+}
+
+// Enabling YouTube on Android prepares the next song even without normalization or mixing.
+func TestAndroidYouTubePreparesWithoutAudioEffects(t *testing.T) {
+	p, _, requests := preloadFixture(t)
+	p.Normalize = nil
+	p.Unlock = func() bool { return true }
+	p.YouTube = func() bool { return true }
+	p.refreshPreparation(true)
+	if p.prepared == nil || p.prepared.key.id != 2 {
+		t.Fatal("next song was not prepared")
+	}
+	src := p.prepared.source
+	<-src.ready
+	if src.err != nil || requests.Load() != 1 {
+		t.Fatalf("preparation got %v, audio fetches=%d", src.err, requests.Load())
 	}
 }

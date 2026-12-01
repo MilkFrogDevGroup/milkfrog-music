@@ -16,16 +16,16 @@ import (
 
 func fakeSourceTools(t *testing.T, paths func() unlock.ToolPaths) string {
 	t.Helper()
-	oldDetect, oldInstall, oldDir, oldSupported := detectSourceTools, installSourceTools, sourceToolsDir, onlineSourceToolsSupported
+	oldDetect, oldInstall, oldDir, oldSupported := detectSourceTools, installSourceTools, sourceToolsDir, managedSourceToolsSupported
 	t.Cleanup(func() {
-		detectSourceTools, installSourceTools, sourceToolsDir, onlineSourceToolsSupported = oldDetect, oldInstall, oldDir, oldSupported
+		detectSourceTools, installSourceTools, sourceToolsDir, managedSourceToolsSupported = oldDetect, oldInstall, oldDir, oldSupported
 		unlock.SetToolDir("")
 		unlock.SetManagedToolDir("")
 	})
 	dir := filepath.Join(t.TempDir(), "tools")
 	detectSourceTools = paths
 	sourceToolsDir = func() (string, error) { return dir, nil }
-	onlineSourceToolsSupported = func() bool { return true }
+	managedSourceToolsSupported = func() bool { return true }
 	return dir
 }
 

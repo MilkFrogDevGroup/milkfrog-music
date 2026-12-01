@@ -106,7 +106,7 @@ func (a *app) milkMiniPlayer(c *ui.Context, right, bottom, left float32) {
 			if tr != nil {
 				cover, title, sub = tr.Album.PicURL, tr.Name, tr.ArtistNames()
 				if pl.Loading() {
-					sub = "正在缓冲…"
+					sub = pl.LoadingStatus()
 				} else if pl.Err() != "" {
 					sub = pl.Err()
 				}

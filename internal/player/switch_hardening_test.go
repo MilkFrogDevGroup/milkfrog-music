@@ -190,7 +190,9 @@ func TestManualSelectionReopensFailedPreload(t *testing.T) {
 	wait := stubFetch(t)
 	defer wait()
 	key := p.preparationKey(p.queue[1])
-	failed := newPreparedSource(nil, 5000, false, nil, func(context.Context) (*netease.Stream, stream, error) { return nil, nil, errors.New("preload failed") })
+	failed := newPreparedSource(nil, 5000, false, nil, func(context.Context, func(string)) (*netease.Stream, stream, error) {
+		return nil, nil, errors.New("preload failed")
+	})
 	<-failed.ready
 	p.prepared = &nextPreparation{key, failed}
 	p.Next()
@@ -368,7 +370,7 @@ func TestFailedBackgroundSourceDoesNotStorm(t *testing.T) {
 		t.Fatal("missing slot")
 	}
 	p.dropPreparation()
-	failed := newPreparedSource(nil, 5000, false, nil, func(context.Context) (*netease.Stream, stream, error) {
+	failed := newPreparedSource(nil, 5000, false, nil, func(context.Context, func(string)) (*netease.Stream, stream, error) {
 		return nil, nil, &netease.SongURLStatusError{Code: -460}
 	})
 	<-failed.ready

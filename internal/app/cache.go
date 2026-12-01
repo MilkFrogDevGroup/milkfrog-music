@@ -13,12 +13,16 @@ import (
 
 // newSongCache returns the cache of songs played, in the app's cache
 // directory, or nil without one.
-func newSongCache(mb int) *player.Cache {
+func newSongCache(mb int, youtubeOnly bool) *player.Cache {
 	dir, err := mygo.App.Path(mygo.PathCache)
 	if err != nil {
 		return nil
 	}
-	return player.NewCache(filepath.Join(dir, "songs"), int64(mb)<<20)
+	folder := "songs"
+	if youtubeOnly {
+		folder = "songs-youtube-prefetch-accept"
+	}
+	return player.NewCache(filepath.Join(dir, folder), int64(mb)<<20)
 }
 
 // newAnalysisStore returns where what was heard of each song is kept,

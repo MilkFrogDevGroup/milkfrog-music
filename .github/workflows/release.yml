@@ -115,20 +115,14 @@ jobs:
           MYGO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.MYGO_ANDROID_KEYSTORE_PASSWORD }}
           MYGO_ANDROID_KEY_PASSWORD: ${{ secrets.MYGO_ANDROID_KEY_PASSWORD }}
         run: scripts/android.sh build -platform "${{ matrix.platform }}"
-      - name: Build and verify optional Android source tools
-        if: matrix.apk != '' || matrix.name == 'Android bundle'
-        env:
-          MYGO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.MYGO_ANDROID_KEYSTORE_PASSWORD }}
-          MYGO_ANDROID_KEY_PASSWORD: ${{ secrets.MYGO_ANDROID_KEY_PASSWORD }}
-          ABI: ${{ matrix.apk || 'x86_64' }}
-        run: |
-          set -euo pipefail
-          mkdir -p build/android-tools
-          python3 scripts/android-source-tools.py "$ABI" "build/android-tools/milkfrog-source-tools-$ABI.apk" \
-            --keystore "$(jq -r .android.keystore mygo.json)" --alias "$(jq -r .android.keyAlias mygo.json)"
-      - name: Verify Android app stays lightweight
+      - name: Verify Android app and built-in YouTube runtime
         if: startsWith(matrix.platform, 'android')
-        run: python3 scripts/check-android-app.py build/android/*
+        env:
+          APK: ${{ matrix.apk }}
+        run: |
+          args=()
+          if [ -n "$APK" ]; then args+=(--abi "$APK"); fi
+          python3 scripts/check-android-app.py "${args[@]}" build/android/*
       - name: Upload the app to the release
         if: startsWith(matrix.platform, 'android')
         env:
@@ -144,7 +138,7 @@ jobs:
               echo "wanted a bundle, found ${bundle[*]:-none}" >&2
               exit 1
             }
-            gh release upload --clobber "$GITHUB_REF_NAME" "${bundle[@]}" build/android-tools/milkfrog-source-tools-x86_64.apk
+            gh release upload --clobber "$GITHUB_REF_NAME" "${bundle[@]}"
             exit 0
           fi
           app=(build/android/*.apk)
@@ -155,7 +149,7 @@ jobs:
           slug=$(jq -r .slug mygo.json)
           named="$slug-$version-$APK.apk"
           cp "${app[0]}" "$named"
-          gh release upload --clobber "$GITHUB_REF_NAME" "$named" "build/android-tools/milkfrog-source-tools-$APK.apk"
+          gh release upload --clobber "$GITHUB_REF_NAME" "$named"
       # The Linux build already has both architectures' binaries,
       # desktop files and icons. An Arch container adds pacman packages
       # beside the Debian ones that `mygo build` made.

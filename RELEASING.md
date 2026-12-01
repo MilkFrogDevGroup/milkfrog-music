@@ -34,7 +34,7 @@
    gh run watch "$(gh run list --workflow release.yml -L1 --json databaseId -q '.[0].databaseId')" --exit-status
    ```
 
-   If a job fails, don't publish; fix it first. Verify that the Android main APK and AAB do not ship optional source tools. Before publishing any optional tools APKs, make their corresponding source and third-party notices available with the release (see [Android source tools](docs/android-source-tools.md)).
+   If a job fails, don't publish; fix it first. Verify that the Android APK and AAB ship the built-in YouTube runtime, without FFmpeg. Before publishing Android builds with this runtime, make the corresponding source and third-party notices available with the release (see [Android source tools](docs/android-source-tools.md)).
 
 5. Publish the draft and mark it latest:
 

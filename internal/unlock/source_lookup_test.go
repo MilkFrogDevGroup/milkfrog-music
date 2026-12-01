@@ -64,13 +64,23 @@ func TestSourceNamesAvailability(t *testing.T) {
 	oldTools, oldCached := cachedTools, toolsCached
 	toolMu.Unlock()
 	defer func() { toolMu.Lock(); cachedTools, toolsCached = oldTools, oldCached; toolMu.Unlock() }()
-	for _, tools := range []ToolPaths{{}, {YtDlp: "yt"}, {FFmpeg: "ff"}, {YtDlp: "yt", FFmpeg: "ff"}} {
+	for _, tc := range []struct {
+		tools ToolPaths
+		ready bool
+	}{
+		{tools: ToolPaths{}},
+		{tools: ToolPaths{YtDlp: "yt"}},
+		{tools: ToolPaths{FFmpeg: "ff"}},
+		{ToolPaths{YtDlp: "yt", FFmpeg: "ff"}, true},
+		{tools: ToolPaths{YtDlp: "yt", androidHome: "home"}},
+		{androidToolPaths("bin", "home/yt-dlp"), true},
+	} {
 		for _, enabled := range []bool{false, true} {
 			toolMu.Lock()
-			cachedTools, toolsCached = tools, true
+			cachedTools, toolsCached = tc.tools, true
 			toolMu.Unlock()
 			want := []string{SourceKuwo}
-			if enabled && tools.YtDlp != "" && tools.FFmpeg != "" {
+			if enabled && tc.ready {
 				want = []string{SourceKuwo, SourceYouTube}
 			}
 			if got := SourceNames(Options{YouTube: enabled}); !reflect.DeepEqual(got, want) {

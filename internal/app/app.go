@@ -45,6 +45,9 @@ type route struct {
 	kind  netease.SearchType
 }
 
+// androidSourceMode is set at link time for the YouTube-only acceptance APK.
+var androidSourceMode string
+
 // app is the state both windows show. Everything in it is read and changed
 // on the main thread: by the views, and by goroutines through post.
 type app struct {
@@ -181,10 +184,10 @@ type app struct {
 	mediaDue     bool   // one Windows media timeline update is due
 }
 
-// canPlay reports whether the listener may play t: as NetEase lets them,
-// or else as another platform has it, when unlocking is on.
+// canPlay reports whether a track can be requested, not whether a source exists.
+// NetEase's availability does not apply to the YouTube-only build.
 func (a *app) canPlay(t *netease.Track) bool {
-	return t.Playable() || (a.settings.Unlock && t.Unlockable())
+	return a.pl.YouTubeOnly || t.Playable() || (a.settings.Unlock && t.Unlockable())
 }
 
 // post runs fn on the main thread and redraws both windows. Without a
@@ -264,14 +267,15 @@ func Run() error {
 		// made, and the view asks the player what plays.
 		a.art = newArtCache(a.post)
 		a.pl = player.New(a.post)
+		a.pl.YouTubeOnly = runtime.GOOS == "android" && androidSourceMode == "youtube-only"
 		a.configureAndroidMedia()
 		a.configureLyricSources()
 		a.pl.Quality = func() string { return a.settings.Quality }
 		a.pl.Normalize = func() bool { return a.settings.Normalize }
 		a.pl.AutoMix = func() bool { return a.settings.AutoMix }
-		a.pl.Unlock = func() bool { return a.settings.Unlock }
-		a.pl.YouTube = func() bool { return a.settings.YouTube }
-		a.pl.Cache = newSongCache(a.settings.CacheMB)
+		a.pl.Unlock = func() bool { return a.pl.YouTubeOnly || a.settings.Unlock }
+		a.pl.YouTube = func() bool { return a.pl.YouTubeOnly || a.settings.YouTube }
+		a.pl.Cache = newSongCache(a.settings.CacheMB, a.pl.YouTubeOnly)
 		a.pl.Analyses = newAnalysisStore()
 		a.pl.Loudness = newLoudnessStore()
 		a.pl.Changed = func() {

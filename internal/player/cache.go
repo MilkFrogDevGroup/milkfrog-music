@@ -24,7 +24,8 @@ type cacheMetadata struct {
 
 // Cache keeps the songs played on disk, so that they play again at once,
 // and without the network: each as <id>-<level>.mp3 or .flac, with what
-// its stream was beside it in <id>-<level>.json. Once they take more than
+// its stream was beside it in <id>-<level>.json. Android's direct YouTube
+// audio keeps a separate <id>-youtube.m4a entry. Once they take more than
 // the limit, those played longest ago go first.
 type Cache struct {
 	dir string
@@ -59,24 +60,37 @@ func (c *Cache) Dir() string {
 // keepable reports whether a song of level and type ext may be kept: they
 // name its file, so only those known, which keep it in the cache's folder.
 func keepable(level, ext string) bool {
-	return slices.Contains(netease.Levels, level) && (ext == "mp3" || ext == "flac")
+	return slices.Contains(netease.Levels, level) && (ext == "mp3" || ext == "flac" || ext == "m4a" && supportsM4A)
 }
 
-// lookup returns a song kept at level or a better one, open to read, with
-// its stream.
+// lookup returns a cached song at level or better, or a direct YouTube fallback.
 func (c *Cache) lookup(id int64, level string) (*download, *netease.Stream, bool) {
+	return c.lookupAudio(id, level, true)
+}
+
+func (c *Cache) lookupAudio(id int64, level string, fallback bool) (*download, *netease.Stream, bool) {
 	if c == nil {
 		return nil, nil, false
 	}
 	at := max(slices.Index(netease.Levels, level), 0)
+	keys := make([]string, 0, len(netease.Levels)-at+1)
 	for _, lv := range netease.Levels[at:] {
-		key := cacheKey(id, lv)
+		keys = append(keys, cacheKey(id, lv))
+	}
+	if supportsM4A && fallback {
+		// Keep AAC separate so it doesn't replace a normal source at the same level.
+		keys = append(keys, cacheKey(id, "youtube"))
+	}
+	for _, key := range keys {
 		data, err := os.ReadFile(filepath.Join(c.dir, key+".json"))
 		if err != nil {
 			continue
 		}
 		var meta cacheMetadata
-		if json.Unmarshal(data, &meta) != nil || meta.Version != cacheVersion || !keepable(lv, meta.Type) {
+		if json.Unmarshal(data, &meta) != nil || meta.Version != cacheVersion || !keepable(meta.Level, meta.Type) {
+			continue
+		}
+		if key != audioCacheKey(id, &meta.Stream) {
 			continue
 		}
 		st := &meta.Stream
@@ -92,9 +106,18 @@ func (c *Cache) lookup(id int64, level string) (*download, *netease.Stream, bool
 		// Played now: the last to go.
 		now := time.Now()
 		os.Chtimes(path, now, now)
-		return opened(f, st.Size), st, true
+		d := opened(f, st.Size)
+		d.localM4A = st.Type == "m4a"
+		return d, st, true
 	}
 	return nil, nil, false
+}
+
+func audioCacheKey(id int64, st *netease.Stream) string {
+	if st.Type == "m4a" {
+		return cacheKey(id, "youtube")
+	}
+	return cacheKey(id, st.Level)
 }
 
 // download fetches the song of the stream st into a file, to keep once it
@@ -117,7 +140,7 @@ func (c *Cache) openLocal(id int64, st *netease.Stream, path string) (*download,
 		size = info.Size()
 		st.Size = size
 	}
-	if c != nil {
+	if c != nil && st.Type != "m4a" {
 		if kept, ok := c.keep(id, st, path, size); ok {
 			f, err := os.Open(kept)
 			if err != nil {
@@ -130,7 +153,24 @@ func (c *Cache) openLocal(id int64, st *netease.Stream, path string) (*download,
 	if err != nil {
 		return nil, err
 	}
-	return openedAt(f, size, path), nil
+	d := openedAt(f, size, path)
+	d.localM4A = st.Type == "m4a" && supportsM4A
+	return d, nil
+}
+
+// Keep a direct download only once its track has been opened successfully.
+// Android supports renaming the file while its decoder holds the descriptor.
+func (c *Cache) keepM4A(id int64, st *netease.Stream, d *download) {
+	if c == nil || !d.localM4A {
+		return
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.part != "" {
+		if _, ok := c.keep(id, st, d.part, d.size); ok {
+			d.part = ""
+		}
+	}
 }
 
 // part makes a file for a song of the stream st to come into, or returns
@@ -175,7 +215,7 @@ func (c *Cache) keep(id int64, st *netease.Stream, part string, n int64) (string
 	if !keepable(kept.Level, kept.Type) {
 		return part, false
 	}
-	key := cacheKey(id, kept.Level)
+	key := audioCacheKey(id, &kept)
 	meta, _ := json.Marshal(cacheMetadata{Stream: kept, Version: cacheVersion})
 	path := filepath.Join(c.dir, key+"."+kept.Type)
 	if os.Rename(part, path) != nil {
@@ -213,14 +253,14 @@ func (c *Cache) songs() []cachedSong {
 	var out []cachedSong
 	for _, e := range entries {
 		ext := filepath.Ext(e.Name())
-		if ext != ".mp3" && ext != ".flac" {
+		if ext != ".mp3" && ext != ".flac" && ext != ".m4a" {
 			continue
 		}
 		// Only the cache's own songs, <id>-<level>: a source may leave
 		// the file it fetched beside them.
 		base := strings.TrimSuffix(e.Name(), ext)
 		id, level, ok := strings.Cut(base, "-")
-		if !ok || !slices.Contains(netease.Levels, level) {
+		if !ok || !(ext == ".m4a" && level == "youtube" || ext != ".m4a" && slices.Contains(netease.Levels, level)) {
 			continue
 		}
 		if _, err := strconv.ParseInt(id, 10, 64); err != nil {

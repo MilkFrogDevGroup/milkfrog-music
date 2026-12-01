@@ -16,36 +16,55 @@ import (
 	"time"
 )
 
-// YouTube has no mp3, and NetEase can't play its m4a or Opus: yt-dlp finds
-// the song, ffmpeg makes an mp3 of it, and the player opens that file.
+// Android plays YouTube's AAC directly. Desktop still converts to MP3.
 const (
 	youtubeSource    = "youtube"
 	ytDlpSearchLimit = 8
 )
 
+const youtubeLightResolveLimit = 12 * time.Second
+
 type ytDlp struct {
-	bin    string
-	ffmpeg string
-	dir    string
-	trace  func(string, ...any)
+	bin      string
+	ffmpeg   string
+	direct   bool
+	dir      string
+	trace    func(string, ...any)
+	progress func(YouTubeStage)
+}
+
+// bundledYouTube defers preparation until this provider is actually used.
+// In a Kuwo-first lookup, a Kuwo hit never needs the Android runtime.
+type bundledYouTube struct{ ytDlp }
+
+func (y *bundledYouTube) search(ctx context.Context, q Query) ([]candidate, error) {
+	y.report(YouTubeInitializing)
+	tools, err := androidToolsForLookup(ctx)
+	if err != nil {
+		return nil, err
+	}
+	y.bin, y.direct = tools.YtDlp, true
+	return y.ytDlp.search(ctx, q)
 }
 
 func (y ytDlp) name() string { return youtubeSource }
 
 // ytEntry is what yt-dlp says of a search result.
 type ytEntry struct {
-	ID         string  `json:"id"`
-	Title      string  `json:"title"`
-	Duration   float64 `json:"duration"`
-	Uploader   string  `json:"uploader"`
-	Channel    string  `json:"channel"`
-	WebpageURL string  `json:"webpage_url"`
-	URL        string  `json:"url"`
+	ID          string  `json:"id"`
+	Title       string  `json:"title"`
+	Duration    float64 `json:"duration"`
+	Uploader    string  `json:"uploader"`
+	Channel     string  `json:"channel"`
+	Description string  `json:"description"`
+	Language    string  `json:"language"`
+	WebpageURL  string  `json:"webpage_url"`
+	URL         string  `json:"url"`
 }
 
 // searchEntries leaves matching to the bounded, progressive search strategy.
 func (y ytDlp) searchEntries(ctx context.Context, keyword, language string) ([]ytEntry, error) {
-	args := []string{"--flat-playlist", "--dump-json", "--no-warnings", "--ignore-errors"}
+	args := []string{"--flat-playlist", "--dump-json", "--no-warnings"}
 	if language != "" {
 		args = append(args, "--extractor-args", "youtube:lang="+language)
 	}
@@ -57,21 +76,27 @@ func (y ytDlp) searchEntries(ctx context.Context, keyword, language string) ([]y
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	entries := parseYtDlp(&out)
+	entries, parseErr := parseYtDlp(&out)
 	if runErr != nil {
 		return entries, fmt.Errorf("unlock: yt-dlp search: %w", runErr)
+	}
+	if parseErr != nil {
+		return entries, fmt.Errorf("unlock: yt-dlp search output: %w", parseErr)
 	}
 	return entries, nil
 }
 
 // parseYtDlp reads the JSON yt-dlp prints, one result a line.
-func parseYtDlp(r io.Reader) []ytEntry {
+func parseYtDlp(r io.Reader) ([]ytEntry, error) {
 	var out []ytEntry
 	dec := json.NewDecoder(r)
 	for {
 		var e ytEntry
-		if dec.Decode(&e) != nil {
-			return out
+		if err := dec.Decode(&e); err != nil {
+			if err == io.EOF {
+				return out, nil
+			}
+			return out, err
 		}
 		if e.ID == "" || e.Title == "" {
 			continue
@@ -82,6 +107,7 @@ func parseYtDlp(r io.Reader) []ytEntry {
 
 func (y ytDlp) stream(ctx context.Context, c candidate, lossless bool) (_ *Stream, err error) {
 	started := time.Now()
+	y.report(YouTubeResolving)
 	y.log("stage=download-start")
 	defer func() {
 		y.log("stage=download-result elapsed_ms=%d success=%t error_type=%T", time.Since(started).Milliseconds(), err == nil, err)
@@ -96,34 +122,125 @@ func (y ytDlp) stream(ctx context.Context, c candidate, lossless bool) (_ *Strea
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	name := fmt.Sprintf("yt-%d-%d", time.Now().UnixNano(), ytSeq.Add(1))
-	args := []string{
-		"-f", "bestaudio/best",
-		"-x", "--audio-format", "mp3", "--audio-quality", "320K",
-		"--no-playlist", "--no-warnings", "--quiet",
-		"-o", filepath.Join(dir, name+".%(ext)s"),
+	output := filepath.Join(dir, fmt.Sprintf("yt-%d-%d", time.Now().UnixNano(), ytSeq.Add(1)))
+	if y.direct {
+		st, err := y.download(ctx, c.id, output, true)
+		if err == nil || ctx.Err() != nil {
+			return st, err
+		}
+		y.log("stage=resolve-fallback elapsed_ms=%d error_type=%T", time.Since(started).Milliseconds(), err)
+		y.report(YouTubeResolving)
 	}
+	return y.download(ctx, c.id, output, false)
+}
+
+func (y ytDlp) download(ctx context.Context, id, output string, light bool) (*Stream, error) {
+	started := time.Now()
+	format, level, bitrate := "mp3", "exhigh", 320000
+	if y.direct {
+		format, level, bitrate = "m4a", "higher", 0
+	}
+	args := append(youtubeAudioArgs(format, light),
+		"--no-playlist", "--no-warnings", "--quiet",
+		"-o", output+".%(ext)s")
 	if t := DetectTools(); t.androidHome == "" && y.ffmpeg != "" && (t.FFprobe == "" || filepath.Dir(t.FFprobe) == filepath.Dir(y.ffmpeg)) {
 		args = append([]string{"--ffmpeg-location", y.ffmpeg}, args...)
 	}
-	args = append(args, c.id)
+	var resolveTimer *time.Timer
+	if light {
+		// Reserve time for full extraction without imposing a short limit on
+		// the actual download. The transfer marker disarms this timer.
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		defer cancel()
+		resolveTimer = time.AfterFunc(youtubeLightResolveLimit, cancel)
+		defer resolveTimer.Stop()
+	}
+	notice := light || y.direct && (y.progress != nil || y.trace != nil)
+	if notice {
+		// Print only a fixed marker after the format is resolved and just
+		// before the downloader runs. --print alone can imply --simulate.
+		args = append(args, "--no-simulate", "--print", "before_dl:"+youtubeDownloadMarker)
+	}
+	args = append(args, id)
 	cmd := youtubeCommand(ctx, y.bin, y.ffmpeg, args...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		removePattern(filepath.Join(dir, name+".*"))
-		return nil, fmt.Errorf("unlock: yt-dlp: %v: %s", err, tail(stderr.String(), 200))
+	if notice {
+		cmd.Stdout = &youtubeDownloadNotice{start: func() {
+			if resolveTimer != nil {
+				resolveTimer.Stop()
+			}
+			y.log("stage=transfer-start elapsed_ms=%d", time.Since(started).Milliseconds())
+			y.report(YouTubeDownloading)
+		}}
 	}
-	path := filepath.Join(dir, name+".mp3")
+	if runErr := cmd.Run(); runErr != nil || ctx.Err() != nil {
+		removePattern(output + ".*")
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("unlock: yt-dlp: %v: %s", runErr, tail(stderr.String(), 200))
+	}
+	path := output + "." + format
 	info, err := os.Stat(path)
 	if err != nil || info.Size() < 100<<10 {
-		removePattern(filepath.Join(dir, name+".*"))
+		removePattern(output + ".*")
 		return nil, ErrNotFound
 	}
 	return &Stream{
-		Path: path, Type: "mp3", Level: "exhigh",
-		Size: info.Size(), Bitrate: 320000,
+		Path: path, Type: format, Level: level,
+		Size: info.Size(), Bitrate: bitrate,
 	}, nil
+}
+
+func youtubeAudioArgs(format string, light bool) []string {
+	if format == "m4a" {
+		// A single HTTPS AAC track can be downloaded without merging, HLS
+		// handling or fixups. Never fall back to a video or an unsupported codec.
+		args := []string{"-f", "bestaudio[ext=m4a][acodec^=mp4a][protocol=https]", "--fixup", "never", "--downloader", "native"}
+		if light {
+			// Overrides the runtime options prepended by youtubeCommand.
+			return append(args, "--no-js-runtimes", "--extractor-args", "youtube:skip=hls,dash;player_client=visionos")
+		}
+		return append(args, "--extractor-args", "youtube:skip=hls,dash")
+	}
+	return []string{"-f", "bestaudio/best", "-x", "--audio-format", "mp3", "--audio-quality", "320K"}
+}
+
+const youtubeDownloadMarker = "milkfrog-download"
+
+// exec can split a line across writes. Ignore every line except the marker,
+// with bounded state even if an unexpected tool emits more stdout.
+type youtubeDownloadNotice struct {
+	start   func()
+	matched int
+}
+
+func (w *youtubeDownloadNotice) Write(data []byte) (int, error) {
+	for _, b := range data {
+		if w.start == nil {
+			break
+		}
+		if b == '\n' {
+			if w.matched == len(youtubeDownloadMarker) {
+				w.start()
+				w.start = nil
+			}
+			w.matched = 0
+		} else if w.matched >= 0 && w.matched < len(youtubeDownloadMarker) && b == youtubeDownloadMarker[w.matched] {
+			w.matched++
+		} else {
+			w.matched = -1
+		}
+	}
+	return len(data), nil
+}
+
+func (y ytDlp) report(stage YouTubeStage) {
+	if y.progress != nil {
+		y.progress(stage)
+	}
 }
 
 var ytSeq atomic.Uint64
@@ -135,9 +252,16 @@ type ToolPaths struct {
 	androidHome, androidBin string
 }
 
+func (t ToolPaths) youtubeReady() bool {
+	return t.YtDlp != "" && (t.FFmpeg != "" || t.androidHome != "" && t.Runtime != "")
+}
+
 func (t ToolPaths) Missing() []string {
 	var missing []string
 	for _, tool := range []struct{ name, path string }{{"yt-dlp", t.YtDlp}, {"ffmpeg", t.FFmpeg}, {"ffprobe", t.FFprobe}, {"JavaScript 运行时", t.Runtime}} {
+		if runtime.GOOS == "android" && (tool.name == "ffmpeg" || tool.name == "ffprobe") {
+			continue
+		}
 		if tool.path == "" {
 			missing = append(missing, tool.name)
 		}
@@ -164,6 +288,18 @@ func SetManagedToolDir(dir string) {
 	toolMu.Lock()
 	defer toolMu.Unlock()
 	managedToolDir, toolsCached = dir, false
+}
+
+// androidToolsForLookup prepares the bundled runtime lazily, on the lookup
+// worker, rather than doing file work on the UI thread at app launch.
+func androidToolsForLookup(ctx context.Context) (ToolPaths, error) {
+	toolMu.Lock()
+	root := managedToolDir
+	toolMu.Unlock()
+	if err := InstallMissingTools(ctx, root, nil); err != nil {
+		return ToolPaths{}, err
+	}
+	return DetectTools(), nil
 }
 
 // DetectTools always prefers system tools, then the configured directory, then
@@ -251,7 +387,6 @@ func youtubeCommand(ctx context.Context, bin, ffmpeg string, args ...string) *ex
 		options = append(options, "--js-runtimes", t.RuntimeName+":"+t.Runtime)
 	}
 	if t.androidHome != "" && t.YtDlp == bin {
-		options = append(options, "--ffmpeg-location", filepath.Dir(t.FFmpeg))
 		return androidPythonCommand(ctx, t.androidBin, t, append(options, args...)...)
 	}
 	cmd := exec.CommandContext(ctx, bin, append(options, args...)...)

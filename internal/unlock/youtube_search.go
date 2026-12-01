@@ -2,6 +2,7 @@ package unlock
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"regexp"
 	"strings"
@@ -15,6 +16,10 @@ import (
 // query must not consume all of it before simpler searches can be tried.
 const youtubeQueryTimeout = 10 * time.Second
 
+// ErrYouTubeNoMatch means every search finished, but no result matched. It is
+// safe to skip repeating this search for the current playback attempt only.
+var ErrYouTubeNoMatch = fmt.Errorf("unlock: no matching YouTube result: %w", ErrNotFound)
+
 type youtubeQuery struct{ keyword, kind, language string }
 
 func (y ytDlp) log(format string, args ...any) {
@@ -27,12 +32,17 @@ func (y ytDlp) search(ctx context.Context, q Query) ([]candidate, error) {
 	if y.bin == "" {
 		return nil, ErrNotFound
 	}
+	y.report(YouTubeSearching)
 	return y.searchWith(ctx, q, y.searchEntries)
 }
 
 func (y ytDlp) searchWith(ctx context.Context, q Query, lookup func(context.Context, string, string) ([]ytEntry, error)) ([]candidate, error) {
+	queries := youtubeQueries(q)
+	if len(queries) == 0 {
+		return nil, ErrNotFound
+	}
 	var failure error
-	for _, query := range youtubeQueries(q) {
+	for _, query := range queries {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -79,7 +89,7 @@ func (y ytDlp) searchWith(ctx context.Context, q Query, lookup func(context.Cont
 	if failure != nil {
 		return nil, failure
 	}
-	return nil, ErrNotFound
+	return nil, ErrYouTubeNoMatch
 }
 
 // Do not strip live/remix labels when simplifying a query. Only a trailing
@@ -152,29 +162,67 @@ func matchYouTube(q Query, e ytEntry, titleOnly bool) (float64, string) {
 	if math.IsNaN(e.Duration) || math.IsInf(e.Duration, 0) || e.Duration <= 0 || e.Duration > float64((24*time.Hour)/time.Second) {
 		return 0, "invalid-duration"
 	}
+	topicCredits := youtubeTopicCredits(e)
+	foldHan := youtubeCanFoldHan(q, e, topicCredits)
+	version, wantVersion := e.Title+" "+e.Channel, q.Name
+	if foldHan {
+		version, wantVersion = youtubeHanKey(version), youtubeHanKey(wantVersion)
+		if strings.Contains(version, "纯音乐") != strings.Contains(wantVersion, "纯音乐") {
+			return 0, "version"
+		}
+	}
 	for _, marker := range youtubeVersions {
-		if marker.MatchString(e.Title+" "+e.Channel) != marker.MatchString(q.Name) {
+		if marker.MatchString(version) != marker.MatchString(wantVersion) {
 			return 0, "version"
 		}
 	}
 	// The same contributor normalization is applied to the query and candidate.
 	// Slash-separated artist prefixes and suffixes are layout, not song names.
 	title := youtubeTitleScore(q, e.Title)
-	artist := artistScore(q.Artists, e.Title+" "+e.Uploader+" "+e.Channel)
+	credits := e.Title + " " + e.Uploader + " " + e.Channel
+	artist := artistScore(q.Artists, credits)
 	duration := time.Duration(e.Duration * float64(time.Second))
 	dur, ok := durationScore(q.Duration, duration)
 	if !ok {
 		return 0, "duration"
 	}
+	score, reason := youtubeMatchScores(title, artist, dur, q.Duration, duration, len(q.Artists), titleOnly)
+	if reason == "accepted" || !foldHan || len(q.Artists) == 0 || q.Duration <= 0 {
+		return score, reason
+	}
+
+	// Script variants can rescue a match, but require the same title, close
+	// timing, and artist credits independent of the title itself.
+	if absDuration(q.Duration-duration) > 5*time.Second {
+		return score, reason
+	}
+	folded := q
+	folded.Name = youtubeHanKey(q.Name)
+	folded.Artists = make([]string, len(q.Artists))
+	for i, name := range q.Artists {
+		folded.Artists[i] = youtubeHanKey(name)
+	}
+	foldedTitle := youtubeTitleScore(folded, youtubeHanKey(e.Title))
+	foldedArtist := max(
+		artistScore(folded.Artists, youtubeHanKey(e.Uploader+" "+e.Channel)),
+		artistScore(folded.Artists, youtubeHanKey(topicCredits)),
+	)
+	if foldedTitle == 1 && foldedArtist >= 0.7 {
+		return 0.6*foldedTitle + 0.3*foldedArtist + 0.1*dur, "accepted"
+	}
+	return score, reason
+}
+
+func youtubeMatchScores(title, artist, dur float64, expected, actual time.Duration, artists int, titleOnly bool) (float64, string) {
 	if title < 0.7 {
 		return 0, "title"
 	}
 	// A title-only search cannot trust a song name and duration alone. It must
 	// independently identify the artist, even if the title is an exact match.
-	if titleOnly && (len(q.Artists) == 0 || artist < 0.7 || title < 0.9 || q.Duration <= 0) {
+	if titleOnly && (artists == 0 || artist < 0.7 || title < 0.9 || expected <= 0) {
 		return 0, "identity"
 	}
-	if title >= 0.95 && (q.Duration <= 0 || absDuration(q.Duration-duration) <= 5*time.Second) {
+	if title >= 0.95 && (expected <= 0 || absDuration(expected-actual) <= 5*time.Second) {
 		return 0.6*title + 0.3*max(artist, 0.5) + 0.1*dur, "accepted"
 	}
 	if artist < 0.45 || (title < 0.9 && artist < 0.7) {

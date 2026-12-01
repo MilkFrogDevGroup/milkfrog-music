@@ -154,7 +154,7 @@ func fixtureSource(t *testing.T, normalize bool, store *loudness.Store) *prepare
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := newPreparedSource(nil, 5000, normalize, store, func(context.Context) (*netease.Stream, stream, error) {
+	src := newPreparedSource(nil, 5000, normalize, store, func(context.Context, func(string)) (*netease.Stream, stream, error) {
 		s, err := openStream(downloaded(b), 5000)
 		return &netease.Stream{}, s, err
 	})
@@ -250,7 +250,7 @@ func TestPreloadGateAndPromotion(t *testing.T) {
 	defer gate.Close()
 	var opens atomic.Int32
 	opened := make(chan struct{})
-	src := newPreparedSource(gate, 0, false, nil, func(context.Context) (*netease.Stream, stream, error) {
+	src := newPreparedSource(gate, 0, false, nil, func(context.Context, func(string)) (*netease.Stream, stream, error) {
 		opens.Add(1)
 		close(opened)
 		return nil, nil, errors.New("test source")
@@ -315,7 +315,7 @@ func TestLoudnessRejectsFragmentsAndTruncatedFLAC(t *testing.T) {
 			{"truncated", b[:len(b)-100], 5000, false},
 		} {
 			t.Run(ext+"/"+tc.name, func(t *testing.T) {
-				src := newPreparedSource(nil, tc.duration, true, nil, func(context.Context) (*netease.Stream, stream, error) {
+				src := newPreparedSource(nil, tc.duration, true, nil, func(context.Context, func(string)) (*netease.Stream, stream, error) {
 					s, e := openStream(downloaded(tc.data), tc.duration)
 					return &netease.Stream{}, s, e
 				})
@@ -336,7 +336,7 @@ func TestPreloadGateCompletion(t *testing.T) {
 	gate.done = false
 	defer gate.Close()
 	var opens atomic.Int32
-	src := newPreparedSource(gate, 0, false, nil, func(context.Context) (*netease.Stream, stream, error) {
+	src := newPreparedSource(gate, 0, false, nil, func(context.Context, func(string)) (*netease.Stream, stream, error) {
 		opens.Add(1)
 		return nil, nil, errors.New("fixture")
 	})
@@ -377,7 +377,7 @@ func TestMeasuredContentCacheIdentity(t *testing.T) {
 	tag := make([]byte, 128)
 	copy(tag, "TAG")
 	tagged := append(append([]byte(nil), data...), tag...)
-	other := newPreparedSource(nil, 5000, true, store, func(context.Context) (*netease.Stream, stream, error) {
+	other := newPreparedSource(nil, 5000, true, store, func(context.Context, func(string)) (*netease.Stream, stream, error) {
 		s, err := openStream(downloaded(tagged), 5000)
 		return &netease.Stream{}, s, err
 	})
@@ -385,5 +385,33 @@ func TestMeasuredContentCacheIdentity(t *testing.T) {
 	<-other.measured
 	if other.measureErr != nil || other.result == sentinel {
 		t.Fatalf("different content reused result: %+v %v", other.result, other.measureErr)
+	}
+}
+
+// Promoting a preload shows its current phase; stale or background progress cannot change the foreground phase.
+func TestLoadingStatusFollowsForegroundSource(t *testing.T) {
+	posts := 0
+	p := &Player{loading: true, post: func(func()) { posts++ }}
+	first, next := &preparedSource{}, &preparedSource{}
+	p.watchLoadingSource(first)
+	first.report("first search")
+	next.report("next download")
+	if got := p.LoadingStatus(); got != "first search" || posts != 1 {
+		t.Fatalf("background changed foreground: %q, posts=%d", got, posts)
+	}
+	p.watchLoadingSource(next)
+	first.report("late search")
+	if got := p.LoadingStatus(); got != "next download" || posts != 1 {
+		t.Fatalf("promotion lost the existing phase: %q, posts=%d", got, posts)
+	}
+	next.report("next decode")
+	next.report("next decode")
+	if got := p.LoadingStatus(); got != "next decode" || posts != 2 {
+		t.Fatalf("foreground phase update: %q, posts=%d", got, posts)
+	}
+	p.watchLoadingSource(nil)
+	next.report("late decode")
+	if got := p.LoadingStatus(); got == "late decode" || posts != 2 {
+		t.Fatalf("detached source changed foreground: %q, posts=%d", got, posts)
 	}
 }

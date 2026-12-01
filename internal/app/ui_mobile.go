@@ -184,7 +184,7 @@ func (a *app) phoneBar(c *ui.Context) {
 					color := p.muted
 					switch {
 					case pl.Loading():
-						sub = "正在缓冲…"
+						sub = pl.LoadingStatus()
 					case pl.Err() != "":
 						sub, color = pl.Err(), p.accent
 					}
@@ -714,7 +714,7 @@ func (a *app) npControls(c *ui.Context, accent ui.Color, size float32) {
 		ui.Spacer(c)
 		status := "-" + clock(pl.Duration()-pl.Position())
 		if pl.Loading() {
-			status = "正在缓冲…"
+			status = pl.LoadingStatus()
 		}
 		ui.Text(c, status).FontSize(10.5).FontFeatures("tnum").TextColor(white.Alpha(0.5))
 	})
