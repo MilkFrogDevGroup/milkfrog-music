@@ -6,44 +6,175 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/egoist/mygo"
 )
 
-// Android executes only the runtime shipped with the main app. The package
-// manager extracts executable libraries into its read-only native directory.
-func bundledAndroidTools() (bin, apk string, ok bool) {
-	if runtime.GOOS != "android" {
-		return "", "", false
+// The component is versioned independently. Keep this tag when releasing only
+// the app; changing the runtime requires a new component version and artifact.
+const androidToolsRelease = "https://github.com/MilkFrogDevGroup/milkfrog-music/releases/download/v0.3.3/"
+const androidToolsDownloadLimit = 80 << 20
+
+func androidToolsABI(arch string) string {
+	switch arch {
+	case "arm64":
+		return "arm64-v8a"
+	case "arm":
+		return "armeabi-v7a"
+	case "amd64":
+		return "x86_64"
 	}
-	bin = os.Getenv("MILKFROG_ANDROID_TOOLS_BIN")
-	apk = os.Getenv("MILKFROG_ANDROID_TOOLS_APK")
-	return bin, apk, filepath.IsAbs(bin) && filepath.IsAbs(apk)
+	return ""
+}
+
+var androidToolsMirrors = [...]string{"ghfast.top", "gh-proxy.com"}
+
+func trustedAndroidToolURL(u *url.URL) bool {
+	if u == nil || u.Scheme != "https" || u.User != nil || u.Port() != "" && u.Port() != "443" {
+		return false
+	}
+	for _, mirror := range androidToolsMirrors {
+		if u.Hostname() == mirror {
+			return true
+		}
+	}
+	return u.Hostname() == "release-assets.githubusercontent.com" || u.Hostname() == "objects.githubusercontent.com"
+}
+
+func downloadAndroidTools(ctx context.Context, client *http.Client, dest, abi string, progress func(ToolProgress), validate func(context.Context, string) error) error {
+	if abi == "" {
+		return errors.New("当前架构没有可用的补源组件")
+	}
+	var last error
+	for _, mirror := range androidToolsMirrors {
+		target := "https://" + mirror + "/" + androidToolsRelease + "milkfrog-source-tools-" + abi + ".apk"
+		err := func() error {
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+			if err != nil {
+				return err
+			}
+			resp, err := client.Do(req)
+			if err != nil {
+				return errors.New("无法连接补源下载镜像")
+			}
+			defer resp.Body.Close()
+			if resp.StatusCode != http.StatusOK {
+				return fmt.Errorf("补源镜像返回 HTTP %d", resp.StatusCode)
+			}
+			if resp.ContentLength > androidToolsDownloadLimit {
+				return errors.New("补源组件大小超限")
+			}
+			f, err := os.Create(dest)
+			if err != nil {
+				return err
+			}
+			defer f.Close()
+			var done int64
+			var shown int64 = -1 << 20
+			buf := make([]byte, 128<<10)
+			for {
+				n, readErr := resp.Body.Read(buf)
+				done += int64(n)
+				if done > androidToolsDownloadLimit {
+					return errors.New("补源组件大小超限")
+				}
+				if _, err = f.Write(buf[:n]); err != nil {
+					return err
+				}
+				if progress != nil && (done-shown >= 256<<10 || readErr == io.EOF) {
+					shown = done
+					progress(ToolProgress{Name: "Android 补源组件", Done: done, Total: resp.ContentLength})
+				}
+				if readErr == io.EOF {
+					break
+				}
+				if readErr != nil {
+					return errors.New("补源组件下载中断")
+				}
+			}
+			if done == 0 || resp.ContentLength >= 0 && done != resp.ContentLength {
+				return errors.New("补源组件下载不完整")
+			}
+			if err := f.Close(); err != nil {
+				return err
+			}
+			if validate != nil {
+				return validate(ctx, dest)
+			}
+			return nil
+		}()
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err == nil {
+			return nil
+		}
+		last = err
+	}
+	return last
 }
 
 func installAndroid(ctx context.Context, root string, progress func(ToolProgress)) error {
-	bin, apk, ok := bundledAndroidTools()
-	if !ok {
-		return errors.New("当前安装包未内置 YouTube 补源运行环境")
-	}
-	const sources = "Bundled with MilkFrog Music. See docs/android-source-tools.md for sources and licenses."
+	const sources = "MilkFrog Music signed Android component. See https://github.com/MilkFrogDevGroup/milkfrog-music/blob/v0.3.3/docs/android-source-tools.md for component versions, upstream sources and licenses."
+	plugin := mygo.Native("milkfrogTools")
 	return publishTools(ctx, root, sources, func(ctx context.Context, stage string, versions map[string]string) error {
+		var component struct{ Bin, APK string }
+		if err := plugin.Call(ctx, "detect", nil, &component); err != nil {
+			return err
+		}
+		if component.Bin == "" {
+			if progress != nil {
+				progress(ToolProgress{Name: "检查系统安装权限"})
+			}
+			if err := plugin.Call(ctx, "allowInstall", nil, nil); err != nil {
+				return err
+			}
+			client := toolHTTPClient()
+			defer client.CloseIdleConnections()
+			client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+				if len(via) >= 5 || !trustedAndroidToolURL(req.URL) {
+					return errors.New("补源镜像重定向不受信任")
+				}
+				return nil
+			}
+			apk := filepath.Join(stage, "component.apk")
+			if err := downloadAndroidTools(ctx, client, apk, androidToolsABI(runtime.GOARCH), progress, func(ctx context.Context, path string) error {
+				return plugin.Call(ctx, "verify", map[string]string{"path": path}, nil)
+			}); err != nil {
+				return err
+			}
+			if progress != nil {
+				progress(ToolProgress{Name: "请在系统弹窗中确认安装补源组件"})
+			}
+			if err := plugin.Call(ctx, "install", map[string]string{"path": apk}, &component); err != nil {
+				if ctx.Err() != nil {
+					cancelCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+					defer cancel()
+					_ = plugin.Call(cancelCtx, "cancel", nil, nil)
+				}
+				return err
+			}
+			_ = os.Remove(apk)
+		}
+		if !filepath.IsAbs(component.Bin) || !filepath.IsAbs(component.APK) {
+			return errors.New("补源组件未就绪")
+		}
 		if progress != nil {
-			progress(ToolProgress{Name: "正在初始化内置补源工具…"})
+			progress(ToolProgress{Name: "准备 Android 运行环境"})
 		}
-		if err := prepareAndroidTools(ctx, stage, bin, apk); err != nil {
+		if err := prepareAndroidTools(ctx, stage, component.Bin, component.APK); err != nil {
 			return err
 		}
-		// A package update gets a new APK path. Do not pair its runtime with
-		// the script or Python libraries from a previous package.
-		if err := os.WriteFile(filepath.Join(stage, "app-path"), []byte(apk), 0600); err != nil {
-			return err
-		}
-		versions["yt-dlp"] = "bundled"
+		_ = os.Setenv("MILKFROG_ANDROID_TOOLS_BIN", component.Bin)
+		versions["yt-dlp"] = "android-component-2"
 		return nil
 	})
 }
@@ -54,7 +185,7 @@ func prepareAndroidTools(ctx context.Context, stage, bin, apk string) error {
 		return err
 	}
 	defer z.Close()
-	script, err := z.Open("assets/milkfrog-tools/yt-dlp")
+	script, err := z.Open("assets/yt-dlp")
 	if err != nil {
 		return err
 	}
@@ -102,30 +233,19 @@ func androidToolPaths(bin, script string) ToolPaths {
 }
 
 func selectAndroidTools(found ToolPaths, managed string) ToolPaths {
-	if runtime.GOOS != "android" {
+	if runtime.GOOS != "android" || len(found.Missing()) == 0 {
 		return found
 	}
-	bin, apk, ok := bundledAndroidTools()
-	if !ok {
-		return ToolPaths{}
-	}
-	return preparedAndroidToolPaths(managed, bin, apk)
-}
-
-func preparedAndroidToolPaths(managed, bin, apk string) ToolPaths {
+	bin := os.Getenv("MILKFROG_ANDROID_TOOLS_BIN")
 	script := managedToolPath(managed, "yt-dlp")
-	if script == "" {
-		return ToolPaths{}
-	}
-	marker, err := os.ReadFile(filepath.Join(filepath.Dir(script), "app-path"))
-	if err != nil || string(marker) != apk {
-		return ToolPaths{}
+	if !filepath.IsAbs(bin) || script == "" {
+		return found
 	}
 	t := androidToolPaths(bin, script)
 	for _, path := range []string{t.Runtime, filepath.Join(bin, "libpython.so"),
 		filepath.Join(t.androidHome, "python", "usr", "etc", "tls", "cert.pem")} {
 		if !fileExists(path) {
-			return ToolPaths{}
+			return found
 		}
 	}
 	return t
@@ -145,7 +265,7 @@ func androidToolCommand(ctx context.Context, paths ToolPaths, bin string, args .
 	return cmd
 }
 
-// Unpack only the runtime archive shipped in the main APK.
+// Unpack only the signed APK's runtime archives, never an online archive here.
 // Create symlinks last so none can redirect an extraction write.
 func unpackAndroidRuntime(ctx context.Context, archive, dir string) error {
 	z, err := zip.OpenReader(archive)

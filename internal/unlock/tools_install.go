@@ -47,19 +47,18 @@ type toolInstaller struct{ client *http.Client }
 
 var toolInstallLock = make(chan struct{}, 1)
 
-// ManagedToolsSupported reports whether the app can prepare its own tools.
-func ManagedToolsSupported() bool {
-	_, _, bundled := bundledAndroidTools()
-	return bundled || runtime.GOOS == "windows" && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64")
+// OnlineToolsSupported requires an installer for this platform and ABI.
+func OnlineToolsSupported() bool {
+	return (runtime.GOOS == "windows" && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64")) || (runtime.GOOS == "android" && androidToolsABI(runtime.GOARCH) != "")
 }
 
 // InstallMissingTools rechecks availability before requesting anything. Every
 // Windows executable is checked against the upstream SHA-256 digest; Android
-// unpacks resources from the signed app APK without a network request.
+// uses a separately downloaded component signed by the same key as the app.
 // A single manifest publication makes the completed set visible. The old tools
 // remain untouched, including any executable a playing song is still using.
 func InstallMissingTools(ctx context.Context, root string, progress func(ToolProgress)) error {
-	if !ManagedToolsSupported() {
+	if !OnlineToolsSupported() {
 		return errors.New("当前平台请使用系统包管理器或配置工具目录")
 	}
 	select {

@@ -45,8 +45,7 @@ type Stream struct {
 type YouTubeStage uint8
 
 const (
-	YouTubeInitializing YouTubeStage = iota + 1
-	YouTubeSearching
+	YouTubeSearching YouTubeStage = iota + 1
 	YouTubeResolving
 	YouTubeDownloading
 )
@@ -77,8 +76,7 @@ const (
 // SourceNames lists usable fallbacks in playback order, without starting I/O.
 func SourceNames(opts Options) []string {
 	names := []string{SourceKuwo}
-	_, _, bundled := bundledAndroidTools()
-	if opts.YouTube && (bundled || DetectTools().youtubeReady()) {
+	if opts.YouTube && DetectTools().youtubeReady() {
 		names = append(names, SourceYouTube)
 	}
 	return names
@@ -128,8 +126,6 @@ func FindContext(ctx context.Context, q Query, level string, opts Options) (*Str
 			dir: opts.Dir, trace: opts.Trace, progress: opts.YouTubeProgress}
 		if tools.youtubeReady() {
 			sources = append(sources, y)
-		} else if _, _, bundled := bundledAndroidTools(); bundled {
-			sources = append(sources, &bundledYouTube{y})
 		}
 		if len(sources) > 0 && sources[len(sources)-1].name() == SourceYouTube {
 			timeout = 60 * time.Second

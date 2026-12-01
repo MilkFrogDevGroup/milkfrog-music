@@ -31,15 +31,13 @@ func (p *Player) resolveSource(ctx context.Context, t netease.Track, level strin
 }
 
 func (lookup sourceLookup) resolve(ctx context.Context, p *Player, t netease.Track, level string, enabled, youtube bool, op uint64, report func(string)) (*netease.Stream, error) {
-	opts := unlock.Options{Dir: p.Cache.Dir(), YouTube: youtube || p.YouTubeOnly}
+	opts := unlock.Options{Dir: p.Cache.Dir(), YouTube: youtube}
 	if unlock.DesktopDirectAudio {
 		opts.CheckM4A = checkDesktopM4A
 	}
 	if report != nil {
 		opts.YouTubeProgress = func(stage unlock.YouTubeStage) {
 			switch stage {
-			case unlock.YouTubeInitializing:
-				report("正在初始化 YouTube 补源…")
 			case unlock.YouTubeSearching:
 				report("正在搜索 YouTube 音源…")
 			case unlock.YouTubeResolving:
@@ -50,12 +48,7 @@ func (lookup sourceLookup) resolve(ctx context.Context, p *Player, t netease.Tra
 		}
 	}
 	names := []string{"netease"}
-	if p.YouTubeOnly {
-		if t.ProgramID != 0 {
-			return nil, unlock.ErrNotFound
-		}
-		names = []string{unlock.SourceYouTube}
-	} else if enabled && t.ProgramID == 0 {
+	if enabled && t.ProgramID == 0 {
 		names = append(names, lookup.names(opts)...)
 	}
 	artists := make([]string, len(t.Artists))
@@ -133,7 +126,7 @@ func (lookup sourceLookup) resolve(ctx context.Context, p *Player, t netease.Tra
 	// rather than triggering the queue's automatic unavailable-song skip.
 	if failure != nil {
 		primary = failure
-	} else if p.YouTubeOnly || errors.Is(primary, netease.ErrUnavailable) && len(names) > 1 {
+	} else if errors.Is(primary, netease.ErrUnavailable) && len(names) > 1 {
 		return nil, unlock.ErrNotFound
 	}
 	return nil, &netease.SongURLRetryError{Attempts: 3, Err: primary}

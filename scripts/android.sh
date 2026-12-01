@@ -25,13 +25,4 @@ if [ -f android/keystore.env ]; then
 	set +a
 fi
 
-scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MILKFROG_ANDROID_TOOLS_DIR="$(mktemp -d "${TMPDIR:-/tmp}/milkfrog-android-tools.XXXXXXXX")"
-export MILKFROG_ANDROID_TOOLS_DIR
-trap 'rm -rf "$MILKFROG_ANDROID_TOOLS_DIR"' EXIT
-tool_args=("$MILKFROG_ANDROID_TOOLS_DIR")
-if [[ "${MILKFROG_EXPERIMENTAL_EJS_CACHE:-}" == 1 ]]; then
-	tool_args+=(--experimental-ejs-cache)
-fi
-python3 "$scripts/android-source-tools.py" "${tool_args[@]}"
-"$scripts/with-mygo-fix.sh" go tool mygo "$@"
+exec "$(dirname "${BASH_SOURCE[0]}")/with-mygo-fix.sh" go tool mygo "$@"

@@ -260,7 +260,7 @@ func TestLiveSourceToolsInstall(t *testing.T) {
 	if os.Getenv("LIVE") != "1" {
 		t.Skip("set LIVE=1 for upstream HTTPS/download smoke test")
 	}
-	if !ManagedToolsSupported() {
+	if !OnlineToolsSupported() {
 		t.Skip("Windows online installer")
 	}
 	old := managedToolDir

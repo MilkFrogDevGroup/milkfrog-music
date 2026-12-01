@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Stage SHA-256-pinned YouTube runtime files for the main Android app."""
+"""Build a signed, optional Android source-tools APK with no app code."""
 import argparse
 import hashlib
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -12,75 +13,72 @@ import zipfile
 MAVEN = "https://repo.maven.apache.org/maven2/io/github/junkfood02/youtubedl-android"
 RUNTIME = "0.18.1"
 YTDLP = "2026.11.23"
-ABIS = ("arm64-v8a", "armeabi-v7a", "x86_64")
-LIBRARIES = ("libpython.so", "libpython.zip.so", "libqjs.so")
+COMPONENTS = (
+    (f"{MAVEN}/library/{RUNTIME}/library-{RUNTIME}.aar", "579b5fb480892b1abc2b218c2089699d52759cc8d7ba256bf876453f0365faef", ("libpython.so", "libpython.zip.so", "libqjs.so")),
+    (f"https://github.com/yt-dlp/yt-dlp/releases/download/{YTDLP}/yt-dlp", "e8665ed64d6b9172773e812f891fb707a0cb1ee8d9ef4fc1acb00cabee4c5256", ()),
+)
+MANIFEST = '''<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="bond.naiwagroup.music.sourcetools" android:versionCode="2" android:versionName="2">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
+    <application android:label="奶蛙音乐补源工具" android:hasCode="false"
+        android:allowBackup="false" android:extractNativeLibs="true" />
+</manifest>'''
 
 
 def pinned(url, digest, cache):
-    def verify(path):
-        with path.open("rb") as inp:
-            return hashlib.file_digest(inp, "sha256").hexdigest() == digest
-
     path = cache / url.rsplit("/", 1)[1]
-    if not path.is_file() or not verify(path):
-        with tempfile.NamedTemporaryFile(dir=cache, delete=False) as file:
-            tmp = Path(file.name)
-        try:
-            with urllib.request.urlopen(url, timeout=60) as response, tmp.open("wb") as out:
-                shutil.copyfileobj(response, out)
-            if not verify(tmp):
-                raise SystemExit(f"Digest mismatch: {path.name}")
-            tmp.replace(path)
-        finally:
-            tmp.unlink(missing_ok=True)
+    if not path.is_file():
+        with urllib.request.urlopen(url, timeout=60) as response, path.open("wb") as out:
+            shutil.copyfileobj(response, out)
+    with path.open("rb") as inp:
+        h = hashlib.sha256()
+        for block in iter(lambda: inp.read(1 << 20), b""):
+            h.update(block)
+    if h.hexdigest() != digest:
+        raise SystemExit(f"Digest mismatch: {path.name}")
     return path
-
-
-def stage_ytdlp(script, asset, experimental_ejs_cache):
-    if not experimental_ejs_cache:
-        shutil.copyfile(script, asset)
-        return
-
-    # Patch only the verified zipapp staged for this build, not the download cache.
-    member = "yt_dlp/extractor/youtube/jsc/_builtin/ejs.py"
-    patch = Path(__file__).resolve().parent.parent / "patches" / "yt-dlp-android-ejs-cache.patch"
-    with tempfile.TemporaryDirectory() as directory, zipfile.ZipFile(script) as source:
-        source.extract(member, directory)
-        subprocess.run(["patch", "--batch", "--fuzz=0", "-p1", "-i", str(patch)], cwd=directory, check=True)
-        fixed = (Path(directory) / member).read_bytes()
-        with script.open("rb") as inp:
-            asset.write_bytes(inp.read(min(info.header_offset for info in source.infolist())))
-        with zipfile.ZipFile(asset, "a") as target:
-            for info in source.infolist():
-                target.writestr(info, fixed if info.filename == member else source.read(info))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("abi", choices=("arm64-v8a", "armeabi-v7a", "x86_64"))
     parser.add_argument("output", type=Path)
+    parser.add_argument("--keystore", type=Path, required=True)
+    parser.add_argument("--alias", required=True)
     parser.add_argument("--cache", type=Path, default=Path("build/android-tools-cache"))
-    parser.add_argument("--experimental-ejs-cache", action="store_true")
     args = parser.parse_args()
+    sdk = Path(os.environ["ANDROID_HOME"])
+    build_tools = sdk / "build-tools" / "36.0.0"
+
+    def run(tool, *params):
+        suffix = (".bat" if tool == "apksigner" else ".exe") if os.name == "nt" else ""
+        subprocess.run([str(build_tools / (tool + suffix)), *map(str, params)], check=True)
+
     args.cache.mkdir(parents=True, exist_ok=True)
-    aar = pinned(f"{MAVEN}/library/{RUNTIME}/library-{RUNTIME}.aar",
-                 "579b5fb480892b1abc2b218c2089699d52759cc8d7ba256bf876453f0365faef", args.cache)
-    script = pinned(f"https://github.com/yt-dlp/yt-dlp/releases/download/{YTDLP}/yt-dlp",
-                    "e8665ed64d6b9172773e812f891fb707a0cb1ee8d9ef4fc1acb00cabee4c5256", args.cache)
-    asset = args.output / "assets" / "milkfrog-tools" / "yt-dlp"
-    asset.parent.mkdir(parents=True, exist_ok=True)
-    stage_ytdlp(script, asset, args.experimental_ejs_cache)
-    license_dir = args.output / "assets" / "licenses"
-    license_dir.mkdir(parents=True, exist_ok=True)
-    opencc = Path(__file__).resolve().parent.parent / "internal" / "unlock" / "opencc" / "LICENSE"
-    shutil.copyfile(opencc, license_dir / "OpenCC.txt")
-    with zipfile.ZipFile(aar) as archive:
-        for abi in ABIS:
-            for name in LIBRARIES:
-                entry = f"jni/{abi}/{name}"
-                dest = args.output / entry
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                with archive.open(entry) as inp, dest.open("wb") as out:
-                    shutil.copyfileobj(inp, out)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        manifest = work / "AndroidManifest.xml"
+        manifest.write_text(MANIFEST, encoding="utf-8")
+        unsigned = work / "unsigned.apk"
+        aligned = work / "aligned.apk"
+        run("aapt2", "link", "-I", sdk / "platforms/android-36/android.jar", "--manifest", manifest, "-o", unsigned)
+        with zipfile.ZipFile(unsigned, "a", compression=zipfile.ZIP_DEFLATED) as apk:
+            for url, digest, libraries in COMPONENTS:
+                path = pinned(url, digest, args.cache)
+                if not libraries:
+                    apk.write(path, "assets/yt-dlp")
+                    continue
+                with zipfile.ZipFile(path) as aar:
+                    for name in libraries:
+                        with aar.open(f"jni/{args.abi}/{name}") as inp, apk.open(f"lib/{args.abi}/{name}", "w") as out:
+                            shutil.copyfileobj(inp, out)
+        run("zipalign", "-f", "4", unsigned, aligned)
+        key_pass = "MYGO_ANDROID_KEY_PASSWORD" if os.environ.get("MYGO_ANDROID_KEY_PASSWORD") else "MYGO_ANDROID_KEYSTORE_PASSWORD"
+        run("apksigner", "sign", "--ks", args.keystore, "--ks-key-alias", args.alias,
+            "--ks-pass", "env:MYGO_ANDROID_KEYSTORE_PASSWORD", "--key-pass", "env:" + key_pass,
+            "--out", args.output, aligned)
+        run("apksigner", "verify", args.output)
 
 
 if __name__ == "__main__":

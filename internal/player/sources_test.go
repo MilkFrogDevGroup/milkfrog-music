@@ -77,33 +77,6 @@ func stubSourceOrder(t *testing.T) {
 	}
 }
 
-// The acceptance build searches only YouTube, even if both source preferences are off.
-func TestYouTubeOnlySource(t *testing.T) {
-	for _, wantErr := range []error{nil, unlock.ErrNotFound} {
-		p := &Player{YouTubeOnly: true}
-		lookup := sourceLookup{
-			url: func(context.Context, int64, string) (*netease.Stream, error) {
-				t.Fatal("requested a NetEase stream in the YouTube-only build")
-				return nil, nil
-			},
-			fallback: func(_ context.Context, _ unlock.Query, _ string, opts unlock.Options) (*unlock.Stream, error) {
-				if opts.Source != unlock.SourceYouTube || !opts.YouTube {
-					t.Fatalf("requested source %q with YouTube enabled: %t", opts.Source, opts.YouTube)
-				}
-				if wantErr != nil {
-					return nil, wantErr
-				}
-				return &unlock.Stream{Path: "audio.m4a", Type: "m4a"}, nil
-			},
-		}
-		track := netease.Track{ID: 1, Name: "Song", Privilege: &netease.Privilege{St: -200}}
-		info, err := lookup.resolve(context.Background(), p, track, "exhigh", false, false, 1, nil)
-		if !errors.Is(err, wantErr) || wantErr == nil && (info == nil || info.Path != "audio.m4a") {
-			t.Fatalf("resolved stream %v with %v; want error %v", info, err, wantErr)
-		}
-	}
-}
-
 // Each provider gets one turn per round, and success at any of the nine turns stops all later requests.
 func TestSourceRotationOrderAndSuccess(t *testing.T) {
 	for success := 0; success <= 9; success++ {

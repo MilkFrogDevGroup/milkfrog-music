@@ -13,10 +13,10 @@ import (
 )
 
 var (
-	detectSourceTools           = unlock.DetectTools
-	managedSourceToolsSupported = unlock.ManagedToolsSupported
-	installSourceTools          = unlock.InstallMissingTools
-	sourceToolsDir              = func() (string, error) {
+	detectSourceTools          = unlock.DetectTools
+	onlineSourceToolsSupported = unlock.OnlineToolsSupported
+	installSourceTools         = unlock.InstallMissingTools
+	sourceToolsDir             = func() (string, error) {
 		dir, err := mygo.App.Path(mygo.PathUserData)
 		if err != nil {
 			return "", err
@@ -63,7 +63,7 @@ func (a *app) startSourceToolsInstall() {
 		}
 		return
 	}
-	if !managedSourceToolsSupported() {
+	if !onlineSourceToolsSupported() {
 		return
 	}
 	dir, err := sourceToolsDir()
@@ -114,16 +114,12 @@ func (a *app) cancelSourceToolsInstall() {
 // sourceToolsView offers installation only after both discovery layers failed.
 func (a *app) sourceToolsView(c *ui.Context, p palette) {
 	s := &a.sourceTools
-	if !s.checked || runtime.GOOS == "android" {
+	if !s.checked {
 		s.paths, s.checked = detectSourceTools(), true
 	}
 	ui.Column(c).Padding(12, 16).Gap(6).Children(func() {
 		ui.Text(c, "补源工具").FontSize(13.5).FontWeight(500)
-		if runtime.GOOS == "android" {
-			ui.Text(c, "工具内置于应用，首次使用时自动初始化，无需下载组件。YouTube 补源需要能访问 YouTube。").FontSize(12).TextColor(p.muted).LineHeight(1.4)
-		} else {
-			ui.Text(c, "先检测系统，再检测配置目录与 MilkFrog Music 私有目录；仅安装缺失项，不修改系统 PATH。").FontSize(12).TextColor(p.muted).LineHeight(1.4)
-		}
+		ui.Text(c, "先检测系统，再检测配置目录与 MilkFrog Music 私有目录；仅安装缺失项，不修改系统 PATH。").FontSize(12).TextColor(p.muted).LineHeight(1.4)
 		for _, tool := range []struct{ name, path string }{{"yt-dlp", s.paths.YtDlp}, {"FFmpeg", s.paths.FFmpeg}, {"ffprobe", s.paths.FFprobe}, {"JavaScript", s.paths.Runtime}} {
 			if tool.name == "FFmpeg" || tool.name == "ffprobe" {
 				if runtime.GOOS == "android" || unlock.DesktopDirectAudio && tool.path == "" {
@@ -141,24 +137,24 @@ func (a *app) sourceToolsView(c *ui.Context, p palette) {
 		}
 		missing := s.paths.Missing()
 		ui.Text(c, s.status(missing)).FontSize(12).TextColor(p.muted).LineHeight(1.4)
-		if runtime.GOOS != "android" && len(missing) > 0 && !managedSourceToolsSupported() {
+		if len(missing) > 0 && !onlineSourceToolsSupported() {
 			ui.Text(c, "此构建不支持在线安装；可使用系统已有工具或指定可执行工具目录。").FontSize(12).TextColor(p.muted)
 		}
-		if runtime.GOOS != "android" && len(missing) > 0 && managedSourceToolsSupported() {
-			ui.Text(c, "从上游 GitHub 获取并校验 SHA-256；网络不可达时可手动配置。").FontSize(11.5).TextColor(p.muted).LineHeight(1.4)
-		}
-		prepare, cancel := "在线安装缺失工具", "取消安装"
-		if runtime.GOOS == "android" {
-			prepare, cancel = "初始化内置工具", "取消初始化"
+		if len(missing) > 0 && onlineSourceToolsSupported() {
+			description := "从上游 GitHub 获取并校验 SHA-256；网络不可达时可手动配置。"
+			if runtime.GOOS == "android" {
+				description = "通过下载镜像获取补源组件，并验证签名。无需 YouTube 补源可跳过。"
+			}
+			ui.Text(c, description).FontSize(11.5).TextColor(p.muted).LineHeight(1.4)
 		}
 		ui.Row(c).Gap(8).Children(func() {
 			if s.installing {
-				if ui.Button(c.Key("source-tools-cancel"), cancel).Disabled(s.cancelling).Clicked() {
+				if ui.Button(c.Key("source-tools-cancel"), "取消安装").Disabled(s.cancelling).Clicked() {
 					a.cancelSourceToolsInstall()
 				}
 			} else {
-				if len(missing) > 0 && managedSourceToolsSupported() {
-					if ui.Button(c.Key("source-tools-install"), prepare).Clicked() {
+				if len(missing) > 0 && onlineSourceToolsSupported() {
+					if ui.Button(c.Key("source-tools-install"), "在线安装缺失工具").Clicked() {
 						a.startSourceToolsInstall()
 					}
 				}
@@ -172,22 +168,6 @@ func (a *app) sourceToolsView(c *ui.Context, p palette) {
 }
 
 func (s *sourceToolsState) status(missing []string) string {
-	if runtime.GOOS == "android" {
-		switch {
-		case s.cancelling:
-			return "正在取消初始化…"
-		case s.installing:
-			return "正在初始化内置工具…"
-		case s.err != "":
-			return "初始化失败：" + s.err
-		case len(missing) == 0:
-			return "内置工具已就绪"
-		case managedSourceToolsSupported():
-			return "首次使用时自动初始化"
-		default:
-			return "当前安装包未内置补源工具"
-		}
-	}
 	switch {
 	case s.cancelling:
 		return "正在取消安装…"
@@ -206,18 +186,10 @@ func (s *sourceToolsState) status(missing []string) string {
 	}
 }
 
-// A phone with built-in tools only needs the network notice.
+// The Android startup offer is optional and uses the same installation as Settings.
 func (a *app) offerSourceToolsSetup() {
-	if a.pl.YouTubeOnly {
-		a.offerYouTubeNotice()
-		return
-	}
-	if !a.settings.Unlock || !a.settings.YouTube || !managedSourceToolsSupported() ||
+	if !a.settings.Unlock || !a.settings.YouTube || !onlineSourceToolsSupported() ||
 		a.settings.SourceToolsIntroSeen && a.settings.YouTubeNoticeSeen {
-		return
-	}
-	if runtime.GOOS == "android" {
-		a.offerYouTubeNotice()
 		return
 	}
 	s := &a.sourceTools
@@ -230,7 +202,7 @@ func (a *app) offerSourceToolsSetup() {
 }
 
 func (a *app) offerYouTubeNotice() {
-	if phone && (a.pl.YouTubeOnly || a.settings.Unlock && a.settings.YouTube) && !a.settings.YouTubeNoticeSeen {
+	if phone && a.settings.Unlock && a.settings.YouTube && !a.settings.YouTubeNoticeSeen {
 		a.sourceTools.networkOpen = true
 	}
 }
@@ -263,16 +235,12 @@ func (a *app) sourceToolsPrompt(c *ui.Context) bool {
 			Background(p.bg).Border(1, p.hairline)
 		if network {
 			ui.Text(c, "YouTube 补源网络提示").FontSize(17).FontWeight(700)
-			hint := "YouTube 补源已内置，无需另装组件。部分歌曲需要通过 YouTube 补源，请确保当前网络能访问 YouTube。"
-			if a.pl.YouTubeOnly {
-				hint = "本版仅使用 YouTube 音源，工具已内置，无需另装组件。播放歌曲需要当前网络能访问 YouTube。"
-			}
-			ui.Text(c, hint).FontSize(13).TextColor(p.muted).LineHeight(1.45)
+			ui.Text(c, "工具已就绪。YouTube 补源需要当前网络能访问 YouTube；安装成功不代表 YouTube 可访问。网易云和酷我不依赖这些工具。").FontSize(13).TextColor(p.muted).LineHeight(1.45)
 			ui.PrimaryButton(c.Key("acknowledge"), "我知道了").OnClick(func() { a.dismissSourceToolsPrompt(true) })
 			return
 		}
 		ui.Text(c, "安装 YouTube 补源工具？").FontSize(17).FontWeight(700)
-		ui.Text(c, "可先跳过，之后在设置 → 音源与工具中安装缺失的工具。").FontSize(13).TextColor(p.muted).LineHeight(1.45)
+		ui.Text(c, "主应用不内置补源工具。需要时可从下载镜像获取独立组件，并由系统确认安装。也可以先跳过，之后在设置 → 音源与工具中安装。").FontSize(13).TextColor(p.muted).LineHeight(1.45)
 		if s.installing || s.err != "" {
 			ui.Text(c, s.status(nil)).FontSize(12).TextColor(p.muted).LineHeight(1.4)
 		}

@@ -57,9 +57,6 @@ type Player struct {
 	// YouTube reports whether to search YouTube with yt-dlp, as the
 	// settings say.
 	YouTube func() bool
-	// YouTubeOnly bypasses domestic providers in the Android acceptance build.
-	// Set it before using the player, and give that build its own song cache.
-	YouTubeOnly bool
 	// Cache keeps the songs played, if set.
 	Cache *Cache
 	// Analyses keeps what was heard of songs, if set: the tempo, the bars

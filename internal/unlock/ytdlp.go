@@ -34,20 +34,6 @@ type ytDlp struct {
 	progress func(YouTubeStage)
 }
 
-// bundledYouTube defers preparation until this provider is actually used.
-// In a Kuwo-first lookup, a Kuwo hit never needs the Android runtime.
-type bundledYouTube struct{ ytDlp }
-
-func (y *bundledYouTube) search(ctx context.Context, q Query) ([]candidate, error) {
-	y.report(YouTubeInitializing)
-	tools, err := androidToolsForLookup(ctx)
-	if err != nil {
-		return nil, err
-	}
-	y.bin, y.direct, y.android = tools.YtDlp, true, true
-	return y.ytDlp.search(ctx, q)
-}
-
 func (y ytDlp) name() string { return youtubeSource }
 
 // ytEntry is what yt-dlp says of a search result.
@@ -319,18 +305,6 @@ func SetManagedToolDir(dir string) {
 	toolMu.Lock()
 	defer toolMu.Unlock()
 	managedToolDir, toolsCached = dir, false
-}
-
-// androidToolsForLookup prepares the bundled runtime lazily, on the lookup
-// worker, rather than doing file work on the UI thread at app launch.
-func androidToolsForLookup(ctx context.Context) (ToolPaths, error) {
-	toolMu.Lock()
-	root := managedToolDir
-	toolMu.Unlock()
-	if err := InstallMissingTools(ctx, root, nil); err != nil {
-		return ToolPaths{}, err
-	}
-	return DetectTools(), nil
 }
 
 // DetectTools always prefers system tools, then the configured directory, then

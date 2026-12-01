@@ -8,28 +8,21 @@
          minSdk = (prop("mygoMinSdk") ?: "26").toInt()
          targetSdk = 36
          versionCode = (prop("mygoVersionCode") ?: "1").toInt()
-@@ -43,11 +44,23 @@
-         getByName("main") {
-             prop("mygoJniLibs")?.let { jniLibs.srcDir(it) }
-             prop("mygoAssets")?.let { assets.srcDir(it) }
-+            requireNotNull(System.getenv("MILKFROG_ANDROID_TOOLS_DIR")) {
-+                "Use scripts/android.sh to stage the YouTube runtime"
-+            }.let {
-+                jniLibs.srcDir("$it/jni")
-+                assets.srcDir("$it/assets")
-+            }
-             prop("mygoRes")?.let { res.srcDir(it) }
+@@ -47,7 +48,8 @@
              prop("mygoManifest")?.let { manifest.srcFile(it) }
          }
      }
 -    packaging { jniLibs { useLegacyPackaging = false } }
-+    packaging {
-+        jniLibs {
-+            // Python and QuickJS run from the package manager's native-library directory.
-+            useLegacyPackaging = true
-+            keepDebugSymbols += setOf("**/libpython.so", "**/libpython.zip.so", "**/libqjs.so")
-+        }
-+    }
++    // A per-ABI APK compresses the Go library; the optional source tools are not in this app.
++    packaging { jniLibs { useLegacyPackaging = true } }
      compileOptions {
          sourceCompatibility = JavaVersion.VERSION_17
          targetCompatibility = JavaVersion.VERSION_17
+--- a/cmd/mygo/android.go
++++ b/cmd/mygo/android.go
+@@ -239,2 +239,5 @@
+ 	}
++	if slices.Contains(perms, "android.permission.REQUEST_INSTALL_PACKAGES") {
++		b.WriteString("    <queries><package android:name=\"bond.naiwagroup.music.sourcetools\" /></queries>\n")
++	}
+ 	theme := "Theme.MyGo"

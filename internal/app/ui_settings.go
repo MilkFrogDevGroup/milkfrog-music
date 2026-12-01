@@ -316,10 +316,6 @@ func (a *app) settingsBody(c *ui.Context) {
 		}
 
 		sourceRows := func() {
-			if a.pl.YouTubeOnly {
-				row("YouTube 验收模式", "所有歌曲均可点播，仅搜索 YouTube 音源，不使用网易云或酷我音源。", nil)
-				return
-			}
 			row("解锁灰色歌曲", "VIP 或付费专辑的歌曲，从酷我音乐寻找同一首歌播放：多为 320k，无损音质下优先 FLAC；找不到时跳过", func() {
 				if ui.Switch(c.Key("unlock"), &s.Unlock).Label("解锁灰色歌曲").Changed() {
 					a.pl.PlaybackSettingsChanged()

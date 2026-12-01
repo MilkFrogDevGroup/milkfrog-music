@@ -45,9 +45,9 @@ Windows、macOS 和 Linux 的 YouTube 补源使用 yt-dlp 和 JavaScript 运行�
 
 Windows x64 / ARM64 可以直接在线安装缺失的工具：从上游 GitHub Release 取 yt-dlp 和 Deno，只补缺的组件，已有的系统 Node / Deno 可复用。不需要管理员权限，不改系统 PATH，下载可取消，失败保留旧版本。安装器要求上游提供 SHA-256 摘要，验证通过才发布新工具集；工具放在用户数据目录而不是安装目录，应用更新后仍可复用。下载优先走代理环境变量，没配时复用 Windows 当前用户的静态系统代理（不执行 PAC / WPAD 脚本）。
 
-Android 将 yt-dlp、Python 和 QuickJS 打包进主应用，首次使用时在应用内自动初始化，不需要下载组件 APK 或安装其他应用。yt-dlp 直接获取 YouTube 的 AAC/M4A 音轨，Android 在应用内解码播放，不依赖 FFmpeg，也不转成 MP3。播放时需要当前网络能访问 YouTube。Windows 以外的桌面平台可用系统包管理器或指定工具目录。
+Android 主 APK 不内置 yt-dlp、Python 和 QuickJS。需要 YouTube 补源时，从首次启动提示或「设置 → 音源与工具」按需下载组件，由系统确认安装。yt-dlp 直接获取 YouTube 的 AAC/M4A 音轨，Android 在应用内解码播放，不依赖 FFmpeg，也不转成 MP3。播放时需要当前网络能访问 YouTube。Windows 以外的桌面平台可用系统包管理器或指定工具目录。
 
-工具的来源记录在 `SOURCES.json`。Android 内置运行时的版本、来源及许可证见 [Android 补源工具](docs/android-source-tools.md)。二进制不加入本仓库。
+工具的来源记录在 `SOURCES.json`。Android 补源组件的版本、来源及许可证见 [Android 补源工具](docs/android-source-tools.md)。二进制不加入本仓库。
 
 ## 单实例与系统媒体
 

@@ -3,7 +3,9 @@
     "id": "milkfrogTools",
     "android": {
       "sources": ["android/*.kt"],
-      "class": "MilkfrogToolsPlugin"
+      "class": "MilkfrogToolsPlugin",
+      "permissions": ["REQUEST_INSTALL_PACKAGES"],
+      "application": ["<receiver android:name=\"dev.mygo.MilkfrogToolsInstallResult\" android:exported=\"false\" />"]
     }
   }
 }
