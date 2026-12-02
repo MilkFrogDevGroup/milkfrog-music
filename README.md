@@ -73,24 +73,36 @@ curl -fsSL https://github.com/MilkFrogDevGroup/milkfrog-music/releases/latest/do
 irm https://github.com/MilkFrogDevGroup/milkfrog-music/releases/latest/download/install.ps1 | iex
 ```
 
+Arch Linux 可以走 AUR 安装：
+
+```bash
+# yay
+yay -S milkfrog-music-bin
+
+# paru
+paru -S milkfrog-music-bin
+```
+
+包名带 `-bin`，因为 AUR 上放的是预编译包：二进制、桌面图标和依赖声明都在里面，GTK3、libsecret 这些由 pacman 一起装上，之后跟着 `yay` / `paru -Syu` 一起更新。
+
 Release 里的文件：
 
-| 平台 | 文件 |
-| --- | --- |
-| macOS | `milkfrog-music-<版本>-arm64.dmg`、`...-amd64.dmg` |
-| Windows | `milkfrog-music-setup-<版本>-amd64.exe`、`...-arm64.exe` |
-| Debian / Ubuntu | `milkfrog-music_<版本>_amd64.deb`、`..._arm64.deb` |
-| Fedora / RHEL | `milkfrog-music-<版本>-1.x86_64.rpm`、`...-1.aarch64.rpm` |
-| Arch Linux | `milkfrog-music-<版本>-1-x86_64.pkg.tar.zst`、`...-1.aarch64.pkg.tar.zst` |
-| Android | `milkfrog-music-<版本>-arm64-v8a.apk`、`...-armeabi-v7a.apk`、`milkfrog-music-<版本>.aab` |
+| 平台            | 文件                                                                                      |
+| --------------- | ----------------------------------------------------------------------------------------- |
+| macOS           | `milkfrog-music-<版本>-arm64.dmg`、`...-amd64.dmg`                                        |
+| Windows         | `milkfrog-music-setup-<版本>-amd64.exe`、`...-arm64.exe`                                  |
+| Debian / Ubuntu | `milkfrog-music_<版本>_amd64.deb`、`..._arm64.deb`                                        |
+| Fedora / RHEL   | `milkfrog-music-<版本>-1.x86_64.rpm`、`...-1.aarch64.rpm`                                 |
+| Arch Linux      | 走 AUR：`yay -S milkfrog-music-bin` 或 `paru -S milkfrog-music-bin`                       |
+| Android         | `milkfrog-music-<版本>-arm64-v8a.apk`、`...-armeabi-v7a.apk`、`milkfrog-music-<版本>.aab` |
 
-下载后可以对着 `SHA256SUMS` 核一遍：
+上表里除 Arch 外的文件，下载后可以对着 `SHA256SUMS` 核一遍：
 
 ```bash
 shasum -a 256 -c SHA256SUMS --ignore-missing
 ```
 
-macOS 包是 ad hoc 签名、没有公证，第一次打开要在 Finder 里右键 →「打开」。Linux 包依赖 GTK3、libsecret、PulseAudio / ALSA，`yt-dlp` / Deno / `ffmpeg` 是可选依赖。
+macOS 包是 ad hoc 签名、没有公证，第一次打开要在 Finder 里右键 →「打开」。Linux 包依赖 GTK3、libsecret、PulseAudio / ALSA，`yt-dlp` / Deno / `ffmpeg` 是可选依赖；Arch 上这些由 pacman / AUR 一并处理，不用自己装。
 
 Android 换过包名，所以不是老应用的升级：0.2.x 的 `com.rookie.music` 不会自动升到 `bond.naiwagroup.music`，两个包可以并存，但数据不会带过去。桌面版的 bundle id 也换过，旧版本留在 Keychain 与数据目录里的东西不会带过来，要重新扫码登录。
 
@@ -176,21 +188,21 @@ Nix 只复制 git 跟踪的文件；第一次加完 flake 后先 `git add flake.
 
 ## 目录
 
-| 路径 | 内容 |
-| --- | --- |
-| `main.go`、`internal/app` | 应用入口、界面、设置、导航与平台差异 |
-| `internal/netease` | 网易云 API 客户端（eapi、登录、歌词与评论） |
-| `internal/player` | 播放、缓存、淡入淡出、定位与队列 |
-| `internal/lyrics`、`internal/lyricsource` | 歌词解析与多来源（网易云 / QQ 音乐） |
-| `internal/loudness`、`internal/analysis` | 响度均衡，速度 / 小节 / 调性分析（智能过渡） |
-| `internal/island` | 词岛的绘制、粒子与字形扫光 |
-| `internal/unlock` | 补源：酷我、YouTube 与工具安装 |
-| `internal/speech` | 播客转写（sherpa-onnx、Qwen3-ASR、Silero VAD） |
-| `internal/artcolor`、`internal/androidmedia` | 封面色提取、Android 媒体会话 |
-| `website/` | 官网（TanStack Start + Solid） |
-| `nix/`、`scripts/`、`patches/` | Nix 打包、构建脚本、MyGo 触摸补丁 |
-| `resources/`、`icon/` | 图标、粒子图集与旧版图标素材 |
-| `docs/` | 设计记录 |
+| 路径                                         | 内容                                           |
+| -------------------------------------------- | ---------------------------------------------- |
+| `main.go`、`internal/app`                    | 应用入口、界面、设置、导航与平台差异           |
+| `internal/netease`                           | 网易云 API 客户端（eapi、登录、歌词与评论）    |
+| `internal/player`                            | 播放、缓存、淡入淡出、定位与队列               |
+| `internal/lyrics`、`internal/lyricsource`    | 歌词解析与多来源（网易云 / QQ 音乐）           |
+| `internal/loudness`、`internal/analysis`     | 响度均衡，速度 / 小节 / 调性分析（智能过渡）   |
+| `internal/island`                            | 词岛的绘制、粒子与字形扫光                     |
+| `internal/unlock`                            | 补源：酷我、YouTube 与工具安装                 |
+| `internal/speech`                            | 播客转写（sherpa-onnx、Qwen3-ASR、Silero VAD） |
+| `internal/artcolor`、`internal/androidmedia` | 封面色提取、Android 媒体会话                   |
+| `website/`                                   | 官网（TanStack Start + Solid）                 |
+| `nix/`、`scripts/`、`patches/`               | Nix 打包、构建脚本、MyGo 触摸补丁              |
+| `resources/`、`icon/`                        | 图标、粒子图集与旧版图标素材                   |
+| `docs/`                                      | 设计记录                                       |
 
 ## 文档
 

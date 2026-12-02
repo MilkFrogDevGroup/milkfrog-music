@@ -5,3 +5,7 @@ mygo_windows_*.syso
 /milkfrog-music
 /node_modules/
 /android/
+# makepkg output for the AUR package
+/scripts/arch/aur/milkfrog-music-bin/pkg/
+/scripts/arch/aur/milkfrog-music-bin/src/
+/scripts/arch/aur/milkfrog-music-bin/*.pkg.tar.zst
