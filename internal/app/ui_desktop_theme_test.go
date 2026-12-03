@@ -1,6 +1,9 @@
 package app
 
 import (
+	"image"
+	"image/color"
+	"image/draw"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -114,7 +117,7 @@ func TestDesktopThemeAppearance(t *testing.T) {
 	}
 }
 
-// The themed favorite cover and frog play button keep their navigation, click and keyboard actions.
+// The favorite entry and frog play button keep their navigation, click and keyboard actions.
 func TestDesktopThemeControls(t *testing.T) {
 	for _, skin := range []string{"milk", "system"} {
 		t.Run(skin, func(t *testing.T) {
@@ -158,6 +161,40 @@ func TestDesktopThemeControls(t *testing.T) {
 				t.Fatal("Now Playing button did not pause")
 			}
 		})
+	}
+}
+
+// The liked songs show the artwork NetEase makes for them under the MilkFrog
+// skin, as they do under the system one: the skin used to paint a flat heart
+// over it, hiding the covers of the songs just liked.
+func TestDesktopMilkFavoritePlaylistCover(t *testing.T) {
+	a := newTestApp()
+	a.settings = defaultSettings()
+	a.settings.DesktopTheme = "milk"
+	const url = "fixture://liked"
+	pl := &netease.Playlist{ID: 30, Name: "我喜欢的音乐", SpecialType: 5, CoverURL: url}
+	pl.Creator.Nickname = "听歌的人"
+	pl.Tracks = []netease.Track{{ID: 1, Name: "春日影", Duration: 200000}}
+	a.playlists[pl.ID] = pl
+	a.route = route{page: pagePlaylist, id: pl.ID}
+	cover := image.NewRGBA(image.Rect(0, 0, 240, 240))
+	draw.Draw(cover, cover.Bounds(), image.NewUniform(color.RGBA{200, 24, 200, 255}), image.Point{}, draw.Src)
+	a.art.art[netease.Sized(url, 600)] = &artwork{bmp: ui.NewBitmap(cover)}
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Advance(time.Second)
+	tt.Frame()
+	shot := tt.Image()
+	own := 0
+	for y := range 360 {
+		for x := sidebarWidth; x < sidebarWidth+360; x++ {
+			r, g, b, _ := shot.At(x, y).RGBA()
+			if r>>8 > 160 && g>>8 < 90 && b>>8 > 160 {
+				own++
+			}
+		}
+	}
+	if own < 5000 {
+		t.Fatalf("the liked playlist showed %d pixels of its own cover", own)
 	}
 }
 
