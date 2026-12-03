@@ -329,6 +329,9 @@ func (a *app) pageTitle() string {
 	case pageMine:
 		return "我的"
 	case pageSettings:
+		if r.id != 0 {
+			return a.settingsSectionFor(r.id).title
+		}
 		return "设置"
 	}
 	return "我的音乐"

@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 // 检查更新 on a phone's settings asks the release feed, and what it answers
@@ -37,9 +36,9 @@ func TestCheckUpdatesFromPhoneSettings(t *testing.T) {
 		fn()
 		close(got)
 	}
-	tt := ui.NewTester(a.settingsView, 414, 896)
+	a.open(route{page: pageSettings, id: settingsAbout})
+	tt := phoneFrame(a)
 	tt.Frame()
-	tt.Scroll(200, 500, 0, 2000)
 	if err := tt.Click("检查更新"); err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +51,6 @@ func TestCheckUpdatesFromPhoneSettings(t *testing.T) {
 	}
 	// The answer replaces the button with the download.
 	tt.Frame()
-	tt.Scroll(200, 500, 0, 2000)
 	if err := tt.Click("下载 0.4.0"); err != nil {
 		t.Fatal(err)
 	}
@@ -88,15 +86,15 @@ func TestAlphaChannelFromPhoneSettings(t *testing.T) {
 		fn()
 		got <- struct{}{}
 	}
-	tt := ui.NewTester(a.settingsView, 414, 896)
+	a.open(route{page: pageSettings, id: settingsAbout})
+	tt := phoneFrame(a)
 	tt.Frame()
-	tt.Scroll(200, 500, 0, 2000)
 	title, ok := tt.Find("阿尔法更新渠道")
 	desc, ok2 := tt.Find("跟随 main 的构建，比正式版新但不保证稳定；关闭后会停留在当前阿尔法版，直到下一个正式版")
 	if !ok || !ok2 {
 		t.Fatal("no 阿尔法更新渠道 row")
 	}
-	tt.ClickAt(414-28-16-12, (title.Y+desc.Y+desc.H)/2)
+	tt.ClickAt(414-16-16-22, (title.Y+desc.Y+desc.H)/2)
 	tt.Frame()
 	if !a.settings.AlphaUpdates {
 		t.Fatal("the switch left the channel off")

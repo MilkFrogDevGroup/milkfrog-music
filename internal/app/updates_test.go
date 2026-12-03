@@ -36,10 +36,9 @@ func TestTurnOffUpdateChecks(t *testing.T) {
 	a := newTestApp()
 	a.settings = defaultSettings()
 	a.updates = true
-	tt := ui.NewTester(a.settingsView, 560, 2000)
+	a.settingsSection = settingsUpdates
+	tt := ui.NewTester(a.settingsView, 760, 720)
 	tt.Frame()
-	// New optional settings can place the update controls below the viewport.
-	tt.Scroll(280, 1000, 0, 1600)
 	// The row's title is labelled as its switch is: click the switch, at
 	// the row's end.
 	toggle := func(title, desc string) {
@@ -49,7 +48,7 @@ func TestTurnOffUpdateChecks(t *testing.T) {
 		if !ok1 || !ok2 {
 			t.Fatalf("no row %s", title)
 		}
-		tt.ClickAt(560-28-16-12, (top.Y+bottom.Y+bottom.H)/2)
+		tt.ClickAt(760-28-16-12, (top.Y+bottom.Y+bottom.H)/2)
 		tt.Frame()
 	}
 	toggle("自动检查更新", "每天检查一次是否有新版本")
@@ -77,9 +76,9 @@ func TestCheckForUpdatesFromSettings(t *testing.T) {
 	a.settings = defaultSettings()
 	a.updates = true
 	a.profile = &netease.Profile{UserID: 1}
-	tt := ui.NewTester(a.settingsView, 560, 2000)
+	a.settingsSection = settingsUpdates
+	tt := ui.NewTester(a.settingsView, 760, 720)
 	tt.Frame()
-	tt.Scroll(280, 1000, 0, 1600)
 	if err := tt.Click("检查更新"); err != nil {
 		t.Fatal(err)
 	}
@@ -107,9 +106,9 @@ func TestAlphaUpdateChannel(t *testing.T) {
 	a.settings = defaultSettings()
 	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
 	a.updates = true
-	tt := ui.NewTester(a.settingsView, 560, 2000)
+	a.settingsSection = settingsUpdates
+	tt := ui.NewTester(a.settingsView, 760, 720)
 	tt.Frame()
-	tt.Scroll(280, 1000, 0, 1600)
 	// The row's title is labelled as its switch is: click the switch, at the
 	// row's end.
 	title, ok := tt.Find("阿尔法更新渠道")
@@ -117,7 +116,7 @@ func TestAlphaUpdateChannel(t *testing.T) {
 	if !ok || !ok2 {
 		t.Fatal("no 阿尔法更新渠道 row")
 	}
-	tt.ClickAt(560-28-16-12, (title.Y+desc.Y+desc.H)/2)
+	tt.ClickAt(760-28-16-12, (title.Y+desc.Y+desc.H)/2)
 	tt.Frame()
 	if !alpha {
 		t.Fatal("the updater was not told to offer prereleases")

@@ -23,7 +23,7 @@ func TestMilkThemeSelection(t *testing.T) {
 	a := phoneApp()
 	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
 	a.settings.Appearance = "light"
-	a.open(route{page: pageSettings})
+	a.open(route{page: pageSettings, id: settingsAppearance})
 	current, pos := a.pl.Current().ID, a.pl.Position()
 	tt := phoneFrame(a)
 	tt.Frame()

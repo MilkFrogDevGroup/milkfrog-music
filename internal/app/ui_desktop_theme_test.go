@@ -42,7 +42,7 @@ func TestDesktopThemeSelection(t *testing.T) {
 			settings := ui.NewTesterWith(func(c *ui.Context) {
 				a.settingsView(c)
 				settingsTheme = *c.Theme()
-			}, 560, 720, ui.TesterOptions{Dark: dark})
+			}, 760, 720, ui.TesterOptions{Dark: dark})
 			for _, choice := range []struct{ label, id string }{{"原生主题", "system"}, {"奶蛙主题", "milk"}, {"原生主题", "system"}} {
 				if err := settings.Click(choice.label); err != nil {
 					t.Fatal(err)
@@ -88,7 +88,7 @@ func TestDesktopThemeAppearance(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		a.settingsView(c)
 		theme = *c.Theme()
-	}, 560, 720)
+	}, 760, 720)
 	for _, mode := range []struct {
 		label, id string
 		source    mygo.ThemeSource

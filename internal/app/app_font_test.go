@@ -96,7 +96,8 @@ func TestAppFontSettingsFrames(t *testing.T) {
 		a.settings = defaultSettings()
 		a.notch = &notch{a: a}
 		a.settings.FontFamily = "JetBrains Mono"
-		tt := ui.NewTester(a.settingsView, width, 2300)
+		a.settingsSection = settingsFont
+		tt := ui.NewTester(a.settingsView, width, 720)
 		tt.Frame()
 		f, err := os.Create(filepath.Join(dir, fmt.Sprintf("font-settings-%d.png", width)))
 		if err != nil {
