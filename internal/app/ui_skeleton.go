@@ -150,10 +150,26 @@ func (a *app) trackSkeleton(c *ui.Context, s shimmer, covers bool, header func(c
 	wide := w-a.sideWidth() > 820
 	top, bottom := a.insets(c)
 	a.underTop, a.underBottom = false, true
-	ui.Column(c.Key("skeleton")).Grow(1).Padding(top+pageGap, a.pageInset(), bottom+32, a.pageInset()).Children(func() {
+	// Playlists, artists and albums list their songs as the phone's compact
+	// rows, without the sidebar through which a desktop page is inset.
+	compact := phone && (a.route.page == pagePlaylist || a.route.page == pageArtist || a.route.page == pageAlbum)
+	inset, gap := a.pageInset(), float32(pageGap)
+	rows := max(8, int(h/54))
+	if compact {
+		inset, gap, rows = 0, 0, max(8, int(h/65))
+	}
+	ui.Column(c.Key("skeleton")).Grow(1).Padding(top+gap, inset, bottom+32, inset).Children(func() {
 		a.startMark(c)
 		header(c)
-		for i := range max(8, int(h/54)) {
+		for i := range rows {
+			if compact {
+				milkCollectionSongSkeleton(c, s, i)
+				continue
+			}
+			if a.route.page == pagePodcast {
+				programSkeleton(c, s, i)
+				continue
+			}
 			ui.Row(c.Key(i)).Height(54).Shrink(0).PaddingX(12).Gap(14).AlignItems(ui.Center).Children(func() {
 				ui.Box(c).Width(26).Center().Children(func() { s.text(c, 13, 1.3).Width(12) })
 				if covers {
@@ -175,8 +191,76 @@ func (a *app) trackSkeleton(c *ui.Context, s shimmer, covers bool, header func(c
 	})
 }
 
+// milkCollectionSongSkeleton is milkCollectionSong while the tracks load:
+// its 43 DIP cover, name and artist, then the time and the menu.
+func milkCollectionSongSkeleton(c *ui.Context, s shimmer, i int) {
+	ui.Row(c.Key(i)).FillWidth().Height(65).Shrink(0).PaddingX(12).Gap(6).AlignItems(ui.Center).Children(func() {
+		s.bone(c, 5).Size(43, 43).Margin(0, 5, 0, 0)
+		ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
+			s.text(c, 14, 1.3).WidthPercent(38 + boneWidth(i)*0.3)
+			s.text(c, 10.5, 1.3).WidthPercent(20 + boneWidth(i+5)*0.3)
+		})
+		s.text(c, 10, 1.3).Width(20)
+		ui.Box(c).Size(22, 18).Shrink(0)
+	})
+}
+
+// programSkeleton is programRow while a podcast's episodes load.
+func programSkeleton(c *ui.Context, s shimmer, i int) {
+	ui.Row(c.Key(i)).Height(60).Shrink(0).PaddingX(12).Gap(14).AlignItems(ui.Center).Children(func() {
+		s.bone(c, 6).Size(40, 40)
+		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
+			s.text(c, 13.5, 1.3).WidthPercent(boneWidth(i) * 0.7)
+			s.text(c, 12, 1.3).WidthPercent(boneWidth(i+4) * 0.4)
+		})
+		ui.Box(c).Size(32, 32)
+		s.text(c, 12, 1.3).Width(38)
+	})
+}
+
+// collectionHeaderSkeleton is collectionHeaderPhone while a playlist, an
+// artist or an album loads: the same compact cover, title, metadata and
+// two lines of description.
+func (a *app) collectionHeaderSkeleton(c *ui.Context, s shimmer, artist bool) {
+	size, radius := float32(76), float32(9)
+	if artist {
+		size, radius = 68, 34
+	}
+	ui.Column(c).FillWidth().Padding(20, 16, 16, 16).Gap(13).Children(func() {
+		ui.Row(c).FillWidth().Gap(14).AlignItems(ui.Center).Children(func() {
+			s.bone(c, radius).Size(size, size)
+			ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
+				s.text(c, 9, 1.35).Width(34)
+				s.text(c, 23, 1.08).WidthPercent(62)
+				s.text(c, 11, 1.3).WidthPercent(46)
+			})
+		})
+		ui.Column(c).Gap(3).Children(func() {
+			s.text(c, 12, 1.6).WidthPercent(88)
+			s.text(c, 12, 1.6).WidthPercent(61)
+		})
+	})
+}
+
+// milkTrackHeadingSkeleton is milkTrackHeading while its list loads.
+func milkTrackHeadingSkeleton(c *ui.Context, s shimmer) {
+	ui.Row(c).FillWidth().Padding(8, 16, 13, 16).Gap(7).AlignItems(ui.Center).Children(func() {
+		s.text(c, 19, 1.3).Width(46)
+		s.text(c, 12, 1.3).Width(14)
+		ui.Spacer(c)
+		// The menu's three dots, as wide as they read and no taller.
+		s.bone(c, 2).Size(15, 4)
+		s.bone(c, 22).Size(76, 40)
+	})
+}
+
 // playlistHeaderSkeleton is playlistHeader while the playlist loads.
 func (a *app) playlistHeaderSkeleton(c *ui.Context, s shimmer) {
+	if phone {
+		a.collectionHeaderSkeleton(c, s, false)
+		milkTrackHeadingSkeleton(c, s)
+		return
+	}
 	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
 		s.bone(c, 14).Size(212, 212)
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
@@ -269,5 +353,34 @@ func qrSkeleton(c *ui.Context, s shimmer, pad float32) ui.Element {
 				}
 			}
 		}
+	})
+}
+
+// podcastHeaderSkeleton is podcastHeader while the podcast loads: its
+// cover over the page on a phone, beside it on a desktop.
+func (a *app) podcastHeaderSkeleton(c *ui.Context, s shimmer) {
+	if !phone {
+		a.playlistHeaderSkeleton(c, s)
+		return
+	}
+	ui.Column(c).AlignItems(ui.Center).Gap(6).Padding(4, 0, 14, 0).Children(func() {
+		s.bone(c, 12).Size(150, 150)
+		s.text(c, 11, 1.3).Width(58).Margin(6, 0, 0, 0)
+		s.text(c, 22, 1.2).WidthPercent(52)
+		s.text(c, 12.5, 1.3).WidthPercent(42)
+		s.text(c, 12.5, 1.3).WidthPercent(78)
+		ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
+			s.bone(c, 18).Size(84, 36)
+			s.bone(c, 18).Size(96, 36)
+		})
+	})
+	a.sectionSkeleton(c, s)
+}
+
+// sectionSkeleton is section while the page under it loads.
+func (a *app) sectionSkeleton(c *ui.Context, s shimmer) {
+	ui.Row(c).AlignItems(ui.Center).Gap(7).Margin(a.m().sectionTop, 0, 14, 0).Children(func() {
+		s.bone(c, 7).Size(21, 14)
+		s.text(c, 19, 1.3).Width(46)
 	})
 }

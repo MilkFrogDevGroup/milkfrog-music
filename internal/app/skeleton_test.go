@@ -78,3 +78,49 @@ func TestSkeletonFrames(t *testing.T) {
 		}
 	}
 }
+
+// With NM_FRAMES set, saves the skeletons of the phone's pages, which take
+// the compact header and the 43 DIP rows of the page once it loads.
+func TestPhoneSkeletonFrames(t *testing.T) {
+	dir := os.Getenv("NM_FRAMES")
+	if dir == "" {
+		t.Skip()
+	}
+	asPhone(t)
+	for _, s := range []struct {
+		name string
+		set  func(a *app)
+	}{
+		{"playlist", func(a *app) {
+			a.route = route{page: pagePlaylist, id: 7}
+			a.loadingPl[7] = true
+		}},
+		{"album", func(a *app) {
+			a.route = route{page: pageAlbum, id: 7}
+			a.albums[7] = &albumData{loading: true}
+		}},
+		{"artist", func(a *app) {
+			a.route = route{page: pageArtist, id: 7}
+			a.artists[7] = &artistData{loading: true}
+		}},
+		{"podcast", func(a *app) {
+			a.route = route{page: pagePodcast, id: 7}
+			a.podcasts[7] = &podcastData{loading: true}
+		}},
+	} {
+		for _, dark := range []bool{false, true} {
+			a := skeletonApp(s.set)
+			tt := phoneFrame(a)
+			tt.SetDark(dark)
+			tt.Advance(450 * time.Millisecond)
+			tt.Frame()
+			name := s.name
+			if dark {
+				name += "-dark"
+			}
+			f, _ := os.Create(filepath.Join(dir, "phone-skeleton-"+name+".png"))
+			png.Encode(f, tt.Image())
+			f.Close()
+		}
+	}
+}
