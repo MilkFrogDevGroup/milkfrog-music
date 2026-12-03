@@ -98,13 +98,15 @@ func (t *Track) Playable() bool {
 	return t.Fee != 1 && t.Fee != 4
 }
 
-// Unlockable reports whether the track is locked rather than gone: one
-// that needs VIP, or a paid album, which another platform may have.
+// Unlockable reports whether another platform may play the track: one
+// NetEase will not play in full, whether it needs VIP, comes from a paid
+// album, or has been taken down. The last case is still worth asking:
+// another platform often keeps the version NetEase removed.
 func (t *Track) Unlockable() bool {
-	if t.ProgramID > 0 || t.Name == "" || t.Playable() {
+	if t.ProgramID > 0 || t.Name == "" {
 		return false
 	}
-	return t.Privilege == nil || t.Privilege.St >= 0
+	return !t.Playable()
 }
 
 func (t *Track) Length() time.Duration { return time.Duration(t.Duration) * time.Millisecond }

@@ -319,7 +319,7 @@ func (a *app) settingsBody(c *ui.Context) {
 		}
 
 		sourceRows := func() {
-			row("解锁灰色歌曲", "VIP 或付费专辑的歌曲，从酷我音乐寻找同一首歌播放：多为 320k，无损音质下优先 FLAC；找不到时跳过", func() {
+			row("解锁灰色歌曲", "VIP、付费专辑或已下架的歌曲，从酷我音乐寻找同一首歌播放：多为 320k，无损音质下优先 FLAC；找不到时跳过", func() {
 				if ui.Switch(c.Key("unlock"), &s.Unlock).Label("解锁灰色歌曲").Changed() {
 					a.pl.PlaybackSettingsChanged()
 					a.changed()
