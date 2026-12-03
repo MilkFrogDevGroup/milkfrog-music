@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"milkfrog-music/internal/artcolor"
 	"milkfrog-music/internal/lyrics"
 	"milkfrog-music/internal/netease"
 )
@@ -14,6 +15,17 @@ import (
 // time, its words scattered a little, each springing in as it is sung,
 // lighting up with a glow, then settling and drifting. Everything follows
 // from where playback is, so seeking shows the same frame playing would.
+
+// stageLight returns the color the stage lights its words, sparks and
+// guides with: the cover's own, made bright enough to glow over the
+// backdrop, so a gray cover glows white and a blue one blue; accent
+// stands in while there is no cover.
+func stageLight(art *artwork, accent ui.Color) ui.Color {
+	if art == nil || art.failed {
+		return accent
+	}
+	return artcolor.ClampLightness(art.tint, .8, 1)
+}
 
 // wordShape is where a word sits and leans, the same for a line each time;
 // last says it ends its line.
@@ -123,16 +135,10 @@ func (a *app) stage(c *ui.Context, tr *netease.Track, accent ui.Color) {
 		if a.settings.StageStyle == "tilt" {
 			lead = tiltLead
 		}
-		if cur >= 0 && !lines[cur].Timed {
-			// Only line changes/crossfades need frames without word timing.
-			if pos < lines[cur].At+400*time.Millisecond {
-				c.AnimationFrame()
-			} else if cur+1 < len(lines) {
-				c.After(lines[cur+1].At - pos)
-			}
-		} else {
-			stageNextFrame(c, lines, cur, pos, lead)
-		}
+		// Word timing is the source's when it has it; otherwise it is
+		// spread over the line (lyrics.SpreadWords), and the stage moves
+		// on that estimate the same way.
+		stageNextFrame(c, lines, cur, pos, lead)
 	}
 
 	box.Children(func() {
@@ -180,6 +186,15 @@ func stageNextFrame(c *ui.Context, lines []lyrics.Line, cur int, pos, lead time.
 		return
 	}
 	next, drifting := time.Duration(-1), false
+	if len(lines[cur].Words) == 0 {
+		// Nothing to move but the line change itself.
+		if pos < lines[cur].At+400*time.Millisecond {
+			c.AnimationFrame()
+		} else if cur+1 < len(lines) {
+			c.After(lines[cur+1].At - pos)
+		}
+		return
+	}
 	for i := max(cur-1, 0); i <= min(cur+1, len(lines)-1); i++ {
 		for _, w := range lines[i].Words {
 			start, end := w.Start-lead, max(w.End, w.Start+150*time.Millisecond)
@@ -203,9 +218,12 @@ func stageNextFrame(c *ui.Context, lines []lyrics.Line, cur int, pos, lead time.
 }
 
 // stageLine shows the words of l as they are at pos, the whole line at
-// opacity fade.
+// opacity fade. A line without word timing moves on the times spread over
+// it, so a plain LRC line animates like a timed one; a line with no words
+// at all is shown whole.
 func (a *app) stageLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, w, h, fade float32, accent ui.Color) {
-	if !l.Timed {
+	// A line with no words at all, such as a caption, has nothing to move.
+	if len(l.Words) == 0 {
 		ui.Column(c.Key(l.At)).Absolute().Top(0).Left(0).Right(0).Bottom(0).Padding(0, w*0.1).Center().Opacity(fade).PassThrough().Children(func() {
 			ui.Text(c, l.Text).FontSize(f).FontWeight(700).TextColor(white).TextAlign(ui.Center)
 		})
