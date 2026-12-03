@@ -33,8 +33,11 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     # sherpa-onnx-<version> is a prerelease, and `published` fires for those
-    # too; only the app's own vX.Y.Z tags carry ARCH packages.
-    if: github.event_name == 'workflow_dispatch' || (!github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v'))
+    # too; only the app's own vX.Y.Z tags carry ARCH packages. An alpha's tag
+    # has a hyphen, v0.3.4-alpha.<stamp>.<run>, and pkgver cannot hold one, so
+    # the tag's shape is checked as well as the prerelease flag: a prerelease
+    # unmarked by mistake must still not reach the PKGBUILD.
+    if: github.event_name == 'workflow_dispatch' || (!github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v') && !contains(github.event.release.tag_name, '-'))
     steps:
       # A release event checks out the tag, which is a detached HEAD and
       # cannot be pushed back; the mirror belongs on main.
