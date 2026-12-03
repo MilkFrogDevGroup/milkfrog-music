@@ -68,9 +68,6 @@ func (a *app) milkPhoneView(c *ui.Context) {
 						size = 19
 					case pageSettings:
 						size = 21
-						if a.route.id == milkToolsSettings {
-							title = "补源工具"
-						}
 					}
 					ui.Text(c, title).FontSize(size).FontWeight(750).SingleLine()
 					ui.Spacer(c)

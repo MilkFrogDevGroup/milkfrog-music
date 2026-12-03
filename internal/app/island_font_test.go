@@ -157,7 +157,8 @@ func TestChooseIslandFontDownloads(t *testing.T) {
 	a.settings = defaultSettings()
 	a.settings.Notch, a.settings.NotchLyrics = true, true
 	a.notch = &notch{a: a}
-	tt := ui.NewTester(a.settingsView, 560, 2000)
+	a.settingsSection = settingsNotch
+	tt := ui.NewTester(a.settingsView, 760, 720)
 	tt.Frame()
 	if err := tt.Click("霞鹜文楷"); err != nil {
 		t.Fatal(err)

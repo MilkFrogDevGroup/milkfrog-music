@@ -213,8 +213,9 @@ func (a *app) themePicker(c *ui.Context) {
 		for _, choice := range []struct{ id, label, hint string }{{"milk", "奶蛙", "暖黄 · 奶油 · 苔绿"}, {"system", "原生", "简洁 · 中性色"}} {
 			on := (choice.id == "milk") == a.milkTheme()
 			bg := p.bg
+			border := p.hairline
 			if on {
-				bg = p.hover
+				border = p.accent
 			}
 			preview := paletteFor(c.Theme())
 			green := preview.accent
@@ -225,7 +226,7 @@ func (a *app) themePicker(c *ui.Context) {
 					green = ui.Hex("#b6cf91")
 				}
 			}
-			ui.ButtonBase(c.Key(choice.id)).Label(choice.label + "主题").Checked(on).Column().Grow(1).Basis(0).MinWidth(0).Padding(12).Gap(10).Radius(17).Background(bg).OnClick(func() {
+			ui.ButtonBase(c.Key(choice.id)).Label(choice.label+"主题").Checked(on).Column().Grow(1).Basis(0).MinWidth(0).Padding(12).Gap(10).Radius(17).Background(bg).Border(1, border).OnClick(func() {
 				if phone {
 					a.settings.MobileTheme = choice.id
 				} else {

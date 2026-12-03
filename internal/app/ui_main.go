@@ -155,6 +155,9 @@ func (a *app) open(r route) {
 	if r == a.route {
 		return
 	}
+	if r.page == pageSettings {
+		a.settingsBack = false
+	}
 	a.nav().open(a, r)
 }
 
@@ -209,6 +212,9 @@ func (a *app) back() {
 	if a.nowPlaying {
 		a.nowPlaying = false
 		return
+	}
+	if a.route.page == pageSettings && a.route.id != 0 {
+		a.settingsBack = true
 	}
 	a.nav().back(a)
 }
