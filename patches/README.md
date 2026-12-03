@@ -1,27 +1,15 @@
-# MyGo touch regressions
+# MyGo touch regression
 
 `mygo-touch-pointer.patch` targets only the MyGo version pinned in `go.mod`
-(`v0.10.1-0.20261117192013-e88574c82acc`). It does not upgrade the framework.
+(`v0.11.1`). It does not upgrade the framework.
 
 MyGo's touch gesture recognizer consumes scroll events before `pointerMove`.
 Scrolling therefore works, but `PointerPosition` and hover stay at touchdown.
-The patch separates pointer observation from action delivery, updates observations
-for consumed touch events, clears hover after release/cancellation, and preserves
-the live position when a delayed press targets the original touchdown element.
-Scroll cancellation must still prevent accidental clicks and drags.
-
-`mygo-touch-fling.patch` backports upstream PR #2005, commit
-`76516b5fda74700b93f8e70f94f242730410b782`, including its regression tests:
-https://github.com/egoist/mygo/pull/2005
-
-A finger that stops a fling can now continue scrolling without lifting. A tap
-still only stops inertia, without clicking a song. The backport also retains
-inertia across sub-millisecond frames whose float32 decay rounds to no movement.
-It applies after the local pointer patch, so following the finger and resumed
-scrolling work together without upgrading unrelated framework code.
-
-`mygo-android-packaging.patch` keeps per-ABI APKs split and compresses native
-libraries to keep the install download small. It is unrelated to touch handling.
+The patch separates pointer observation from action delivery, updates
+observations for consumed touch events, clears hover after release/cancellation,
+and preserves the live position when a delayed press targets the original
+touchdown element. Scroll cancellation must still prevent accidental clicks and
+drags.
 
 Run patched builds/tests through:
 
@@ -38,26 +26,35 @@ Go module cache, `go.mod`, or a sibling checkout; it removes its workspace on ex
 Go, Bash, and `patch` are required. An existing workspace/replacement is rejected
 instead of silently changing which source is built. Android release CI uses this
 wrapper too. Plain `go test` still tests the unpatched upstream dependency and the
-touch regressions intentionally fail; use the wrapper until the pinned dependency
-contains both fixes.
+touch regression intentionally fails; use the wrapper until the pinned dependency
+contains the fix.
 
-When upgrading MyGo, re-check both regressions and remove each patch once the
-new pin contains its fix. Remove the wrapper once the Android packaging changes
-are also available upstream.
+When upgrading MyGo, re-check the regression and remove the patch once the new
+pin contains its fix. Remove the wrapper once the patch list is empty.
 A version mismatch fails the build rather than applying a stale patch to a
 different framework version.
 
-Verification notes on 2026-11-24: both `TestMorphTakesOverWhereItIs` and
-`TestPainterRichTextKeepsSpans` fail with the same results on the unmodified pinned
-MyGo source (glyph count and allocation count, respectively). These unrelated
-upstream baseline failures are not changed by this input patch.
+## Upstream since the patches were last rebased
 
-`internal/island/TestWordSweepGeometry` failed on Linux, and only there: it shaped
-a word alone and scaled that width by the ratio of the two font sizes, which holds
-only where glyph advances scale exactly. It now shapes the word at the size the
-line's words were shaped with. With that, the whole suite runs green on the Linux
-runner, CGO off.
+The 0.10 pin carried three patches. `v0.11.1` contains two of them, so they are
+gone:
 
-CI runs `go build ./...` and `go test ./internal/...` through this wrapper on every
-pull request (`.github/workflows/test.yml`), and `main` requires that job's check,
-`test`, before a pull request merges.
+- The fling backport (upstream PR #2005, `caught`/`swallow` in `ui/touch.go`
+  and the sub-millisecond `flingStep` decay) ships in 0.11.
+- The Android packaging patch is now configuration: `mygo build` passes the
+  ABIs of the Go libraries it laid down as `mygoAbis`, which the Gradle template
+  turns into `abiFilters`, and `android.extractNativeLibs` in `mygo.json` sets
+  `useLegacyPackaging` so the Go library is compressed in the APK. See the
+  `android` section of `mygo.json`.
+
+The pointer patch is still needed: `ui/input.go` on `v0.11.1` (and on `main`
+after it) returns early from consumed touch events without ever updating
+`pointerX`/`pointerY`.
+
+Verification for the `v0.11.1` rebase, 2026-12-03: the patch applies with
+`--fuzz=0` to the pristine module, `scripts/with-mygo-fix.sh go build ./...`
+and `go test ./internal/...` are green, and the three touch tests pass
+`-count=5`. On the unpatched `v0.11.1`, `TestTouchContinuesAfterStoppingFling`
+passes and `TestTouchScrollFeedbackFollowsFinger` fails at the first
+`pointer did not follow finger` assertion, which is the regression this patch
+still fixes.

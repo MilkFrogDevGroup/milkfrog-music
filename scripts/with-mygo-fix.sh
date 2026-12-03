@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Apply the pinned MyGo touch fixes in an isolated Go workspace, never the module cache.
+# Apply the pinned MyGo touch fix in an isolated Go workspace, never the module cache.
 # Usage: scripts/with-mygo-fix.sh go test ./internal/...
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 module=github.com/egoist/mygo
-pinned=v0.10.1-0.20261117192013-e88574c82acc
+pinned=v0.11.1
 info="$(go list -m -f '{{.Version}}|{{.Dir}}|{{if .Replace}}replaced{{end}}' "$module")"
 IFS='|' read -r version source replacement <<< "$info"
 if [[ "$version" != "$pinned" || -n "$replacement" ]]; then
@@ -30,8 +30,8 @@ cleanup() {
 trap cleanup EXIT
 cp -R "$source" "$work/mygo"
 chmod -R u+w "$work/mygo"
-for fix in mygo-touch-pointer.patch mygo-touch-fling.patch mygo-android-packaging.patch; do
-	patch --batch --fuzz=0 -s -d "$work/mygo" -p1 < "$root/patches/$fix"
+for fix in "$root"/patches/*.patch; do
+	patch --batch --fuzz=0 -s -d "$work/mygo" -p1 < "$fix"
 done
 export GOWORK="$work/go.work"
 go work init "$root"

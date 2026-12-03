@@ -2,10 +2,10 @@
 +++ b/ui/input.go
 @@ -79,7 +79,20 @@
  	}
- 	if ev.Touch && touchInput != nil {
+ 	if touch := touchFuncs.Load(); ev.Touch && touch != nil {
  		x, y = rt.aimTouch(ev.Kind, x, y)
--		if touchInput(rt, ev, x, y) {
-+		consumed := touchInput(rt, ev, x, y)
+-		if touch.input(rt, ev, x, y) {
++		consumed := touch.input(rt, ev, x, y)
 +		if consumed && (ev.Kind == platform.PointerDown || ev.Kind == platform.PointerMove || ev.Kind == platform.PointerUp) {
 +			// A gesture owns the action, not the pointer's location. Update
 +			// hover without delivering a drag or a click to the pressed row.
@@ -22,24 +22,36 @@
  			return false
  		}
  	}
-@@ -464,13 +477,31 @@
+@@ -480,24 +493,9 @@
  		}
  		rt.dragMove(x, y)
  	}
+-	// A pen pressing harder or softer where it stands moves too.
+-	moved := x != rt.pointerX || y != rt.pointerY || rt.pressureMoved
+-	rt.pressureMoved = false
+-	rt.pointerX, rt.pointerY, rt.pointerIn = x, y, true
 +	moved := rt.pointerPosition(x, y)
-+	if rt.selection.dragging && rt.pressed != nil {
-+		rt.moveTextSelection(x, y)
-+	}
-+
-+	if moved {
-+		// The element pressed takes the moves, else the one under the
-+		// pointer.
-+		if p := rt.pressed; p != nil && p.input != nil {
-+			rt.deliver(p, InputEvent{Kind: InputPointerMove, Button: rt.pressButton, Mods: rt.mods})
-+		} else if p == nil {
-+			if h := rt.handler(rt.hover); h != nil {
-+				rt.deliver(h, InputEvent{Kind: InputPointerMove, Button: -1, Mods: rt.mods})
-+			}
+ 	if rt.selection.dragging && rt.pressed != nil {
+ 		rt.moveTextSelection(x, y)
+-	}
+-	if rt.pressed == nil {
+-		// The chain goes in a buffer, which the hover's last chain
+-		// becomes when the hover takes it.
+-		old, chain := rt.hover, rt.appendHitChain(rt.chain[:0], x, y)
+-		if rt.setHover(chain) {
+-			rt.chain = old[:0]
+-		} else {
+-			rt.chain = chain[:0]
+-			// The pointer may have gone onto a scroll bar, or off it.
+-			rt.updateCursor()
+-		}
+ 	}
+ 	if moved {
+ 		// The element pressed takes the moves, else the one under the
+@@ -516,8 +514,30 @@
+ 				rt.requestFrame()
+ 				break
+ 			}
 +		}
 +	}
 +}
@@ -47,54 +59,23 @@
 +// pointerPosition updates pointer observations without dispatching actions.
 +// Touch scrolling consumes actions but still has a live pointer position.
 +func (rt *engine) pointerPosition(x, y float32) bool {
- 	// A pen pressing harder or softer where it stands moves too.
- 	moved := x != rt.pointerX || y != rt.pointerY || rt.pressureMoved
- 	rt.pressureMoved = false
- 	rt.pointerX, rt.pointerY, rt.pointerIn = x, y, true
--	if rt.selection.dragging && rt.pressed != nil {
--		rt.moveTextSelection(x, y)
--	}
- 	if rt.pressed == nil {
- 		// The chain goes in a buffer, which the hover's last chain
- 		// becomes when the hover takes it.
-@@ -484,17 +515,6 @@
- 		}
- 	}
- 	if moved {
--		// The element pressed takes the moves, else the one under the
--		// pointer.
--		if p := rt.pressed; p != nil && p.input != nil {
--			rt.deliver(p, InputEvent{Kind: InputPointerMove, Button: rt.pressButton, Mods: rt.mods})
--		} else if p == nil {
--			if h := rt.handler(rt.hover); h != nil {
--				rt.deliver(h, InputEvent{Kind: InputPointerMove, Button: -1, Mods: rt.mods})
--			}
--		}
--	}
--	if moved {
- 		for _, id := range rt.hover {
- 			if s := rt.states[id]; s != nil && s.flags&flagTrackPointer != 0 {
- 				rt.requestFrame()
-@@ -502,6 +522,7 @@
- 			}
++	// A pen pressing harder or softer where it stands moves too.
++	moved := x != rt.pointerX || y != rt.pointerY || rt.pressureMoved
++	rt.pressureMoved = false
++	rt.pointerX, rt.pointerY, rt.pointerIn = x, y, true
++	if rt.pressed == nil {
++		// The chain goes in a buffer, which the hover's last chain
++		// becomes when the hover takes it.
++		old, chain := rt.hover, rt.appendHitChain(rt.chain[:0], x, y)
++		if rt.setHover(chain) {
++			rt.chain = old[:0]
++		} else {
++			rt.chain = chain[:0]
++			// The pointer may have gone onto a scroll bar, or off it.
++			rt.updateCursor()
  		}
  	}
 +	return moved
  }
  
  // pointerDevice keeps the device of a pointer event, the buttons it
---- a/ui/touch.go
-+++ b/ui/touch.go
-@@ -444,8 +444,12 @@
- 
- // pressNow presses where a finger waited.
- func (rt *engine) pressNow(t touchPan) {
-+	// The press belongs to the touchdown target, but a finger may have
-+	// moved within the slop while waiting: keep its current position.
-+	x, y := rt.pointerX, rt.pointerY
- 	rt.pointerMove(t.x0, t.y0)
- 	rt.pointerDown(t.x0, t.y0, 0, rt.mods, max(t.clicks, 1))
-+	rt.pointerPosition(x, y)
- }
- 
- func (t *touchPan) sample(now time.Time, x, y float32) {
