@@ -433,18 +433,22 @@ func (a *app) settingsBody(c *ui.Context) {
 			}
 		})
 
-		group("实验性功能", func() {
-			row("进度条烟雾特效", "播放时进度条化作拖着烟雾的光点，随音乐起伏；会多用一些电量", func() {
-				if ui.Switch(c.Key("smoke"), &s.Smoke).Label("进度条烟雾特效").Changed() {
-					a.changed()
-				}
+		// The smoke and the fog show on a desktop only: the phone's player
+		// draws neither, so its settings offer no switches for them.
+		if !mobile {
+			group("实验性功能", func() {
+				row("进度条烟雾特效", "播放时进度条化作拖着烟雾的光点，随音乐起伏；会多用一些电量", func() {
+					if ui.Switch(c.Key("smoke"), &s.Smoke).Label("进度条烟雾特效").Changed() {
+						a.changed()
+					}
+				})
+				row("烟雾背景", "播放页的背景化作封面色调的烟雾，缓缓升起，随低音起伏；仍在打磨，会多用一些电量", func() {
+					if ui.Switch(c.Key("fog"), &s.Fog).Label("烟雾背景").Changed() {
+						a.changed()
+					}
+				})
 			})
-			row("烟雾背景", "播放页的背景化作封面色调的烟雾，缓缓升起，随低音起伏；仍在打磨，会多用一些电量", func() {
-				if ui.Switch(c.Key("fog"), &s.Fog).Label("烟雾背景").Changed() {
-					a.changed()
-				}
-			})
-		})
+		}
 
 		group("账号", func() {
 			if a.profile == nil {
