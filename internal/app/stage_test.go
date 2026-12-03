@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/ui"
+
 	"milkfrog-music/internal/lyrics"
 )
 
@@ -102,5 +104,42 @@ func TestTiltSplitsAtPunctuation(t *testing.T) {
 	}
 	if parts := splitParts(ws, units, 2); parts[0].to != 7 {
 		t.Errorf("split at %d, not after 星，", parts[0].to)
+	}
+}
+
+// A caption, a line with no words to space out, is shown whole in every
+// stage style rather than split into parts.
+func TestStageCaptionLine(t *testing.T) {
+	const caption = "一段没有分词的字幕"
+	for _, style := range []string{"", "partita", "tilt"} {
+		a, tt, _ := playingApp()
+		a.nowPlaying, a.npPane = true, paneStage
+		a.settings.StageStyle = style
+		a.pl.SetLyrics([]lyrics.Line{{At: 0, End: 10 * time.Second, Text: caption}})
+		a.pl.Seek(3 * time.Second)
+		tt.Frame()
+		if !tt.HasText(caption) {
+			t.Errorf("%q: the caption is not shown whole", style)
+		}
+	}
+}
+
+// The stage lights its words with the cover's own color, brightened to
+// glow over the backdrop, and with the theme's while there is no cover.
+func TestStageLightFollowsCover(t *testing.T) {
+	accent := ui.RGB(242, 207, 88)
+	if got := stageLight(nil, accent); got != accent {
+		t.Fatalf("no cover: light %v, want the accent", got)
+	}
+	if got := stageLight(&artwork{failed: true}, accent); got != accent {
+		t.Fatalf("a cover that failed: light %v, want the accent", got)
+	}
+	gray := stageLight(&artwork{tint: ui.RGB(150, 150, 158)}, accent)
+	if max(gray.R, gray.G, gray.B)-min(gray.R, gray.G, gray.B) > 12 || min(gray.R, gray.G, gray.B) < 180 {
+		t.Fatalf("a gray cover lights %v, not a bright gray", gray)
+	}
+	blue := stageLight(&artwork{tint: ui.RGB(30, 70, 150)}, accent)
+	if blue.B <= blue.R || blue.B < 200 {
+		t.Fatalf("a blue cover lights %v, not a bright blue", blue)
 	}
 }
