@@ -120,7 +120,7 @@ go tool mygo build       # 打包到 build/
 go test ./internal/...   # 测试
 ```
 
-`patches/` 里有两个 MyGo 触摸修复（手指跟随与 fling 续滑），锁定的 MyGo 版本还没含这些修复，所以触摸相关测试和 Android 发布构建要走包装脚本。它把锁定的 MyGo 复制到临时目录、打上补丁再跑，不碰模块缓存和 `go.mod`：
+`patches/` 里还剩一个 MyGo 触摸修复（滚动时指针跟随手指），`v0.11.1` 还没含它，所以触摸相关测试和 Android 发布构建要走包装脚本。它把锁定的 MyGo 复制到临时目录、打上补丁再跑，不碰模块缓存和 `go.mod`。fling 续滑与 Android 分包压缩上游已经有：前者进了 0.11，后者用 `mygo.json` 的 `android.extractNativeLibs` 与自动的 `abiFilters` 代替：
 
 ```bash
 scripts/with-mygo-fix.sh go test ./internal/...
@@ -131,14 +131,14 @@ scripts/android.sh build -platform android/arm64
 
 ### Android
 
-Android 与桌面共用一套代码，界面是手机布局。构建要 JDK 17：MyGo 模板里的 Gradle 8.14 跑不了更新的 Java，默认 `java` 是 26 的机器上直接 `go tool mygo dev -platform android` 会失败（`* What went wrong: 26.0.2.1`）。用 `scripts/android.sh`，它会从 nix 取一个 JDK 17：
+Android 与桌面共用一套代码，界面是手机布局。构建要 JDK 17：MyGo 模板（Gradle 9.1、AGP 8.13）只要 Java 17 工具链，默认 `java` 是 26 的机器上直接 `go tool mygo dev -platform android` 会失败（`* What went wrong: 26.0.2.1`）。用 `scripts/android.sh`，它会从 nix 取一个 JDK 17：
 
 ```bash
 scripts/android.sh dev -platform android          # 装到手机并看日志
 scripts/android.sh build -platform android/arm64  # 打包到 build/android/
 ```
 
-`-platform android` 把三个 ABI 的 Go 库一起塞进一个约 63 MB 的包；侧载用 `android/arm64`（`arm64-v8a`）或 `android/arm`（`armeabi-v7a`），各出一个 20 MB 左右的包。发到 Play 的 `.aab` 由商店按 ABI 拆分。
+`-platform android` 把三个 ABI 的 Go 库一起塞进一个约 32 MB 的包；侧载用 `android/arm64`（`arm64-v8a`）或 `android/arm`（`armeabi-v7a`），各出一个 14 MB 左右的包（arm64 实测 13.9 MB）。发到 Play 的 `.aab` 由商店按 ABI 拆分。Go 库在包里是压缩的，安装时才解到 `nativeLibraryDir`：`mygo.json` 的 `android.extractNativeLibs` 管这个，单个 ABI 包的 `abiFilters` 由 mygo 按实际的 Go 库自动给。
 
 Android 用 `android/rookie.keystore` 里的上传密钥签名，口令在 `android/keystore.env`（`scripts/android.sh` 会读）。两个都不进仓库：CI 里密钥来自 `ANDROID_KEYSTORE`（base64），口令来自 `MYGO_ANDROID_KEYSTORE_PASSWORD` 与 `MYGO_ANDROID_KEY_PASSWORD`。
 

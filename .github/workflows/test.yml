@@ -3,12 +3,12 @@
 # job, whose check is named "test". A red main is a red pull request, since a
 # pull request is checked against the merged result.
 #
-# The tests go through scripts/with-mygo-fix.sh. The pinned MyGo carries two
-# touch regressions, which patches/ fixes and the wrapper applies to a
-# temporary copy of the module; a plain `go test` tests the unpatched
-# dependency and fails the app's touch tests on purpose. The wrapper edits
-# neither go.mod nor the module cache, and refuses to run against a version
-# the patches were not written for.
+# The tests go through scripts/with-mygo-fix.sh. The pinned MyGo still leaves
+# the pointer at touchdown while a finger scrolls, which patches/ fixes and the
+# wrapper applies to a temporary copy of the module; a plain `go test` tests
+# the unpatched dependency and fails that touch test on purpose. The wrapper
+# edits neither go.mod nor the module cache, and refuses to run against a
+# version the patch was not written for.
 #
 # CGO stays off: the tests drive the headless UI tester rather than a window,
 # so the runner needs no windowing libraries to link against.

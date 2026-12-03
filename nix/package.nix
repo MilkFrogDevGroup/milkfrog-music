@@ -36,7 +36,7 @@ in
 
       # Updated with `nix build` after a dependency change; every platform
       # asks for the same module set, so one hash covers them all.
-      vendorHash = "sha256-Q2B/qj/cvg5TcQgd/DhprN58nStJZV4kXCYuE42i8PA=";
+      vendorHash = "sha256-J/sdIj8YC5UOR30nB5Ubhmt9XMHYhfWZ9a7eJBYjRTk=";
 
       env.CGO_ENABLED = "0";
 
