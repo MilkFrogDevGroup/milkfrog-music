@@ -15,6 +15,7 @@ var (
 	updateDownloads    = updater.AutomaticDownloads
 	setUpdateDownloads = updater.SetAutomaticDownloads
 	lastUpdateCheck    = updater.LastCheck
+	setPrereleases     = mygo.Updater.SetPrereleases
 )
 
 // useUpdater checks GitHub's releases for a new version soon after launch
@@ -27,6 +28,9 @@ func (a *app) useUpdater() {
 	}
 	mygo.Use(native.New(updater.Options{Language: "zh-Hans"}))
 	a.updates = true
+	// The channel the listener chose, before the plugin's first check offers
+	// anything: prereleases are off at launch until the app sets them.
+	a.applyUpdateChannel()
 	// A check or an answer in the update window changes what the settings
 	// show.
 	updater.OnChange(func() {
@@ -34,4 +38,11 @@ func (a *app) useUpdater() {
 			a.settingsWin.Invalidate()
 		}
 	})
+}
+
+// applyUpdateChannel tells the updater which channel the settings choose:
+// prereleases are the builds of main, which only the listener who turned on
+// the alpha channel is offered.
+func (a *app) applyUpdateChannel() {
+	setPrereleases(a.settings.AlphaUpdates)
 }

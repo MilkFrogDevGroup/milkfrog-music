@@ -1,0 +1,234 @@
+# Pushing to main builds an alpha of it and publishes the build as a GitHub
+# prerelease, which the apps that chose 设置 → 更新 → 阿尔法更新渠道 are offered.
+#
+# The update plugin reads the highest version of the releases that are not
+# drafts, so a newer alpha wins over an older one, and a release outranks every
+# alpha under its base: the stable flow of release.yml is untouched, and the
+# alphas never become the latest release that /releases/latest answers with.
+#
+# Only the newest alpha is kept: the build after it deletes the one before,
+# tag and all, so the channel is one release and not a pile of them. An alpha
+# user who needs to go back gets the next alpha, or the release it leads to.
+name: Alpha
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'website/**'
+      - 'docs/**'
+      - '.github/workflows/alpha.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write # the draft release, its tag, and the uploads
+
+# A newer push replaces a run still building: an alpha that nobody can get yet
+# is not worth the runners. A cancelled run leaves its draft behind, which the
+# prune job deletes.
+concurrency:
+  group: alpha
+  cancel-in-progress: true
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      last: ${{ steps.v.outputs.last }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the stable tag, and the log since it
+      - id: v
+        run: scripts/alpha-version.sh >> "$GITHUB_OUTPUT"
+      # MyGo creates the release of the version as a draft and uploads into
+      # it; the notes here are the ones publishing it shows.
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="v${{ steps.v.outputs.version }}"
+          notes="$RUNNER_TEMP/notes.md"
+          scripts/alpha-notes.sh "${{ steps.v.outputs.last }}" > "$notes"
+          test -s "$notes"
+          # --target rather than the default branch's head: a push landing in
+          # between must not move this release's tag onto a commit it was not
+          # built from.
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft \
+              --target "$GITHUB_SHA" --title "$tag" --notes-file "$notes"
+          fi
+
+  build:
+    needs: version
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      # MyGo reads, merges and replaces the draft's shared SHA256SUMS.
+      # Serialize the matrix so two desktop uploads cannot race that update.
+      max-parallel: 1
+      matrix:
+        include:
+          # macOS: cross-compiles both architectures, so an Intel runner does
+          # the same job as an arm64 one and its queue is far shorter.
+          - { name: macOS, os: macos-15-intel, platform: "darwin/arm64,darwin/amd64" }
+          - { name: Windows, os: ubuntu-latest, platform: "windows/amd64,windows/arm64" }
+          - { name: Linux, os: ubuntu-latest, platform: "linux/amd64,linux/arm64" }
+          # No bundle: Play does not serve alphas. The APKs are what people
+          # sideload, so they are built per ABI.
+          - { name: Android arm64, os: ubuntu-latest, platform: "android/arm64", apk: "arm64-v8a" }
+          - { name: Android armv7, os: ubuntu-latest, platform: "android/arm", apk: "armeabi-v7a" }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the commits the notes list, since the stable tag
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      # The Android template is Gradle 8.14, which runs on Java 17 and not
+      # on whatever the runner calls java.
+      - uses: actions/setup-java@v6
+        if: startsWith(matrix.platform, 'android')
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v4
+        if: startsWith(matrix.platform, 'android')
+        with:
+          packages: platform-tools platforms;android-36 ndk;27.2.12479018 cmake;3.22.1
+      - name: Restore the Android upload key
+        if: startsWith(matrix.platform, 'android')
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE" || { echo "ANDROID_KEYSTORE is not set" >&2; exit 1; }
+          mkdir -p android
+          printf '%s' "$ANDROID_KEYSTORE" | base64 -d > android/rookie.keystore
+      - name: Install NSIS, for the Windows installers
+        if: matrix.name == 'Windows'
+        run: sudo apt-get update && sudo apt-get install -y nsis
+      # The version lives in this runner's copy alone, and the changelog gains
+      # the section mygo build takes the update manifests' notes from. Deltas
+      # are off: each one would download the previous release's archives.
+      - name: Make it the alpha version
+        run: |
+          set -euo pipefail
+          jq --arg v "${{ needs.version.outputs.version }}" \
+            '.version = $v | .updates.deltas = 0' mygo.json > mygo.new
+          mv mygo.new mygo.json
+          {
+            echo "## ${{ needs.version.outputs.version }}"
+            echo
+            scripts/alpha-notes.sh "${{ needs.version.outputs.last }}"
+            echo
+            cat CHANGELOG.md
+          } > changelog.new
+          mv changelog.new CHANGELOG.md
+      - name: Build and upload
+        if: ${{ !startsWith(matrix.platform, 'android') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: go tool mygo build -platform "${{ matrix.platform }}" -sign - -upload
+      # mygo build uploads an installer or an update, and a phone has neither:
+      # the APK goes up as it is, under the name the phone's update check
+      # looks for among the release's assets.
+      - name: Build for Android
+        if: startsWith(matrix.platform, 'android')
+        env:
+          MYGO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.MYGO_ANDROID_KEYSTORE_PASSWORD }}
+          MYGO_ANDROID_KEY_PASSWORD: ${{ secrets.MYGO_ANDROID_KEY_PASSWORD }}
+        run: scripts/android.sh build -platform "${{ matrix.platform }}"
+      - name: Verify Android app stays lightweight
+        if: startsWith(matrix.platform, 'android')
+        env:
+          APK: ${{ matrix.apk }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          artifacts=(build/android/*.apk)
+          test "${#artifacts[@]}" -eq 1
+          python3 scripts/check-android-app.py "${artifacts[@]}"
+      - name: Upload the APK to the release
+        if: startsWith(matrix.platform, 'android')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK: ${{ matrix.apk }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          version=$(jq -r .version mygo.json)
+          slug=$(jq -r .slug mygo.json)
+          app=(build/android/*.apk)
+          test "${#app[@]}" -eq 1 || { echo "wanted an APK, found ${app[*]:-none}" >&2; exit 1; }
+          named="$slug-$version-$APK.apk"
+          cp "${app[0]}" "$named"
+          gh release upload --clobber "v$version" "$named"
+
+  # mygo build only creates drafts, so the prerelease is published here, and
+  # only once every app was built.
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish the prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${{ needs.version.outputs.version }}"
+          tag="v$version"
+          # --latest=false keeps /releases/latest on the stable release, which
+          # is what the phone's check and the download page read.
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" \
+            --draft=false --prerelease --latest=false
+          # The feeds the apps read, reachable only now that the draft is
+          # public: a prerelease of a version the manifests do not carry would
+          # offer every alpha user the same build forever.
+          for target in darwin-arm64 linux-amd64 windows-amd64; do
+            url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/update-$target.json"
+            for attempt in 1 2 3 4 5; do
+              if curl -fsSL "$url" | jq -e --arg v "$version" '.version == $v' > /dev/null; then
+                echo "$target offers $version"
+                break
+              fi
+              test "$attempt" -lt 5 || { echo "$target has no manifest for $version" >&2; exit 1; }
+              sleep 5
+            done
+          done
+
+  # Alphas are disposable: the newest build is the channel, so the one before
+  # it goes, tag and all. Only tags shaped like an alpha are touched, which
+  # leaves the stable releases and sherpa-onnx's prerelease alone.
+  prune:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - name: Keep only the newest alpha
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 \
+              --json tagName,isPrerelease,isDraft |
+            jq -r '.[] | select(.isPrerelease and (.isDraft | not)) | .tagName' |
+            grep -E '^v[0-9]+\.[0-9]+\.[0-9]+-alpha\.' | sort -rV | tail -n +2 |
+            while read -r tag; do
+              echo "removing $tag"
+              gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+            done
+          # A cancelled run's draft would fail the next build's upload with a
+          # title that says nothing, so a day-old one is removed too.
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 \
+              --json tagName,isDraft,createdAt |
+            jq -r '.[] | select(.isDraft and ((.createdAt | fromdateiso8601) < (now - 86400))) | .tagName' |
+            grep -E '^v[0-9]+\.[0-9]+\.[0-9]+-alpha\.' |
+            while read -r tag; do
+              echo "removing the stale draft $tag"
+              gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+            done

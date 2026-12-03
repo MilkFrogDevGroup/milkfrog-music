@@ -254,9 +254,12 @@ func Run() error {
 	})
 	// The warning is the last word before the system ends a background app.
 	mygo.App.OnMemoryWarning(a.saveSessionNow)
+	// The updater's channel comes from the settings, and its first check runs
+	// as the app starts: read them before it does. Path answers before the app
+	// is ready, and the settings' window reads them once it opens.
+	a.settings = loadSettings()
 	a.useUpdater()
 	mygo.App.WhenReady(func() {
-		a.settings = loadSettings()
 		a.settings.applyAppearance()
 		a.configureSourceTools()
 		a.npPane = a.lyricsPaneChosen()

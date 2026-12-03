@@ -7,13 +7,18 @@ name: Release
 
 on:
   push:
-    tags: ["v*"]
+    # An alpha tag carries a hyphen, v0.3.4-alpha.20261203065242.0, and is the
+    # alpha workflow's own: only a release builds here.
+    tags: ["v*", "!v*-*"]
 
 permissions:
   contents: write # the draft release, and the uploads to it
 
 jobs:
   draft-release:
+    # The tags filter above leaves the alphas to alpha.yml; this is the second
+    # lock, so a tag that slips through builds no release.
+    if: ${{ !contains(github.ref_name, '-') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

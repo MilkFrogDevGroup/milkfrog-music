@@ -103,6 +103,10 @@ type settings struct {
 	UpdateRemindAt int64 `json:"updateRemindAt,omitempty"`
 	// CheckUpdates looks for a new release as the app starts.
 	CheckUpdates bool `json:"checkUpdates"`
+	// AlphaUpdates follows the alpha channel, the builds of main that are
+	// released as prereleases. Turning it off leaves the app on the alpha it
+	// runs until a release newer than it comes.
+	AlphaUpdates bool `json:"alphaUpdates,omitempty"`
 
 	path string // where they were loaded from, and are saved to
 }
