@@ -478,6 +478,21 @@ func (a *app) settingsBody(c *ui.Context) {
 
 		if a.updates {
 			group("更新", func() {
+				// The alpha channel is the builds of main, released as
+				// prereleases: turning it off leaves the app on its alpha until
+				// a release newer than it comes.
+				row("阿尔法更新渠道", "跟随 main 的构建，比正式版新但不保证稳定；关闭后会停留在当前阿尔法版，直到下一个正式版", func() {
+					on := a.settings.AlphaUpdates
+					if ui.Switch(c.Key("update-alpha"), &on).Label("阿尔法更新渠道").Changed() {
+						a.settings.AlphaUpdates = on
+						a.applyUpdateChannel()
+						a.settings.save()
+						if on {
+							// Answer the choice now rather than at the next check.
+							checkForUpdates()
+						}
+					}
+				})
 				desc := "每天检查一次是否有新版本"
 				if t := lastUpdateCheck(); !t.IsZero() {
 					desc += "；上次检查：" + commentTime(t, time.Now())

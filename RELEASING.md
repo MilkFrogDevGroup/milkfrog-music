@@ -62,6 +62,27 @@
    curl -sL https://github.com/MilkFrogDevGroup/milkfrog-music/releases/latest/download/update-darwin-arm64.json
    ```
 
+## The alpha channel
+
+Every push to main builds an alpha of it through `.github/workflows/alpha.yml`, and publishes that build as a GitHub prerelease within minutes, without anyone here doing anything. A listener who turns on 设置 → 更新 → 阿尔法更新渠道 is offered them: the updater is a plugin whose `SetPrereleases` makes it read the highest version of the releases that are not drafts, and it never offers one older than the app runs. Turning the channel off leaves the app on its alpha until a release newer than it comes, since updates only move forward.
+
+The version is the patch after the last stable tag, or `mygo.json`'s version when a release has prepared it already, plus `-alpha.<UTC timestamp>.<run>`: `v0.3.4-alpha.20261203065242.142`. The timestamp leads and the run number follows because run numbers restart when a workflow file is renamed, and a version that stepped back would leave the alphas ahead of it never updating again. `scripts/alpha-version.sh` computes it; `mygo.json` in the repository keeps the stable version, and a build rewrites only its own copy, or the version check of `release.yml` would fail on the release that follows.
+
+The notes of an alpha are the commits since the last stable tag (`scripts/alpha-notes.sh`), which the build puts in a `CHANGELOG.md` section that `mygo build` reads, and the release page shows the same text. Only the newest alpha is kept: the job after a build publishes deletes the one before it, tag and all, so the channel is one release rather than a pile. Deltas are off for alphas; a prerelease's tag keeps `release.yml` (`v*` without a hyphen) and `pages.yml` (a prerelease's `published` event) from touching the stable flow.
+
+Run one by hand, or after changing the workflow:
+
+```bash
+gh workflow run alpha.yml
+gh run watch "$(gh run list --workflow alpha.yml -L1 --json databaseId -q '.[0].databaseId')" --exit-status
+```
+
+Then check that the prerelease answers with its own version, which is the feed the apps read:
+
+```bash
+curl -sL https://github.com/MilkFrogDevGroup/milkfrog-music/releases/download/$(gh release list -L1 --json tagName -q '.[0].tagName')/update-darwin-arm64.json
+```
+
 ## The speech recognition libraries
 
 Podcast captions run sherpa-onnx, whose libraries the app downloads with the model from the `sherpa-onnx-<version>` release, not from the app's own. They only change with sherpa-onnx's version, in `scripts/sherpa`. Then pack them again, signing the macOS ones ad hoc, which is all the kernel asks for, commit the `internal/speech/natives.go` it writes, and upload them as a prerelease, which never becomes the latest that updates look for:
