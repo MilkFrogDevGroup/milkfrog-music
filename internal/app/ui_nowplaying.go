@@ -172,6 +172,7 @@ func (a *app) nowPlayingView(c *ui.Context) {
 		// Like the phone player, keep the immersive artwork dark in either appearance.
 		accent = milkPalette(ui.DarkTheme()).accent
 	}
+	light := stageLight(shown, accent)
 
 	root := ui.Box(c.Key("now-playing")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 		Background(ui.Hex("#0b0b0d")).TextColor(white)
@@ -181,11 +182,11 @@ func (a *app) nowPlayingView(c *ui.Context) {
 		a.backdrop(c, shown, tint)
 		// Over the backdrop, which is positioned too: positioned elements
 		// paint over those in the flow.
-		ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Children(func() { a.nowPlayingBody(c, tr, art, accent, w, h, pointerIn) })
+		ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Children(func() { a.nowPlayingBody(c, tr, art, accent, light, w, h, pointerIn) })
 	})
 }
 
-func (a *app) nowPlayingBody(c *ui.Context, tr *netease.Track, art *artwork, accent ui.Color, w, h float32, pointerIn bool) {
+func (a *app) nowPlayingBody(c *ui.Context, tr *netease.Track, art *artwork, accent, light ui.Color, w, h float32, pointerIn bool) {
 	pl := a.pl
 	a.commentsFor(tr)
 	// An episode has what it is about and its captions in place of lyrics;
@@ -226,7 +227,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *netease.Track, art *artwork, acc
 				a.paneTabs(c)
 				a.stageStyleButton(c)
 			})
-			a.stage(c, tr, accent)
+			a.stage(c, tr, light)
 			a.stageBar(c, tr, art, accent)
 			return
 		}
@@ -645,8 +646,10 @@ func (a *app) timedLines(c *ui.Context, scroll ui.Element, lines []lyrics.Line, 
 					text := ui.Column(c).AlignItems(ui.Start).Gap(6)
 					text.AnimatePose(ui.Pose{Fade: 1 - alpha}, ui.Animation{Duration: 380 * time.Millisecond})
 					text.Children(func() {
-						if on && len(l.Words) > 0 && (l.Timed || pl.Current() != nil && pl.Current().ProgramID != 0) {
-							// The line sung lights up word by word as it is sung.
+						if on && len(l.Words) > 0 {
+							// The line sung lights up word by word as it is sung,
+							// on the times spread over it when the source has
+							// none.
 							ui.RichText(c.Key("words")).FontSize(st.size).FontWeight(st.weight).LineHeight(st.lineHeight).LetterSpacing(-0.4).Children(func() {
 								for wi, wd := range l.Words {
 									lit := clamp01(float32((pos - wd.Start).Seconds() / max(0.05, (wd.End-wd.Start).Seconds())))
