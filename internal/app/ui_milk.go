@@ -116,7 +116,7 @@ type phoneCollection struct {
 
 func (a *app) collectionHeaderPhone(c *ui.Context, h phoneCollection) {
 	p := a.pal
-	ui.Column(c).FillWidth().Padding(15, 16, 16, 16).Gap(13).Children(func() {
+	ui.Column(c).FillWidth().Padding(20, 16, 16, 16).Gap(13).Children(func() {
 		ui.Row(c).FillWidth().Gap(14).AlignItems(ui.Center).Children(func() {
 			size, radius := float32(76), float32(9)
 			if h.artist {

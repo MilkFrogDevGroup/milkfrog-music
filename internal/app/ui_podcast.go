@@ -182,7 +182,7 @@ func (a *app) podcastPage(c *ui.Context) {
 			return
 		}
 		s := a.pageShimmer(c)
-		a.trackSkeleton(c, s, true, func(c *ui.Context) { a.playlistHeaderSkeleton(c, s) })
+		a.trackSkeleton(c, s, true, func(c *ui.Context) { a.podcastHeaderSkeleton(c, s) })
 		return
 	}
 	cur := a.pl.Current()
