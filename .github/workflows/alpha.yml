@@ -206,7 +206,7 @@ jobs:
   # it goes, tag and all. Only tags shaped like an alpha are touched, which
   # leaves the stable releases and sherpa-onnx's prerelease alone.
   prune:
-    needs: publish
+    needs: [version, publish]
     runs-on: ubuntu-latest
     steps:
       - name: Keep only the newest alpha
@@ -227,12 +227,16 @@ jobs:
             echo "removing $tag"
             gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
           done
-          # A cancelled run's draft would fail the next build's upload with a
-          # title that says nothing, so a day-old one is removed too.
+          # A newer push cancels the run before it, and a cancelled run leaves
+          # its draft behind for the next upload to trip over. This run's
+          # version is published by now, so any other alpha-shaped draft is a
+          # leftover: the group serialises the runs, and no second build could
+          # be holding one.
           drafts=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 \
-              --json tagName,isDraft,createdAt)
+              --json tagName,isDraft)
           stale=$(printf '%s\n' "$drafts" |
-              jq -r '.[] | select(.isDraft and ((.createdAt | fromdateiso8601) < (now - 86400))) | .tagName')
+              jq -r --arg cur "v${{ needs.version.outputs.version }}" \
+                '.[] | select(.isDraft and .tagName != $cur) | .tagName')
           for tag in $(printf '%s\n' "$stale" |
               grep -E '^v[0-9]+\.[0-9]+\.[0-9]+-alpha\.' || true); do
             echo "removing the stale draft $tag"
