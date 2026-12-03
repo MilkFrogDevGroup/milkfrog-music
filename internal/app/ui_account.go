@@ -372,11 +372,7 @@ func (a *app) myPlaylists(c *ui.Context, title string, lists []netease.Playlist,
 			b.Background(p.hover)
 		}
 		b.Children(func() {
-			if a.milkTheme() && pl.SpecialType == 5 {
-				a.favoriteCover(c, 22, 5)
-			} else {
-				a.cover(c, pl.Cover(), 80, 22, 5)
-			}
+			a.cover(c, pl.Cover(), 80, 22, 5)
 			ui.Text(c, pl.Name).FontSize(13).SingleLine().Shrink(1).MinWidth(0)
 		})
 		switch {

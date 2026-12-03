@@ -62,19 +62,21 @@ func TestNowPlayingSourcePinnedAndReselected(t *testing.T) {
 	}
 }
 
-// Untimed stage styles must not continuously animate estimated word boundaries.
-func TestUntimedStageFrameBudget(t *testing.T) {
+// A line without word timing animates on the times spread over it, as a
+// timed one does, in every stage style.
+func TestUntimedStageAnimates(t *testing.T) {
 	a, tt, _ := playingApp()
 	a.nowPlaying, a.npPane = true, paneStage
 	for _, style := range stageStyles {
 		a.settings.StageStyle = style.id
-		if n := framesAt(a, tt, 12*time.Second); n > 3 {
-			t.Fatalf("untimed stage %s requested %d frames", style.id, n)
+		if n := framesAt(a, tt, 12*time.Second); n <= 3 {
+			t.Fatalf("untimed stage %s requested %d frames while its line is sung", style.id, n)
 		}
 	}
 }
 
-// Review images show the fixed source label and full-bright active LRC line, without desktop automation.
+// Review images show the fixed source label and the active LRC line lit word
+// by word, without desktop automation.
 func TestLyricPresentationFrames(t *testing.T) {
 	dir := os.Getenv("NM_FRAMES")
 	if dir == "" {

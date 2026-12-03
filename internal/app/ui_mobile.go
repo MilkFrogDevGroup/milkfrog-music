@@ -424,11 +424,7 @@ func (a *app) playlistRow(c *ui.Context, pl *netease.Playlist) ui.Element {
 		b.Background(p.hover)
 	}
 	b.Children(func() {
-		if a.milkTheme() && pl.SpecialType == 5 {
-			a.favoriteCover(c, 48, 12)
-		} else {
-			a.cover(c, pl.Cover(), 120, 48, 8)
-		}
+		a.cover(c, pl.Cover(), 120, 48, 8)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 			ui.Text(c, pl.Name).FontSize(14).FontWeight(500).SingleLine()
 			sub := pl.Creator.Nickname
