@@ -36,8 +36,9 @@ type settings struct {
 	// Quality is the level of the streams: standard, higher, exhigh,
 	// lossless or hires.
 	Quality string `json:"quality"`
-	// Unlock plays songs NetEase locks to VIP or a paid album from
-	// another platform, which may have them.
+	// Unlock plays songs NetEase will not play in full, whether it locks
+	// them to VIP, a paid album, or has taken them down, from another
+	// platform, which may have them.
 	Unlock bool `json:"unlock"`
 	// YouTube searches YouTube with yt-dlp when the other platforms have
 	// no song.

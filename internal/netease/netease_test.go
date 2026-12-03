@@ -26,9 +26,10 @@ func TestPlayableFollowsPrivilege(t *testing.T) {
 	}
 }
 
-// Unlocking takes VIP songs and those of paid albums, but not songs taken
-// down, episodes, or those the listener may already play.
-func TestUnlockableKeepsGoneSongsGone(t *testing.T) {
+// Unlocking takes the songs NetEase will not play in full: VIP songs,
+// those of paid albums, songs it has taken down, and those the listener
+// has no rights to. Episodes and ones it may play stay out.
+func TestUnlockableCoversLockedAndGoneSongs(t *testing.T) {
 	tracks := []Track{
 		{ID: 1, Name: "a", Fee: 1},                                    // VIP
 		{ID: 2, Name: "b", Fee: 4},                                    // paid album
@@ -38,7 +39,7 @@ func TestUnlockableKeepsGoneSongsGone(t *testing.T) {
 		{ID: 6, Name: "f", Fee: 1, Privilege: &Privilege{Pl: 320000}}, // subscribed
 		{ID: 7, Name: "g", Fee: 1, ProgramID: 9},                      // an episode
 	}
-	want := []bool{true, true, false, false, true, false, false}
+	want := []bool{true, true, false, true, true, false, false}
 	for i, tr := range tracks {
 		if got := tr.Unlockable(); got != want[i] {
 			t.Errorf("track %d: unlockable %v", tr.ID, got)
