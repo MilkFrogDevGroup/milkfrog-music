@@ -4,7 +4,7 @@
 
 ## 00:00–00:12　奶蛙音乐是什么
 
-- **画面**　左侧亮起仓库保留的 [MyGo 红色唱盘标志](../resources/icon.png)，箭头向右画出，指向 [奶蛙音乐标志](../resources/milkfrog.png)。标题和小字稳定后，[图一的黄色奶蛙](../resources/promo/frog-intro.png)从画面下沿浮起，落在奶蛙标志旁。
+- **画面**　左侧亮起 [奶蛙音乐标志](../resources/milkfrog.png)，箭头向右画出，指向 [图一的黄色奶蛙](../resources/promo/frog-intro.png)。标题和小字稳定后，黄色奶蛙从画面下沿浮起，落在标志旁。
 - **主文案**　开源第三方网易云音乐客户端，继承自mygo云音乐
 - **小字**　mygo,薪火不熄。
 

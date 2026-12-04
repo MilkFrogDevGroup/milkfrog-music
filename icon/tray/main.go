@@ -1,15 +1,17 @@
 // Command tray draws internal/app/tray/tray-template.png, the app's icon in
-// the macOS menu bar: the record and tonearm of the app's icon, black on
-// transparent for macOS to tint, the tonearm knocked out of the record
-// around it. It draws from signed distances, supersampled, at 2× of the
-// menu bar's 18 points.
+// the macOS menu bar: the milk frog's head under its headphones, black on
+// transparent for macOS to tint, the band held off the head so the two read
+// apart and the eyes left as holes with the pupils in them. It draws from
+// signed distances, supersampled, at 2× of the menu bar's 18 points.
 //
 // Run it from the repository root:
 //
 //	go run ./icon/tray
 //
 // With -preview dir, it also writes the icon over light and dark menu bars,
-// enlarged, to check by eye.
+// enlarged, to check by eye. The colour icon for the notification area on
+// Windows and Linux is the app icon itself, which scripts/make-icons.py
+// renders from resources/milkfrog.svg.
 package main
 
 import (
@@ -25,60 +27,85 @@ import (
 
 type pt struct{ x, y float64 }
 
-func sub(a, b pt) pt              { return pt{a.x - b.x, a.y - b.y} }
-func dot(a, b pt) float64         { return a.x*b.x + a.y*b.y }
-func length(a pt) float64         { return math.Hypot(a.x, a.y) }
-func along(a, u pt, d float64) pt { return pt{a.x + u.x*d, a.y + u.y*d} }
+func sub(a, b pt) pt      { return pt{a.x - b.x, a.y - b.y} }
+func length(a pt) float64 { return math.Hypot(a.x, a.y) }
 
 // The glyph, in points, before it is fit to the square.
 var (
-	// The record, its label's edge cut as a ring, and the spindle's hole.
-	center    = pt{7.6, 10.6}
-	radius    = 7.0
-	labelEdge = 2.35
-	labelCut  = 0.8
-	spindle   = 0.85
+	// The head: a soft blob, the frog's body, its sides nearly straight and
+	// its corners round.
+	headC = pt{9, 11.9}
+	headA = 6.25
+	headB = 5.3
+	headN = 2.6
 
-	// The tonearm: the stylus rests on the grooves, at tip, and the arm
-	// rises steeply from it to the pivot, past the record's edge.
-	tip       = along(center, pt{math.Cos(0.5), -math.Sin(0.5)}, 4.15)
-	toPivot   = pt{math.Cos(1.15), -math.Sin(1.15)}
-	pivot     = along(tip, toPivot, 7.2)
-	pivotR    = 1.45
-	armWidth  = 1.05
-	headLen   = 2.0
-	headWidth = 1.9
-	headR     = 0.45
-	// Knocked out of the record around the tonearm.
-	gap = 0.75
+	// The eyes, knocked out of the head, each with its pupil left in, a
+	// little above the middle and 2.5 points either side of it.
+	eyeC   = pt{9, 9.3}
+	eyeR   = 2.0
+	pupilR = 0.8
 
-	// The glyph's longer side, centred in the 18-point square.
-	fit = 15.6
+	// The headphones: a band over the head, its inner edge about a point
+	// clear of the head's, and a cup on each side where the band comes down
+	// past the middle of the head.
+	bandC    = pt{9, 11.9}
+	bandIn   = pt{7.1, 6.2}
+	bandOut  = pt{8.55, 7.75}
+	bandEndY = 10.9
+
+	cupC     = pt{1.45, 11.7}
+	cupW     = 3.4
+	cupH     = 5.1
+	cupR     = 1.7
+	cupInset = 0.55 // knocked out of the head around a cup, so they read apart
+	glyphFit = 15.6
 )
 
-// segDist is the distance from p to the segment ab.
-func segDist(p, a, b pt) float64 {
-	pa, ba := sub(p, a), sub(b, a)
-	h := math.Max(0, math.Min(1, dot(pa, ba)/dot(ba, ba)))
-	return length(sub(pa, pt{ba.x * h, ba.y * h}))
+// glyphSamples is the grid of samples per pixel edge.
+const glyphSamples = 16
+
+// blob is the head's signed distance, negative inside: a superellipse, round
+// at the corners and flat along the sides.
+func blob(p pt) float64 {
+	d := sub(p, headC)
+	return math.Pow(math.Abs(d.x/headA), headN) + math.Pow(math.Abs(d.y/headB), headN) - 1
 }
 
-// headDist is the signed distance from p to the headshell, a rounded box
-// from the tip back along the arm.
-func headDist(p pt) float64 {
-	v := pt{-toPivot.y, toPivot.x}
-	d := sub(p, tip)
-	q := pt{math.Abs(dot(d, toPivot)-headLen/2) - (headLen/2 - headR), math.Abs(dot(d, v)) - (headWidth/2 - headR)}
-	return length(pt{math.Max(q.x, 0), math.Max(q.y, 0)}) + math.Min(math.Max(q.x, q.y), 0) - headR
+// ellipse is p's distance from the middle in the units of the ellipse a by
+// b: below 1 inside it.
+func ellipse(p pt, a, b float64) float64 {
+	d := sub(p, bandC)
+	return math.Hypot(d.x/a, d.y/b)
+}
+
+// box is the signed distance from p to a rounded box, negative inside.
+func box(p, c pt, w, h, r float64) float64 {
+	q := pt{math.Abs(p.x-c.x) - (w/2 - r), math.Abs(p.y-c.y) - (h/2 - r)}
+	return length(pt{math.Max(q.x, 0), math.Max(q.y, 0)}) + math.Min(math.Max(q.x, q.y), 0) - r
 }
 
 func inside(p pt) bool {
-	d := length(sub(p, center))
-	record := d < radius && math.Abs(d-labelEdge) > labelCut/2 && d > spindle
-	head := along(tip, toPivot, headLen/2)
-	arm, shell, hub := segDist(p, pivot, head), headDist(p), length(sub(p, pivot))
-	knocked := arm < armWidth/2+gap || shell < gap || hub < pivotR+gap
-	return record && !knocked || arm < armWidth/2 || shell < 0 || hub < pivotR
+	head := blob(p) < 0
+
+	eye, pupil := false, false
+	for _, side := range []float64{-1, 1} {
+		c := pt{eyeC.x + side*2.5, eyeC.y}
+		if length(sub(p, c)) < eyeR {
+			eye = true
+		}
+		if length(sub(p, c)) < pupilR {
+			pupil = true
+		}
+	}
+
+	band := ellipse(p, bandIn.x, bandIn.y) > 1 && ellipse(p, bandOut.x, bandOut.y) < 1 && p.y < bandEndY
+	cup := box(p, cupC, cupW, cupH, cupR) < 0 || box(p, pt{18 - cupC.x, cupC.y}, cupW, cupH, cupR) < 0
+
+	// A cup sits on the head, cut a seam around it so the ear cup shows
+	// against the body.
+	seam := head && (box(p, cupC, cupW, cupH, cupR) < cupInset || box(p, pt{18 - cupC.x, cupC.y}, cupW, cupH, cupR) < cupInset)
+
+	return cup || band || (head && !eye && !seam) || pupil
 }
 
 // frame is the scale and offset from the square to the glyph, which fit
@@ -92,7 +119,7 @@ func frame() (scale float64, off pt) {
 			}
 		}
 	}
-	scale = fit / math.Max(x1-x0, y1-y0)
+	scale = glyphFit / math.Max(x1-x0, y1-y0)
 	return scale, pt{(x0+x1)/2 - 9/scale, (y0+y1)/2 - 9/scale}
 }
 
@@ -102,7 +129,7 @@ func render(px int) *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, px, px))
 	s := float64(px) / 18
 	k, off := frame()
-	const n = 16
+	const n = glyphSamples
 	for y := 0; y < px; y++ {
 		for x := 0; x < px; x++ {
 			hit := 0

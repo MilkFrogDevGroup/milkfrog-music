@@ -22,9 +22,10 @@ SITE_BASE=/sub/path/ bun run build   # 挂在子路径下的构建
 
 | 文件 | 来源 |
 | --- | --- |
-| `public/milkfrog.webp` | `resources/logo.png`（奶蛙戴耳机插画），转成 1200px 的 WebP |
-| `public/icon.png` | `resources/milkfrog.png`，应用图标 1024 |
+| `public/milkfrog.webp` | `resources/milkfrog.svg` 渲染成 1200px 的 WebP |
+| `public/icon.png` | 同一个 SVG 渲染的应用图标 1024 |
 | `public/apple-touch-icon.png` | 上面那张缩到 512 |
+| （以上三张） | 都由 `scripts/make-icons.py` 生成，改 SVG 后重跑即可 |
 | `public/mascot.png` | `internal/app/assets/milkfrog-mascot.png` |
 | `public/art/*.jpg` | 奶蛙博物馆的三张油画，原图另存在 `public/art/` 里 |
 | `public/og.png` | 由脚本按奶蛙配色生成，1200×630 |
