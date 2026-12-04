@@ -1,5 +1,7 @@
 # 奶蛙音乐 · MilkFrog Music
 
+[![Listed on Awesome MyGo](https://awesomemygo.dev/badge.svg)](https://awesomemygo.dev/apps/milkfrog-music)
+
 ![奶蛙音乐的桌面版](website/public/shots/desktop-home.webp)
 
 奶蛙音乐是一个第三方的网易云音乐客户端，fork 自 [egoist/mygo-music](https://github.com/egoist/mygo-music)，用 [MyGo](https://github.com/egoist/mygo) 构建，原生界面，没有 WebView。上游是本地文件播放器、靠插件扩展；这个 fork 把音乐源换成了网易云，并补上奶蛙自己的界面、手机端与补源工具。
