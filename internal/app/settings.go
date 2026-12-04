@@ -8,6 +8,11 @@ import (
 	"github.com/egoist/mygo"
 )
 
+// legacyVolume is the volume every platform used to default to, before full
+// became the default: the player plays the square of it, four decibels down.
+// A settings file still holding it never chose it, so it rises to full once.
+const legacyVolume = 0.8
+
 // settings are the listener's choices, kept in settings.json in the user
 // data directory.
 type lyricSourceSetting struct {
@@ -106,6 +111,10 @@ type settings struct {
 	// UpdateRemindAt is when to ask about a new release again, in Unix
 	// seconds, after the listener put it off; 0 asks as the app starts.
 	UpdateRemindAt int64 `json:"updateRemindAt,omitempty"`
+	// VolumeMigrated marks that the volume has already been moved off the
+	// default older releases wrote, so a volume the listener sets later —
+	// including one back at the old default — is never moved again.
+	VolumeMigrated bool `json:"volumeMigrated,omitempty"`
 	// CheckUpdates looks for a new release as the app starts.
 	CheckUpdates bool `json:"checkUpdates"`
 	// AlphaUpdates follows the alpha channel, the builds of main that are
@@ -117,7 +126,7 @@ type settings struct {
 }
 
 func defaultSettings() settings {
-	return settings{LyricsSources: defaultLyricSources(), NotchActivity: true, Quality: "exhigh", Unlock: true, YouTube: true, Appearance: "system", Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, Captions: true, CheckUpdates: true}
+	return settings{LyricsSources: defaultLyricSources(), NotchActivity: true, Quality: "exhigh", Unlock: true, YouTube: true, Appearance: "system", Volume: 1, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, Captions: true, CheckUpdates: true}
 }
 
 func settingsPath() (string, error) {
@@ -160,11 +169,23 @@ func loadSettings() settings {
 
 func loadSettingsFile(path string) settings {
 	s := defaultSettings()
+	loaded := false
 	if b, err := os.ReadFile(path); err == nil {
 		json.Unmarshal(b, &s)
+		loaded = true
 	}
 	s.path = path
 	s.LyricsSources = normalizeLyricSources(s.LyricsSources)
+	// A file that still holds the old default never chose it, so it plays at
+	// full from now on. The mark is saved with it, on this launch: the next
+	// one must not move a volume the listener sets, even back to 0.8.
+	if loaded && !s.VolumeMigrated {
+		s.VolumeMigrated = true
+		if s.Volume == legacyVolume {
+			s.Volume = 1
+		}
+		_ = s.save()
+	}
 	return s
 }
 

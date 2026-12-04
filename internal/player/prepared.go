@@ -371,7 +371,18 @@ func measureWhole(ctx context.Context, s stream) (loudness.Result, error) {
 	return m.Finish()
 }
 
+// frameCounter is a stream whose container says how many frames it presents:
+// a whole file decodes exactly that many, so a short decode is a cut one. It is
+// how an m4a can be verified without counting its frames: the decoder stops at
+// the declared window, priming and padding trimmed (m4a_android, m4a_desktop).
+type frameCounter interface{ declaredFrames() int64 }
+
 func encodedFrames(ctx context.Context, s stream) (int64, error) {
+	if c, ok := s.(frameCounter); ok {
+		if n := c.declaredFrames(); n > 0 {
+			return n, nil
+		}
+	}
 	switch s := s.(type) {
 	case *mp3Stream:
 		return mp3Frames(ctx, s.dl)

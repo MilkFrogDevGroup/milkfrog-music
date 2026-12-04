@@ -96,6 +96,7 @@ func newDesktopM4A(f io.ReaderAt, size int64) (*desktopM4AStream, error) {
 func (s *desktopM4AStream) SampleRate() int                { return s.rate }
 func (s *desktopM4AStream) Channels() int                  { return 2 }
 func (s *desktopM4AStream) Len() int64                     { return s.frames }
+func (s *desktopM4AStream) declaredFrames() int64          { return s.frames }
 func (s *desktopM4AStream) source() (*download, *spectrum) { return s.dl, s.spec }
 func (s *desktopM4AStream) enableSpectrum()                { s.spec = newSpectrum(s.rate, s.frames) }
 

@@ -195,6 +195,7 @@ func openM4AStream(d *download, shared bool) (stream, error) {
 func (s *m4aStream) SampleRate() int                { return s.rate }
 func (s *m4aStream) Channels() int                  { return 2 }
 func (s *m4aStream) Len() int64                     { return s.frames }
+func (s *m4aStream) declaredFrames() int64          { return s.frames }
 func (s *m4aStream) Err() error                     { return s.dl.Err() }
 func (s *m4aStream) source() (*download, *spectrum) { return s.dl, s.spec }
 func (s *m4aStream) enableSpectrum()                { s.spec = newSpectrum(s.rate, s.frames) }
