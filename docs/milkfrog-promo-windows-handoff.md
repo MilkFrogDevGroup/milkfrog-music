@@ -41,7 +41,7 @@
 
 ### 00:00–00:12　奶蛙音乐是什么
 
-- **画面：** 左侧亮起仓库保留的 [MyGo 红色唱盘标志](../resources/icon.png)，画箭头 → 右侧 [奶蛙音乐标志](../resources/milkfrog.png)。建议前 4 秒完成标志与箭头，随后出现主文案和小字。最后 [图一：黄色奶蛙](../resources/promo/frog-intro.png)从下沿浮起，落在奶蛙标志旁，留一拍进入下一段。
+- **画面：** 左侧亮起 [奶蛙音乐标志](../resources/milkfrog.png)，画箭头 → 右侧 [图一：黄色奶蛙](../resources/promo/frog-intro.png)。建议前 4 秒完成标志与箭头，随后出现主文案和小字，最后黄色奶蛙从下沿浮起，落在标志旁，留一拍进入下一段。
 - **主文案：** 开源第三方网易云音乐客户端，继承自mygo云音乐
 - **小字：** mygo,薪火不熄。
 
@@ -127,7 +127,7 @@
 
 | 仓库内素材 | 用法 |
 | --- | --- |
-| [MyGo 标志](../resources/icon.png) / [奶蛙标志](../resources/milkfrog.png) | 片头左右两枚，各按原比例；奶蛙标志复用于片尾，不用任意替代图标 |
+| [奶蛙标志](../resources/milkfrog.png)（矢量源 [milkfrog.svg](../resources/milkfrog.svg)） | 片头与片尾，各按原比例；不用任意替代图标 |
 | [图一 `frog-intro.png`](../resources/promo/frog-intro.png) | 片头浮起 |
 | [图二 `frog-android.png`](../resources/promo/frog-android.png) | 手机侧边观望，搭配另外制作的 `NEW` 贴纸 |
 | [图三 `frog-queue.png`](../resources/promo/frog-queue.png) | 队列段跟随标题出场 |

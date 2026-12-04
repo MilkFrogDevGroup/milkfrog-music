@@ -196,7 +196,7 @@ Nix 只复制 git 跟踪的文件；第一次加完 flake 后先 `git add flake.
 | `internal/artcolor`、`internal/androidmedia` | 封面色提取、Android 媒体会话                   |
 | `website/`                                   | 官网（TanStack Start + Solid）                 |
 | `nix/`、`scripts/`、`patches/`               | Nix 打包、构建脚本、MyGo 触摸补丁              |
-| `resources/`、`icon/`                        | 图标、粒子图集与旧版图标素材                   |
+| `resources/`、`icon/`                        | 图标（含矢量源）、粒子图集与图标生成器         |
 | `docs/`                                      | 设计记录                                       |
 
 ## 文档
