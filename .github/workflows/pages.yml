@@ -9,7 +9,9 @@ name: Pages
 
 on:
   push:
-    tags: ["v*"]
+    # An alpha's tag carries a hyphen and its release is a prerelease: the
+    # download page links releases, not the alphas of main.
+    tags: ["v*", "!v*-*"]
   release:
     types: [published]
   workflow_dispatch:
@@ -27,6 +29,9 @@ concurrency:
 
 jobs:
   build:
+    # An alpha publishes a prerelease of main; the download page is for the
+    # releases, so its published event deploys nothing.
+    if: github.event_name != 'release' || !github.event.release.prerelease
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

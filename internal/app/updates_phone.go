@@ -23,10 +23,11 @@ import (
 const releaseRepo = "MilkFrogDevGroup/milkfrog-music"
 
 var (
-	// fetchRelease and openRelease are swapped by tests.
-	fetchRelease = fetchLatestRelease
-	openRelease  = func(url string) { _ = mygo.Shell.OpenExternal(url) }
-	appVersion   = mygo.App.Version
+	// fetchRelease, fetchReleases and openRelease are swapped by tests.
+	fetchRelease  = fetchLatestRelease
+	fetchReleases = fetchPublishedReleases
+	openRelease   = func(url string) { _ = mygo.Shell.OpenExternal(url) }
+	appVersion    = mygo.App.Version
 )
 
 // releaseState is the phone's last check of the release feed.
@@ -67,9 +68,31 @@ type releaseAsset struct {
 // fetchLatestRelease reads GitHub's newest published release, which is
 // never a draft or a prerelease.
 func fetchLatestRelease(ctx context.Context) (release, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/"+releaseRepo+"/releases/latest", nil)
+	var rel release
+	err := githubGet(ctx, "https://api.github.com/repos/"+releaseRepo+"/releases/latest", &rel, 1<<20)
 	if err != nil {
 		return release{}, err
+	}
+	return rel, nil
+}
+
+// fetchPublishedReleases reads the releases GitHub publishes, newest first,
+// which is the alpha channel's feed: the updater reads the same for the
+// desktop when prereleases are on.
+func fetchPublishedReleases(ctx context.Context) ([]release, error) {
+	var rels []release
+	err := githubGet(ctx, "https://api.github.com/repos/"+releaseRepo+"/releases?per_page=30", &rels, 4<<20)
+	if err != nil {
+		return nil, err
+	}
+	return rels, nil
+}
+
+// githubGet reads the JSON of url into v, or a message fit for the row.
+func githubGet(ctx context.Context, url string, v any, limit int64) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "MilkFrog-Music")
@@ -77,35 +100,44 @@ func fetchLatestRelease(ctx context.Context) (release, error) {
 	resp, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return release{}, ctx.Err()
+			return ctx.Err()
 		}
-		return release{}, errors.New("无法连接 GitHub，请检查网络后重试")
+		return errors.New("无法连接 GitHub，请检查网络后重试")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return release{}, fmt.Errorf("GitHub 返回 HTTP %d", resp.StatusCode)
+		return fmt.Errorf("GitHub 返回 HTTP %d", resp.StatusCode)
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil || len(data) == 1<<20 {
-		return release{}, errors.New("无法读取新版本信息")
+	data, err := io.ReadAll(io.LimitReader(resp.Body, limit))
+	if err != nil || int64(len(data)) == limit {
+		return errors.New("无法读取新版本信息")
 	}
-	var rel release
-	if err := json.Unmarshal(data, &rel); err != nil {
-		return release{}, errors.New("无法解析新版本信息")
+	if err := json.Unmarshal(data, v); err != nil {
+		return errors.New("无法解析新版本信息")
 	}
-	return rel, nil
+	return nil
 }
 
 // checkRelease asks the feed what runs here: a newer version with its notes
 // and the APK for goarch, or nothing when the version running is the newest.
-func checkRelease(ctx context.Context, current, goarch string) (releaseState, error) {
-	rel, err := fetchRelease(ctx)
+// A channel that offers prereleases reads the releases themselves, as the
+// updater does for the desktop, and takes the highest version among them.
+func checkRelease(ctx context.Context, current, goarch string, prereleases bool) (releaseState, error) {
+	var (
+		rel release
+		err error
+	)
+	if prereleases {
+		rel, err = fetchNewestRelease(ctx)
+	} else {
+		rel, err = fetchRelease(ctx)
+	}
 	if err != nil {
 		return releaseState{}, err
 	}
 	s := releaseState{checked: true}
 	latest := strings.TrimPrefix(strings.TrimSpace(rel.TagName), "v")
-	if !newerVersion(latest, current) {
+	if compareVersion(latest, current) <= 0 {
 		return s, nil
 	}
 	s.version, s.notes, s.url = latest, releaseNotes(rel.Body), apkAsset(rel, goarch)
@@ -113,6 +145,27 @@ func checkRelease(ctx context.Context, current, goarch string) (releaseState, er
 		return s, errors.New("新版本还没有手机安装包，请稍后再试")
 	}
 	return s, nil
+}
+
+// fetchNewestRelease picks the published release of the highest version.
+func fetchNewestRelease(ctx context.Context) (release, error) {
+	rels, err := fetchReleases(ctx)
+	if err != nil {
+		return release{}, err
+	}
+	var newest release
+	for _, rel := range rels {
+		if rel.TagName == "" {
+			continue
+		}
+		if newest.TagName == "" || compareVersion(rel.TagName, newest.TagName) > 0 {
+			newest = rel
+		}
+	}
+	if newest.TagName == "" {
+		return release{}, errors.New("没有找到任何发布版本")
+	}
+	return newest, nil
 }
 
 // startReleaseCheck asks for the newest release in the background, and
@@ -132,7 +185,7 @@ func (a *app) startReleaseCheck(auto bool) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		next, err := checkRelease(ctx, appVersion(), runtime.GOARCH)
+		next, err := checkRelease(ctx, appVersion(), runtime.GOARCH, a.settings.AlphaUpdates)
 		run(func() {
 			next.checking = false
 			if err != nil {
@@ -182,43 +235,68 @@ func (a *app) skipUpdateVersion() {
 // again.
 const remindInterval = 24 * time.Hour
 
-// versionParts reads the numbers of a version such as 0.10.0 or v1.2: the
-// digits of each dotted part before any hyphen.
-func versionParts(v string) []int {
-	v = strings.TrimSpace(v)
-	v = strings.TrimPrefix(v, "v")
-	v = strings.TrimPrefix(v, "V")
-	if i := strings.IndexByte(v, '-'); i >= 0 {
-		v = v[:i]
+// compareVersion orders two versions as the updater does, so the phone and
+// the desktop agree about what is newer: numbers part by part, a release
+// after the prereleases under the same numbers (1.2.3 after 1.2.3-beta.1),
+// and prerelease parts part by part (beta.2 after beta.10 by number, and
+// alpha before beta).
+func compareVersion(a, b string) int {
+	a, b = strings.TrimPrefix(a, "v"), strings.TrimPrefix(b, "v")
+	a, _, _ = strings.Cut(a, "+")
+	b, _, _ = strings.Cut(b, "+")
+	ar, apre, _ := strings.Cut(a, "-")
+	br, bpre, _ := strings.Cut(b, "-")
+	if c := compareFields(ar, br); c != 0 {
+		return c
 	}
-	var parts []int
-	for _, p := range strings.Split(v, ".") {
-		n, err := strconv.Atoi(strings.TrimSpace(p))
-		if err != nil {
-			n = 0
-		}
-		parts = append(parts, n)
+	switch {
+	case apre == bpre:
+		return 0
+	case apre == "":
+		return 1
+	case bpre == "":
+		return -1
 	}
-	return parts
+	return compareFields(apre, bpre)
 }
 
-// newerVersion reports whether latest is a version after current, comparing
-// each number, so 0.10.0 comes after 0.9.9.
-func newerVersion(latest, current string) bool {
-	a, b := versionParts(latest), versionParts(current)
-	for i := 0; i < max(len(a), len(b)); i++ {
-		x, y := 0, 0
-		if i < len(a) {
-			x = a[i]
+// compareFields compares the dotted parts of a version: numbers by value, so
+// 0.10.0 comes after 0.9.9, and a number before a word.
+func compareFields(a, b string) int {
+	af, bf := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(af) || i < len(bf); i++ {
+		var x, y string
+		if i < len(af) {
+			x = af[i]
 		}
-		if i < len(b) {
-			y = b[i]
+		if i < len(bf) {
+			y = bf[i]
 		}
-		if x != y {
-			return x > y
+		xn, xerr := strconv.Atoi(x)
+		yn, yerr := strconv.Atoi(y)
+		switch {
+		case x == y:
+			continue
+		case x == "":
+			return -1
+		case y == "":
+			return 1
+		case xerr == nil && yerr == nil:
+			if xn < yn {
+				return -1
+			}
+			if xn > yn {
+				return 1
+			}
+		case xerr == nil:
+			return -1 // numbers sort before words
+		case yerr == nil:
+			return 1
+		default:
+			return strings.Compare(x, y)
 		}
 	}
-	return false
+	return 0
 }
 
 // apkAsset is the APK of a release for the ABI of the phone. The files are
@@ -271,6 +349,17 @@ func (a *app) releaseGroup(c *ui.Context, p palette, group func(string, func()),
 		row("自动检查更新", "打开应用时检查新版本，发现后提醒", func() {
 			if ui.Switch(c.Key("phone-auto-check"), &a.settings.CheckUpdates).Label("自动检查更新").Changed() {
 				a.settings.save()
+			}
+		})
+		// The desktop's updater has the same row: on a phone the check reads
+		// the releases itself, and takes the highest version among them.
+		row("阿尔法更新渠道", "跟随 main 的构建，比正式版新但不保证稳定；关闭后会停留在当前阿尔法版，直到下一个正式版", func() {
+			on := a.settings.AlphaUpdates
+			if ui.Switch(c.Key("phone-alpha"), &on).Label("阿尔法更新渠道").Changed() {
+				a.settings.AlphaUpdates = on
+				a.settings.save()
+				// Answer the choice now rather than at the next start.
+				a.startReleaseCheck(false)
 			}
 		})
 		desc := ""

@@ -309,11 +309,10 @@ func (a *app) playlistHeader(c *ui.Context, pl *netease.Playlist) {
 	p := a.pal
 	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
 		ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
-			if a.milkTheme() && pl.SpecialType == 5 {
-				a.favoriteCover(c, 212, 14)
-			} else {
-				a.coverFill(c, pl.Cover(), 600, 14)
-			}
+			// The liked songs keep the artwork NetEase makes for them, as
+			// every other playlist does in either skin: a flat heart here
+			// hid the covers of the songs just liked.
+			a.coverFill(c, pl.Cover(), 600, 14)
 		})
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
 			kind := "PLAYLIST"
@@ -356,7 +355,7 @@ func (a *app) playlistHeaderPhone(c *ui.Context, pl *netease.Playlist) {
 		meta = append(meta, plays(pl.PlayCount)+" 次播放")
 	}
 	a.collectionHeaderPhone(c, phoneCollection{
-		kind: kind, title: pl.Name, cover: pl.Cover(), description: strings.TrimSpace(pl.Description), favorite: pl.SpecialType == 5,
+		kind: kind, title: pl.Name, cover: pl.Cover(), description: strings.TrimSpace(pl.Description),
 		metadata: func(c *ui.Context) { ui.Text(c, strings.Join(meta, " · ")).FontSize(11).TextColor(a.pal.muted) },
 	})
 	a.milkTrackHeading(c, "歌曲", pl.Tracks, func(m *ui.Menu) {

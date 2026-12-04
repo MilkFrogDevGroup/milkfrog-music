@@ -36,8 +36,9 @@ type settings struct {
 	// Quality is the level of the streams: standard, higher, exhigh,
 	// lossless or hires.
 	Quality string `json:"quality"`
-	// Unlock plays songs NetEase locks to VIP or a paid album from
-	// another platform, which may have them.
+	// Unlock plays songs NetEase will not play in full, whether it locks
+	// them to VIP, a paid album, or has taken them down, from another
+	// platform, which may have them.
 	Unlock bool `json:"unlock"`
 	// YouTube searches YouTube with yt-dlp when the other platforms have
 	// no song.
@@ -103,6 +104,10 @@ type settings struct {
 	UpdateRemindAt int64 `json:"updateRemindAt,omitempty"`
 	// CheckUpdates looks for a new release as the app starts.
 	CheckUpdates bool `json:"checkUpdates"`
+	// AlphaUpdates follows the alpha channel, the builds of main that are
+	// released as prereleases. Turning it off leaves the app on the alpha it
+	// runs until a release newer than it comes.
+	AlphaUpdates bool `json:"alphaUpdates,omitempty"`
 
 	path string // where they were loaded from, and are saved to
 }

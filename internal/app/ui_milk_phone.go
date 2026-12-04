@@ -68,9 +68,6 @@ func (a *app) milkPhoneView(c *ui.Context) {
 						size = 19
 					case pageSettings:
 						size = 21
-						if a.route.id == milkToolsSettings {
-							title = "补源工具"
-						}
 					}
 					ui.Text(c, title).FontSize(size).FontWeight(750).SingleLine()
 					ui.Spacer(c)
@@ -262,11 +259,7 @@ func (a *app) milkShelf(c *ui.Context, title, kicker string, lists []netease.Pla
 				}
 				ui.ButtonBase(c.Key(pl.ID)).Label(name).Column().FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).OnClick(func() { a.open(route{page: pagePlaylist, id: pl.ID}) }).Children(func() {
 					ui.Box(c).FillWidth().Height(h).Radius(17).Background(p.accent).Center().Children(func() {
-						if pl.SpecialType == 5 {
-							ui.Icon(c, iconHeartFill).Size(34, 34).TextColor(p.onAccent)
-						} else {
-							a.coverFill(c, pl.Cover(), px, 17)
-						}
+						a.coverFill(c, pl.Cover(), px, 17)
 					})
 					ui.Text(c, name).FontSize(12).FontWeight(650).SingleLine()
 					hint := fmt.Sprintf("%d 首", pl.TrackCount)

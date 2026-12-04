@@ -5,22 +5,33 @@ import (
 	"testing"
 )
 
-func TestNewerVersion(t *testing.T) {
+func TestCompareVersion(t *testing.T) {
 	cases := []struct {
-		latest, current string
-		newer           bool
+		a, b string
+		want int
 	}{
-		{"0.4.0", "0.3.0", true},
-		{"v0.4.0", "0.3.0", true},
-		{"0.10.0", "0.9.9", true},
-		{"1.0", "0.9.9", true},
-		{"0.3.0", "0.3.0", false},
-		{"0.2.9", "0.3.0", false},
-		{"0.3.0", "", true},
+		{"0.4.0", "0.3.0", 1},
+		{"v0.4.0", "0.3.0", 1},
+		{"0.10.0", "0.9.9", 1},
+		{"1.0", "0.9.9", 1},
+		{"0.3.0", "0.3.0", 0},
+		{"0.2.9", "0.3.0", -1},
+		{"0.3.0", "", 1},
+		// The alpha channel: a prerelease sorts under its own release, and
+		// the builds of main sort among themselves.
+		{"0.3.4-alpha.20261203072114.1", "0.3.3", 1},
+		{"0.3.4", "0.3.4-alpha.20261203072114.1", 1},
+		{"0.3.4-alpha.20261203072114.1", "0.3.4", -1},
+		{"0.3.4-alpha.20261203073000.2", "0.3.4-alpha.20261203072114.1", 1},
+		{"0.3.4-alpha.20261203072114.1", "0.3.4-alpha.20261203072114.1", 0},
+		{"0.3.3", "0.3.4-alpha.20261203072114.1", -1},
 	}
 	for _, c := range cases {
-		if got := newerVersion(c.latest, c.current); got != c.newer {
-			t.Errorf("newerVersion(%q, %q) = %v, want %v", c.latest, c.current, got, c.newer)
+		if got := compareVersion(c.a, c.b); got != c.want {
+			t.Errorf("compareVersion(%q, %q) = %d, want %d", c.a, c.b, got, c.want)
+		}
+		if got := compareVersion(c.b, c.a); got != -c.want {
+			t.Errorf("compareVersion(%q, %q) = %d, want %d", c.b, c.a, got, -c.want)
 		}
 	}
 }
@@ -42,7 +53,7 @@ func TestCheckRelease(t *testing.T) {
 	t.Cleanup(func() { fetchRelease = restore })
 	fetchRelease = func(context.Context) (release, error) { return rel, nil }
 
-	got, err := checkRelease(context.Background(), "0.3.0", "arm64")
+	got, err := checkRelease(context.Background(), "0.3.0", "arm64", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +64,7 @@ func TestCheckRelease(t *testing.T) {
 		t.Fatalf("notes = %q", got.notes)
 	}
 
-	got, err = checkRelease(context.Background(), "0.3.0", "arm")
+	got, err = checkRelease(context.Background(), "0.3.0", "arm", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +73,7 @@ func TestCheckRelease(t *testing.T) {
 	}
 
 	// The version that runs is the newest: nothing to offer.
-	got, err = checkRelease(context.Background(), "0.4.0", "arm64")
+	got, err = checkRelease(context.Background(), "0.4.0", "arm64", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +85,54 @@ func TestCheckRelease(t *testing.T) {
 	fetchRelease = func(context.Context) (release, error) {
 		return release{TagName: "v0.4.0", Assets: rel.Assets[:1]}, nil
 	}
-	if _, err := checkRelease(context.Background(), "0.3.0", "arm64"); err == nil {
+	if _, err := checkRelease(context.Background(), "0.3.0", "arm64", false); err == nil {
 		t.Fatal("offered a release without a phone build")
+	}
+}
+
+// The alpha channel reads the releases themselves and takes the highest
+// version among them; with it off, the newest release is the one offered, and
+// a phone already on an alpha is offered nothing until a newer release comes.
+func TestAlphaChannelOnPhone(t *testing.T) {
+	restore := fetchReleases
+	t.Cleanup(func() { fetchReleases = restore })
+	fetchReleases = func(context.Context) ([]release, error) {
+		return []release{
+			{TagName: "v0.3.3", Body: "- 正式版", Assets: []releaseAsset{
+				{Name: "milkfrog-music-0.3.3-arm64-v8a.apk", URL: "https://example.com/0.3.3.apk"},
+			}},
+			{TagName: "v0.3.4-alpha.20261203072114.1", Body: "- 第一个", Assets: []releaseAsset{
+				{Name: "milkfrog-music-0.3.4-alpha.20261203072114.1-arm64-v8a.apk", URL: "https://example.com/a1.apk"},
+			}},
+			{TagName: "v0.3.4-alpha.20261203073000.2", Body: "- 第二个", Assets: []releaseAsset{
+				{Name: "milkfrog-music-0.3.4-alpha.20261203073000.2-arm64-v8a.apk", URL: "https://example.com/a2.apk"},
+			}},
+		}, nil
+	}
+
+	got, err := checkRelease(context.Background(), "0.3.3", "arm64", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.version != "0.3.4-alpha.20261203073000.2" || got.url != "https://example.com/a2.apk" {
+		t.Fatalf("the alpha channel offered %+v", got)
+	}
+	if got.notes != "- 第二个" {
+		t.Fatalf("notes = %q", got.notes)
+	}
+
+	// On an alpha with the channel off, the release feed has nothing newer:
+	// updates only move forward, so the next release is what comes.
+	restoreFetch, restoreLatest := fetchReleases, fetchRelease
+	t.Cleanup(func() { fetchReleases, fetchRelease = restoreFetch, restoreLatest })
+	fetchRelease = func(context.Context) (release, error) {
+		return release{TagName: "v0.3.3"}, nil
+	}
+	got, err = checkRelease(context.Background(), "0.3.4-alpha.20261203073000.2", "arm64", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.version != "" {
+		t.Fatalf("a release older than the alpha offered %+v", got)
 	}
 }

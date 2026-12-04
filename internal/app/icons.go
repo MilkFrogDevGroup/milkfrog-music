@@ -63,3 +63,20 @@ var (
 	iconSettings = strokeIcon(`<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>`)
 	iconSignOut  = strokeIcon(`<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>`)
 )
+
+// settingsIcons draws the sections of the settings, on the same 24-point
+// grid as the rest.
+var settingsIcons = map[int64]*ui.SVG{
+	settingsAppearance:   strokeIcon(`<circle cx="12" cy="12" r="7.9"/><path d="M12 4.1a7.9 7.9 0 0 1 0 15.8z" fill="currentColor" stroke="none"/>`),
+	settingsFont:         strokeIcon(`<path d="M4.8 19.2 10.1 4.8h1.7l5.3 14.4"/><path d="M7.6 13.5h6.5"/>`),
+	settingsPlayback:     strokeIcon(`<circle cx="12" cy="12" r="7.9"/><path d="M10.1 8.5l5.3 3.5-5.3 3.5z" fill="currentColor" stroke="none"/>`),
+	settingsLyrics:       strokeIcon(`<path d="M4.8 7.4h14.4"/><path d="M4.8 12h10.2"/><path d="M4.8 16.6h12"/>`),
+	settingsSources:      strokeIcon(`<path d="M3.6 7.8h16.8"/><path d="M3.6 12h16.8"/><path d="M3.6 16.2h16.8"/><circle cx="9.4" cy="7.8" r="2.1" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2.1" fill="currentColor" stroke="none"/><circle cx="8.2" cy="16.2" r="2.1" fill="currentColor" stroke="none"/>`),
+	settingsCache:        strokeIcon(`<ellipse cx="12" cy="6.7" rx="7.2" ry="3"/><path d="M4.8 6.7v10.6c0 1.7 3.2 3 7.2 3s7.2-1.3 7.2-3V6.7"/><path d="M4.8 12c0 1.7 3.2 3 7.2 3s7.2-1.3 7.2-3"/>`),
+	settingsNotch:        strokeIcon(`<rect x="3.6" y="6" width="16.8" height="11.4" rx="2.2"/><path d="M2.4 20.6h19.2"/><path d="M9.8 6v1.3h4.4V6"/>`),
+	settingsPodcast:      iconPodcast,
+	settingsAccount:      iconUser,
+	settingsExperimental: strokeIcon(`<path d="M9.6 3.6h4.8"/><path d="M11 3.6v6L6 18a1.8 1.8 0 0 0 1.6 2.6h8.9A1.8 1.8 0 0 0 18 18l-5-8.4v-6"/><path d="M7.8 15.6h8.4"/>`),
+	settingsUpdates:      strokeIcon(`<path d="M5.5 12a6.5 6.5 0 0 1 10.9-4.7"/><path d="M18.5 12a6.5 6.5 0 0 1-10.9 4.7"/><path d="M16.8 4v3.3h-3.3"/><path d="M7.2 20v-3.3h3.3"/>`),
+	settingsAbout:        strokeIcon(`<circle cx="12" cy="12" r="7.9"/><path d="M12 11v5.3"/><circle cx="12" cy="7.9" r="1.1" fill="currentColor" stroke="none"/>`),
+}

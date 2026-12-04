@@ -73,24 +73,36 @@ curl -fsSL https://github.com/MilkFrogDevGroup/milkfrog-music/releases/latest/do
 irm https://github.com/MilkFrogDevGroup/milkfrog-music/releases/latest/download/install.ps1 | iex
 ```
 
+Arch Linux 可以走 AUR 安装：
+
+```bash
+# yay
+yay -S milkfrog-music-bin
+
+# paru
+paru -S milkfrog-music-bin
+```
+
+包名带 `-bin`，因为 AUR 上放的是预编译包：二进制、桌面图标和依赖声明都在里面，GTK3、libsecret 这些由 pacman 一起装上，之后跟着 `yay` / `paru -Syu` 一起更新。
+
 Release 里的文件：
 
-| 平台 | 文件 |
-| --- | --- |
-| macOS | `milkfrog-music-<版本>-arm64.dmg`、`...-amd64.dmg` |
-| Windows | `milkfrog-music-setup-<版本>-amd64.exe`、`...-arm64.exe` |
-| Debian / Ubuntu | `milkfrog-music_<版本>_amd64.deb`、`..._arm64.deb` |
-| Fedora / RHEL | `milkfrog-music-<版本>-1.x86_64.rpm`、`...-1.aarch64.rpm` |
-| Arch Linux | `milkfrog-music-<版本>-1-x86_64.pkg.tar.zst`、`...-1.aarch64.pkg.tar.zst` |
-| Android | `milkfrog-music-<版本>-arm64-v8a.apk`、`...-armeabi-v7a.apk`、`milkfrog-music-<版本>.aab` |
+| 平台            | 文件                                                                                      |
+| --------------- | ----------------------------------------------------------------------------------------- |
+| macOS           | `milkfrog-music-<版本>-arm64.dmg`、`...-amd64.dmg`                                        |
+| Windows         | `milkfrog-music-setup-<版本>-amd64.exe`、`...-arm64.exe`                                  |
+| Debian / Ubuntu | `milkfrog-music_<版本>_amd64.deb`、`..._arm64.deb`                                        |
+| Fedora / RHEL   | `milkfrog-music-<版本>-1.x86_64.rpm`、`...-1.aarch64.rpm`                                 |
+| Arch Linux      | 走 AUR：`yay -S milkfrog-music-bin` 或 `paru -S milkfrog-music-bin`                       |
+| Android         | `milkfrog-music-<版本>-arm64-v8a.apk`、`...-armeabi-v7a.apk`、`milkfrog-music-<版本>.aab` |
 
-下载后可以对着 `SHA256SUMS` 核一遍：
+上表里除 Arch 外的文件，下载后可以对着 `SHA256SUMS` 核一遍：
 
 ```bash
 shasum -a 256 -c SHA256SUMS --ignore-missing
 ```
 
-macOS 包是 ad hoc 签名、没有公证，第一次打开要在 Finder 里右键 →「打开」。Linux 包依赖 GTK3、libsecret、PulseAudio / ALSA，`yt-dlp` / Deno / `ffmpeg` 是可选依赖。
+macOS 包是 ad hoc 签名、没有公证，第一次打开要在 Finder 里右键 →「打开」。Linux 包依赖 GTK3、libsecret、PulseAudio / ALSA，`yt-dlp` / Deno / `ffmpeg` 是可选依赖；Arch 上这些由 pacman / AUR 一并处理，不用自己装。
 
 Android 换过包名，所以不是老应用的升级：0.2.x 的 `com.rookie.music` 不会自动升到 `bond.naiwagroup.music`，两个包可以并存，但数据不会带过去。桌面版的 bundle id 也换过，旧版本留在 Keychain 与数据目录里的东西不会带过来，要重新扫码登录。
 
@@ -108,7 +120,7 @@ go tool mygo build       # 打包到 build/
 go test ./internal/...   # 测试
 ```
 
-`patches/` 里有两个 MyGo 触摸修复（手指跟随与 fling 续滑），锁定的 MyGo 版本还没含这些修复，所以触摸相关测试和 Android 发布构建要走包装脚本。它把锁定的 MyGo 复制到临时目录、打上补丁再跑，不碰模块缓存和 `go.mod`：
+`patches/` 里还剩一个 MyGo 触摸修复（滚动时指针跟随手指），`v0.11.1` 还没含它，所以触摸相关测试和 Android 发布构建要走包装脚本。它把锁定的 MyGo 复制到临时目录、打上补丁再跑，不碰模块缓存和 `go.mod`。fling 续滑与 Android 分包压缩上游已经有：前者进了 0.11，后者用 `mygo.json` 的 `android.extractNativeLibs` 与自动的 `abiFilters` 代替：
 
 ```bash
 scripts/with-mygo-fix.sh go test ./internal/...
@@ -119,14 +131,14 @@ scripts/android.sh build -platform android/arm64
 
 ### Android
 
-Android 与桌面共用一套代码，界面是手机布局。构建要 JDK 17：MyGo 模板里的 Gradle 8.14 跑不了更新的 Java，默认 `java` 是 26 的机器上直接 `go tool mygo dev -platform android` 会失败（`* What went wrong: 26.0.2.1`）。用 `scripts/android.sh`，它会从 nix 取一个 JDK 17：
+Android 与桌面共用一套代码，界面是手机布局。构建要 JDK 17：MyGo 模板（Gradle 9.1、AGP 8.13）只要 Java 17 工具链，默认 `java` 是 26 的机器上直接 `go tool mygo dev -platform android` 会失败（`* What went wrong: 26.0.2.1`）。用 `scripts/android.sh`，它会从 nix 取一个 JDK 17：
 
 ```bash
 scripts/android.sh dev -platform android          # 装到手机并看日志
 scripts/android.sh build -platform android/arm64  # 打包到 build/android/
 ```
 
-`-platform android` 把三个 ABI 的 Go 库一起塞进一个约 63 MB 的包；侧载用 `android/arm64`（`arm64-v8a`）或 `android/arm`（`armeabi-v7a`），各出一个 20 MB 左右的包。发到 Play 的 `.aab` 由商店按 ABI 拆分。
+`-platform android` 把三个 ABI 的 Go 库一起塞进一个约 32 MB 的包；侧载用 `android/arm64`（`arm64-v8a`）或 `android/arm`（`armeabi-v7a`），各出一个 14 MB 左右的包（arm64 实测 13.9 MB）。发到 Play 的 `.aab` 由商店按 ABI 拆分。Go 库在包里是压缩的，安装时才解到 `nativeLibraryDir`：`mygo.json` 的 `android.extractNativeLibs` 管这个，单个 ABI 包的 `abiFilters` 由 mygo 按实际的 Go 库自动给。
 
 Android 用 `android/rookie.keystore` 里的上传密钥签名，口令在 `android/keystore.env`（`scripts/android.sh` 会读）。两个都不进仓库：CI 里密钥来自 `ANDROID_KEYSTORE`（base64），口令来自 `MYGO_ANDROID_KEYSTORE_PASSWORD` 与 `MYGO_ANDROID_KEY_PASSWORD`。
 
@@ -176,21 +188,21 @@ Nix 只复制 git 跟踪的文件；第一次加完 flake 后先 `git add flake.
 
 ## 目录
 
-| 路径 | 内容 |
-| --- | --- |
-| `main.go`、`internal/app` | 应用入口、界面、设置、导航与平台差异 |
-| `internal/netease` | 网易云 API 客户端（eapi、登录、歌词与评论） |
-| `internal/player` | 播放、缓存、淡入淡出、定位与队列 |
-| `internal/lyrics`、`internal/lyricsource` | 歌词解析与多来源（网易云 / QQ 音乐） |
-| `internal/loudness`、`internal/analysis` | 响度均衡，速度 / 小节 / 调性分析（智能过渡） |
-| `internal/island` | 词岛的绘制、粒子与字形扫光 |
-| `internal/unlock` | 补源：酷我、YouTube 与工具安装 |
-| `internal/speech` | 播客转写（sherpa-onnx、Qwen3-ASR、Silero VAD） |
-| `internal/artcolor`、`internal/androidmedia` | 封面色提取、Android 媒体会话 |
-| `website/` | 官网（TanStack Start + Solid） |
-| `nix/`、`scripts/`、`patches/` | Nix 打包、构建脚本、MyGo 触摸补丁 |
-| `resources/`、`icon/` | 图标、粒子图集与旧版图标素材 |
-| `docs/` | 设计记录 |
+| 路径                                         | 内容                                           |
+| -------------------------------------------- | ---------------------------------------------- |
+| `main.go`、`internal/app`                    | 应用入口、界面、设置、导航与平台差异           |
+| `internal/netease`                           | 网易云 API 客户端（eapi、登录、歌词与评论）    |
+| `internal/player`                            | 播放、缓存、淡入淡出、定位与队列               |
+| `internal/lyrics`、`internal/lyricsource`    | 歌词解析与多来源（网易云 / QQ 音乐）           |
+| `internal/loudness`、`internal/analysis`     | 响度均衡，速度 / 小节 / 调性分析（智能过渡）   |
+| `internal/island`                            | 词岛的绘制、粒子与字形扫光                     |
+| `internal/unlock`                            | 补源：酷我、YouTube 与工具安装                 |
+| `internal/speech`                            | 播客转写（sherpa-onnx、Qwen3-ASR、Silero VAD） |
+| `internal/artcolor`、`internal/androidmedia` | 封面色提取、Android 媒体会话                   |
+| `website/`                                   | 官网（TanStack Start + Solid）                 |
+| `nix/`、`scripts/`、`patches/`               | Nix 打包、构建脚本、MyGo 触摸补丁              |
+| `resources/`、`icon/`                        | 图标、粒子图集与旧版图标素材                   |
+| `docs/`                                      | 设计记录                                       |
 
 ## 文档
 

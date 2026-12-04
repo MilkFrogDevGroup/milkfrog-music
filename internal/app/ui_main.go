@@ -155,6 +155,9 @@ func (a *app) open(r route) {
 	if r == a.route {
 		return
 	}
+	if r.page == pageSettings {
+		a.settingsBack = false
+	}
 	a.nav().open(a, r)
 }
 
@@ -209,6 +212,9 @@ func (a *app) back() {
 	if a.nowPlaying {
 		a.nowPlaying = false
 		return
+	}
+	if a.route.page == pageSettings && a.route.id != 0 {
+		a.settingsBack = true
 	}
 	a.nav().back(a)
 }
@@ -564,14 +570,22 @@ func (a *app) playQueue(tracks []netease.Track) {
 	a.pl.PlayQueue(tracks, start)
 }
 
-// shuffledStart returns the index a shuffled queue starts on, any of those
-// that play.
+// shuffledStart returns the index a shuffled queue starts on: one of those
+// NetEase plays, so a random start does not land on a song only another
+// platform may have. When there is none, any song unlocking may play will do.
 func (a *app) shuffledStart(tracks []netease.Track) int {
-	playable := make([]int, 0, len(tracks))
+	native := make([]int, 0, len(tracks))
+	unlockable := make([]int, 0, len(tracks))
 	for i := range tracks {
-		if a.canPlay(&tracks[i]) {
-			playable = append(playable, i)
+		if tracks[i].Playable() {
+			native = append(native, i)
+		} else if a.canPlay(&tracks[i]) {
+			unlockable = append(unlockable, i)
 		}
+	}
+	playable := native
+	if len(playable) == 0 {
+		playable = unlockable
 	}
 	if len(playable) == 0 {
 		return 0

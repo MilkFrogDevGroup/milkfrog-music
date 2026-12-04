@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Runs mygo with the JDK its Android build wants.
 #
-# The Gradle in MyGo's Android template is 8.14, which will not run on a
-# newer Java than 24, and it asks for a Java 17 toolchain: on a Mac whose
-# java is 26, `go tool mygo dev -platform android` fails with
-# "What went wrong: 26.0.2.1". Nix has the 17 it wants.
+# MyGo's Android template (Gradle 9.1, AGP 8.13) asks for a Java 17
+# toolchain: on a Mac whose java is 26, `go tool mygo dev -platform
+# android` fails with "What went wrong: 26.0.2.1" before it builds.
+# Nix has the 17 it wants.
 #
 #   scripts/android.sh dev -platform android
 #   scripts/android.sh build -platform android/arm64

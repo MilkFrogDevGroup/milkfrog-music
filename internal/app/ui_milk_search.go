@@ -229,7 +229,6 @@ func (a *app) milkSearchResult(c *ui.Context, res *netease.SearchResult, kind ne
 	var title, sub, art, duration string
 	var open func()
 	radius := float32(8)
-	favorite := false
 	enabled := true
 	switch kind {
 	case netease.SearchSongs:
@@ -256,7 +255,6 @@ func (a *app) milkSearchResult(c *ui.Context, res *netease.SearchResult, kind ne
 	case netease.SearchPlaylists:
 		pl := res.Playlists[i]
 		title, sub, art = pl.Name, fmt.Sprintf("%s · %d 首", pl.Creator.Nickname, pl.TrackCount), pl.Cover()
-		favorite = pl.SpecialType == 5
 		open = func() { a.open(route{page: pagePlaylist, id: pl.ID}) }
 	default:
 		return
@@ -273,11 +271,7 @@ func (a *app) milkSearchResult(c *ui.Context, res *netease.SearchResult, kind ne
 		row.ContextMenu(a.songItems(&res.Songs[i], 0))
 	}
 	row.Children(func() {
-		if favorite {
-			a.favoriteCover(c, 40, radius)
-		} else {
-			a.cover(c, art, 120, 40, radius).Shrink(0)
-		}
+		a.cover(c, art, 120, 40, radius).Shrink(0)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 			ui.Text(c, title).FontSize(13).FontWeight(650).SingleLine()
 			ui.Text(c, sub).FontSize(10).TextColor(p.muted).SingleLine()

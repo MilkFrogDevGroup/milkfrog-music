@@ -1,6 +1,7 @@
 package app
 
 import (
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -35,10 +36,9 @@ func TestTurnOffUpdateChecks(t *testing.T) {
 	a := newTestApp()
 	a.settings = defaultSettings()
 	a.updates = true
-	tt := ui.NewTester(a.settingsView, 560, 2000)
+	a.settingsSection = settingsUpdates
+	tt := ui.NewTester(a.settingsView, 760, 720)
 	tt.Frame()
-	// New optional settings can place the update controls below the viewport.
-	tt.Scroll(280, 1000, 0, 1600)
 	// The row's title is labelled as its switch is: click the switch, at
 	// the row's end.
 	toggle := func(title, desc string) {
@@ -48,7 +48,7 @@ func TestTurnOffUpdateChecks(t *testing.T) {
 		if !ok1 || !ok2 {
 			t.Fatalf("no row %s", title)
 		}
-		tt.ClickAt(560-28-16-12, (top.Y+bottom.Y+bottom.H)/2)
+		tt.ClickAt(760-28-16-12, (top.Y+bottom.Y+bottom.H)/2)
 		tt.Frame()
 	}
 	toggle("自动检查更新", "每天检查一次是否有新版本")
@@ -76,13 +76,62 @@ func TestCheckForUpdatesFromSettings(t *testing.T) {
 	a.settings = defaultSettings()
 	a.updates = true
 	a.profile = &netease.Profile{UserID: 1}
-	tt := ui.NewTester(a.settingsView, 560, 2000)
+	a.settingsSection = settingsUpdates
+	tt := ui.NewTester(a.settingsView, 760, 720)
 	tt.Frame()
-	tt.Scroll(280, 1000, 0, 1600)
 	if err := tt.Click("检查更新"); err != nil {
 		t.Fatal(err)
 	}
 	if checked != 1 {
 		t.Fatalf("checked %d times", checked)
+	}
+}
+
+// fakeChannel swaps the updater's choice of prereleases for one in memory,
+// until the returned function puts the real setter back.
+func fakeChannel(on *bool) func() {
+	real := setPrereleases
+	setPrereleases = func(v bool) { *on = v }
+	return func() { setPrereleases = real }
+}
+
+// 阿尔法更新渠道 offers the prereleases, keeps the choice, and a restart sets
+// it again before the plugin's first check, which starts with them off.
+func TestAlphaUpdateChannel(t *testing.T) {
+	checks, downloads, checked := true, false, 0
+	defer fakeUpdater(&checks, &downloads, &checked)()
+	alpha := false
+	defer fakeChannel(&alpha)()
+	a := newTestApp()
+	a.settings = defaultSettings()
+	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+	a.updates = true
+	a.settingsSection = settingsUpdates
+	tt := ui.NewTester(a.settingsView, 760, 720)
+	tt.Frame()
+	// The row's title is labelled as its switch is: click the switch, at the
+	// row's end.
+	title, ok := tt.Find("阿尔法更新渠道")
+	desc, ok2 := tt.Find("跟随 main 的构建，比正式版新但不保证稳定；关闭后会停留在当前阿尔法版，直到下一个正式版")
+	if !ok || !ok2 {
+		t.Fatal("no 阿尔法更新渠道 row")
+	}
+	tt.ClickAt(760-28-16-12, (title.Y+desc.Y+desc.H)/2)
+	tt.Frame()
+	if !alpha {
+		t.Fatal("the updater was not told to offer prereleases")
+	}
+	if checked == 0 {
+		t.Fatal("turning on the alpha channel asked for no check")
+	}
+	if !loadSettingsFile(a.settings.path).AlphaUpdates {
+		t.Fatal("the alpha channel was not saved")
+	}
+	// The next start reads the choice and sets it before the plugin's check.
+	alpha = false
+	a.settings = loadSettingsFile(a.settings.path)
+	a.applyUpdateChannel()
+	if !alpha {
+		t.Fatal("a restart forgot the alpha channel")
 	}
 }

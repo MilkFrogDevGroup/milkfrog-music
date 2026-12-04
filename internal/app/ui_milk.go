@@ -85,12 +85,6 @@ func applyPalette(t *ui.Theme, p palette) {
 	t.Focus, t.Selection = p.muted, p.accent.Alpha(.3)
 }
 
-func (a *app) favoriteCover(c *ui.Context, size, radius float32) {
-	ui.Box(c).Size(size, size).Shrink(0).Radius(radius).Background(a.pal.accent).Center().Children(func() {
-		ui.Icon(c, iconHeartFill).Size(size*.42, size*.42).TextColor(a.pal.onAccent)
-	})
-}
-
 // Keep the existing play/pause action and accessibility identity on the new shell.
 func (a *app) phonePlayButton(c *ui.Context, playing bool) ui.Element {
 	return a.themedPlayButton(c, playing, 48)
@@ -116,23 +110,19 @@ func (a *app) themedPlayButton(c *ui.Context, playing bool, size float32) ui.Ele
 // Only plain state is retained; no element or context survives a build.
 type phoneCollection struct {
 	kind, title, cover, description string
-	artist, favorite                bool
+	artist                          bool
 	metadata                        func(*ui.Context)
 }
 
 func (a *app) collectionHeaderPhone(c *ui.Context, h phoneCollection) {
 	p := a.pal
-	ui.Column(c).FillWidth().Padding(15, 16, 16, 16).Gap(13).Children(func() {
+	ui.Column(c).FillWidth().Padding(20, 16, 16, 16).Gap(13).Children(func() {
 		ui.Row(c).FillWidth().Gap(14).AlignItems(ui.Center).Children(func() {
 			size, radius := float32(76), float32(9)
 			if h.artist {
 				size, radius = 68, 34
 			}
-			if h.favorite && a.milkTheme() {
-				a.favoriteCover(c, size, radius)
-			} else {
-				a.cover(c, h.cover, 240, size, radius).Shrink(0)
-			}
+			a.cover(c, h.cover, 240, size, radius).Shrink(0)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
 				ui.Text(c, h.kind).FontSize(9).FontWeight(650).LetterSpacing(2).TextColor(p.muted)
 				ui.Text(c, h.title).FontSize(23).FontWeight(750).LineHeight(1.08).MaxLines(3)
@@ -223,8 +213,9 @@ func (a *app) themePicker(c *ui.Context) {
 		for _, choice := range []struct{ id, label, hint string }{{"milk", "奶蛙", "暖黄 · 奶油 · 苔绿"}, {"system", "原生", "简洁 · 中性色"}} {
 			on := (choice.id == "milk") == a.milkTheme()
 			bg := p.bg
+			border := p.hairline
 			if on {
-				bg = p.hover
+				border = p.accent
 			}
 			preview := paletteFor(c.Theme())
 			green := preview.accent
@@ -235,7 +226,7 @@ func (a *app) themePicker(c *ui.Context) {
 					green = ui.Hex("#b6cf91")
 				}
 			}
-			ui.ButtonBase(c.Key(choice.id)).Label(choice.label + "主题").Checked(on).Column().Grow(1).Basis(0).MinWidth(0).Padding(12).Gap(10).Radius(17).Background(bg).OnClick(func() {
+			ui.ButtonBase(c.Key(choice.id)).Label(choice.label+"主题").Checked(on).Column().Grow(1).Basis(0).MinWidth(0).Padding(12).Gap(10).Radius(17).Background(bg).Border(1, border).OnClick(func() {
 				if phone {
 					a.settings.MobileTheme = choice.id
 				} else {

@@ -502,6 +502,11 @@ func (a *app) milkArtistAlbums(c *ui.Context, d *artistData) {
 }
 
 func (a *app) artistHeaderSkeleton(c *ui.Context, s shimmer) {
+	if phone {
+		a.collectionHeaderSkeleton(c, s, true)
+		milkTrackHeadingSkeleton(c, s)
+		return
+	}
 	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 8, 0).Children(func() {
 		s.bone(c, artistPhotoSize/2).Size(artistPhotoSize, artistPhotoSize)
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {

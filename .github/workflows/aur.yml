@@ -1,0 +1,87 @@
+# Publishes the Arch package to AUR when a release is published.
+#
+# `gh release edit --draft=false` (step 5 of RELEASING.md) fires the
+# `published` event, and only then, because a draft's assets answer 404
+# without a token: a PKGBUILD pointing at one would break `yay -S` for
+# everyone until the draft went up. This file is separate from release.yml
+# so a broken AUR push never reds the release build, and so the build matrix
+# stays about artifacts.
+#
+# The job needs the AUR_SSH_PRIVATE_KEY secret, an SSH key registered at
+# aur.archlinux.org. Run it by hand when a push failed and was fixed:
+# Run workflow → version.
+name: AUR
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to publish, e.g. 0.3.3'
+        required: true
+        type: string
+
+permissions:
+  contents: write # the mirror commit in this repository
+
+concurrency:
+  group: aur
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    # sherpa-onnx-<version> is a prerelease, and `published` fires for those
+    # too; only the app's own vX.Y.Z tags carry ARCH packages. An alpha's tag
+    # has a hyphen, v0.3.4-alpha.<stamp>.<run>, and pkgver cannot hold one, so
+    # the tag's shape is checked as well as the prerelease flag: a prerelease
+    # unmarked by mistake must still not reach the PKGBUILD.
+    if: github.event_name == 'workflow_dispatch' || (!github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v') && !contains(github.event.release.tag_name, '-'))
+    steps:
+      # A release event checks out the tag, which is a detached HEAD and
+      # cannot be pushed back; the mirror belongs on main.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Check the release is downloadable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ github.event.release.tag_name || inputs.version }}
+        run: |
+          set -euo pipefail
+          version="${VERSION#v}"
+          test "$(gh release view "v$version" --repo "$GITHUB_REPOSITORY" --json isDraft -q '.isDraft')" = false
+          for arch in x86_64 aarch64; do
+            curl -fsSLI -o /dev/null \
+              "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version/milkfrog-music-$version-1-$arch.pkg.tar.zst"
+          done
+
+      - name: Publish to AUR
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          VERSION: ${{ github.event.release.tag_name || inputs.version }}
+        run: |
+          set -euo pipefail
+          test -n "$AUR_SSH_PRIVATE_KEY"
+          ./scripts/arch/aur/update.sh "$VERSION" --push
+
+      # The checked-in copy is a mirror; it is what the next release edits. A
+      # rejected push must not undo an AUR package that did go up, so it only
+      # warns.
+      - name: Commit the mirror
+        continue-on-error: true
+        env:
+          VERSION: ${{ github.event.release.tag_name || inputs.version }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- scripts/arch/aur/milkfrog-music-bin; then
+            exit 0
+          fi
+          version="${VERSION#v}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add scripts/arch/aur/milkfrog-music-bin
+          git commit -m "aur: $version"
+          git push
