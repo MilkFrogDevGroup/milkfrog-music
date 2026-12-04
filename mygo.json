@@ -2,7 +2,7 @@
   "name": "MilkFrog Music",
   "identifier": "bond.naiwagroup.music",
   "slug": "milkfrog-music",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "out": "build",
   "icon": "resources/milkfrog.png",
   "updates": {
