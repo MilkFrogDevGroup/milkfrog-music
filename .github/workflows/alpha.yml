@@ -21,7 +21,13 @@ on:
       - '**/*.md'
       - 'website/**'
       - 'docs/**'
-      - '.github/workflows/alpha.yml'
+      # A release's own push only moves the version, the notes, the package
+      # recipe and the workflows; an alpha of it hands the channel a version
+      # the release already is, and builds once more for nothing.
+      - 'mygo.json'
+      - 'nix/**'
+      - 'scripts/**'
+      - '.github/**'
   workflow_dispatch:
 
 permissions:

@@ -45,6 +45,12 @@ jobs:
         with:
           ref: main
 
+      # update.sh reads the release's .pkg.tar.zst with bsdtar to prove it is a
+      # pacman package, and ubuntu-latest does not ship it: without this, a
+      # good package was reported as "not a pacman package".
+      - name: Install bsdtar
+        run: sudo apt-get update && sudo apt-get install -y libarchive-tools
+
       - name: Check the release is downloadable
         env:
           GH_TOKEN: ${{ github.token }}
