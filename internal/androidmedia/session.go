@@ -24,12 +24,14 @@ type State struct {
 	Active    bool   `json:"active"`
 	Buffering bool   `json:"buffering"`
 	Cover     []byte `json:"cover,omitempty"`
+	Serial    int64  `json:"serial"` // latest native transport command applied by Go
 }
 
 type Command struct {
 	Action   string `json:"action"`
 	ID       string `json:"id"`
 	Position int64  `json:"position"`
+	Serial   int64  `json:"serial"`
 }
 
 type Session struct {
@@ -37,6 +39,7 @@ type Session struct {
 	done    chan struct{}
 	once    sync.Once
 	off     func()
+	serial  int64 // read and written on the Go main thread
 }
 
 // Open receives commands on MyGo's main thread, even with the Activity hidden.
@@ -46,6 +49,10 @@ func Open(command func(Command)) *Session {
 	s.off = plugin.On("command", func(data []byte) {
 		var cmd Command
 		if json.Unmarshal(data, &cmd) == nil {
+			if cmd.Serial != 0 && cmd.Serial <= s.serial {
+				return
+			}
+			s.serial = max(s.serial, cmd.Serial)
 			command(cmd)
 		}
 	})
@@ -72,6 +79,7 @@ func Open(command func(Command)) *Session {
 
 // Publish coalesces obsolete snapshots without blocking playback or the UI.
 func (s *Session) Publish(state State) {
+	state.Serial = s.serial
 	select {
 	case s.pending <- state:
 	default:

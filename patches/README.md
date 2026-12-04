@@ -1,4 +1,4 @@
-# MyGo touch regressions
+# Patches for the pinned MyGo
 
 `mygo-touch-pointer.patch` targets only the MyGo version pinned in `go.mod`
 (`v0.10.1-0.20261117192013-e88574c82acc`). It does not upgrade the framework.
@@ -23,12 +23,20 @@ scrolling work together without upgrading unrelated framework code.
 `mygo-android-packaging.patch` keeps per-ABI APKs split and compresses native
 libraries to keep the install download small. It is unrelated to touch handling.
 
+`mygo-android-audio-output.patch` retries invalid or stalled `AudioTrack` output
+instead of consuming the song into a silent fallback device. Short writes are
+completed on the audio thread; a sustained stall triggers a reopen with bounded
+backoff. No previously mixed samples are replayed after reopening, so a pause,
+seek or song change during recovery takes effect. Other platforms keep the
+original behavior.
+
 Run patched builds/tests through:
 
 ```sh
 scripts/with-mygo-fix.sh go test ./internal/...
 scripts/with-mygo-fix.sh go test ./internal/app -run 'Test(TouchScrollFeedbackFollowsFinger|TouchContinuesAfterStoppingFling|DesktopHoverFeedbackFollowsPointer)' -count=5
 scripts/with-mygo-fix.sh go test github.com/egoist/mygo/ui
+scripts/with-mygo-fix.sh go test github.com/egoist/mygo/audio -run TestRetryOutput -count=5
 scripts/android.sh build -platform android/arm64
 ```
 
@@ -42,8 +50,8 @@ touch regressions intentionally fail; use the wrapper until the pinned dependenc
 contains both fixes.
 
 When upgrading MyGo, re-check both regressions and remove each patch once the
-new pin contains its fix. Remove the wrapper once the Android packaging changes
-are also available upstream.
+new pin contains its fix. Remove the wrapper once the Android packaging and
+audio output fixes are also available upstream.
 A version mismatch fails the build rather than applying a stale patch to a
 different framework version.
 

@@ -1,0 +1,295 @@
+--- a/audio/audio.go
++++ b/audio/audio.go
+@@ -595,8 +595,8 @@
+ 	return latency
+ }
+ 
+-// Err returns why the last output to open is not the system's audio
+-// output, as on a machine with none, or nil.
++// Err reports a failure opening the system audio output, or nil. On
++// Android it also reports write failures until the output recovers.
+ func Err() error {
+ 	errMu.Lock()
+ 	defer errMu.Unlock()
+--- a/audio/output.go
++++ b/audio/output.go
+@@ -2,6 +2,7 @@
+ 
+ import (
+ 	"errors"
++	"log"
+ 	"runtime"
+ 	"sync"
+ 	"time"
+@@ -61,21 +62,40 @@
+ 
+ // run opens the device while anything plays, and mixes into it.
+ func run() {
++	// On Android timing a silent sink makes a lost AudioTrack look like
++	// healthy playback. Wait for a real output instead.
++	needsDevice := runtime.GOOS == "android"
++	var retry time.Duration
+ 	for {
+ 		for !active() {
+ 			<-wake
+ 		}
+ 		lat := outputLatency()
+-		dev, n, err := openOutput(lat.ahead())
+-		if err != nil {
+-			setErr(err)
+-			dev, n = newNullDevice(err != errUnsupported), nullFrames
+-			// It holds nothing: what it takes is heard as it takes it.
+-			setHeld(0)
++		ahead := lat.ahead()
++		var dev device
++		var n int
++		if needsDevice {
++			dev, n, retry = retryOutput(retry, func() (device, int, error) {
++				return openOutput(ahead)
++			}, func(delay time.Duration) bool {
++				time.Sleep(delay)
++				return outputNeeded(lat)
++			})
++			if dev == nil {
++				continue
++			}
+ 		} else {
+-			setErr(nil)
+-			setHeld(int64(lat.ahead() * sampleRate / time.Second))
++			var err error
++			dev, n, err = openOutput(ahead)
++			setErr(err)
++			if err != nil {
++				dev, n = newNullDevice(err != errUnsupported), nullFrames
++				// It holds nothing: what it takes is heard as it takes it.
++				ahead = 0
++			}
+ 		}
++		setHeld(int64(ahead * sampleRate / time.Second))
++		recovering := needsDevice && Err() != nil
+ 		buf := make([]float32, n*channels)
+ 		idle := time.Duration(0)
+ 		per := frames(int64(n), sampleRate)
+@@ -88,9 +108,19 @@
+ 			// take back every 10 ms, waking more often after.
+ 			runtime.Gosched()
+ 			if err := dev.write(buf); err != nil {
+-				// Lost, or a null device trying the real one again.
++				if needsDevice {
++					androidOutputFailed(err)
++					retry = nextOutputRetry(retry)
++				}
++				// Don't replay a failed block on the new device: the user
++				// may have paused, jumped or chosen a song while it reopens.
+ 				break
+ 			}
++			if recovering {
++				setErr(nil)
++				recovering = false
++				retry = 0
++			}
+ 			if busy {
+ 				idle = 0
+ 			} else if idle += per; idle >= idleClose {
+@@ -101,6 +131,55 @@
+ 	}
+ }
+ 
++func androidOutputFailed(err error) {
++	if Err() == nil {
++		log.Printf("audio: Android output unavailable, reopening: %v", err)
++	}
++	setErr(err)
++}
++
++func nextOutputRetry(delay time.Duration) time.Duration {
++	return min(max(delay*2, 125*time.Millisecond), time.Second)
++}
++
++// retryOutput waits without advancing any voice. Keep the error and backoff
++// until the opened device accepts audio, not just until it can be opened.
++func retryOutput(delay time.Duration, open func() (device, int, error), wait func(time.Duration) bool) (device, int, time.Duration) {
++	for wait(delay) {
++		dev, n, err := open()
++		if err == nil {
++			return dev, n, delay
++		}
++		androidOutputFailed(err)
++		delay = nextOutputRetry(delay)
++	}
++	return nil, 0, 0
++}
++
++// A paused voice normally leaves the mixer after its fade. With no device
++// there is nowhere to play that tail, and it must not keep recovery running.
++func outputNeeded(lat Latency) bool {
++	mu.Lock()
++	defer mu.Unlock()
++	if testMode || latency != lat {
++		return false
++	}
++	kept := voices[:0]
++	for _, v := range voices {
++		if v.playing && !v.closed {
++			kept = append(kept, v)
++		} else {
++			v.active = false
++			if v.orphan {
++				v.close()
++			}
++		}
++	}
++	clear(voices[len(kept):])
++	voices = kept
++	return len(voices) != 0
++}
++
+ var errUnsupported = errors.New("audio: no audio output on this platform")
+ 
+ // nullFrames is how many frames a null device takes at a time: 10 ms.
+--- /dev/null
++++ b/audio/output_recovery_test.go
+@@ -0,0 +1,54 @@
++package audio
++
++import (
++	"errors"
++	"testing"
++	"time"
++)
++
++// When no Android output opens, recovery waits without silently playing the track.
++func TestRetryOutputLeavesPositionWhileDeviceMissing(t *testing.T) {
++	setup(t)
++	t.Cleanup(func() { setErr(nil) })
++	p := NewSound(sampleRate, 1, make([]float32, sampleRate)).Play()
++	t.Cleanup(p.Close)
++	mix(make([]float32, nullFrames*channels))
++	pos := p.Position()
++	failure := errors.New("no device here")
++	tries := 0
++	var lastWait time.Duration
++	dev, _, _ := retryOutput(0, func() (device, int, error) {
++		tries++
++		return nil, 0, failure
++	}, func(delay time.Duration) bool {
++		if tries > 0 && (Err() != failure || delay <= lastWait || p.Position() != pos || !p.Playing()) {
++			t.Fatal("a missing device was treated as working playback, or retried without backoff")
++		}
++		lastWait = delay
++		return tries < 3
++	})
++	if dev != nil || tries != 3 {
++		t.Fatalf("missing output: device %v, attempts %d", dev, tries)
++	}
++}
++
++// The mixer must still be recovering after opening a device that hasn't accepted any audio yet.
++func TestRetryOutputWaitsForRealDevice(t *testing.T) {
++	t.Cleanup(func() { setErr(nil) })
++	failure := errors.New("dead device")
++	setErr(failure)
++	// The fake device must be returned untouched, so its first write can use
++	// fresh PCM even if a seek or track change happened during recovery.
++	live := newNullDevice(false)
++	count := 0
++	dev, n, delay := retryOutput(nextOutputRetry(0), func() (device, int, error) {
++		count++
++		if count == 1 {
++			return nil, 0, failure
++		}
++		return live, nullFrames, nil
++	}, func(delay time.Duration) bool { return count < 2 })
++	if dev != live || n != nullFrames || delay <= nextOutputRetry(0) || Err() != failure {
++		t.Fatalf("after reopening: device %v, frames %d, backoff %v, error %v", dev, n, delay, Err())
++	}
++}
+--- a/internal/mobile/android/mygo/src/main/java/dev/mygo/Sound.kt
++++ b/internal/mobile/android/mygo/src/main/java/dev/mygo/Sound.kt
+@@ -3,6 +3,8 @@
+ import android.media.AudioAttributes
+ import android.media.AudioFormat
+ import android.media.AudioTrack
++import android.os.SystemClock
++import android.util.Log
+ import java.nio.ByteBuffer
+ import java.nio.ByteOrder
+ 
+@@ -15,18 +17,25 @@
+ 
+     fun open(c: AudioOpenCall): AudioOpenReply {
+         val r = AudioOpenReply()
++        close()
++        var opened: AudioTrack? = null
+         try {
+             val format = AudioFormat.Builder().setSampleRate(c.rate.toInt()).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+                 .setEncoding(AudioFormat.ENCODING_PCM_FLOAT).build()
+             val least = AudioTrack.getMinBufferSize(c.rate.toInt(), AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_FLOAT)
++            check(least > 0) { "AudioTrack buffer size error $least" }
+             val asked = (c.rate * c.ahead / 1000 * 8).toInt()
+             val t = AudioTrack.Builder()
+                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                 .setAudioFormat(format).setBufferSizeInBytes(maxOf(least, asked)).setTransferMode(AudioTrack.MODE_STREAM)
+                 .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY).build()
++            opened = t
++            check(t.state == AudioTrack.STATE_INITIALIZED) { "AudioTrack failed to initialize" }
+             t.play()
++            check(t.playState == AudioTrack.PLAYSTATE_PLAYING) { "AudioTrack failed to start" }
+             track = t
+         } catch (e: Exception) {
++            release(opened)
+             r.error = "audio: $e"
+         }
+         return r
+@@ -39,19 +48,42 @@
+             r.error = "audio: closed"
+             return r
+         }
+-        val b = ByteBuffer.wrap(c.samples).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+-        val a = FloatArray(b.remaining())
+-        b.get(a)
+-        val n = t.write(a, 0, a.size, AudioTrack.WRITE_BLOCKING)
+-        if (n < 0) r.error = "audio: AudioTrack error $n"
++        try {
++            val b = ByteBuffer.wrap(c.samples).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
++            val a = FloatArray(b.remaining())
++            b.get(a)
++            var written = 0
++            var lastWrite = SystemClock.uptimeMillis()
++            while (written < a.size) {
++                val n = t.write(a, written, a.size - written, AudioTrack.WRITE_NON_BLOCKING)
++                check(n >= 0) { "AudioTrack write returned $n" }
++                if (n > 0) {
++                    written += n
++                    lastWrite = SystemClock.uptimeMillis()
++                } else {
++                    // A full buffer normally clears within a few milliseconds.
++                    // Don't let a dead route block the mixer indefinitely.
++                    check(SystemClock.uptimeMillis() - lastWrite < 1500L) { "AudioTrack write stalled" }
++                    SystemClock.sleep(5L)
++                }
++            }
++        } catch (e: Exception) {
++            r.error = "audio: $e"
++        }
+         return r
+     }
+ 
+     fun close() {
+-        track?.run {
+-            stop()
+-            release()
+-        }
++        val old = track
+         track = null
++        release(old)
++    }
++
++    private fun release(old: AudioTrack?) {
++        try {
++            old?.release()
++        } catch (e: RuntimeException) {
++            Log.w("MyGoAudio", "Could not release AudioTrack", e)
++        }
+     }
+ }

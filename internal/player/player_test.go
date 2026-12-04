@@ -103,6 +103,23 @@ func TestSeekWithoutClick(t *testing.T) {
 	}
 }
 
+// Play pressed before a paused seek finishes must resume the audio at the new position.
+func TestPlayWhilePausedSeekFinishes(t *testing.T) {
+	ch, p := posted()
+	t.Cleanup(p.out.Close)
+	p.TogglePlay()
+	next(t, ch) // Finish pausing before starting the seek.
+	p.Seek(90 * time.Second)
+	p.TogglePlay()
+	if !p.Playing() || p.out.Playing() {
+		t.Fatal("play did not wait for the pending seek")
+	}
+	next(t, ch)
+	if !p.out.Playing() || p.Position() < 90*time.Second {
+		t.Fatalf("after the seek: audio playing %v at %v", p.out.Playing(), p.Position())
+	}
+}
+
 // Seeks one after the other, as the progress bar asks when let go, play
 // on from the last.
 func TestSeekTwicePlaysOn(t *testing.T) {

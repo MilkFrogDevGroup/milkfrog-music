@@ -179,6 +179,9 @@ type app struct {
 	savedSession string // the session as last kept
 	sessionDue   bool   // a save of the session is due
 	mediaDue     bool   // one Windows media timeline update is due
+
+	androidOutputDue        bool // one Android output status check is due
+	androidOutputRecovering bool // state last shown to the Android media session
 }
 
 // canPlay reports whether the listener may play t: as NetEase lets them,

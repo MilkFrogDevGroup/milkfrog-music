@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/audio"
+
 	"milkfrog-music/internal/androidmedia"
 )
 
@@ -21,6 +23,8 @@ func (a *app) syncAndroidMedia() {
 	if a.androidMedia == nil || a.quitting {
 		return
 	}
+	a.androidOutputRecovering = a.pl.RecoveringOutput()
+	a.watchAndroidOutput()
 	info, ok := mygo.NowPlaying.Info()
 	tr := a.pl.Current()
 	if !ok || tr == nil {
@@ -34,12 +38,53 @@ func (a *app) syncAndroidMedia() {
 	})
 }
 
+// Output recovery can start and finish while the screen is off. Refresh the
+// system clock on those edges, without republishing cover art on every check.
+func (a *app) watchAndroidOutput() {
+	if a.quitting || !a.pl.Playing() || a.androidOutputDue {
+		return
+	}
+	a.androidOutputDue = true
+	mediaAfter(time.Second, func() {
+		a.androidOutputDue = false
+		if a.quitting || !a.pl.Playing() {
+			return
+		}
+		if a.androidOutputRecovering != a.pl.RecoveringOutput() {
+			a.syncAndroidMedia()
+			a.redraw()
+		}
+		a.watchAndroidOutput()
+	})
+}
+
 func (a *app) androidMediaCommand(cmd androidmedia.Command) {
 	if a.quitting {
 		return
 	}
+	// Even a no-op (e.g. two Play presses) must let the native service
+	// distinguish a current snapshot from one in flight before the command.
+	if cmd.Serial != 0 {
+		defer a.syncAndroidMedia()
+	}
 	switch cmd.Action {
+	case "duck", "unduck":
+		// Fallback for devices that delegate ducking instead of doing it in
+		// AudioService. The mixer ramps this gain; it is not the saved volume.
+		gain := 1.0
+		if cmd.Action == "duck" {
+			gain = 0.2
+		}
+		audio.SetVolume(gain)
+		return
 	case "play", "pause":
+		// Only an initial foreground-start failure sends an unsequenced
+		// pause. Don't use it to pause a song that replaced that request.
+		if cmd.Serial == 0 && cmd.ID != "" {
+			if tr := a.pl.Current(); tr == nil || cmd.ID != strconv.FormatInt(tr.ID, 10) {
+				return
+			}
+		}
 		if (cmd.Action == "play") != a.pl.Playing() {
 			a.pl.TogglePlay()
 		}

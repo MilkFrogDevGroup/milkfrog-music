@@ -597,11 +597,20 @@ func (p *Player) Queue() []netease.Track { return p.queue }
 // Playing reports what the listener wants: false while paused.
 func (p *Player) Playing() bool { return p.playing }
 
-// Loading reports whether the current track is still loading.
-func (p *Player) Loading() bool { return p.loading || p.awaiting }
+// Loading reports whether the current track is still loading or waiting for
+// the Android output device to recover.
+func (p *Player) Loading() bool { return p.loading || p.awaiting || p.RecoveringOutput() }
+
+// RecoveringOutput reports a device failure, not a failed stream or source.
+func (p *Player) RecoveringOutput() bool {
+	return runtime.GOOS == "android" && p.playing && p.out != nil && audio.Err() != nil
+}
 
 // LoadingStatus describes the foreground load, including a promoted preload.
 func (p *Player) LoadingStatus() string {
+	if p.RecoveringOutput() {
+		return "正在恢复音频输出…"
+	}
 	if p.loading && p.loadingSource != nil {
 		if status := p.loadingSource.currentStatus(); status != "" {
 			return status
@@ -821,7 +830,8 @@ func (p *Player) seeks() {
 				return
 			}
 			p.seeking = false
-			if !job.paused && (p.playing || !p.fade.silent()) {
+			// Play may have been pressed after a seek started while paused.
+			if p.playing || (!job.paused && !p.fade.silent()) {
 				job.out.Play()
 			}
 			p.sync()
