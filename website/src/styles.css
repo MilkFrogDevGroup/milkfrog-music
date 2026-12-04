@@ -164,6 +164,24 @@ ol {
   color: var(--ink-3);
   text-wrap: pretty;
 }
+/* The Awesome MyGo badge, drawn by the directory and kept locally so the
+   hero never waits on a third party. */
+.listed {
+  display: inline-flex;
+  border-radius: 999px;
+  transition:
+    opacity 140ms ease,
+    transform 140ms ease;
+}
+.listed img {
+  display: block;
+  height: 24px;
+  width: auto;
+}
+.listed:hover {
+  opacity: 0.82;
+  transform: translateY(-1px);
+}
 
 /* Buttons */
 .actions {

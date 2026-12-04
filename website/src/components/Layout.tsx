@@ -3,7 +3,7 @@ import { createSignal, onCleanup, onMount, type JSX } from 'solid-js'
 import { GitHubMark } from './Icon'
 import { MilkMark } from './MilkMark'
 import { ThemeSwitch } from '../theme'
-import { repo, site } from '../site'
+import { awesome, repo, site } from '../site'
 
 export function Layout(props: { children: JSX.Element }) {
   return (
@@ -62,7 +62,8 @@ function Footer() {
           {site.name} · {site.latin}
         </span>
         <span class="footer-note">
-          以 <a href={`${repo}/blob/main/LICENSE`}>AGPL-3.0</a> 开源 · 与网易云音乐官方无关 · 歌曲与封面来自你自己的账号
+          以 <a href={`${repo}/blob/main/LICENSE`}>AGPL-3.0</a> 开源 · 收录于{' '}
+          <a href={awesome}>Awesome MyGo</a> · 与网易云音乐官方无关 · 歌曲与封面来自你自己的账号
         </span>
         <a class="icon-link" href={repo} aria-label="GitHub 上的源代码">
           <GitHubMark size={17} />

@@ -9,3 +9,4 @@ mygo_windows_*.syso
 /scripts/arch/aur/milkfrog-music-bin/pkg/
 /scripts/arch/aur/milkfrog-music-bin/src/
 /scripts/arch/aur/milkfrog-music-bin/*.pkg.tar.zst
+.DS_Store

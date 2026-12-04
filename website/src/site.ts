@@ -2,6 +2,9 @@ import releaseData from './release.json'
 
 export const repo = 'https://github.com/MilkFrogDevGroup/milkfrog-music'
 export const mygo = 'https://mygo.egoist.dev'
+// The project's entry in the directory of apps built with MyGo; the README
+// carries the badge that points here.
+export const awesome = 'https://awesomemygo.dev/apps/milkfrog-music'
 export const edition = `${repo}/releases`
 
 export type Asset = { name: string; size: number }

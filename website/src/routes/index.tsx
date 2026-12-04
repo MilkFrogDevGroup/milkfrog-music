@@ -6,7 +6,7 @@ import { Cover } from '../components/Cover'
 import { GitHubMark, Icon, type IconName } from '../components/Icon'
 import { MilkMark } from '../components/MilkMark'
 import { ThemeSwitch } from '../theme'
-import { apk, asset, downloadUrl, edition, mygo, release, repo } from '../site'
+import { apk, asset, awesome, downloadUrl, edition, mygo, release, repo } from '../site'
 
 export const Route = createFileRoute('/')({
   component: Home,
@@ -53,6 +53,9 @@ function Hero() {
             查看源代码
           </a>
         </div>
+        <a class="listed" href={awesome}>
+          <img src={asset('awesome-mygo.svg')} alt="Listed on Awesome MyGo" width="200" height="28" />
+        </a>
         <p class="fine">
           <MilkMark size={16} />
           免费 · 以 AGPL-3.0 开源 · 扫码登录你的网易云账号
