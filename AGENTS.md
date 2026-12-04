@@ -25,7 +25,7 @@ Only write a test for behaviour that can actually break. If the code under test 
 - Live tests that call NetEase skip unless `LIVE` is set.
 - Look at visuals instead of asserting on them. The `NM_FRAMES` tests save PNGs into that directory and skip when it isn't set. Check pixels only for coverage, such as whether a layer still covers the window.
 - Start each test with a one-sentence comment saying the behaviour it checks, in the style of the code.
-- Run `go test ./internal/...` before committing, and run a new UI test with `-count=5`. Fix or delete a flaky test; don't retry it.
+- Run `scripts/with-mygo-fix.sh go test ./internal/...` before committing, and run a new UI test with `-count=5`. Fix or delete a flaky test; don't retry it. The wrapper is what CI runs: a plain `go test` uses the published MyGo, without `patches/`, and fails the touch tests on purpose.
 
 ## Android delivery
 

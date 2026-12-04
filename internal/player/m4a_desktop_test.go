@@ -3,8 +3,10 @@
 package player
 
 import (
+	"context"
 	"errors"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -206,5 +208,41 @@ func TestDesktopM4ATemporaryCleanup(t *testing.T) {
 			d.Close()
 			t.Fatal("unexpected cache entry")
 		}
+	}
+}
+
+// A complete m4a is measured, not skipped for want of a frame count: the
+// container declares its presentation window, which is what tells a whole AAC
+// track from a cut one, so YouTube sources are levelled like the others
+// instead of keeping the metadata gain nobody filled in.
+func TestLoudnessMeasuresM4A(t *testing.T) {
+	f, err := os.Open("testdata/desktop-fragmented.m4a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := f.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dl := opened(f, st.Size())
+	dl.localM4A = true
+	defer dl.Close()
+	const duration = 860
+	src := newPreparedSource(nil, duration, true, nil, func(context.Context, func(string)) (*netease.Stream, stream, error) {
+		s, e := openStream(dl, duration)
+		return &netease.Stream{}, s, e
+	})
+	defer src.abandon()
+	<-src.measured
+	if src.measureErr != nil {
+		t.Fatalf("measure: %v", src.measureErr)
+	}
+	if !src.result.Valid() || src.result.Silent {
+		t.Fatalf("result %+v", src.result)
+	}
+	// The whole window is measured, so the gain is the one the player picks:
+	// the peak limit here, this fixture being neither loud nor near silence.
+	if got, want := src.result.GainDB(), -4.84; math.Abs(got-want) > 0.2 {
+		t.Fatalf("gain %.2f dB, want %.2f", got, want)
 	}
 }
