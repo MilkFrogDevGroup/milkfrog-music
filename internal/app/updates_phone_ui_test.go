@@ -9,7 +9,7 @@ import (
 )
 
 // 检查更新 on a phone's settings asks the release feed, and what it answers
-// shows: the newest version and the APK to download.
+// shows; 更新到 asks about the release through the dialog a start uses.
 func TestCheckUpdatesFromPhoneSettings(t *testing.T) {
 	asPhone(t)
 	mygo.App.SetVersion("0.3.0")
@@ -49,10 +49,21 @@ func TestCheckUpdatesFromPhoneSettings(t *testing.T) {
 	if a.release.err != "" {
 		t.Fatalf("check failed: %s", a.release.err)
 	}
-	// The answer replaces the button with the download.
+	// The answer replaces the button with 更新到, which asks through the same
+	// dialog a start of the app does.
 	tt.Frame()
-	if err := tt.Click("下载 0.4.0"); err != nil {
+	if err := tt.Click("更新到 0.4.0"); err != nil {
 		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.upd.open {
+		t.Fatal("更新到 opened no prompt")
+	}
+	if err := tt.Click("更新"); err != nil {
+		t.Fatal(err)
+	}
+	if a.upd.open {
+		t.Fatal("更新 left the prompt open")
 	}
 	if opened != "https://example.com/arm64.apk" {
 		t.Fatalf("download opened %q", opened)

@@ -378,8 +378,10 @@ func (a *app) releaseGroup(c *ui.Context, p palette, group func(string, func()),
 			case s.checking:
 				ui.Text(c, "检查中…").FontSize(12).TextColor(p.muted)
 			case s.url != "":
-				if ui.Button(c.Key("phone-download"), "下载 "+s.version).Clicked() {
-					openRelease(s.url)
+				// The settings ask about a release through the same dialog a
+				// start does, so both places offer 更新, 晚点提醒 and 跳过此版本.
+				if ui.Button(c.Key("phone-download"), "更新到 "+s.version).Clicked() {
+					a.showReleasePrompt()
 				}
 			default:
 				if ui.Button(c.Key("phone-check-update"), "检查更新").Clicked() {
@@ -387,13 +389,18 @@ func (a *app) releaseGroup(c *ui.Context, p palette, group func(string, func()),
 				}
 			}
 		})
-		if s.url != "" && s.notes != "" {
-			ui.Column(c).Padding(12, 16).Gap(4).Children(func() {
-				ui.Text(c, "更新内容").FontSize(12).FontWeight(600)
-				ui.Text(c, s.notes).FontSize(11.5).TextColor(p.muted).LineHeight(1.45)
-			})
-		}
 	})
+}
+
+// showReleasePrompt asks about the release the last check found. The settings
+// open it as the start of the app does: one dialog, whether it came by itself
+// or from 更新到.
+func (a *app) showReleasePrompt() {
+	if a.release.url == "" {
+		return
+	}
+	a.upd.open = true
+	a.redraw()
 }
 
 // releasePrompt asks about a release an automatic check found: install it
