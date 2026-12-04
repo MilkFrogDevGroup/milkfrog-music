@@ -38,7 +38,9 @@ jobs:
       # The download page links the release of the tag this deploy is for.
       # A tag pushed a moment ago has a draft release without assets yet, so
       # the checked-in release.json still stands, and the deploy the
-      # published release triggers rewrites it.
+      # published release triggers rewrites it. On that deploy there is no
+      # fallback: a release whose own data cannot be read fails the build,
+      # rather than publishing a page that still offers the last version.
       - name: Point the download page at this release
         env:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}

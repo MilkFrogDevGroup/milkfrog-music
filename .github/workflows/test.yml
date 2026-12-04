@@ -17,7 +17,17 @@ name: Tests
 on:
   push:
     branches: [main]
+    # Notes and the site change no Go code: a commit of only those waits for
+    # nothing here.
+    paths-ignore:
+      - '**/*.md'
+      - 'website/**'
+      - 'docs/**'
   pull_request:
+    paths-ignore:
+      - '**/*.md'
+      - 'website/**'
+      - 'docs/**'
 
 permissions:
   contents: read # the checkout

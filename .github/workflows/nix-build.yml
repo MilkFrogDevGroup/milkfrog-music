@@ -19,7 +19,17 @@ name: Nix build
 on:
   push:
     branches: [main]
+    # The derivation reads go.mod, go.sum, mygo.json and the Nix files. Notes
+    # and the site leave it as it was, and the build is the slow one.
+    paths-ignore:
+      - '**/*.md'
+      - 'website/**'
+      - 'docs/**'
   pull_request:
+    paths-ignore:
+      - '**/*.md'
+      - 'website/**'
+      - 'docs/**'
 
 permissions:
   contents: read # the checkout
