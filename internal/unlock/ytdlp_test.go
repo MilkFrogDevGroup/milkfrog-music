@@ -53,19 +53,19 @@ func TestParseYtDlp(t *testing.T) {
 // Configured tools fill gaps but never replace an existing system installation.
 func TestToolDir(t *testing.T) {
 	dir := t.TempDir()
-	for _, name := range []string{"yt-dlp.exe", "ffmpeg.exe", "ffprobe.exe", "deno.exe"} {
+	for _, name := range []string{"yt-dlp.exe", "deno.exe"} {
 		if err := os.WriteFile(filepath.Join(dir, name), nil, 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	system := func(name, _ string) string {
-		if name == "ffmpeg" || name == "node" {
-			return "system-" + name
+		if name == "node" {
+			return "system-node"
 		}
 		return ""
 	}
 	got := detectTools(system, dir, "")
-	if got.YtDlp != filepath.Join(dir, "yt-dlp.exe") || got.FFmpeg != "system-ffmpeg" || got.Runtime != "system-node" {
+	if got.YtDlp != filepath.Join(dir, "yt-dlp.exe") || got.Runtime != "system-node" {
 		t.Fatalf("wrong discovery order: %+v", got)
 	}
 	if len(got.Missing()) != 0 {
@@ -166,87 +166,70 @@ dd if=/dev/zero of="$path" bs=1024 count=128 2>/dev/null
 	}
 }
 
-// The desktop tries native AAC first, retries with installed FFmpeg only when
-// the native download fails validation, and never falls back after cancellation.
-func TestDesktopYouTubeFormatFallback(t *testing.T) {
+// YouTube asks only for a direct AAC track: no converter, and a video without
+// one reports an unavailable source instead of being re-encoded.
+func TestDesktopYouTubeM4AOnly(t *testing.T) {
+	args := strings.Join(youtubeAudioArgs(false), " ")
+	for _, converter := range []string{"-x", "--audio-format", "mp3", "bestaudio/best"} {
+		if strings.Contains(args, converter) {
+			t.Fatalf("format arguments still fall back to a converter: %s", args)
+		}
+	}
+	bin := filepath.Join(t.TempDir(), "yt-dlp")
+	const script = `#!/bin/sh
+set -eu
+while [ "$#" -gt 1 ]; do
+    case "$1" in
+        -o) shift; path=${1%.*}.m4a ;;
+    esac
+    shift
+done
+case "$TEST_YTDLP_RESULT" in
+    no-aac) printf 'ERROR: [youtube] video: Requested format is not available\n' >&2; exit 1 ;;
+esac
+dd if=/dev/zero of="$path" bs=1024 count=128 2>/dev/null
+`
+	if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	rejected := errors.New("unsupported AAC")
 	for _, tt := range []struct {
-		name                   string
-		ffmpeg, reject, cancel bool
-		want                   string
+		name   string
+		result string
+		check  func(string) error
 	}{
-		{name: "direct-without-ffmpeg", want: "m4a"},
-		{name: "direct-even-with-ffmpeg", ffmpeg: true, want: "m4a"},
-		{name: "convert-when-rejected", ffmpeg: true, reject: true, want: "mp3"},
-		{name: "no-converter", reject: true},
-		{name: "cancel-before-conversion", ffmpeg: true, reject: true, cancel: true},
+		{name: "no-aac-track", result: "no-aac"},
+		{name: "decoder-rejects", check: func(string) error { return rejected }},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
+			t.Setenv("TEST_YTDLP_RESULT", tt.result)
 			root := filepath.Join(t.TempDir(), "audio")
-			bad := errors.New("unsupported AAC")
-			var calls []string
-			y := ytDlp{direct: true, checkM4A: func(path string) error {
-				if path != root+".m4a" {
-					t.Fatalf("checked wrong file %q", path)
-				}
-				if tt.cancel {
-					cancel()
-				}
-				if tt.reject {
-					return bad
-				}
-				return nil
-			}}
-			if tt.ffmpeg {
-				y.ffmpeg = "installed-ffmpeg"
+			y := ytDlp{bin: bin, direct: true, checkM4A: tt.check, dir: t.TempDir()}
+			st, err := y.fetchAudio(context.Background(), "video", root, time.Now())
+			if st != nil {
+				t.Fatalf("no playable track expected, got %+v", st)
 			}
-			got, err := y.fetchAudio(ctx, "video", root, time.Now(), func(_ context.Context, id, output, format string, light bool) (*Stream, error) {
-				if light || id != "video" || output != root {
-					t.Fatal("desktop used an unexpected extraction path")
+			if tt.result == "no-aac" {
+				if !errors.Is(err, ErrNoAAC) || !errors.Is(err, ErrNotFound) {
+					t.Fatalf("a video without AAC returned %v, want ErrNoAAC", err)
 				}
-				calls = append(calls, format)
-				path := output + "." + format
-				if err := os.WriteFile(path, []byte(format), 0600); err != nil {
-					t.Fatal(err)
-				}
-				return &Stream{Type: format, Path: path}, nil
-			})
-			switch {
-			case tt.cancel:
-				if got != nil || !errors.Is(err, context.Canceled) {
-					t.Fatalf("got %+v, %v", got, err)
-				}
-			case tt.want == "":
-				if got != nil || !errors.Is(err, bad) {
-					t.Fatalf("got %+v, %v", got, err)
-				}
-			default:
-				if got == nil || err != nil || got.Type != tt.want {
-					t.Fatalf("got %+v, %v; want %s", got, err, tt.want)
-				}
+			} else if !errors.Is(err, rejected) {
+				t.Fatalf("a rejected download returned %v, want the decoder error", err)
 			}
-			want := "m4a"
-			if tt.want == "mp3" {
-				want = "m4a,mp3"
-			}
-			if strings.Join(calls, ",") != want {
-				t.Fatalf("format attempts %v, want %s", calls, want)
-			}
-			if _, err := os.Stat(root + ".m4a"); tt.reject && !errors.Is(err, os.ErrNotExist) {
-				t.Fatalf("rejected file left behind: %v", err)
+			if _, statErr := os.Stat(root + ".m4a"); !os.IsNotExist(statErr) {
+				t.Fatalf("rejected download left behind: %v", statErr)
 			}
 		})
 	}
 }
 
-// An existing extractor and runtime must not trigger a desktop FFmpeg download.
-func TestDesktopYouTubeToolsWithoutFFmpeg(t *testing.T) {
+// A desktop needs only yt-dlp; the JS runtime stays optional.
+func TestDesktopYouTubeToolsNeedOnlyYtDlp(t *testing.T) {
 	if !DesktopDirectAudio {
 		t.Skip("desktop AAC decoder is not built for this platform")
 	}
 	tools := ToolPaths{YtDlp: "yt-dlp", Runtime: "deno"}
 	if !tools.youtubeReady() || len(tools.Missing()) != 0 || len(neededToolPackages(tools, "amd64")) != 0 {
-		t.Fatalf("desktop tool setup still requires a converter: %v", tools.Missing())
+		t.Fatalf("desktop tool setup asks for more than yt-dlp: %v", tools.Missing())
 	}
 }

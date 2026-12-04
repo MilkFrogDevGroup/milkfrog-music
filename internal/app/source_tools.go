@@ -113,15 +113,7 @@ func (a *app) sourceToolsView(c *ui.Context, p palette) {
 		} else {
 			ui.Text(c, "先检测系统，再检测配置目录与 MilkFrog Music 私有目录；仅安装缺失项，不修改系统 PATH。").FontSize(12).TextColor(p.muted).LineHeight(1.4)
 		}
-		for _, tool := range []struct{ name, path string }{{"yt-dlp", s.paths.YtDlp}, {"FFmpeg", s.paths.FFmpeg}, {"ffprobe", s.paths.FFprobe}, {"JavaScript", s.paths.Runtime}} {
-			if tool.name == "FFmpeg" || tool.name == "ffprobe" {
-				if runtime.GOOS == "android" || unlock.DesktopDirectAudio && tool.path == "" {
-					continue
-				}
-				if unlock.DesktopDirectAudio {
-					tool.name += "（可选回退）"
-				}
-			}
+		for _, tool := range []struct{ name, path string }{{"yt-dlp", s.paths.YtDlp}, {"JavaScript", s.paths.Runtime}} {
 			if runtime.GOOS == "android" && tool.name == "JavaScript" {
 				tool.name += "（可选）"
 			}
@@ -183,6 +175,11 @@ func (s *sourceToolsState) status(missing []string) string {
 
 // The startup notice applies only when the phone already has usable tools.
 func (a *app) offerYouTubeNotice() {
+	// The built-in engine needs no tools installed, so there is nothing
+	// to ask about.
+	if a.settings.YouTubeGo {
+		return
+	}
 	if phone && a.settings.Unlock && a.settings.YouTube && !a.settings.YouTubeNoticeSeen && detectSourceTools().YtDlp != "" {
 		a.sourceTools.networkOpen = true
 	}

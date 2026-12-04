@@ -54,9 +54,12 @@ type Player struct {
 	// Unlock reports whether songs NetEase locks may play from another
 	// platform, as the settings say.
 	Unlock func() bool
-	// YouTube reports whether to search YouTube with yt-dlp, as the
-	// settings say.
+	// YouTube reports whether to search YouTube when the other platforms
+	// have no song, as the settings say.
 	YouTube func() bool
+	// YouTubeGo reports whether that search uses the built-in engine
+	// rather than yt-dlp, as an experimental setting says.
+	YouTubeGo func() bool
 	// Cache keeps the songs played, if set.
 	Cache *Cache
 	// Analyses keeps what was heard of songs, if set: the tempo, the bars
@@ -1140,6 +1143,8 @@ func (p *Player) loadWith(at, skipped int, play bool, from time.Duration, manual
 				switch {
 				case isSongURLTemporary(err):
 					p.err = "音源请求暂时失败，已重试，请稍后重试"
+				case errors.Is(err, unlock.ErrNoAAC):
+					p.err = "这首歌没有可用的 AAC 音源，暂时无法播放"
 				case errors.Is(err, unlock.ErrNotFound):
 					p.err = "这首歌暂时找不到可播放的音源"
 				case errors.Is(err, netease.ErrUnavailable):
@@ -1281,7 +1286,7 @@ func (p *Player) openSourceContext(ctx context.Context, t netease.Track, level s
 			} else {
 				stage("download-start", nil)
 				if report != nil {
-					report("正在下载音轨…")
+					report("正在缓冲音轨…")
 				}
 				dl = p.Cache.download(t.ID, info)
 				playbackLog("source op=%d track=%d download_op=%d", op, t.ID, dl.traceOp)

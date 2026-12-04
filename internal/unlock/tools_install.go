@@ -91,15 +91,12 @@ func trustedToolURL(u *url.URL) bool {
 
 func neededToolPackages(t ToolPaths, arch string) []toolPackage {
 	var result []toolPackage
-	yt, deno, ff := "yt-dlp.exe", "deno-x86_64-pc-windows-msvc.zip", "ffmpeg-master-latest-win64-lgpl.zip"
+	yt, deno := "yt-dlp.exe", "deno-x86_64-pc-windows-msvc.zip"
 	if arch == "arm64" {
-		yt, deno, ff = "yt-dlp_arm64.exe", "deno-aarch64-pc-windows-msvc.zip", "ffmpeg-master-latest-winarm64-lgpl.zip"
+		yt, deno = "yt-dlp_arm64.exe", "deno-aarch64-pc-windows-msvc.zip"
 	}
 	if t.YtDlp == "" {
 		result = append(result, toolPackage{"yt-dlp/yt-dlp", yt, []string{"yt-dlp.exe"}})
-	}
-	if !DesktopDirectAudio && (t.FFmpeg == "" || t.FFprobe == "") {
-		result = append(result, toolPackage{"FFmpeg-Builds/FFmpeg-Builds", ff, []string{"ffmpeg.exe", "ffprobe.exe"}})
 	}
 	if t.Runtime == "" {
 		result = append(result, toolPackage{"denoland/deno", deno, []string{"deno.exe"}})
@@ -108,7 +105,7 @@ func neededToolPackages(t ToolPaths, arch string) []toolPackage {
 }
 
 func (in toolInstaller) install(ctx context.Context, root string, tools ToolPaths, arch string, progress func(ToolProgress)) error {
-	const sources = "Downloaded directly from upstream GitHub releases; SHA-256 verified. yt-dlp: github.com/yt-dlp/yt-dlp (GPLv3+ standalone); FFmpeg: github.com/FFmpeg-Builds/FFmpeg-Builds (LGPL build); Deno: github.com/denoland/deno (MIT). See each upstream repository for licenses and sources."
+	const sources = "Downloaded directly from upstream GitHub releases; SHA-256 verified. yt-dlp: github.com/yt-dlp/yt-dlp (GPLv3+ standalone); Deno: github.com/denoland/deno (MIT). See each upstream repository for licenses and sources."
 	return in.installPackages(ctx, root, neededToolPackages(tools, arch), sources, progress)
 }
 

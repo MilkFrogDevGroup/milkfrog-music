@@ -43,7 +43,7 @@ func fixtureToolInstaller(t *testing.T, handler http.HandlerFunc) toolInstaller 
 }
 
 func onlyMissingYt() ToolPaths {
-	return ToolPaths{FFmpeg: "system-ffmpeg", FFprobe: "system-ffprobe", Runtime: "system-node", RuntimeName: "node"}
+	return ToolPaths{Runtime: "system-node", RuntimeName: "node"}
 }
 
 // A successful verified installation becomes visible without touching system tools.
@@ -72,13 +72,8 @@ func TestInstallToolsPublishesVerifiedSet(t *testing.T) {
 	if err != nil || !bytes.Equal(got, body) || done != int64(len(body)) {
 		t.Fatalf("installed %q, progress %d: %v", got, done, err)
 	}
-	paths := detectTools(func(name, _ string) string {
-		if name == "ffmpeg" {
-			return "system-ffmpeg"
-		}
-		return ""
-	}, "", root)
-	if paths.YtDlp != path || paths.FFmpeg != "system-ffmpeg" {
+	paths := detectTools(func(string, string) string { return "" }, "", root)
+	if paths.YtDlp != path {
 		t.Fatalf("selected %+v", paths)
 	}
 	if readToolManifest(root)["deno"] != "old/deno.exe" {
@@ -226,7 +221,7 @@ func TestManagedToolDiscoveryAndPrecedence(t *testing.T) {
 	if got := detectTools(none, config, root); got.YtDlp != filepath.Join(config, "yt-dlp.exe") {
 		t.Fatalf("config lost: %+v", got)
 	}
-	if got := detectTools(none, "", root); got.YtDlp != filepath.Join(root, "yt-dlp.exe") || got.FFmpeg != "" {
+	if got := detectTools(none, "", root); got.YtDlp != filepath.Join(root, "yt-dlp.exe") {
 		t.Fatalf("managed lookup: %+v", got)
 	}
 }
@@ -279,7 +274,7 @@ func TestLiveSourceToolsInstall(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	cmd := youtubeCommand(ctx, managedToolPath(root, "yt-dlp"), FfmpegPath(), "--version")
+	cmd := youtubeCommand(ctx, managedToolPath(root, "yt-dlp"), "--version")
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("yt-dlp --version: %s %v", output, err)
 	} else {

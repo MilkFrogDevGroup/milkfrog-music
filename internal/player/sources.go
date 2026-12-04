@@ -31,7 +31,8 @@ func (p *Player) resolveSource(ctx context.Context, t netease.Track, level strin
 }
 
 func (lookup sourceLookup) resolve(ctx context.Context, p *Player, t netease.Track, level string, enabled, youtube bool, op uint64, report func(string)) (*netease.Stream, error) {
-	opts := unlock.Options{Dir: p.Cache.Dir(), YouTube: youtube}
+	opts := unlock.Options{Dir: p.Cache.Dir(), YouTube: youtube,
+		YouTubeGo: p.YouTubeGo != nil && p.YouTubeGo()}
 	if unlock.DesktopDirectAudio {
 		opts.CheckM4A = checkDesktopM4A
 	}
@@ -43,7 +44,7 @@ func (lookup sourceLookup) resolve(ctx context.Context, p *Player, t netease.Tra
 			case unlock.YouTubeResolving:
 				report("正在解析 YouTube 音轨…")
 			case unlock.YouTubeDownloading:
-				report("正在下载 YouTube 音轨…")
+				report("正在缓冲 YouTube 音轨…")
 			}
 		}
 	}
@@ -114,6 +115,9 @@ func (lookup sourceLookup) resolve(ctx context.Context, p *Player, t netease.Tra
 			}
 			if name == "netease" {
 				primary = err
+			} else if errors.Is(err, unlock.ErrNoAAC) {
+				// Worth naming: the song exists, only its YouTube audio is Opus.
+				primary = err
 			} else if name == unlock.SourceYouTube && errors.Is(err, unlock.ErrYouTubeNoMatch) {
 				youtubeExhausted = true
 			}
@@ -124,6 +128,9 @@ func (lookup sourceLookup) resolve(ctx context.Context, p *Player, t netease.Tra
 	}
 	// A network failure is not proof that a song is unavailable: preserve it
 	// rather than triggering the queue's automatic unavailable-song skip.
+	if errors.Is(primary, unlock.ErrNoAAC) {
+		return nil, primary
+	}
 	if failure != nil {
 		primary = failure
 	} else if errors.Is(primary, netease.ErrUnavailable) && len(names) > 1 {

@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -70,10 +69,9 @@ func TestSourceNamesAvailability(t *testing.T) {
 		ready bool
 	}{
 		{tools: ToolPaths{}},
-		{ToolPaths{YtDlp: "yt"}, runtime.GOOS == "android"},
-		{ToolPaths{YtDlp: "yt", Runtime: "node"}, DesktopDirectAudio || runtime.GOOS == "android"},
-		{tools: ToolPaths{FFmpeg: "ff"}},
-		{ToolPaths{YtDlp: "yt", FFmpeg: "ff"}, true},
+		{tools: ToolPaths{Runtime: "node"}},
+		{ToolPaths{YtDlp: "yt"}, true},
+		{ToolPaths{YtDlp: "yt", Runtime: "node"}, true},
 	} {
 		for _, enabled := range []bool{false, true} {
 			toolMu.Lock()
@@ -97,13 +95,25 @@ func TestAndroidYouTubeRequiresDownloader(t *testing.T) {
 		ready bool
 	}{
 		{tools: ToolPaths{}},
-		{tools: ToolPaths{FFmpeg: "ff", Runtime: "node"}},
+		{tools: ToolPaths{Runtime: "node"}},
 		{tools: ToolPaths{YtDlp: "yt"}, ready: true},
 		{tools: ToolPaths{YtDlp: "yt", Runtime: "node"}, ready: true},
 	} {
 		if got := tc.tools.youtubeReadyOn(true); got != tc.ready {
 			t.Fatalf("tools=%+v ready=%t, want %t", tc.tools, got, tc.ready)
 		}
+	}
+}
+
+// A song whose only YouTube audio is Opus names that reason, and still counts as unavailable.
+func TestFindReportsMissingAAC(t *testing.T) {
+	src := cancelSource{
+		searchFn: func(context.Context) ([]candidate, error) { return []candidate{{id: "a"}}, nil },
+		streamFn: func(context.Context) (*Stream, error) { return nil, ErrNoAAC },
+	}
+	_, err := find(context.Background(), Query{Name: "song", Duration: 200 * time.Second}, "exhigh", []source{src})
+	if !errors.Is(err, ErrNoAAC) || !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing AAC returned %v", err)
 	}
 }
 
