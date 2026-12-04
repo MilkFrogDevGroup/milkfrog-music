@@ -1,0 +1,68 @@
+# Removes the alpha releases of a version once that version's release is
+# published. alpha.yml keeps one alpha alive while the version is in testing,
+# but nothing there runs between the last alpha and the release, so without
+# this the alphas of the released version stay on the release page until the
+# next push to main.
+#
+# `published` fires for the manual `gh release edit --draft=false` that ends a
+# release, which is later than release.yml's own run, so this is separate from
+# it for the reason aur.yml is: the build is over by then. sherpa-onnx's
+# prerelease and the alphas of a base newer than this release are left alone.
+name: Prune alphas
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Stable version whose alphas to remove, e.g. 0.3.4'
+        required: true
+        type: string
+
+permissions:
+  contents: write # the releases and their tags
+
+# The group alpha.yml builds under, so a release published while an alpha is
+# still building waits for that run: its draft is the one being uploaded and
+# deleting it would fail the build. A newer push to main cancels this run
+# instead, which is harmless, since that run prunes every older alpha itself.
+concurrency:
+  group: alpha
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    # `published` fires for prereleases too; only the app's own vX.Y.Z tags
+    # carry releases whose alphas this removes, the same shape AUR checks.
+    if: github.event_name == 'workflow_dispatch' || (!github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v') && !contains(github.event.release.tag_name, '-'))
+    steps:
+      - name: Remove the alphas of this version and the ones before it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ github.event.release.tag_name || inputs.version }}
+        run: |
+          set -euo pipefail
+          version="${VERSION#v}"
+          # A draft's assets answer 404 without a token, so a dispatch that
+          # names a version still being built must not delete anything yet.
+          test "$(gh release view "v$version" --repo "$GITHUB_REPOSITORY" --json isDraft -q '.isDraft')" = false
+          # Read the releases once, so a failure here fails the job, and a
+          # release without alphas does not: grep exits 1 when nothing
+          # matches, and pipefail would take that for a broken step.
+          releases=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 \
+              --json tagName)
+          alphas=$(printf '%s\n' "$releases" |
+              jq -r '.[] | .tagName' |
+              grep -E '^v[0-9]+\.[0-9]+\.[0-9]+-alpha\.' || true)
+          for tag in $alphas; do
+            base="${tag#v}"
+            base="${base%%-alpha.*}"
+            # The alphas of a newer base are another version's channel and
+            # stay, drafts included: only the ones this release outranks go.
+            if [ "$(printf '%s\n%s\n' "$base" "$version" | sort -V | tail -1)" = "$version" ]; then
+              echo "removing $tag"
+              gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+            fi
+          done

@@ -9,6 +9,9 @@
 # Only the newest alpha is kept: the build after it deletes the one before,
 # tag and all, so the channel is one release and not a pile of them. An alpha
 # user who needs to go back gets the next alpha, or the release it leads to.
+# Publishing that release removes the alphas of it and of every base before
+# it, in prune-alphas.yml, which fires on `published` rather than waiting for
+# the next push to main here.
 name: Alpha
 
 on:
