@@ -597,23 +597,36 @@ func (a *app) settingsSectionBody(c *ui.Context, p palette, id int64, group func
 					a.changed()
 				}
 			})
-			row("YouTube 音源（yt-dlp）", youtubeHint(), func() {
+			title, hint := "YouTube 音源（yt-dlp）", youtubeHint()
+			if s.YouTubeGo {
+				title, hint = "YouTube 音源（内置引擎）", "实验功能：应用自己搜索并下载 AAC 音轨，不需要 yt-dlp 或 JavaScript 运行时"
+			}
+			row(title, hint, func() {
 				if ui.Switch(c.Key("youtube"), &s.YouTube).Label("YouTube 音源").Changed() {
 					a.pl.PlaybackSettingsChanged()
 					a.changed()
 				}
 			})
 		})
-		group("工具", func() {
-			if runtime.GOOS != "android" {
-				row("音源工具目录", "系统未找到工具时，再从此目录查找 yt-dlp、Deno / Node 和可选的 FFmpeg", func() {
-					if ui.TextInput(c.Key("tool-dir"), &s.ToolDir).Placeholder("自动查找").Label("音源工具目录").Width(150).Changed() {
-						a.changed()
-					}
+		if s.YouTubeGo {
+			group("工具", func() {
+				ui.Column(c).Padding(12, 16).Gap(4).Children(func() {
+					ui.Text(c, "音源工具").FontSize(13.5).FontWeight(500)
+					ui.Text(c, "YouTube 由内置引擎处理，不再检测 yt-dlp、Deno / Node；关闭内置引擎后这里会恢复。").FontSize(12).TextColor(p.muted).LineHeight(1.4)
 				})
-			}
-			a.sourceToolsView(c, p)
-		})
+			})
+		} else {
+			group("工具", func() {
+				if runtime.GOOS != "android" {
+					row("音源工具目录", "系统未找到工具时，再从此目录查找 yt-dlp 和可选的 Deno / Node", func() {
+						if ui.TextInput(c.Key("tool-dir"), &s.ToolDir).Placeholder("自动查找").Label("音源工具目录").Width(150).Changed() {
+							a.changed()
+						}
+					})
+				}
+				a.sourceToolsView(c, p)
+			})
+		}
 
 	case settingsCache:
 		group("缓存", func() {
@@ -731,6 +744,16 @@ func (a *app) settingsSectionBody(c *ui.Context, p palette, id int64, group func
 		})
 
 	case settingsExperimental:
+		// The built-in engine replaces yt-dlp for the YouTube fallback: it
+		// ships with the app, so nothing has to be installed for it.
+		group("音源", func() {
+			row("内置 YouTube 引擎", "应用自己搜索并下载 YouTube 的 AAC 音轨，不用 yt-dlp 或 JavaScript 运行时；还在打磨，默认关闭", func() {
+				if ui.Switch(c.Key("youtube-go"), &s.YouTubeGo).Label("内置 YouTube 引擎").Changed() {
+					a.pl.PlaybackSettingsChanged()
+					a.changed()
+				}
+			})
+		})
 		// The smoke and the fog show on a desktop only: the phone's player
 		// draws neither, so its settings offer no switches for them.
 		group("特效", func() {

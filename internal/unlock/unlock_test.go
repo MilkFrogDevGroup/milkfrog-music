@@ -278,7 +278,7 @@ func TestTitlePartsDropBrackets(t *testing.T) {
 
 // LIVE=1 go test ./internal/unlock -run TestYouTubeLive -v
 //
-// yt-dlp finds the song on YouTube, and ffmpeg makes an mp3 of it.
+// yt-dlp finds the song on YouTube and downloads its AAC track directly.
 func TestYouTubeLive(t *testing.T) {
 	if os.Getenv("LIVE") == "" {
 		t.Skip("set LIVE to search the platforms")
@@ -290,11 +290,11 @@ func TestYouTubeLive(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	st, err := find(ctx, Query{Name: "富士山下", Artists: []string{"陈奕迅"}, Duration: 259 * time.Second}, "exhigh",
-		[]source{ytDlp{bin: bin, ffmpeg: FfmpegPath(), dir: t.TempDir()}})
+		[]source{ytDlp{bin: bin, direct: DesktopDirectAudio, dir: t.TempDir()}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Source != "youtube" || st.Path == "" || st.Type != "mp3" || st.Size < 1<<20 {
+	if st.Source != "youtube" || st.Path == "" || st.Type != "m4a" || st.Size < 1<<20 {
 		t.Fatalf("got %+v", st)
 	}
 	f, err := os.Open(st.Path)
@@ -302,12 +302,12 @@ func TestYouTubeLive(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	head := make([]byte, 4)
+	head := make([]byte, 12)
 	if _, err := io.ReadFull(f, head); err != nil {
 		t.Fatal(err)
 	}
-	if !isMP3(head) {
-		t.Errorf("not an mp3: % x", head)
+	if string(head[4:8]) != "ftyp" {
+		t.Errorf("not an m4a: % x", head)
 	}
 	t.Logf("%s %s %d bytes, %s", st.Type, st.Level, st.Size, st.Path)
 }
@@ -319,8 +319,8 @@ func TestFindFallsThroughToYouTube(t *testing.T) {
 	if os.Getenv("LIVE") == "" {
 		t.Skip("set LIVE to search the platforms")
 	}
-	if YtDlpPath() == "" || FfmpegPath() == "" {
-		t.Skip("yt-dlp or ffmpeg is not installed")
+	if YtDlpPath() == "" {
+		t.Skip("yt-dlp is not installed")
 	}
 	st, err := Find(Query{Name: "Me at the zoo", Duration: 19 * time.Second}, "exhigh",
 		Options{YouTube: true, Dir: t.TempDir()})

@@ -56,16 +56,19 @@ type Options struct {
 	// Dir is where a source may write a song it fetches: the song
 	// cache's folder, which the player keeps it in.
 	Dir string
-	// YouTube searches YouTube with yt-dlp, when it is installed.
+	// YouTube searches YouTube when the other platforms have no song.
 	YouTube bool
+	// YouTubeGo runs the built-in engine instead of yt-dlp: nothing installed
+	// is needed, and the JS runtime and FFmpeg are irrelevant.
+	YouTubeGo bool
 	// Source selects one provider for the player's round-robin scheduler.
 	// Empty preserves the legacy Kuwo-then-YouTube lookup.
 	Source string
 	// Trace receives only structured diagnostics, never URLs or raw tool errors.
 	Trace           func(string, ...any)
 	YouTubeProgress func(YouTubeStage)
-	// CheckM4A lets the desktop player reject an unsupported download before
-	// selecting it, so an installed FFmpeg can still provide the old fallback.
+	// CheckM4A lets the desktop player reject a download its decoder cannot
+	// read, before the player selects it.
 	CheckM4A func(path string) error
 }
 
@@ -77,7 +80,7 @@ const (
 // SourceNames lists usable fallbacks in playback order, without starting I/O.
 func SourceNames(opts Options) []string {
 	names := []string{SourceKuwo}
-	if opts.YouTube && DetectTools().youtubeReady() {
+	if opts.YouTube && (opts.YouTubeGo || DetectTools().youtubeReady()) {
 		names = append(names, SourceYouTube)
 	}
 	return names
@@ -121,16 +124,24 @@ func FindContext(ctx context.Context, q Query, level string, opts Options) (*Str
 		return nil, ErrNotFound
 	}
 	if opts.Source != SourceKuwo && opts.YouTube {
-		tools := DetectTools()
-		const android = runtime.GOOS == "android"
-		y := ytDlp{bin: tools.YtDlp, ffmpeg: tools.FFmpeg, android: android,
-			direct: DesktopDirectAudio || android, checkM4A: opts.CheckM4A,
-			dir: opts.Dir, trace: opts.Trace, progress: opts.YouTubeProgress}
-		if tools.youtubeReady() {
-			sources = append(sources, y)
-		}
-		if len(sources) > 0 && sources[len(sources)-1].name() == SourceYouTube {
+		if opts.YouTubeGo {
+			sources = append(sources, ytGo{
+				dir: opts.Dir, checkM4A: opts.CheckM4A,
+				trace: opts.Trace, progress: opts.YouTubeProgress,
+			})
 			timeout = 60 * time.Second
+		} else {
+			tools := DetectTools()
+			const android = runtime.GOOS == "android"
+			y := ytDlp{bin: tools.YtDlp, android: android,
+				direct: DesktopDirectAudio || android, checkM4A: opts.CheckM4A,
+				dir: opts.Dir, trace: opts.Trace, progress: opts.YouTubeProgress}
+			if tools.youtubeReady() {
+				sources = append(sources, y)
+			}
+			if len(sources) > 0 && sources[len(sources)-1].name() == SourceYouTube {
+				timeout = 60 * time.Second
+			}
 		}
 	}
 	lookupCtx, cancel := context.WithTimeout(ctx, timeout)
@@ -181,6 +192,9 @@ func find(ctx context.Context, q Query, level string, sources []source) (*Stream
 			if err == nil && st != nil {
 				st.Source = src.name()
 				return st, nil
+			}
+			if errors.Is(err, ErrNoAAC) {
+				miss = err
 			}
 			if err != nil && !errors.Is(err, ErrNotFound) {
 				failure = err

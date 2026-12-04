@@ -293,7 +293,7 @@ func TestYouTubeSearchRegressionLive(t *testing.T) {
 		t.Run(f.Name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 			defer cancel()
-			y := ytDlp{bin: bin, ffmpeg: FfmpegPath(), dir: t.TempDir(), trace: t.Logf}
+			y := ytDlp{bin: bin, direct: DesktopDirectAudio, dir: t.TempDir(), trace: t.Logf}
 			q := Query{Name: f.Name, Artists: f.Artists, Duration: time.Duration(f.Duration * float64(time.Second))}
 			found, err := y.search(ctx, q)
 			if err != nil || len(found) == 0 {

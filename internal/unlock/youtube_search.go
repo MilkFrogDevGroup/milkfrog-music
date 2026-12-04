@@ -60,27 +60,7 @@ func (y ytDlp) searchWith(ctx context.Context, q Query, lookup func(context.Cont
 		if err != nil {
 			failure = err
 		}
-		var found []candidate
-		seen := make(map[string]bool)
-		for i, e := range entries {
-			url := e.WebpageURL
-			if url == "" {
-				url = e.URL
-			}
-			if url == "" && e.ID != "" {
-				url = "https://www.youtube.com/watch?v=" + e.ID
-			}
-			if url == "" || seen[url] {
-				continue
-			}
-			seen[url] = true
-			score, reason := matchYouTube(q, e, query.kind == "title")
-			y.log("stage=search-candidate query=%s candidate=%d reason=%s", query.kind, i+1, reason)
-			if reason != "accepted" {
-				continue
-			}
-			found = append(found, candidate{id: url, name: e.Title, artist: strings.TrimSpace(e.Uploader + " " + e.Channel), duration: time.Duration(e.Duration * float64(time.Second)), score: score})
-		}
+		found := youtubeCandidates(q, entries, query, y.log)
 		y.log("stage=search-result query=%s raw=%d accepted=%d elapsed_ms=%d error_type=%T", query.kind, len(entries), len(found), time.Since(started).Milliseconds(), err)
 		if len(found) != 0 {
 			return found, nil
@@ -90,6 +70,40 @@ func (y ytDlp) searchWith(ctx context.Context, q Query, lookup func(context.Cont
 		return nil, failure
 	}
 	return nil, ErrYouTubeNoMatch
+}
+
+// youtubeCandidates keeps the results whose title, channel and length fit the
+// song, scored for the closest first. Both the tool and the built-in engine
+// rank a search the same way.
+func youtubeCandidates(q Query, entries []ytEntry, query youtubeQuery, logf func(string, ...any)) []candidate {
+	var found []candidate
+	seen := make(map[string]bool)
+	for i, e := range entries {
+		url := e.WebpageURL
+		if url == "" {
+			url = e.URL
+		}
+		if url == "" && e.ID != "" {
+			url = "https://www.youtube.com/watch?v=" + e.ID
+		}
+		if url == "" || seen[url] {
+			continue
+		}
+		seen[url] = true
+		score, reason := matchYouTube(q, e, query.kind == "title")
+		logf("stage=search-candidate query=%s candidate=%d reason=%s", query.kind, i+1, reason)
+		if reason != "accepted" {
+			continue
+		}
+		found = append(found, candidate{
+			id:       url,
+			name:     e.Title,
+			artist:   strings.TrimSpace(e.Uploader + " " + e.Channel),
+			duration: time.Duration(e.Duration * float64(time.Second)),
+			score:    score,
+		})
+	}
+	return found
 }
 
 // Do not strip live/remix labels when simplifying a query. Only a trailing

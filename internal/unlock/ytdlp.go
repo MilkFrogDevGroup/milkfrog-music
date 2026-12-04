@@ -25,7 +25,6 @@ const youtubeLightResolveLimit = 12 * time.Second
 
 type ytDlp struct {
 	bin      string
-	ffmpeg   string
 	direct   bool
 	android  bool
 	checkM4A func(string) error
@@ -56,7 +55,7 @@ func (y ytDlp) searchEntries(ctx context.Context, keyword, language string) ([]y
 		args = append(args, "--extractor-args", "youtube:lang="+language)
 	}
 	args = append(args, fmt.Sprintf("ytsearch%d:%s", ytDlpSearchLimit, keyword))
-	cmd := youtubeCommand(ctx, y.bin, y.ffmpeg, args...)
+	cmd := youtubeCommand(ctx, y.bin, args...)
 	var out, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &stderr
 	runErr := cmd.Run()
@@ -110,56 +109,47 @@ func (y ytDlp) stream(ctx context.Context, c candidate, lossless bool) (_ *Strea
 		return nil, err
 	}
 	output := filepath.Join(dir, fmt.Sprintf("yt-%d-%d", time.Now().UnixNano(), ytSeq.Add(1)))
-	return y.fetchAudio(ctx, c.id, output, started, y.download)
+	return y.fetchAudio(ctx, c.id, output, started)
 }
 
-// fetchAudio keeps Android's short extractor attempt local to Android. The
-// desktop takes the normal extraction path and converts only as a fallback.
-func (y ytDlp) fetchAudio(ctx context.Context, id, output string, started time.Time, download func(context.Context, string, string, string, bool) (*Stream, error)) (*Stream, error) {
-	if y.direct && y.android {
-		st, err := download(ctx, id, output, "m4a", true)
+// fetchAudio asks only for a direct AAC track. Android tries its short
+// extractor attempt first; the desktop takes the normal extraction path.
+func (y ytDlp) fetchAudio(ctx context.Context, id, output string, started time.Time) (*Stream, error) {
+	if !y.direct {
+		// Without the player's own AAC decoder there is nothing left to play:
+		// YouTube's other audio tracks are Opus in WebM.
+		return nil, ErrNotFound
+	}
+	if y.android {
+		st, err := y.download(ctx, id, output, true)
 		if err == nil || ctx.Err() != nil {
 			return st, err
 		}
 		y.log("stage=resolve-fallback elapsed_ms=%d error_type=%T", time.Since(started).Milliseconds(), err)
 		y.report(YouTubeResolving)
 	}
-	if y.direct {
-		st, err := download(ctx, id, output, "m4a", false)
-		if err == nil && !y.android && y.checkM4A != nil {
-			err = y.checkM4A(st.Path)
-			if err != nil {
-				os.Remove(st.Path)
-				st = nil
-			}
+	st, err := y.download(ctx, id, output, false)
+	if err == nil && !y.android && y.checkM4A != nil {
+		if checkErr := y.checkM4A(st.Path); checkErr != nil {
+			os.Remove(st.Path)
+			st, err = nil, checkErr
 		}
-		if ctx.Err() != nil {
-			if st != nil {
-				os.Remove(st.Path)
-			}
-			return nil, ctx.Err()
-		}
-		if err == nil || y.android || y.ffmpeg == "" {
-			return st, err
-		}
-		y.log("stage=mp3-fallback elapsed_ms=%d error_type=%T", time.Since(started).Milliseconds(), err)
-		y.report(YouTubeResolving)
 	}
-	return download(ctx, id, output, "mp3", false)
+	if ctx.Err() != nil {
+		if st != nil {
+			os.Remove(st.Path)
+		}
+		return nil, ctx.Err()
+	}
+	return st, err
 }
 
-func (y ytDlp) download(ctx context.Context, id, output, format string, light bool) (*Stream, error) {
+func (y ytDlp) download(ctx context.Context, id, output string, light bool) (*Stream, error) {
 	started := time.Now()
-	level, bitrate := "exhigh", 320000
-	if format == "m4a" {
-		level, bitrate = "higher", 0
-	}
-	args := append(youtubeAudioArgs(format, light),
+	const level, bitrate = "higher", 0
+	args := append(youtubeAudioArgs(light),
 		"--no-playlist", "--no-warnings", "--quiet",
 		"-o", output+".%(ext)s")
-	if t := DetectTools(); format == "mp3" && !y.android && y.ffmpeg != "" && (t.FFprobe == "" || filepath.Dir(t.FFprobe) == filepath.Dir(y.ffmpeg)) {
-		args = append([]string{"--ffmpeg-location", y.ffmpeg}, args...)
-	}
 	var resolveTimer *time.Timer
 	if light {
 		// Reserve time for full extraction without imposing a short limit on
@@ -170,14 +160,14 @@ func (y ytDlp) download(ctx context.Context, id, output, format string, light bo
 		resolveTimer = time.AfterFunc(youtubeLightResolveLimit, cancel)
 		defer resolveTimer.Stop()
 	}
-	notice := light || format == "m4a" && (y.progress != nil || y.trace != nil)
+	notice := light || y.progress != nil || y.trace != nil
 	if notice {
 		// Print only a fixed marker after the format is resolved and just
 		// before the downloader runs. --print alone can imply --simulate.
 		args = append(args, "--no-simulate", "--print", "before_dl:"+youtubeDownloadMarker)
 	}
 	args = append(args, id)
-	cmd := youtubeCommand(ctx, y.bin, y.ffmpeg, args...)
+	cmd := youtubeCommand(ctx, y.bin, args...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if notice {
@@ -194,32 +184,34 @@ func (y ytDlp) download(ctx context.Context, id, output, format string, light bo
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+		if strings.Contains(stderr.String(), "Requested format is not available") {
+			// No AAC track: the only other audio YouTube offers is Opus.
+			return nil, ErrNoAAC
+		}
 		return nil, fmt.Errorf("unlock: yt-dlp: %v: %s", runErr, tail(stderr.String(), 200))
 	}
-	path := output + "." + format
+	path := output + ".m4a"
 	info, err := os.Stat(path)
 	if err != nil || info.Size() < 100<<10 {
 		removePattern(output + ".*")
 		return nil, ErrNotFound
 	}
 	return &Stream{
-		Path: path, Type: format, Level: level,
+		Path: path, Type: "m4a", Level: level,
 		Size: info.Size(), Bitrate: bitrate,
 	}, nil
 }
 
-func youtubeAudioArgs(format string, light bool) []string {
-	if format == "m4a" {
-		// A single HTTPS AAC track can be downloaded without merging, HLS
-		// handling or fixups. Never fall back to a video or an unsupported codec.
-		args := []string{"-f", "bestaudio[ext=m4a][acodec^=mp4a][protocol=https]", "--fixup", "never", "--downloader", "native"}
-		if light {
-			// Overrides the runtime options prepended by youtubeCommand.
-			return append(args, "--no-js-runtimes", "--extractor-args", "youtube:skip=hls,dash;player_client=visionos")
-		}
-		return append(args, "--extractor-args", "youtube:skip=hls,dash")
+// youtubeAudioArgs asks for a single HTTPS AAC track, which downloads without
+// merging, HLS handling, fixups or FFmpeg. There is no fallback to another
+// codec: what the player cannot decode would only fail later.
+func youtubeAudioArgs(light bool) []string {
+	args := []string{"-f", "bestaudio[ext=m4a][acodec^=mp4a][protocol=https]", "--fixup", "never", "--downloader", "native"}
+	if light {
+		// Overrides the runtime options prepended by youtubeCommand.
+		return append(args, "--no-js-runtimes", "--extractor-args", "youtube:skip=hls,dash;player_client=visionos")
 	}
-	return []string{"-f", "bestaudio/best", "-x", "--audio-format", "mp3", "--audio-quality", "320K"}
+	return append(args, "--extractor-args", "youtube:skip=hls,dash")
 }
 
 const youtubeDownloadMarker = "milkfrog-download"
@@ -259,10 +251,15 @@ func (y ytDlp) report(stage YouTubeStage) {
 
 var ytSeq atomic.Uint64
 
+// ErrNoAAC says the video has audio, but not in the one format the player can
+// decode. It also matches ErrNotFound, so the player treats the song as
+// unavailable while still being able to name the reason.
+var ErrNoAAC = fmt.Errorf("unlock: the video has no AAC track: %w", ErrNotFound)
+
 // ToolPaths records the tools actually selected, not merely ones installed by MyGo.
 type ToolPaths struct {
-	YtDlp, FFmpeg, FFprobe string
-	Runtime, RuntimeName   string
+	YtDlp                string
+	Runtime, RuntimeName string
 }
 
 // DesktopDirectAudio reports whether the player has its Go AAC decoder.
@@ -273,31 +270,17 @@ func (t ToolPaths) youtubeReady() bool {
 }
 
 func (t ToolPaths) youtubeReadyOn(android bool) bool {
-	if android {
-		// The device may already have a working downloader; enable a JS runtime
-		// if discovered, but don't use its absence to disable direct M4A.
-		return t.YtDlp != ""
-	}
-	return t.YtDlp != "" && (t.FFmpeg != "" || DesktopDirectAudio && t.Runtime != "")
+	// The player decodes AAC itself, so yt-dlp is all the desktop needs. A JS
+	// runtime only widens the format list, which is optional. A platform
+	// without that decoder has no way to play what yt-dlp would fetch.
+	return t.YtDlp != "" && (DesktopDirectAudio || android)
 }
 
 func (t ToolPaths) Missing() []string {
-	if runtime.GOOS == "android" {
-		if !t.youtubeReady() {
-			return []string{"yt-dlp"}
-		}
-		return nil
+	if !t.youtubeReady() {
+		return []string{"yt-dlp"}
 	}
-	var missing []string
-	for _, tool := range []struct{ name, path string }{{"yt-dlp", t.YtDlp}, {"ffmpeg", t.FFmpeg}, {"ffprobe", t.FFprobe}, {"JavaScript 运行时", t.Runtime}} {
-		if DesktopDirectAudio && (tool.name == "ffmpeg" || tool.name == "ffprobe") {
-			continue
-		}
-		if tool.path == "" {
-			missing = append(missing, tool.name)
-		}
-	}
-	return missing
+	return nil
 }
 
 var (
@@ -347,7 +330,7 @@ func detectTools(system func(string, string) string, configured, managed string)
 		}
 		return managedToolPath(managed, name)
 	}
-	t := ToolPaths{YtDlp: find("yt-dlp", "YTDLP_PATH"), FFmpeg: find("ffmpeg", "FFMPEG_PATH"), FFprobe: find("ffprobe", "FFPROBE_PATH")}
+	t := ToolPaths{YtDlp: find("yt-dlp", "YTDLP_PATH")}
 	// Any existing supported system runtime wins over a private runtime.
 	for _, name := range []string{"deno", "node"} {
 		if path := system(name, strings.ToUpper(name)+"_PATH"); path != "" {
@@ -367,8 +350,7 @@ func detectTools(system func(string, string) string, configured, managed string)
 	return t
 }
 
-func YtDlpPath() string  { return DetectTools().YtDlp }
-func FfmpegPath() string { return DetectTools().FFmpeg }
+func YtDlpPath() string { return DetectTools().YtDlp }
 
 func toolInDir(dir, name string) string {
 	if dir == "" {
@@ -418,14 +400,14 @@ func detectedToolPath(path string) string {
 
 // youtubeCommand explicitly enables the detected JS runtime and ignores user
 // yt-dlp configuration, so it cannot change MyGo's output paths or format.
-func youtubeCommand(ctx context.Context, bin, ffmpeg string, args ...string) *exec.Cmd {
+func youtubeCommand(ctx context.Context, bin string, args ...string) *exec.Cmd {
 	options := []string{"--ignore-config", "--no-plugin-dirs"}
 	t := DetectTools()
 	if t.Runtime != "" {
 		options = append(options, "--js-runtimes", t.RuntimeName+":"+t.Runtime)
 	}
 	cmd := exec.CommandContext(ctx, bin, append(options, args...)...)
-	cmd.Env = toolEnv(bin, ffmpeg)
+	cmd.Env = toolEnv(bin)
 	hideToolWindow(cmd)
 	// A killed downloader's child may briefly hold stderr open. Do not let it
 	// prevent cancellation from returning to the playback task.
@@ -475,11 +457,7 @@ func toolCandidates(name string) []string {
 		}
 		paths = append(paths,
 			`C:\ProgramData\chocolatey\bin\`+exe,
-			`C:\ffmpeg\bin\`+exe,
 		)
-		if programFiles := os.Getenv("ProgramFiles"); programFiles != "" {
-			paths = append(paths, filepath.Join(programFiles, "ffmpeg", "bin", exe))
-		}
 	}
 	return append(paths, globCandidates(name)...)
 }
@@ -511,18 +489,12 @@ func fileExists(path string) bool {
 }
 
 // toolEnv is the environment for yt-dlp: the app's, with the tools'
-// folders and the usual ones on the PATH, as yt-dlp looks for ffmpeg and
-// a JavaScript runtime there.
-func toolEnv(bin, ffmpeg string) []string {
+// folders and the usual ones on the PATH, where yt-dlp finds a JavaScript
+// runtime.
+func toolEnv(bin string) []string {
 	var dirs []string
 	if bin != "" {
 		dirs = append(dirs, filepath.Dir(bin))
-	}
-	if ffmpeg != "" {
-		dirs = append(dirs, filepath.Dir(ffmpeg))
-	}
-	if t := DetectTools(); t.FFprobe != "" {
-		dirs = append(dirs, filepath.Dir(t.FFprobe))
 	}
 	dirs = append(dirs,
 		"/run/current-system/sw/bin",

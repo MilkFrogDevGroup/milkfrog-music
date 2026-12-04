@@ -30,7 +30,7 @@ func fakeSourceTools(t *testing.T, paths func() unlock.ToolPaths) string {
 }
 
 func sourceToolFixture(ready bool) unlock.ToolPaths {
-	paths := unlock.ToolPaths{FFmpeg: "system-ffmpeg", FFprobe: "system-ffprobe", Runtime: "system-node", RuntimeName: "node"}
+	paths := unlock.ToolPaths{Runtime: "system-node", RuntimeName: "node"}
 	if ready {
 		paths.YtDlp = "detected-yt"
 	}
@@ -172,7 +172,7 @@ func TestSourceToolsSettingsFrames(t *testing.T) {
 		a := newTestApp()
 		a.settings = defaultSettings()
 		a.sourceTools.checked = true
-		a.sourceTools.paths = unlock.ToolPaths{FFmpeg: `C:\Users\xiwul\Tools\ffmpeg\bin\ffmpeg.exe`, FFprobe: `C:\Users\xiwul\Tools\ffmpeg\bin\ffprobe.exe`, Runtime: `C:\nvm4w\nodejs\node.exe`, RuntimeName: "node"}
+		a.sourceTools.paths = unlock.ToolPaths{Runtime: `C:\nvm4w\nodejs\node.exe`, RuntimeName: "node"}
 		tt := ui.NewTester(func(c *ui.Context) {
 			p := paletteFor(c.Theme())
 			c.Root().Background(p.bg)

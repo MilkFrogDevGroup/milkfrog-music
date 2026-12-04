@@ -282,6 +282,7 @@ func Run() error {
 		a.pl.AutoMix = func() bool { return a.settings.AutoMix }
 		a.pl.Unlock = func() bool { return a.settings.Unlock }
 		a.pl.YouTube = func() bool { return a.settings.YouTube }
+		a.pl.YouTubeGo = func() bool { return a.settings.YouTubeGo }
 		a.pl.Cache = newSongCache(a.settings.CacheMB)
 		a.pl.Analyses = newAnalysisStore()
 		a.pl.Loudness = newLoudnessStore()

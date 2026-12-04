@@ -43,6 +43,10 @@ type settings struct {
 	// YouTube searches YouTube with yt-dlp when the other platforms have
 	// no song.
 	YouTube bool `json:"youtube"`
+	// YouTubeGo searches YouTube with the app's own engine instead of
+	// yt-dlp: an experiment the listener turns on. It needs nothing
+	// installed, and the tool settings stop mattering while it is on.
+	YouTubeGo bool `json:"youtubeGo,omitempty"`
 	// ToolDir supplies missing source tools after system detection, before
 	// the private online-install directory; empty uses automatic discovery.
 	ToolDir string `json:"toolDir,omitempty"`
