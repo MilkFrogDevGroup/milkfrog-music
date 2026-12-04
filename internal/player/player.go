@@ -1286,7 +1286,7 @@ func (p *Player) openSourceContext(ctx context.Context, t netease.Track, level s
 			} else {
 				stage("download-start", nil)
 				if report != nil {
-					report("正在下载音轨…")
+					report("正在缓冲音轨…")
 				}
 				dl = p.Cache.download(t.ID, info)
 				playbackLog("source op=%d track=%d download_op=%d", op, t.ID, dl.traceOp)

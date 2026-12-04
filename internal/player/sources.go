@@ -44,7 +44,7 @@ func (lookup sourceLookup) resolve(ctx context.Context, p *Player, t netease.Tra
 			case unlock.YouTubeResolving:
 				report("正在解析 YouTube 音轨…")
 			case unlock.YouTubeDownloading:
-				report("正在下载 YouTube 音轨…")
+				report("正在缓冲 YouTube 音轨…")
 			}
 		}
 	}
