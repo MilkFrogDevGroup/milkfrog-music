@@ -23,10 +23,11 @@ on:
       - 'docs/**'
       # A release's own push only moves the version, the notes, the package
       # recipe and the workflows; an alpha of it hands the channel a version
-      # the release already is, and builds once more for nothing.
+      # the release already is, and builds once more for nothing. Build
+      # scripts stay out of this list: a change there is worth an alpha.
       - 'mygo.json'
       - 'nix/**'
-      - 'scripts/**'
+      - 'scripts/arch/**'
       - '.github/**'
   workflow_dispatch:
 
@@ -66,9 +67,26 @@ jobs:
           # --target rather than the default branch's head: a push landing in
           # between must not move this release's tag onto a commit it was not
           # built from.
-          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+          #
+          # A tag of the same version from an earlier run — a force push moved
+          # the branch, or a cancelled run left its draft — still points at the
+          # commit that run built. The build below is of this commit, so the
+          # tag has to name it too, or the release carries an alpha of code
+          # that is no longer on main.
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" -q .object.sha 2>/dev/null || true)
+          if [ -n "$existing" ] && [ "$existing" != "$GITHUB_SHA" ]; then
+            echo "$tag points at $existing, not $GITHUB_SHA; moving it"
+            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+            existing=""
+          fi
+          if [ -z "$existing" ]; then
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft \
               --target "$GITHUB_SHA" --title "$tag" --notes-file "$notes"
+          elif ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            # The tag survived without its release; --target refuses a tag that
+            # is already there, and this one already names the right commit.
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft \
+              --title "$tag" --notes-file "$notes"
           fi
 
   build:

@@ -64,6 +64,27 @@ jobs:
               "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version/milkfrog-music-$version-1-$arch.pkg.tar.zst"
           done
 
+      # update.sh writes the secret out as a key file. When it is not one SSH
+      # can read — a secret pasted with its newlines as the characters "\n", or
+      # a public key by mistake — ssh says "error in libcrypto" and the push
+      # fails three retries later, naming neither the secret nor the file.
+      - name: Check the AUR key
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$AUR_SSH_PRIVATE_KEY" ]; then
+            echo "::error::AUR_SSH_PRIVATE_KEY is not set; add the AUR key under Settings → Secrets"
+            exit 1
+          fi
+          key="$RUNNER_TEMP/aur-check"
+          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > "$key"
+          chmod 600 "$key"
+          if ! ssh-keygen -y -f "$key" > /dev/null 2>&1; then
+            echo "::error::AUR_SSH_PRIVATE_KEY is not an OpenSSH private key ssh-keygen can read; store the key file's own contents, newlines and all"
+            exit 1
+          fi
+
       - name: Publish to AUR
         env:
           AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
@@ -75,8 +96,10 @@ jobs:
 
       # The checked-in copy is a mirror; it is what the next release edits. A
       # rejected push must not undo an AUR package that did go up, so it only
-      # warns.
+      # warns — but it warns where someone will see it, since a mirror that
+      # never lands is a repository that disagrees with what AUR installs.
       - name: Commit the mirror
+        id: mirror
         continue-on-error: true
         env:
           VERSION: ${{ github.event.release.tag_name || inputs.version }}
@@ -91,3 +114,14 @@ jobs:
           git add scripts/arch/aur/milkfrog-music-bin
           git commit -m "aur: $version"
           git push
+
+      - name: Say the mirror was left behind
+        if: steps.mirror.outcome == 'failure'
+        run: |
+          echo "::warning file=scripts/arch/aur/milkfrog-music-bin/PKGBUILD::the AUR package went up, but its checked-in mirror did not; commit scripts/arch/aur/milkfrog-music-bin by hand"
+          {
+            echo "### The mirror was not committed"
+            echo
+            echo "The package is on AUR, and \`scripts/arch/aur/milkfrog-music-bin\` still describes an older one."
+            echo "Commit that directory, or the next release starts from a PKGBUILD that disagrees with the package."
+          } >> "$GITHUB_STEP_SUMMARY"

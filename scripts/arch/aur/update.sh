@@ -124,6 +124,13 @@ if [ -n "${AUR_SSH_PRIVATE_KEY:-}" ]; then
   key="$work/aur"
   printf '%s\n' "$AUR_SSH_PRIVATE_KEY" >"$key"
   chmod 600 "$key"
+  # ssh answers "error in libcrypto" for a key that is not one, which says
+  # neither what is wrong nor which secret to look at; name it here instead,
+  # before the clone spends three retries on it.
+  ssh-keygen -y -f "$key" >/dev/null 2>&1 || {
+    echo "AUR_SSH_PRIVATE_KEY is not a private key ssh-keygen can read" >&2
+    exit 1
+  }
   export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
 fi
 
@@ -162,8 +169,9 @@ for attempt in 1 2 3; do
     pushed=true
     break
   fi
-  # A missing email verification or a rejected key is not worth retrying.
-  if grep -qiE 'not verified|Permission denied|does not appear to be a git repository' "$work/push.err"; then
+  # A missing email verification or a rejected key is not worth retrying;
+  # neither is a key file ssh cannot load, which fails identically every time.
+  if grep -qiE 'not verified|Permission denied|does not appear to be a git repository|Load key|libcrypto' "$work/push.err"; then
     break
   fi
   sleep 5
