@@ -4,6 +4,11 @@
 # this job catches that before a user's rebuild does. It builds the package
 # the flake installs and does not launch the app.
 #
+# The hash itself is the developer's: the failure below prints the value the
+# derivation wants, and whoever moved go.mod or go.sum replaces the line with
+# it. There is no workflow that writes it, since a commit it pushed could not
+# be checked without a second dispatch anyway.
+#
 # One Linux runner, not the four systems the flake evaluates on: vendorHash is
 # the hash of a fixed-output derivation, so every system computes the same one
 # and a second runner would only reproduce the same failure. A Darwin build
@@ -60,8 +65,16 @@ jobs:
         run: |
           set -o pipefail
           log="$(mktemp)"
-          if nix build .#default.goModules --no-link --print-build-logs >"$log" 2>&1; then
-            # The job failed, but the hash is current: something else broke.
+          # --rebuild is the point here. A fixed-output derivation is stored
+          # under the hash of its output, not of its inputs, so a stale
+          # vendorHash is answered from the store with the module set of an
+          # older go.mod and never fails on its own: the build then dies
+          # later as "inconsistent vendoring", with no hash in any log to
+          # copy. Rebuilding compares the set the current go.mod needs
+          # against the recorded hash and prints the one package.nix wants.
+          if nix build .#default.goModules --no-link --rebuild --print-build-logs >"$log" 2>&1; then
+            # The job failed, but the module set is current: something else
+            # broke, and the build's own log above is the place to look.
             exit 0
           fi
           got="$(grep -oE 'got: +sha256-[A-Za-z0-9+/=]+' "$log" | head -1 | awk '{print $2}')"
@@ -79,6 +92,7 @@ jobs:
             echo "vendorHash = \"$got\";"
             echo '```'
             echo
-            echo 'Or run Actions → Nix vendor hash → Run workflow, which rewrites it and opens a pull request.'
+            echo 'Commit that line; this workflow builds the package again on the next push.'
           } >> "$GITHUB_STEP_SUMMARY"
+          echo "vendorHash = \"$got\";"
           echo "::error file=nix/package.nix::vendorHash is out of date: vendorHash = \"$got\";"
