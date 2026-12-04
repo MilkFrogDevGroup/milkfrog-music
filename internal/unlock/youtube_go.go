@@ -2,6 +2,7 @@ package unlock
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,10 +16,14 @@ import (
 // no yt-dlp, no JavaScript runtime, no FFmpeg. It is an experiment behind a
 // setting, and ranks a search exactly as the tool does.
 
-// Seams for the tests: the real engine talks to YouTube.
+// Seams for the tests: the real engine talks to YouTube. Resolving and
+// transferring are separate so "downloading" can be said before the bytes move.
 var (
-	searchYouTube = youtube.Search
-	fetchYouTube  = youtube.Fetch
+	searchYouTube   = youtube.Search
+	prepareYouTube  = youtube.Prepare
+	transferYouTube = func(ctx context.Context, s *youtube.Source, path string) (*youtube.Track, error) {
+		return s.Transfer(ctx, path)
+	}
 )
 
 type ytGo struct {
@@ -120,18 +125,26 @@ func (y ytGo) stream(ctx context.Context, c candidate, lossless bool) (_ *Stream
 			os.Remove(output)
 		}
 	}()
-	track, err := fetchYouTube(ctx, id, output)
+	source, err := prepareYouTube(ctx, id)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		if strings.Contains(err.Error(), "no AAC") {
+		if errors.Is(err, youtube.ErrNoAAC) {
 			return nil, ErrNoAAC
 		}
 		y.log("engine=go stage=player-fallback error_type=%T", err)
 		return nil, fmt.Errorf("unlock: built-in YouTube: %w", err)
 	}
 	y.report(YouTubeDownloading)
+	track, err := transferYouTube(ctx, source, output)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		y.log("engine=go stage=transfer-failed error_type=%T", err)
+		return nil, fmt.Errorf("unlock: built-in YouTube: %w", err)
+	}
 	info, statErr := os.Stat(output)
 	if statErr != nil || info.Size() < 100<<10 {
 		return nil, ErrNotFound

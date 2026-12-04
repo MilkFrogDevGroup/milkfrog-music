@@ -3,6 +3,7 @@ package unlock
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,17 +16,22 @@ import (
 // The built-in engine ranks a search like the tool and hands back an AAC file
 // the player can open.
 func TestYouTubeGoSource(t *testing.T) {
-	oldSearch, oldFetch := searchYouTube, fetchYouTube
-	defer func() { searchYouTube, fetchYouTube = oldSearch, oldFetch }()
+	oldSearch, oldPrepare, oldTransfer := searchYouTube, prepareYouTube, transferYouTube
+	defer func() {
+		searchYouTube, prepareYouTube, transferYouTube = oldSearch, oldPrepare, oldTransfer
+	}()
 	searchYouTube = func(context.Context, string) ([]youtube.Result, error) {
 		return []youtube.Result{
 			{ID: "wrong", Title: "some live stream", Channel: "radio", Seconds: 7200},
 			{ID: "song", Title: "富士山下 - 陈奕迅 (Official Video)", Channel: "陈奕迅", Seconds: 259},
 		}, nil
 	}
-	var fetched string
-	fetchYouTube = func(_ context.Context, id, path string) (*youtube.Track, error) {
-		fetched = id
+	var prepared string
+	prepareYouTube = func(_ context.Context, id string) (*youtube.Source, error) {
+		prepared = id
+		return &youtube.Source{Itag: 140, URL: "https://media.example/" + id}, nil
+	}
+	transferYouTube = func(_ context.Context, _ *youtube.Source, path string) (*youtube.Track, error) {
 		body := make([]byte, 128<<10)
 		if err := os.WriteFile(path, body, 0o600); err != nil {
 			return nil, err
@@ -44,8 +50,8 @@ func TestYouTubeGoSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.Remove(st.Path)
-	if fetched != "song" || st.Type != "m4a" || st.Size != 128<<10 || st.Source != SourceYouTube {
-		t.Fatalf("stream returned %+v (fetched %q)", st, fetched)
+	if prepared != "song" || st.Type != "m4a" || st.Size != 128<<10 || st.Source != SourceYouTube {
+		t.Fatalf("stream returned %+v (prepared %q)", st, prepared)
 	}
 	if !strings.HasPrefix(st.Path, dir) {
 		t.Fatalf("stream wrote outside the cache folder: %s", st.Path)
@@ -54,10 +60,10 @@ func TestYouTubeGoSource(t *testing.T) {
 
 // A video without an AAC track is named as such, and leaves no file behind.
 func TestYouTubeGoWithoutAAC(t *testing.T) {
-	oldFetch := fetchYouTube
-	defer func() { fetchYouTube = oldFetch }()
-	fetchYouTube = func(context.Context, string, string) (*youtube.Track, error) {
-		return nil, errors.New("youtube: no AAC audio format")
+	oldPrepare := prepareYouTube
+	defer func() { prepareYouTube = oldPrepare }()
+	prepareYouTube = func(context.Context, string) (*youtube.Source, error) {
+		return nil, fmt.Errorf("player: %w", youtube.ErrNoAAC)
 	}
 	dir := t.TempDir()
 	_, err := ytGo{dir: dir}.stream(context.Background(), candidate{id: "https://www.youtube.com/watch?v=x"}, false)
@@ -109,4 +115,37 @@ func TestYouTubeGoLive(t *testing.T) {
 		t.Fatalf("downloaded track does not decode: %v", err)
 	}
 	t.Logf("%s %s %d bytes %s", st.Source, st.Type, st.Size, filepath.Base(st.Path))
+}
+
+// "Downloading" is said before the bytes move, not after they have landed: that
+// is the stage the player shows while the transfer runs.
+func TestYouTubeGoReportsDownloadBeforeTransfer(t *testing.T) {
+	oldPrepare, oldTransfer := prepareYouTube, transferYouTube
+	defer func() { prepareYouTube, transferYouTube = oldPrepare, oldTransfer }()
+	prepareYouTube = func(context.Context, string) (*youtube.Source, error) {
+		return &youtube.Source{Itag: 140, URL: "https://media.example/140"}, nil
+	}
+	var stages []YouTubeStage
+	sawDownloading := false
+	transferYouTube = func(_ context.Context, _ *youtube.Source, path string) (*youtube.Track, error) {
+		for _, stage := range stages {
+			if stage == YouTubeDownloading {
+				sawDownloading = true
+			}
+		}
+		body := make([]byte, 128<<10)
+		if err := os.WriteFile(path, body, 0o600); err != nil {
+			return nil, err
+		}
+		return &youtube.Track{Path: path, Itag: 140, Bytes: int64(len(body)), Status: 206}, nil
+	}
+	y := ytGo{dir: t.TempDir(), progress: func(stage YouTubeStage) { stages = append(stages, stage) }}
+	st, err := y.stream(context.Background(), candidate{id: "song"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(st.Path)
+	if !sawDownloading {
+		t.Fatalf("the transfer began before the downloading stage: %v", stages)
+	}
 }

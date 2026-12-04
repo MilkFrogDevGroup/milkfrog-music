@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/tphakala/go-m4a/aacm4a"
 )
@@ -28,29 +30,72 @@ type Track struct {
 	Duration float64
 }
 
-// Fetch downloads the audio of one video to path. The player response says
-// which streams there are; the transfer is ours.
-func Fetch(ctx context.Context, id, path string) (*Track, error) {
+// ErrNoAAC says the video carries no AAC track. The player decodes AAC only, so
+// this is "this song has no source", not "something went wrong".
+var ErrNoAAC = errors.New("youtube: no AAC audio format")
+
+// Source is one video's AAC stream, resolved but not yet transferred.
+type Source struct {
+	Title    string
+	Channel  string
+	Duration float64
+	Itag     int
+	URL      string
+}
+
+// Prepare asks for the player response and picks the AAC stream out of it. This
+// is the step that fails for a video that has no usable audio; the transfer
+// comes after it, so a caller can say "downloading" in between.
+func Prepare(ctx context.Context, id string) (*Source, error) {
 	p, err := PlayerFor(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	format, ok := p.AudioFormat()
 	if !ok {
-		return nil, errors.New("youtube: no AAC audio format")
+		return nil, ErrNoAAC
 	}
+	return &Source{
+		Title: p.Title, Channel: p.Author, Duration: p.Duration,
+		Itag: format.Itag, URL: format.URL,
+	}, nil
+}
+
+// Transfer writes the stream to path. Everything that can go slow happens here.
+func (s *Source) Transfer(ctx context.Context, path string) (*Track, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
-	status, n, err := download(ctx, format.URL, path)
+	status, n, err := download(ctx, s.URL, path)
 	if err != nil {
 		return nil, err
 	}
 	return &Track{
-		Path: path, Title: p.Title, Channel: p.Author,
-		Itag: format.Itag, Bytes: n, Status: status, Duration: p.Duration,
+		Path: path, Title: s.Title, Channel: s.Channel,
+		Itag: s.Itag, Bytes: n, Status: status, Duration: s.Duration,
 	}, nil
 }
+
+// Fetch resolves the video and downloads its audio in one go.
+func Fetch(ctx context.Context, id, path string) (*Track, error) {
+	s, err := Prepare(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return s.Transfer(ctx, path)
+}
+
+// A song is megabytes of body and can trickle, so media gets its own client:
+// the API client's 20 second cap would cut a slow transfer off half way. Only
+// reaching the server keeps a deadline; the body lasts as long as ctx allows.
+var mediaClient = &http.Client{Transport: &http.Transport{
+	Proxy:                 http.ProxyFromEnvironment,
+	DialContext:           (&net.Dialer{Timeout: 15 * time.Second}).DialContext,
+	TLSHandshakeTimeout:   15 * time.Second,
+	ResponseHeaderTimeout: 20 * time.Second,
+	IdleConnTimeout:       90 * time.Second,
+	ForceAttemptHTTP2:     true,
+}}
 
 // download asks for the whole range, so a throttled or refused tail shows up
 // here as a short file instead of a broken one later.
@@ -61,7 +106,7 @@ func download(ctx context.Context, link, path string) (int, int64, error) {
 	}
 	req.Header.Set("Range", "bytes=0-")
 	req.Header.Set("User-Agent", playerUserAgent)
-	resp, err := httpClient.Do(req)
+	resp, err := mediaClient.Do(req)
 	if err != nil {
 		return 0, 0, fmt.Errorf("youtube: get: %w", err)
 	}
