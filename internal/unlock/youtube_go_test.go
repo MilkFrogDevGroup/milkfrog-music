@@ -76,25 +76,6 @@ func TestYouTubeGoWithoutAAC(t *testing.T) {
 	}
 }
 
-// Turning the built-in engine on makes YouTube available without any tool.
-func TestSourceNamesWithBuiltInEngine(t *testing.T) {
-	toolMu.Lock()
-	oldTools, oldCached := cachedTools, toolsCached
-	cachedTools, toolsCached = ToolPaths{}, true
-	toolMu.Unlock()
-	t.Cleanup(func() {
-		toolMu.Lock()
-		cachedTools, toolsCached = oldTools, oldCached
-		toolMu.Unlock()
-	})
-	if got := SourceNames(Options{YouTube: true}); len(got) != 1 {
-		t.Fatalf("without tools and without the engine, sources are %v", got)
-	}
-	if got := SourceNames(Options{YouTube: true, YouTubeGo: true}); len(got) != 2 || got[1] != SourceYouTube {
-		t.Fatalf("with the engine, sources are %v", got)
-	}
-}
-
 // The engine's own path works against YouTube, with no tools installed.
 func TestYouTubeGoLive(t *testing.T) {
 	if os.Getenv("LIVE") == "" {

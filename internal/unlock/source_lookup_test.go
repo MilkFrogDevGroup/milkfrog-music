@@ -58,50 +58,25 @@ func TestFindContextKuwoBudget(t *testing.T) {
 	}
 }
 
-// System/config discovery excludes missing or disabled YouTube tools instead of spending a provider turn on them.
-func TestSourceNamesAvailability(t *testing.T) {
-	toolMu.Lock()
-	oldTools, oldCached := cachedTools, toolsCached
-	toolMu.Unlock()
-	defer func() { toolMu.Lock(); cachedTools, toolsCached = oldTools, oldCached; toolMu.Unlock() }()
+// The order setting decides which fallback is tried first, and the YouTube
+// switch decides whether YouTube is in the list at all.
+func TestSourceNamesOrder(t *testing.T) {
 	for _, tc := range []struct {
-		tools ToolPaths
-		ready bool
+		name string
+		opts Options
+		want []string
 	}{
-		{tools: ToolPaths{}},
-		{tools: ToolPaths{Runtime: "node"}},
-		{ToolPaths{YtDlp: "yt"}, true},
-		{ToolPaths{YtDlp: "yt", Runtime: "node"}, true},
+		{"default", Options{YouTube: true}, []string{SourceKuwo, SourceYouTube}},
+		{"youtube first", Options{YouTube: true, Order: SourceYouTube}, []string{SourceYouTube, SourceKuwo}},
+		{"youtube off", Options{}, []string{SourceKuwo}},
+		{"youtube off but first", Options{Order: SourceYouTube}, []string{SourceKuwo}},
+		{"unknown order", Options{YouTube: true, Order: "soundcloud"}, []string{SourceKuwo, SourceYouTube}},
 	} {
-		for _, enabled := range []bool{false, true} {
-			toolMu.Lock()
-			cachedTools, toolsCached = tc.tools, true
-			toolMu.Unlock()
-			want := []string{SourceKuwo}
-			if enabled && tc.ready {
-				want = []string{SourceKuwo, SourceYouTube}
+		t.Run(tc.name, func(t *testing.T) {
+			if got := SourceNames(tc.opts); !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("got=%v want=%v", got, tc.want)
 			}
-			if got := SourceNames(Options{YouTube: enabled}); !reflect.DeepEqual(got, want) {
-				t.Fatalf("got=%v want=%v", got, want)
-			}
-		}
-	}
-}
-
-// Android allows direct M4A with yt-dlp alone, but never adds YouTube without it.
-func TestAndroidYouTubeRequiresDownloader(t *testing.T) {
-	for _, tc := range []struct {
-		tools ToolPaths
-		ready bool
-	}{
-		{tools: ToolPaths{}},
-		{tools: ToolPaths{Runtime: "node"}},
-		{tools: ToolPaths{YtDlp: "yt"}, ready: true},
-		{tools: ToolPaths{YtDlp: "yt", Runtime: "node"}, ready: true},
-	} {
-		if got := tc.tools.youtubeReadyOn(true); got != tc.ready {
-			t.Fatalf("tools=%+v ready=%t, want %t", tc.tools, got, tc.ready)
-		}
+		})
 	}
 }
 

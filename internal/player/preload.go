@@ -13,6 +13,7 @@ import (
 type preparationKey struct {
 	id, program, duration      int64
 	name, artists, quality     string
+	order                      string
 	unlock, youtube, normalize bool
 }
 type nextPreparation struct {
@@ -25,7 +26,11 @@ func (p *Player) preparationKey(t netease.Track) preparationKey {
 	if p.Quality != nil {
 		level = p.Quality()
 	}
-	return preparationKey{id: t.ID, program: t.ProgramID, duration: t.Duration, name: t.Name, artists: t.ArtistNames(), quality: level,
+	order := ""
+	if p.SourceOrder != nil {
+		order = p.SourceOrder()
+	}
+	return preparationKey{id: t.ID, program: t.ProgramID, duration: t.Duration, name: t.Name, artists: t.ArtistNames(), quality: level, order: order,
 		unlock: p.Unlock != nil && p.Unlock(), youtube: p.YouTube != nil && p.YouTube(), normalize: p.Normalize != nil && p.Normalize()}
 }
 func (p *Player) dropPreparation() {
@@ -78,7 +83,7 @@ func (p *Player) refreshPreparation(android bool) {
 }
 
 func (p *Player) prepareSource(t netease.Track, key preparationKey, gate *download) *preparedSource {
-	lookup := snapshotSourceLookup()
+	lookup := snapshotSourceLookup(p)
 	return newPreparedSource(gate, t.Duration, key.normalize, p.Loudness, func(ctx context.Context, report func(string)) (*netease.Stream, stream, error) {
 		loudLog("opening track=%d quality=%s", t.ID, key.quality)
 		return p.openSourceContext(ctx, t, key.quality, key.unlock, key.youtube, lookup, report)

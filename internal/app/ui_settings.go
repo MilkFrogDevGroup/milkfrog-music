@@ -48,7 +48,6 @@ func (a *app) openSettings() {
 // changed applies the settings everywhere and keeps them.
 func (a *app) changed() {
 	a.settings.save()
-	a.configureSourceTools()
 	a.settings.applyAppearance()
 	if a.notch != nil {
 		a.notch.setEnabled(a.settings.Notch)
@@ -71,19 +70,15 @@ func (a *app) themeChanged() {
 	}
 }
 
-// youtubeHint summarizes the availability of the YouTube source.
+// What the 补源顺序 row calls the two fallbacks.
+const (
+	sourceOrderKuwo    = "酷我优先"
+	sourceOrderYouTube = "YouTube 优先"
+)
+
+// youtubeHint says what the YouTube source does; nothing needs installing.
 func youtubeHint() string {
-	t := detectSourceTools()
-	if runtime.GOOS == "android" {
-		if len(t.Missing()) > 0 {
-			return "未检测到可用的 yt-dlp，当前只使用网易云和酷我"
-		}
-		return "酷我找不到时，直接获取 YouTube M4A 音轨并在应用内播放"
-	}
-	if len(t.Missing()) > 0 {
-		return "酷我找不到时用 YouTube 补源；请在下方检测或安装缺失工具"
-	}
-	return "工具已就绪；酷我找不到时，使用 YouTube 补源"
+	return "补源时也用 YouTube"
 }
 
 type lyricSourceDrag struct{ id string }
@@ -154,7 +149,7 @@ func (a *app) settingsSections() []settingsSectionInfo {
 		{settingsFont, "字体", "主界面、设置与歌词共用的字体。", "通用"},
 		{settingsPlayback, "播放", "音质、热评与切歌方式。", "播放"},
 		{settingsLyrics, "歌词来源", "按顺序使用第一个可用的词源。", "播放"},
-		{settingsSources, "音源与工具", "灰色歌曲、YouTube 补源与本机工具。", "播放"},
+		{settingsSources, "音源", "灰色歌曲的补源。", "播放"},
 		{settingsCache, "缓存", "听过的歌曲保存在本机。", "播放"},
 		{settingsNotch, "刘海播放器", "在屏幕顶部显示播放状态。", "设备"},
 		{settingsPodcast, "播客", "播客的转写与字幕。", "设备"},
@@ -548,7 +543,7 @@ func (a *app) settingsSectionBody(c *ui.Context, p palette, id int64, group func
 
 	case settingsPlayback:
 		group("播放", func() {
-			row("音质", "无损与 Hi-Res 需要黑胶 VIP，没有时播放所能播放的最高音质；下一首歌曲开始生效", func() {
+			row("音质", "无损与 Hi-Res 需要黑胶 VIP，没有时播放所能播放的最高音质，下一首生效；补源的多为 320k，无损音质下优先 FLAC", func() {
 				labels := make([]string, len(qualityLevels))
 				chosen := qualityLevels[2].label
 				for i, q := range qualityLevels {
@@ -591,42 +586,37 @@ func (a *app) settingsSectionBody(c *ui.Context, p palette, id int64, group func
 
 	case settingsSources:
 		group("音源", func() {
-			row("解锁灰色歌曲", "VIP、付费专辑或已下架的歌曲，从酷我音乐寻找同一首歌播放：多为 320k，无损音质下优先 FLAC；找不到时跳过", func() {
+			row("解锁灰色歌曲", "网易云没有版权的歌，换平台播放", func() {
 				if ui.Switch(c.Key("unlock"), &s.Unlock).Label("解锁灰色歌曲").Changed() {
 					a.pl.PlaybackSettingsChanged()
 					a.changed()
 				}
 			})
-			title, hint := "YouTube 音源（yt-dlp）", youtubeHint()
-			if s.YouTubeGo {
-				title, hint = "YouTube 音源（内置引擎）", "实验功能：应用自己搜索并下载 AAC 音轨，不需要 yt-dlp 或 JavaScript 运行时"
-			}
-			row(title, hint, func() {
+			row("YouTube 音源", youtubeHint(), func() {
 				if ui.Switch(c.Key("youtube"), &s.YouTube).Label("YouTube 音源").Changed() {
 					a.pl.PlaybackSettingsChanged()
 					a.changed()
 				}
 			})
-		})
-		if s.YouTubeGo {
-			group("工具", func() {
-				ui.Column(c).Padding(12, 16).Gap(4).Children(func() {
-					ui.Text(c, "音源工具").FontSize(13.5).FontWeight(500)
-					ui.Text(c, "YouTube 由内置引擎处理，不再检测 yt-dlp、Deno / Node；关闭内置引擎后这里会恢复。").FontSize(12).TextColor(p.muted).LineHeight(1.4)
-				})
-			})
-		} else {
-			group("工具", func() {
-				if runtime.GOOS != "android" {
-					row("音源工具目录", "系统未找到工具时，再从此目录查找 yt-dlp 和可选的 Deno / Node", func() {
-						if ui.TextInput(c.Key("tool-dir"), &s.ToolDir).Placeholder("自动查找").Label("音源工具目录").Width(150).Changed() {
-							a.changed()
-						}
-					})
+			if !s.Unlock || !s.YouTube {
+				return
+			}
+			row("补源顺序", "", func() {
+				labels := []string{sourceOrderKuwo, sourceOrderYouTube}
+				chosen := labels[0]
+				if s.SourceOrder == "youtube" {
+					chosen = labels[1]
 				}
-				a.sourceToolsView(c, p)
+				if ui.Select(c.Key("source-order"), &chosen, labels).Label("补源顺序").Width(120).Changed() {
+					s.SourceOrder = ""
+					if chosen == labels[1] {
+						s.SourceOrder = "youtube"
+					}
+					a.pl.PlaybackSettingsChanged()
+					a.changed()
+				}
 			})
-		}
+		})
 
 	case settingsCache:
 		group("缓存", func() {
@@ -744,16 +734,6 @@ func (a *app) settingsSectionBody(c *ui.Context, p palette, id int64, group func
 		})
 
 	case settingsExperimental:
-		// The built-in engine replaces yt-dlp for the YouTube fallback: it
-		// ships with the app, so nothing has to be installed for it.
-		group("音源", func() {
-			row("内置 YouTube 引擎", "应用自己搜索并下载 YouTube 的 AAC 音轨，不用 yt-dlp 或 JavaScript 运行时；还在打磨，默认关闭", func() {
-				if ui.Switch(c.Key("youtube-go"), &s.YouTubeGo).Label("内置 YouTube 引擎").Changed() {
-					a.pl.PlaybackSettingsChanged()
-					a.changed()
-				}
-			})
-		})
 		// The smoke and the fog show on a desktop only: the phone's player
 		// draws neither, so its settings offer no switches for them.
 		group("特效", func() {

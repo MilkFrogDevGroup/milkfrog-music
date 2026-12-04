@@ -45,18 +45,12 @@ type settings struct {
 	// them to VIP, a paid album, or has taken them down, from another
 	// platform, which may have them.
 	Unlock bool `json:"unlock"`
-	// YouTube searches YouTube with yt-dlp when the other platforms have
+	// YouTube searches YouTube when the other platforms have
 	// no song.
 	YouTube bool `json:"youtube"`
-	// YouTubeGo searches YouTube with the app's own engine instead of
-	// yt-dlp: an experiment the listener turns on. It needs nothing
-	// installed, and the tool settings stop mattering while it is on.
-	YouTubeGo bool `json:"youtubeGo,omitempty"`
-	// ToolDir supplies missing source tools after system detection, before
-	// the private online-install directory; empty uses automatic discovery.
-	ToolDir string `json:"toolDir,omitempty"`
-	// YouTubeNoticeSeen remembers acknowledgment of the phone network notice.
-	YouTubeNoticeSeen bool `json:"youtubeNoticeSeen,omitempty"`
+	// SourceOrder names the fallback tried first: "youtube", or Kuwo for
+	// an empty value. The other one follows.
+	SourceOrder string `json:"sourceOrder,omitempty"`
 	// Appearance is light, dark, or system to follow the system.
 	Appearance string `json:"appearance"`
 	// MobileTheme changes phone styling independently of light/dark appearance.

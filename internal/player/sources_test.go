@@ -359,3 +359,43 @@ func TestPreparationRetainsSourceLookup(t *testing.T) {
 		t.Fatalf("calls=%d err=%v", calls, src.err)
 	}
 }
+
+// skippable reports the errors the queue treats as an unavailable song.
+func skippable(err error) bool {
+	return errors.Is(err, netease.ErrUnavailable) || errors.Is(err, unlock.ErrNotFound)
+}
+
+// The order the settings name reaches the platforms, and a YouTube that never
+// answers is asked once rather than once per round.
+func TestSourceOrderAndYouTubeOutage(t *testing.T) {
+	var orders []string
+	oldURL, oldFind := songURL, findStream
+	defer func() { songURL, findStream = oldURL, oldFind }()
+	songURL = func(context.Context, int64, string) (*netease.Stream, error) { return nil, netease.ErrUnavailable }
+	findStream = func(_ context.Context, _ unlock.Query, _ string, opts unlock.Options) (*unlock.Stream, error) {
+		if opts.Source == unlock.SourceYouTube {
+			orders = append(orders, opts.Order)
+			return nil, errors.New("dial tcp 1.1.1.1:443: connect: no route to host")
+		}
+		return nil, unlock.ErrNotFound
+	}
+	p := &Player{SourceOrder: func() string { return "youtube" }}
+	tr := netease.Track{ID: 42, Name: "Song", Artists: []netease.Artist{{Name: "Artist"}}, Duration: 10000}
+
+	if _, err := p.resolveSource(context.Background(), tr, "exhigh", true, true, 1); !skippable(err) {
+		t.Fatalf("a YouTube outage should leave the song skippable: %v", err)
+	}
+	if len(orders) != youtubeDownLimit || orders[0] != "youtube" {
+		t.Fatalf("YouTube was asked %d times, orders %q", len(orders), orders)
+	}
+
+	// The second song finds YouTube down already and never calls it.
+	orders = nil
+	p.youtubeDown.Store(youtubeDownLimit)
+	if _, err := p.resolveSource(context.Background(), tr, "exhigh", true, true, 2); !skippable(err) {
+		t.Fatalf("with YouTube down: %v", err)
+	}
+	if len(orders) != 0 {
+		t.Fatalf("YouTube was asked while down: %q", orders)
+	}
+}

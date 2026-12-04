@@ -7,14 +7,23 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"milkfrog-music/internal/youtube"
 )
 
+// absDuration is the gap between two lengths, whichever is longer.
+func absDuration(d time.Duration) time.Duration {
+	if d < 0 {
+		return -d
+	}
+	return d
+}
+
 // The built-in engine searches YouTube and fetches its AAC track in-process:
-// no yt-dlp, no JavaScript runtime, no FFmpeg. It is an experiment behind a
-// setting, and ranks a search exactly as the tool does.
+// no external program, no JavaScript runtime, no FFmpeg. Nothing has to be
+// installed, on any platform.
 
 // Seams for the tests: the real engine talks to YouTube. Resolving and
 // transferring are separate so "downloading" can be said before the bytes move.
@@ -25,6 +34,11 @@ var (
 		return s.Transfer(ctx, path)
 	}
 )
+
+const youtubeSource = "youtube"
+
+// ytSeq numbers the files a lookup writes, so two of them can't collide.
+var ytSeq atomic.Uint64
 
 type ytGo struct {
 	dir      string
@@ -48,40 +62,11 @@ func (y ytGo) report(stage YouTubeStage) {
 }
 
 func (y ytGo) search(ctx context.Context, q Query) ([]candidate, error) {
-	queries := youtubeQueries(q)
-	if len(queries) == 0 {
-		return nil, ErrNotFound
-	}
 	y.report(YouTubeSearching)
-	var failure error
-	for _, query := range queries {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		started := time.Now()
-		y.log("engine=go stage=search-start query=%s language=%s", query.kind, query.language)
-		queryCtx, cancel := context.WithTimeout(ctx, youtubeQueryTimeout)
-		results, err := searchYouTube(queryCtx, query.keyword)
-		if err == nil {
-			err = queryCtx.Err()
-		}
-		cancel()
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		if err != nil {
-			failure = err
-		}
-		found := youtubeCandidates(q, ytEntries(results), query, y.log)
-		y.log("engine=go stage=search-result query=%s raw=%d accepted=%d elapsed_ms=%d error_type=%T", query.kind, len(results), len(found), time.Since(started).Milliseconds(), err)
-		if len(found) != 0 {
-			return found, nil
-		}
-	}
-	if failure != nil {
-		return nil, failure
-	}
-	return nil, ErrYouTubeNoMatch
+	return searchLoop(ctx, q, func(ctx context.Context, keyword, _ string) ([]ytEntry, error) {
+		results, err := searchYouTube(ctx, keyword)
+		return ytEntries(results), err
+	}, y.log)
 }
 
 // ytEntries puts a search result in the shape the tool's ranking reads.

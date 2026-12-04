@@ -4,7 +4,7 @@
 
 ![奶蛙音乐的桌面版](website/public/shots/desktop-home.webp)
 
-奶蛙音乐是一个第三方的网易云音乐客户端，fork 自 [egoist/mygo-music](https://github.com/egoist/mygo-music)，用 [MyGo](https://github.com/egoist/mygo) 构建，原生界面，没有 WebView。上游是本地文件播放器、靠插件扩展；这个 fork 把音乐源换成了网易云，并补上奶蛙自己的界面、手机端与补源工具。
+奶蛙音乐是一个第三方的网易云音乐客户端，fork 自 [egoist/mygo-music](https://github.com/egoist/mygo-music)，用 [MyGo](https://github.com/egoist/mygo) 构建，原生界面，没有 WebView。上游是本地文件播放器、靠插件扩展；这个 fork 把音乐源换成了网易云，并补上奶蛙自己的界面、手机端与补源。
 
 官网、下载与截图：<https://music.naiwagroup.bond/> · 仓库：<https://github.com/MilkFrogDevGroup/milkfrog-music>
 
@@ -41,15 +41,9 @@
 
 ## 补源
 
-**补源**：网易云拿不到播放地址时，按 网易云 → 酷我 → YouTube 轮流找同一首歌，最多三轮，每个可用来源最多试三次，成功即停。关掉补源就只试网易云；关掉 YouTube 或缺少必需工具时跳过 YouTube；付费电台节目不跨平台补源。预算：网易云单次 2 秒，酷我每轮 8 秒，YouTube 每轮 60 秒（含搜索、下载与转码）；预算不嵌套，切歌会取消旧的查源任务。`NM_QUEUE=1` 时日志记来源、轮次与耗时，不含签名下载地址。
+**补源**：网易云拿不到播放地址时，按 网易云 → 酷我 → YouTube 轮流找同一首歌，最多三轮，每个可用来源最多试三次，成功即停。酷我与 YouTube 的先后可以在 设置 → 音源 → 补源顺序 里对调，默认酷我优先；这一行只在「解锁灰色歌曲」与「YouTube 音源」都打开时出现。关掉补源就只试网易云；关掉 YouTube 就跳过 YouTube；付费电台节目不跨平台补源。预算：网易云单次 2 秒，酷我每轮 8 秒，YouTube 每轮 60 秒（含搜索、下载与转码）；预算不嵌套，切歌会取消旧的查源任务。`NM_QUEUE=1` 时日志记来源、轮次与耗时，不含签名下载地址。
 
-Windows、macOS 和 Linux 的 YouTube 补源只需要 yt-dlp：直接下载 AAC/M4A 并在播放器内解码，不需要 FFmpeg，也不需要 JavaScript 运行时（检测到时会传给 yt-dlp 用）。曲目没有 AAC 音轨时按「无可用音源」处理，不做转码。补源工具只用于音源，不用于歌词。设置 → 音源与工具 → 补源工具 会先查环境变量、PATH 与常见安装位置，再查「音源工具目录」，最后查 MyGo 用户数据目录的 `tools/`；工具齐全时不会出现安装按钮，点「重新检测」可发现后来装上的工具。
-
-Windows x64 / ARM64 可以直接在线安装缺失的工具：从上游 GitHub Release 取 yt-dlp 和 Deno，只补缺的组件，已有的系统 Node / Deno 可复用。不需要管理员权限，不改系统 PATH，下载可取消，失败保留旧版本。安装器要求上游提供 SHA-256 摘要，验证通过才发布新工具集；工具放在用户数据目录而不是安装目录，应用更新后仍可复用。下载优先走代理环境变量，没配时复用 Windows 当前用户的静态系统代理（不执行 PAC / WPAD 脚本）。
-
-Android 不内置也不在线安装 YouTube 工具。没有检测到可用 yt-dlp 时，只使用网易云和酷我；有 yt-dlp 时，也只在两者失败后尝试 YouTube，直接下载 AAC/M4A 并在应用内解码，不需要 FFmpeg。若检测到 JavaScript 运行时，则传给 yt-dlp 使用。YouTube 补源还需要当前网络能访问 YouTube。Windows 以外的桌面平台可用系统包管理器或指定工具目录。
-
-Windows 在线安装的工具来源记录在 `SOURCES.json`。工具二进制不加入本仓库。
+YouTube 补源由应用自带的引擎完成：它自己搜索、解析并下载 AAC/M4A，在播放器内解码，不需要 yt-dlp，不需要 FFmpeg，也不需要 JavaScript 运行时，Windows、macOS、Linux、Android 一样。曲目没有 AAC 音轨（只有 Opus）时按「无可用音源」处理，不做转码。补源只用于音源，不用于歌词。补源需要当前网络能访问 YouTube；连不上时这首歌按没有音源跳过，累计两次连不上后本次运行不再询问 YouTube。
 
 ## 单实例与系统媒体
 
@@ -104,7 +98,7 @@ Release 里的文件：
 shasum -a 256 -c SHA256SUMS --ignore-missing
 ```
 
-macOS 包是 ad hoc 签名、没有公证，第一次打开要在 Finder 里右键 →「打开」。Linux 包依赖 GTK3、libsecret、PulseAudio / ALSA，`yt-dlp` / Deno 是可选依赖；Arch 上这些由 pacman / AUR 一并处理，不用自己装。
+macOS 包是 ad hoc 签名、没有公证，第一次打开要在 Finder 里右键 →「打开」。Linux 包依赖 GTK3、libsecret、PulseAudio / ALSA。
 
 Android 换过包名，所以不是老应用的升级：0.2.x 的 `com.rookie.music` 不会自动升到 `bond.naiwagroup.music`，两个包可以并存，但数据不会带过去。桌面版的 bundle id 也换过，旧版本留在 Keychain 与数据目录里的东西不会带过来，要重新扫码登录。
 
@@ -169,7 +163,6 @@ inputs.milkfrog-music.inputs.nixpkgs.follows = "nixpkgs";
 # configuration.nix
 imports = [inputs.milkfrog-music.nixosModules.default];
 programs.milkfrog-music.enable = true;
-# programs.milkfrog-music.youtubeSupport = true; # 额外安装 yt-dlp 与 Deno
 ```
 
 然后照常 `sudo nixos-rebuild switch --flake .#主机名`。
@@ -198,7 +191,7 @@ Nix 只复制 git 跟踪的文件；第一次加完 flake 后先 `git add flake.
 | `internal/lyrics`、`internal/lyricsource`    | 歌词解析与多来源（网易云 / QQ 音乐）           |
 | `internal/loudness`、`internal/analysis`     | 响度均衡，速度 / 小节 / 调性分析（智能过渡）   |
 | `internal/island`                            | 词岛的绘制、粒子与字形扫光                     |
-| `internal/unlock`                            | 补源：酷我、YouTube 与工具安装                 |
+| `internal/unlock`                            | 补源：酷我、YouTube 与内置引擎                 |
 | `internal/speech`                            | 播客转写（sherpa-onnx、Qwen3-ASR、Silero VAD） |
 | `internal/artcolor`、`internal/androidmedia` | 封面色提取、Android 媒体会话                   |
 | `website/`                                   | 官网（TanStack Start + Solid）                 |

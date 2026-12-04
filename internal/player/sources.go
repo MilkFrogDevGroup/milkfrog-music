@@ -18,21 +18,28 @@ type sourceLookup struct {
 	url      func(context.Context, int64, string) (*netease.Stream, error)
 	fallback func(context.Context, unlock.Query, string, unlock.Options) (*unlock.Stream, error)
 	names    func(unlock.Options) []string
+	order    func() string
 }
 
-func snapshotSourceLookup() sourceLookup {
-	return sourceLookup{songURL, findStream, sourceNames}
+// youtubeDownLimit is how many songs in a row may fail to reach YouTube
+// before the session stops asking it at all.
+const youtubeDownLimit = 2
+
+func snapshotSourceLookup(p *Player) sourceLookup {
+	return sourceLookup{songURL, findStream, sourceNames, p.SourceOrder}
 }
 
 // resolveSource rotates providers, rather than exhausting NetEase retries before
 // looking elsewhere. A round is one lookup per enabled, available provider.
 func (p *Player) resolveSource(ctx context.Context, t netease.Track, level string, enabled, youtube bool, op uint64) (*netease.Stream, error) {
-	return snapshotSourceLookup().resolve(ctx, p, t, level, enabled, youtube, op, nil)
+	return snapshotSourceLookup(p).resolve(ctx, p, t, level, enabled, youtube, op, nil)
 }
 
 func (lookup sourceLookup) resolve(ctx context.Context, p *Player, t netease.Track, level string, enabled, youtube bool, op uint64, report func(string)) (*netease.Stream, error) {
-	opts := unlock.Options{Dir: p.Cache.Dir(), YouTube: youtube,
-		YouTubeGo: p.YouTubeGo != nil && p.YouTubeGo()}
+	opts := unlock.Options{Dir: p.Cache.Dir(), YouTube: youtube}
+	if lookup.order != nil {
+		opts.Order = lookup.order()
+	}
 	if unlock.DesktopDirectAudio {
 		opts.CheckM4A = checkDesktopM4A
 	}
@@ -50,7 +57,13 @@ func (lookup sourceLookup) resolve(ctx context.Context, p *Player, t netease.Tra
 	}
 	names := []string{"netease"}
 	if enabled && t.ProgramID == 0 {
-		names = append(names, lookup.names(opts)...)
+		for _, name := range lookup.names(opts) {
+			// A network that cannot reach YouTube is asked no further.
+			if name == unlock.SourceYouTube && p.youtubeDown.Load() >= youtubeDownLimit {
+				continue
+			}
+			names = append(names, name)
+		}
 	}
 	artists := make([]string, len(t.Artists))
 	for i, a := range t.Artists {
@@ -61,7 +74,7 @@ func (lookup sourceLookup) resolve(ctx context.Context, p *Player, t netease.Tra
 	youtubeExhausted := false
 	for round := 1; round <= 3; round++ {
 		for _, name := range names {
-			if name == unlock.SourceYouTube && youtubeExhausted {
+			if name == unlock.SourceYouTube && (youtubeExhausted || p.youtubeDown.Load() >= youtubeDownLimit) {
 				continue
 			}
 			if err := ctx.Err(); err != nil {
@@ -108,21 +121,39 @@ func (lookup sourceLookup) resolve(ctx context.Context, p *Player, t netease.Tra
 				if name == "netease" {
 					info.URLAttempts = round
 				}
+				if name == unlock.SourceYouTube {
+					p.youtubeDown.Store(0)
+				}
 				return info, nil
 			}
 			if info != nil && info.Path != "" {
 				os.Remove(info.Path)
 			}
-			if name == "netease" {
+			switch {
+			case name == "netease":
 				primary = err
-			} else if errors.Is(err, unlock.ErrNoAAC) {
-				// Worth naming: the song exists, only its YouTube audio is Opus.
-				primary = err
-			} else if name == unlock.SourceYouTube && errors.Is(err, unlock.ErrYouTubeNoMatch) {
-				youtubeExhausted = true
-			}
-			if !errors.Is(err, netease.ErrUnavailable) && !errors.Is(err, unlock.ErrNotFound) {
-				failure = err
+				if !errors.Is(err, netease.ErrUnavailable) {
+					failure = err
+				}
+			case name == unlock.SourceYouTube:
+				switch {
+				case errors.Is(err, unlock.ErrNoAAC):
+					// Worth naming: the song exists, only its YouTube audio is Opus.
+					primary = err
+				case errors.Is(err, unlock.ErrYouTubeNoMatch):
+					youtubeExhausted = true
+				case errors.Is(err, unlock.ErrNotFound):
+					// It answered: nothing to play, try again next round.
+				default:
+					// The search or the download never reached YouTube. Count it,
+					// so a network that cannot reach it stops being asked after a
+					// few tries, and leave the song skippable meanwhile.
+					p.youtubeDown.Add(1)
+				}
+			default:
+				if !errors.Is(err, unlock.ErrNotFound) && !errors.Is(err, netease.ErrUnavailable) {
+					failure = err
+				}
 			}
 		}
 	}

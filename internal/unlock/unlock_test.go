@@ -3,7 +3,6 @@ package unlock
 import (
 	"context"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -276,51 +275,12 @@ func TestTitlePartsDropBrackets(t *testing.T) {
 	}
 }
 
-// LIVE=1 go test ./internal/unlock -run TestYouTubeLive -v
-//
-// yt-dlp finds the song on YouTube and downloads its AAC track directly.
-func TestYouTubeLive(t *testing.T) {
-	if os.Getenv("LIVE") == "" {
-		t.Skip("set LIVE to search the platforms")
-	}
-	bin := YtDlpPath()
-	if bin == "" {
-		t.Skip("yt-dlp is not installed")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-	st, err := find(ctx, Query{Name: "富士山下", Artists: []string{"陈奕迅"}, Duration: 259 * time.Second}, "exhigh",
-		[]source{ytDlp{bin: bin, direct: DesktopDirectAudio, dir: t.TempDir()}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if st.Source != "youtube" || st.Path == "" || st.Type != "m4a" || st.Size < 1<<20 {
-		t.Fatalf("got %+v", st)
-	}
-	f, err := os.Open(st.Path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	head := make([]byte, 12)
-	if _, err := io.ReadFull(f, head); err != nil {
-		t.Fatal(err)
-	}
-	if string(head[4:8]) != "ftyp" {
-		t.Errorf("not an m4a: % x", head)
-	}
-	t.Logf("%s %s %d bytes, %s", st.Type, st.Level, st.Size, st.Path)
-}
-
 // LIVE=1 go test ./internal/unlock -run TestFindFallsThroughToYouTube -v
 //
 // When the other platforms have no match, Find goes on to YouTube.
 func TestFindFallsThroughToYouTube(t *testing.T) {
 	if os.Getenv("LIVE") == "" {
 		t.Skip("set LIVE to search the platforms")
-	}
-	if YtDlpPath() == "" {
-		t.Skip("yt-dlp is not installed")
 	}
 	st, err := Find(Query{Name: "Me at the zoo", Duration: 19 * time.Second}, "exhigh",
 		Options{YouTube: true, Dir: t.TempDir()})
