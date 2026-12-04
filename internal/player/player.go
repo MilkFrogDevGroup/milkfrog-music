@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -57,9 +58,12 @@ type Player struct {
 	// YouTube reports whether to search YouTube when the other platforms
 	// have no song, as the settings say.
 	YouTube func() bool
-	// YouTubeGo reports whether that search uses the built-in engine
-	// rather than yt-dlp, as an experimental setting says.
-	YouTubeGo func() bool
+	// SourceOrder names the fallback tried first: "youtube", or Kuwo for an
+	// empty value, as the settings say.
+	SourceOrder func() string
+	// youtubeDown counts the songs in a row whose YouTube lookup never
+	// reached the network, so an unreachable YouTube stops being asked.
+	youtubeDown atomic.Int32
 	// Cache keeps the songs played, if set.
 	Cache *Cache
 	// Analyses keeps what was heard of songs, if set: the tempo, the bars
@@ -1236,7 +1240,7 @@ func (p *Player) openOptions(t netease.Track, level string, unlockEnabled, youtu
 	return p.openOptionsContext(context.Background(), t, level, unlockEnabled, youtube)
 }
 func (p *Player) openOptionsContext(ctx context.Context, t netease.Track, level string, unlockEnabled, youtube bool) (*netease.Stream, stream, error) {
-	return p.openSourceContext(ctx, t, level, unlockEnabled, youtube, snapshotSourceLookup(), nil)
+	return p.openSourceContext(ctx, t, level, unlockEnabled, youtube, snapshotSourceLookup(p), nil)
 }
 
 func (p *Player) openSourceContext(ctx context.Context, t netease.Track, level string, unlockEnabled, youtube bool, lookup sourceLookup, report func(string)) (*netease.Stream, stream, error) {
@@ -1245,7 +1249,16 @@ func (p *Player) openSourceContext(ctx context.Context, t netease.Track, level s
 	stage := func(name string, err error) {
 		playbackLog("source op=%d track=%d stage=%s elapsed_ms=%d %s", op, t.ID, name, time.Since(started).Milliseconds(), safePlaybackError(err))
 	}
-	dl, info, ok := p.Cache.lookup(t.ID, level)
+	// A kept YouTube track is only a fallback when both switches allow one:
+	// turning unlocking off must not keep playing what it downloaded before.
+	var dl *download
+	var info *netease.Stream
+	var ok bool
+	if unlockEnabled && youtube {
+		dl, info, ok = p.Cache.lookup(t.ID, level)
+	} else {
+		dl, info, ok = p.Cache.lookupAudio(t.ID, level, false)
+	}
 	if ok {
 		stage("cache-hit", nil)
 	} else {

@@ -174,7 +174,6 @@ type app struct {
 	// settingsBack says the phone is leaving a section for the list, so
 	// the section slides out the way it came in.
 	settingsBack bool
-	sourceTools  sourceToolsState
 	cacheUsed    int64        // the bytes the song cache takes, -1 until measured
 	updates      bool         // the update plugin is used (useUpdater)
 	release      releaseState // the phone's last check of the release feed
@@ -269,7 +268,6 @@ func Run() error {
 	a.useUpdater()
 	mygo.App.WhenReady(func() {
 		a.settings.applyAppearance()
-		a.configureSourceTools()
 		a.npPane = a.lyricsPaneChosen()
 		// Before the window: on Windows it lays out its content as it is
 		// made, and the view asks the player what plays.
@@ -282,7 +280,7 @@ func Run() error {
 		a.pl.AutoMix = func() bool { return a.settings.AutoMix }
 		a.pl.Unlock = func() bool { return a.settings.Unlock }
 		a.pl.YouTube = func() bool { return a.settings.YouTube }
-		a.pl.YouTubeGo = func() bool { return a.settings.YouTubeGo }
+		a.pl.SourceOrder = func() string { return a.settings.SourceOrder }
 		a.pl.Cache = newSongCache(a.settings.CacheMB)
 		a.pl.Analyses = newAnalysisStore()
 		a.pl.Loudness = newLoudnessStore()
@@ -317,7 +315,6 @@ func Run() error {
 		if phone {
 			// A phone has nothing that updates it by itself: the app looks
 			// for a new release as it starts, and asks about it.
-			a.offerYouTubeNotice()
 			a.startAutoReleaseCheck()
 		}
 		// Keep the existing menu-bar panel on macOS; Windows shares its UI.
@@ -358,7 +355,6 @@ func Run() error {
 		if a.androidMedia != nil {
 			a.androidMedia.Close()
 		}
-		a.cancelSourceToolsInstall()
 		if a.notch != nil && a.notch.unwatch != nil {
 			a.notch.unwatch()
 			a.notch.unwatch = nil

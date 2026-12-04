@@ -30,10 +30,7 @@ depends=(
 )
 
 optdepends=(
-  'deno: solve YouTube player challenges for yt-dlp'
-  'ffmpeg: optional MP3 fallback when direct YouTube AAC is unavailable'
   'gnome-keyring: keep the NetEase login session'
-  'yt-dlp: search YouTube for songs NetEase does not have'
 )
 
 source=(

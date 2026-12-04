@@ -7,6 +7,13 @@
   cfg = config.programs.milkfrog-music;
   system = pkgs.stdenv.hostPlatform.system;
 in {
+  imports = [
+    # The built-in engine needs no external tools, so the option went away.
+    # Keeping it as a removal turns a hard eval error into a readable message.
+    (lib.mkRemovedOptionModule ["programs" "milkfrog-music" "youtubeSupport"]
+      "YouTube fallback needs no external tools any more; remove the option.")
+  ];
+
   options.programs.milkfrog-music = {
     enable = lib.mkEnableOption "the MilkFrog Music desktop client";
 
@@ -27,23 +34,10 @@ in {
       '';
     };
 
-    youtubeSupport = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      description = ''
-        Whether to install yt-dlp and Deno for the YouTube audio fallback.
-        FFmpeg is not needed to play a directly downloaded AAC track.
-      '';
-    };
   };
 
   config = lib.mkIf cfg.enable {
-    environment.systemPackages =
-      [cfg.package]
-      ++ lib.optionals cfg.youtubeSupport [
-        pkgs.yt-dlp
-        pkgs.deno
-      ];
+    environment.systemPackages = [cfg.package];
 
     services.gnome.gnome-keyring.enable = lib.mkDefault cfg.enableKeyring;
   };

@@ -6,6 +6,7 @@ package unlock
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"regexp"
 	"runtime"
@@ -58,9 +59,9 @@ type Options struct {
 	Dir string
 	// YouTube searches YouTube when the other platforms have no song.
 	YouTube bool
-	// YouTubeGo runs the built-in engine instead of yt-dlp: nothing installed
-	// is needed, and the JS runtime and FFmpeg are irrelevant.
-	YouTubeGo bool
+	// Order names the fallback tried first: SourceYouTube, or SourceKuwo for
+	// an empty value. The other one follows.
+	Order string
 	// Source selects one provider for the player's round-robin scheduler.
 	// Empty preserves the legacy Kuwo-then-YouTube lookup.
 	Source string
@@ -77,14 +78,32 @@ const (
 	SourceKuwo    = "kuwo"
 )
 
+// sourceOrder lists both fallbacks, starting with the one opts.Order names.
+func sourceOrder(first string) []string {
+	if first == SourceYouTube {
+		return []string{SourceYouTube, SourceKuwo}
+	}
+	return []string{SourceKuwo, SourceYouTube}
+}
+
 // SourceNames lists usable fallbacks in playback order, without starting I/O.
 func SourceNames(opts Options) []string {
-	names := []string{SourceKuwo}
-	if opts.YouTube && (opts.YouTubeGo || DetectTools().youtubeReady()) {
-		names = append(names, SourceYouTube)
+	names := make([]string, 0, 2)
+	for _, name := range sourceOrder(opts.Order) {
+		if name == SourceYouTube && !opts.YouTube {
+			continue
+		}
+		names = append(names, name)
 	}
 	return names
 }
+
+// ErrNoAAC says the video has audio, but not in the one format the player can
+// decode: Opus in WebM, which only a remux or a decoder it lacks would play.
+var ErrNoAAC = fmt.Errorf("unlock: the video has no AAC track: %w", ErrNotFound)
+
+// DesktopDirectAudio reports whether the player has its Go AAC decoder.
+const DesktopDirectAudio = runtime.GOOS == "windows" || runtime.GOOS == "darwin" || runtime.GOOS == "linux"
 
 // candidate is a song a platform offers for a query.
 type candidate struct {
@@ -109,39 +128,41 @@ func Find(q Query, level string, opts Options) (*Stream, error) {
 }
 
 // FindContext shares cancellation with playback, but gives each provider its
-// own budget. In particular, NetEase's two-second deadline never reaches yt-dlp.
+// own budget. In particular, NetEase's two-second deadline never reaches the
+// YouTube search and download.
 func FindContext(ctx context.Context, q Query, level string, opts Options) (*Stream, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	timeout := 8 * time.Second
-	var sources []source
+	var names []string
 	switch opts.Source {
-	case "", SourceKuwo:
-		sources = append(sources, kuwo{})
+	case "":
+		names = SourceNames(opts)
 	case SourceYouTube:
+		// The switch keeps its say even when a caller names the provider.
+		if !opts.YouTube {
+			return nil, ErrNotFound
+		}
+		names = []string{opts.Source}
+	case SourceKuwo:
+		names = []string{opts.Source}
 	default:
 		return nil, ErrNotFound
 	}
-	if opts.Source != SourceKuwo && opts.YouTube {
-		if opts.YouTubeGo {
+	timeout := 8 * time.Second
+	sources := make([]source, 0, len(names))
+	for _, name := range names {
+		switch name {
+		case SourceKuwo:
+			sources = append(sources, kuwo{})
+		case SourceYouTube:
 			sources = append(sources, ytGo{
 				dir: opts.Dir, checkM4A: opts.CheckM4A,
 				trace: opts.Trace, progress: opts.YouTubeProgress,
 			})
+			// YouTube resolves a player, signs a URL and pulls a whole AAC
+			// track, which the platforms' eight seconds never survive.
 			timeout = 60 * time.Second
-		} else {
-			tools := DetectTools()
-			const android = runtime.GOOS == "android"
-			y := ytDlp{bin: tools.YtDlp, android: android,
-				direct: DesktopDirectAudio || android, checkM4A: opts.CheckM4A,
-				dir: opts.Dir, trace: opts.Trace, progress: opts.YouTubeProgress}
-			if tools.youtubeReady() {
-				sources = append(sources, y)
-			}
-			if len(sources) > 0 && sources[len(sources)-1].name() == SourceYouTube {
-				timeout = 60 * time.Second
-			}
 		}
 	}
 	lookupCtx, cancel := context.WithTimeout(ctx, timeout)

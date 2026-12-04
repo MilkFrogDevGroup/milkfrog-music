@@ -22,21 +22,24 @@ var ErrYouTubeNoMatch = fmt.Errorf("unlock: no matching YouTube result: %w", Err
 
 type youtubeQuery struct{ keyword, kind, language string }
 
-func (y ytDlp) log(format string, args ...any) {
-	if y.trace != nil {
-		y.trace(format, args...)
-	}
+// ytEntry is one search result, as the engine reports it: everything the
+// ranking below reads about a video.
+type ytEntry struct {
+	ID          string
+	Title       string
+	Duration    float64
+	Uploader    string
+	Channel     string
+	Description string
+	Language    string
+	WebpageURL  string
+	URL         string
 }
 
-func (y ytDlp) search(ctx context.Context, q Query) ([]candidate, error) {
-	if y.bin == "" {
-		return nil, ErrNotFound
-	}
-	y.report(YouTubeSearching)
-	return y.searchWith(ctx, q, y.searchEntries)
-}
-
-func (y ytDlp) searchWith(ctx context.Context, q Query, lookup func(context.Context, string, string) ([]ytEntry, error)) ([]candidate, error) {
+// searchLoop walks the queries a song is searched by, one budget each, and
+// stops at the first that produces candidates. Everything but the lookup is
+// shared, so a test can watch the real progression.
+func searchLoop(ctx context.Context, q Query, lookup func(context.Context, string, string) ([]ytEntry, error), logf func(string, ...any)) ([]candidate, error) {
 	queries := youtubeQueries(q)
 	if len(queries) == 0 {
 		return nil, ErrNotFound
@@ -47,7 +50,7 @@ func (y ytDlp) searchWith(ctx context.Context, q Query, lookup func(context.Cont
 			return nil, err
 		}
 		started := time.Now()
-		y.log("stage=search-start query=%s language=%s", query.kind, query.language)
+		logf("stage=search-start query=%s language=%s", query.kind, query.language)
 		queryCtx, cancel := context.WithTimeout(ctx, youtubeQueryTimeout)
 		entries, err := lookup(queryCtx, query.keyword, query.language)
 		if err == nil {
@@ -60,8 +63,8 @@ func (y ytDlp) searchWith(ctx context.Context, q Query, lookup func(context.Cont
 		if err != nil {
 			failure = err
 		}
-		found := youtubeCandidates(q, entries, query, y.log)
-		y.log("stage=search-result query=%s raw=%d accepted=%d elapsed_ms=%d error_type=%T", query.kind, len(entries), len(found), time.Since(started).Milliseconds(), err)
+		found := youtubeCandidates(q, entries, query, logf)
+		logf("stage=search-result query=%s raw=%d accepted=%d elapsed_ms=%d error_type=%T", query.kind, len(entries), len(found), time.Since(started).Milliseconds(), err)
 		if len(found) != 0 {
 			return found, nil
 		}
