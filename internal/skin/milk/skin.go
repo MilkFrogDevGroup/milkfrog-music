@@ -55,6 +55,7 @@ func init() {
 		Name:  "奶蛙",
 		Hint:  "暖黄 · 奶油 · 苔绿",
 		Icon:  Mark,
+		Style: style(),
 		Light: light,
 		Dark:  dark,
 	})

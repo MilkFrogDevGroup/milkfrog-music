@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/skin"
 )
 
 const (
@@ -117,7 +118,8 @@ func (a *app) phoneMiniPlayer(c *ui.Context, right, bottom, left float32) {
 			})
 		})
 		iconButton(c.Key("queue"), iconQueue, 22, p.Text.Alpha(.8), "打开播放队列").OnClick(func() { a.miniQueueSheet = true })
-		a.phonePlayButton(c.Key("play"), pl.Playing()).Disabled(tr == nil).OnClick(pl.TogglePlay)
+		play := skin.PlayButton{Box: 48, Icon: 46, Playing: pl.Playing(), Color: a.pal.Text}
+		a.styleOf().PlayButton(a.env(c.Key("play")), play).Disabled(tr == nil).OnClick(pl.TogglePlay)
 	})
 }
 
@@ -223,10 +225,7 @@ func (a *app) phoneDiscovery(c *ui.Context) {
 }
 
 func (a *app) phoneSectionTitle(c *ui.Context, title string) {
-	ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
-		ui.Box(c).Size(21, 14).Radius(7).Shrink(0).Background(a.pal.Accent).Center().Children(func() { a.phoneSectionIcon(c) })
-		ui.Text(c, title).FontSize(19).FontWeight(700)
-	})
+	a.styleOf().Section(a.env(c), skin.Section{Title: title, Size: a.m().section})
 }
 
 func (a *app) phoneShelf(c *ui.Context, title, kicker string, lists []netease.Playlist, columns int, onOpen func()) {

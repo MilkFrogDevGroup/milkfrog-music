@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/player"
+	"milkfrog-music/internal/skin"
 )
 
 // scrubState is a progress bar's own: the value dragged, while it is, and
@@ -333,18 +334,13 @@ func (a *app) transport(c *ui.Context, color, dim, on ui.Color, size float32) {
 		if iconButton(c.Key("prev"), iconPrev, size*0.85, color, "上一首").Clicked() {
 			pl.Prev()
 		}
+		box, icon := size*1.25+16, size*1.25
 		if phone {
-			if a.phonePlayButton(c.Key("play"), pl.Playing()).Clicked() {
-				pl.TogglePlay()
-			}
-		} else if a.milkTheme() {
-			if a.themedPlayButton(c.Key("play"), pl.Playing(), size*1.25+16).Clicked() {
-				pl.TogglePlay()
-			}
-		} else {
-			if playButton(c.Key("play"), pl.Playing(), size*1.25, color).Clicked() {
-				pl.TogglePlay()
-			}
+			box, icon = 48, 46
+		}
+		play := skin.PlayButton{Box: box, Icon: icon, Playing: pl.Playing(), Color: color}
+		if a.styleOf().PlayButton(a.env(c.Key("play")), play).Clicked() {
+			pl.TogglePlay()
 		}
 		if iconButton(c.Key("next"), iconNext, size*0.85, color, "下一首").Clicked() {
 			pl.Next()

@@ -203,7 +203,8 @@ func (a *app) phoneBar(c *ui.Context) {
 			if tr == nil {
 				return
 			}
-			if a.phonePlayButton(c.Key("play"), pl.Playing()).Clicked() {
+			play := skin.PlayButton{Box: 48, Icon: 46, Playing: pl.Playing(), Color: p.Text}
+			if a.styleOf().PlayButton(a.env(c.Key("play")), play).Clicked() {
 				pl.TogglePlay()
 			}
 			if iconButton(c.Key("next"), iconNext, 19, p.Text, "下一首").Clicked() {

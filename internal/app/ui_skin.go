@@ -4,6 +4,8 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/skin"
+	"milkfrog-music/internal/skin/classic"
+	"milkfrog-music/internal/skin/milk"
 )
 
 // skinOf is the skin this platform shows: the desktop and the phone each
@@ -13,6 +15,45 @@ func (a *app) skinOf() skin.Skin {
 		return skin.Lookup(a.settings.MobileTheme)
 	}
 	return skin.Lookup(a.settings.DesktopTheme)
+}
+
+// milkTheme reports the MilkFrog skin, whose own views carry its artwork.
+func (a *app) milkTheme() bool { return a.skinOf().ID == milk.ID }
+
+// env is what a style draws with: this context, the chosen skin's colours,
+// the platform's layout and the few primitives only the app owns.
+func (a *app) env(c *ui.Context) *skin.Env {
+	platform := skin.Desktop
+	if phone {
+		platform = skin.Phone
+	}
+	return &skin.Env{
+		Context:  c,
+		Tokens:   a.tokens(c.Theme()),
+		Platform: platform,
+		Icon:     appIcon,
+		PlayIcon: playPause,
+	}
+}
+
+// styleOf is the chosen skin's drawing over the classic one, which fills
+// the parts the skin leaves alone.
+func (a *app) styleOf() skin.Style {
+	return skin.Merge(classic.Default(), a.skinOf().Style)
+}
+
+// appIcon is the artwork a style names. The skins draw with the app's
+// icons rather than carrying copies.
+func appIcon(i skin.Icon) *ui.SVG {
+	switch i {
+	case skin.IconPlay:
+		return iconPlay
+	case skin.IconPause:
+		return iconPause
+	case skin.IconNote:
+		return iconNote
+	}
+	return nil
 }
 
 // tokens is what the chosen skin looks like in t's appearance.

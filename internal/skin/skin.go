@@ -60,7 +60,10 @@ type Skin struct {
 	// keep, and a skin that paints its own surfaces still get every token.
 	KeepsMaterial bool
 	// Icon is the preview's picture; a nil Icon draws the accent's own mark.
-	Icon  *ui.SVG
+	Icon *ui.SVG
+	// Style is what the skin draws itself. Its nil parts are the classic
+	// style's, so a skin overrides only the controls it changes.
+	Style Style
 	Light Tokens
 	Dark  Tokens
 }

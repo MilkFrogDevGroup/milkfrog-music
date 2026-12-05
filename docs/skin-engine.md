@@ -102,15 +102,21 @@ type Env struct {
 
 **回退**：单 commit，可整体 revert；令牌是纯数据，不涉及交互。
 
-### B 样式集
+### B 样式集 —— 进行中（2026-12-05 落第一批）
 
 **目的**：把「组件长什么样」从调用点挪进 `classic.Style`。
 
-- 抽 `section`（ui_pages.go:51）、`playlistCard`/`coverCard`/`chartCard`（ui_pages.go:174-270）、`heading`（ui_pages.go:29）、`navItem`（ui_main.go:282）、`trackRows` 的行（ui_pages.go:450）、`pillButton`/`iconButton`/`playButton`（ui_kit.go:76-150）、`searchField`（ui_suggest.go:94）。
-- `milk` 只覆盖 4 个：区块标题胶囊、蛙肚播放键（ui_milk.go:96-108）、品牌行（ui_main.go:253-259）、迷你条阴影（ui_milk_phone.go:94-101）。
-- 未覆盖的一律落回 `classic.Style()`。
+**已落地**：区块标题与播放键这两类先搬，因为它们是奶蛙唯一改形状的控件。
 
-**完成定义**：两皮肤视觉不变；行为测试全绿；元素 label 与现状一致（测试按 label 找元素）。
+- `internal/skin/style.go`：`Platform`（Desktop/Phone）、`Icon`（IconPlay/IconPause/IconNote）、`Env`、`Section{Title, Size}`、`PlayButton{Box, Icon, Playing, Color}`、`Style{Section, PlayButton}`、`Merge(base, over)`。`Style` 用函数字段，奶蛙只填这两个，其余由 `Merge` 落回 classic。
+- `Env` 比草案窄，只放现在需要的：`*ui.Context`、`Tokens`、`Platform`、`Icon func(Icon) *ui.SVG`（app 交自己的图标，皮肤不复制美术件）、`PlayIcon func(*ui.Context, ui.Element, bool, float32)`（app 交 `playPause`，动画只有一份）。`Do`/`State`/`Cover` 等到 C 期真正需要时再加。
+- `internal/skin/classic/style.go`：桌面纯文本标题 / 手机 note 胶囊；桌面动画圆钮 / 手机实心 Accent 圆。原 `ui_kit.go` 的 `roundButton`、`playPause` 仍留给别处，classic 通过 `Env.PlayIcon` 复用同一份动画。
+- `internal/skin/milk/style.go`：奶蛙的胶囊（桌面 24×16、手机 21×14，`skin/milk` 自带眼睛 SVG）与蛙肚播放键；`playShell` 与 `belly` 从 `internal/app/ui_milk_art.go` 搬来。该文件已删除，`milkTheme()` 移到 `ui_skin.go`。
+- app 侧：`skin.Skin` 加 `Style Style` 字段；`ui_skin.go` 加 `milkTheme()`、`env(*ui.Context)`、`styleOf()`（`skin.Merge(classic.Default(), skinOf().Style)`）与 `appIcon`。`section`（ui_pages.go）、`phoneSectionTitle`、transport（ui_player.go:336-348 的三分支）、手机迷你条与 `ui_mobile.go` 的播放键全部改走 style；19 个 `section` 调用点没动，外边距留在 `app.section` 里，所以链式 `.Margin` 仍能覆盖。
+
+**没做**（下一批）：`heading`、`playlistCard`/`coverCard`/`chartCard`、`trackRows` 的行、`navItem`、`searchField`、品牌行、迷你条阴影、`pillButton`/`iconButton`。
+
+**完成证据**：`go build ./...`、`go vet ./internal/app ./internal/skin/...`、`gofmt -l internal` 干净；`scripts/with-mygo-fix.sh go test ./internal/skin/... ./internal/app` 全绿（app 115.2s）；主题/手机播放相关测试 `-count=5` 通过。视觉回归用 HEAD 基线对比：12 张桌面帧（两种皮肤 × 明暗 × home/playlist/settings/volume/nowplaying/native）与 24 张手机帧逐像素相同。
 
 **回退**：样式函数是纯渲染，revert 只损失新皮肤能力。
 
@@ -221,7 +227,7 @@ type Env struct {
 ## 进度
 
 - [x] A 令牌化 —— skin 包 + 令牌落地（2026-12-05）
-- [ ] B 样式集
+- [ ] B 样式集 —— Section 与 PlayButton 已迁，Card/Row/Nav/MiniBar 待做（2026-12-05）
 - [ ] C1 home
 - [ ] C2 playlist / album / artist / daily / charts
 - [ ] C3 search / podcasts / mine / user / settings

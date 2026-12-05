@@ -9,6 +9,7 @@ import (
 
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
+	"milkfrog-music/internal/skin"
 )
 
 const pagePad = 40
@@ -50,26 +51,7 @@ func (a *app) heading(c *ui.Context, title, sub string) {
 
 func (a *app) section(c *ui.Context, title string) ui.Element {
 	m := a.m()
-	size, top := m.section, m.sectionTop
-	if phone {
-		row := ui.Row(c).AlignItems(ui.Center).Gap(7).Margin(top, 0, 14, 0)
-		row.Children(func() {
-			ui.Box(c).Size(21, 14).Radius(7).Shrink(0).Background(a.pal.Accent).Center().Children(func() { a.phoneSectionIcon(c) })
-			ui.Text(c, title).FontSize(19).FontWeight(700)
-		})
-		return row
-	}
-	if a.milkTheme() {
-		row := ui.Row(c).AlignItems(ui.Center).Gap(9).Margin(top, 0, 14, 0)
-		row.Children(func() {
-			ui.Box(c).Size(24, 16).Radius(8).Shrink(0).Background(a.pal.Accent).Center().Children(func() {
-				ui.Icon(c, milkEyes).Size(19, 8).TextColor(a.pal.OnAccent)
-			})
-			ui.Text(c, title).FontSize(size).FontWeight(700).LetterSpacing(-0.3)
-		})
-		return row
-	}
-	return ui.Text(c, title).FontSize(size).FontWeight(700).LetterSpacing(-0.3).Margin(top, 0, 14, 0)
+	return a.styleOf().Section(a.env(c), skin.Section{Title: title, Size: m.section}).Margin(m.sectionTop, 0, 14, 0)
 }
 
 // chartCols fits the chart cards across the page; a phone stacks them so
