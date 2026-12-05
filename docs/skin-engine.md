@@ -191,6 +191,14 @@ type Env struct {
 - `artistCard`、`albumCard`、`userRow`、`podcastRow`、`empty` 各自缩成「组数据 + 调样式 + 处理点击」，封面走 `Env.Cover`/`Env.Thumb`，尺寸与取图 px 保持原值。
 - 验收：`TestCatalogFrames` 的 24 张目录帧（五种搜索结果、歌手的三个 tab、专辑、用户、播客、播客列表的明暗）与改造前逐像素一致；桌面 20 张、手机 23 张同样一致；`internal/app` 105.7s、`internal/skin` 2.1s 全绿；契约测试补齐六个件。
 
+**C3 —— 播客列表页已迁（2026-12-05，第二批）**
+
+- `scene.Podcasts{Loading, Error, Retry, Blocks}`；`skin.Pages` 加 `Podcasts`，`MergePages` 同步；`Env` 加 `Foot func(*ui.Context)`，由 app 挂 `pageFoot`（正在加载 / 失败重试，以及滚到底自动翻页），渲染器只在页尾调一次。
+- `classic/podcasts.go`：版心与 `Scroll` 同首页，加载走 `Env.Skeleton`，失败或空场景走 `pageRetry`；三个段（我的订阅、精选播客、热门播客）只画非空的，首段 `Margin(0, 0, 14, 0)`、其余 `SectionTop`，网格 `Columns(150)`、`GapX(20) GapY(28)`，末尾调 `Env.Foot`。
+- `Page` 加 `Compact func(title string) bool`，`classic.pageHeading` 用它决定手机是否折掉页名：与顶栏重复时只留副行，没有副行就整块不画。排行榜与播客页都改用它，顺手修掉 C2 起手机端多显示一遍「排行榜」的回归。
+- app：`podcastsScene()`（加载、错误、重试都带 `PagePodcasts`，三段只收非空），`podcastCards()`（Sub 依次取最新一期 / 推荐语 / 主播，Count 走 `plays`，Open 与 Play 都指向播客页）；`podcastsPage` 只剩三行，加载分支抽成 `podcastsSkeleton`；`do` 的 Retry 按 `Target.Page` 分派（播客 → `loadPodcastTab`，其余仍 `loadHome`），Play 补上 `PagePodcast` → `playPodcast`。
+- 验收：`TestCatalogFrames` 24 张与改造前逐像素一致（首轮漏掉非首段的 `SectionTop`，已修）；桌面 20 张一致；手机 23 张里 charts 与 podcasts 回到旧基线（home、search、daily 的差异来自问候语与日期随时钟变化，np-comments 是评论动画，均与本次无关）；`internal/app` 106.1s、`internal/skin` 0.7s 全绿；契约测试补齐 `Charts`、`Podcasts` 两个页面。
+
 ### D 手机布局入引擎
 
 **目的**：手机 UI 不再留在 app 包；两套皮肤各有自己的手机布局。
@@ -282,7 +290,7 @@ type Env struct {
 - [x] 皮肤契约测试 —— 对比度与 Merge 完整性（2026-12-05，提前于 F 期）
 - [x] C1 home —— 桌面首页（scene.Home + classic/home.go + ui_scene.go）；手机首页留 D，daily 卡与骨架留 C2（2026-12-05）
 - [x] C2 playlist / album / artist / daily / charts —— charts、TrackRow、集合页页头与手机列表标题已迁（2026-12-05）；列表容器与骨架仍留 app
-- [ ] C3 search / podcasts / mine / user / settings —— 分段控件、艺人卡、专辑卡、用户行、播客行、空态已迁（2026-12-05）；页面骨架与其余部件待做
+- [ ] C3 search / podcasts / mine / user / settings —— 分段控件、艺人卡、专辑卡、用户行、播客行、空态与播客列表页已迁（2026-12-05）；搜索页结果区、播客页、我的、用户页、设置页待做
 - [ ] C4 nowplaying / player / queue / lyrics
 - [ ] D 手机布局入引擎（milk/phone 迁入 + 新写 classic/phone）
 - [ ] E 注册表与设置页切换

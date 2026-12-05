@@ -31,7 +31,7 @@ func charts(e *skin.Env, d scene.Charts) ui.Element {
 				p.MarkEnd(e.Context)
 			}
 		}()
-		s.Heading(e, skin.Heading{Title: "排行榜", Sub: "每日更新", Size: p.Heading})
+		pageHeading(e, s, "排行榜", "每日更新")
 		if d.Loading {
 			if e.Skeleton != nil {
 				e.Skeleton(e.Context)

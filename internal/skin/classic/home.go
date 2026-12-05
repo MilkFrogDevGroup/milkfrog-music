@@ -16,7 +16,7 @@ const (
 
 // DefaultPages is the classic composition of the pages.
 func DefaultPages() skin.Pages {
-	return skin.Pages{Home: home, Charts: charts}
+	return skin.Pages{Home: home, Charts: charts, Podcasts: podcasts}
 }
 
 // home greets, leads with the day's songs, then shows the bands of what to
@@ -71,6 +71,20 @@ func home(e *skin.Env, h scene.Home) ui.Element {
 		}
 	})
 	return scroll
+}
+
+// pageHeading draws the name of a page, and the line under it. A phone
+// folds the name away when the bar along its top already says it.
+func pageHeading(e *skin.Env, s skin.Style, title, sub string) {
+	p := e.Page
+	d := skin.Heading{Title: title, Sub: sub, Size: p.Heading}
+	if p.Compact != nil && p.Compact(title) {
+		if sub == "" {
+			return
+		}
+		d.Compact = true
+	}
+	s.Heading(e, d)
 }
 
 // pageRetry is what a page shows instead of its bands when they failed:

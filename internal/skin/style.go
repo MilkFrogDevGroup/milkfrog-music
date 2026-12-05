@@ -60,6 +60,8 @@ type Env struct {
 	// until their own page moves with them.
 	DailyCard func(*ui.Context)
 	Skeleton  func(*ui.Context)
+	// Foot draws the end of a page that loads more as it comes into view.
+	Foot func(*ui.Context)
 }
 
 // Section is a run of a page, named above what it holds.

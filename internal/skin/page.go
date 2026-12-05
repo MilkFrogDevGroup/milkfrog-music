@@ -19,6 +19,9 @@ type Page struct {
 	// Heading, Section and SectionTop are the type of the page's name and
 	// of the names over its bands, and the room over a band's name.
 	Heading, Section, SectionTop float32
+	// Compact reports whether the bar along the window's top already names
+	// a page, so a phone leaves the name out of its heading.
+	Compact func(title string) bool
 	// MarkStart and MarkEnd report where the page's content starts and
 	// ends: once it has moved up it is under the bar at the top.
 	MarkStart, MarkEnd func(*ui.Context)
@@ -27,8 +30,9 @@ type Page struct {
 // Pages is a skin's composition of the pages it draws. A nil page falls
 // back to the classic one, so a skin overrides only the pages it changes.
 type Pages struct {
-	Home   func(*Env, scene.Home) ui.Element
-	Charts func(*Env, scene.Charts) ui.Element
+	Home     func(*Env, scene.Home) ui.Element
+	Charts   func(*Env, scene.Charts) ui.Element
+	Podcasts func(*Env, scene.Podcasts) ui.Element
 }
 
 // MergePages fills the pages over leaves nil from base.
@@ -38,6 +42,9 @@ func MergePages(base, over Pages) Pages {
 	}
 	if over.Charts != nil {
 		base.Charts = over.Charts
+	}
+	if over.Podcasts != nil {
+		base.Podcasts = over.Podcasts
 	}
 	return base
 }

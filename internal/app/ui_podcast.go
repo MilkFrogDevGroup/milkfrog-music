@@ -449,61 +449,19 @@ func (t *podcastTab) unsubscribed(id int64) {
 }
 
 func (a *app) podcastsPage(c *ui.Context) {
-	t := a.podcastTab
-	if !t.hotPage.loaded && !t.loading {
-		a.centered(c, t.err, a.loadPodcastTab)
-		return
-	}
-	top, bottom := a.insets(c)
-	ui.Scroll(c.Key("podcasts")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, a.pad(), bottom+48, a.pad()).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
-		a.startMark(c)
-		defer a.endMark(c)
-		a.heading(c, "播客", "")
-		cols := a.columns(c, 150)
-		if !t.hotPage.loaded {
-			s := a.pageShimmer(c)
-			a.section(c, "精选播客").Margin(0, 0, 14, 0)
-			a.playlistCardsSkeleton(c, s, cols, 150, true)
-			a.section(c, "热门播客")
-			a.playlistCardsSkeleton(c, s, cols*2, 150, true)
-			return
-		}
-		// The first list starts right under the heading.
-		first := true
-		list := func(title string, pods []netease.Podcast) {
-			if len(pods) == 0 {
-				return
-			}
-			if s := a.section(c, title); first {
-				s.Margin(0, 0, 14, 0)
-			}
-			first = false
-			ui.Grid(c.Key(title)).Columns(cols).GapX(20).GapY(28).Children(func() {
-				for i := range pods {
-					a.podcastCard(c.Key(pods[i].ID), &pods[i])
-				}
-			})
-		}
-		list("我的订阅", t.subs)
-		list("精选播客", t.picks)
-		list("热门播客", t.hot)
-		a.pageFoot(c, &t.hotPage, a.loadHotPodcasts)
-	})
+	e := a.pageEnv(c)
+	e.Skeleton = func(c *ui.Context) { a.podcastsSkeleton(c) }
+	e.Foot = func(c *ui.Context) { a.pageFoot(c, &a.podcastTab.hotPage, a.loadHotPodcasts) }
+	a.pages().Podcasts(e, a.podcastsScene())
 }
 
-// podcastCard is a podcast's cover over its name and, for those the
-// listener subscribes to, its newest episode; for the others, why to
-// listen.
-func (a *app) podcastCard(c *ui.Context, pod *netease.Podcast) {
-	sub := pod.LastProgram
-	if sub == "" {
-		sub = pod.RcmdText
-	}
-	if sub == "" {
-		sub = pod.DJ.Nickname
-	}
-	id := pod.ID
-	if a.coverCard(c, pod.Name, pod.PicURL, pod.PlayCount, sub, func() { a.playPodcast(id) }) {
-		a.open(route{page: pagePodcast, id: id})
-	}
+// podcastsSkeleton stands in for the page's bands while they load: its
+// picks, then the most popular.
+func (a *app) podcastsSkeleton(c *ui.Context) {
+	cols := a.columns(c, 150)
+	s := a.pageShimmer(c)
+	a.section(c, "精选播客").Margin(0, 0, 14, 0)
+	a.playlistCardsSkeleton(c, s, cols, 150, true)
+	a.section(c, "热门播客")
+	a.playlistCardsSkeleton(c, s, cols*2, 150, true)
 }

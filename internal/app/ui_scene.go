@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 
@@ -28,6 +29,7 @@ func (a *app) pageEnv(c *ui.Context) *skin.Env {
 		SectionTop: m.sectionTop,
 		MarkStart:  a.startMark,
 		MarkEnd:    a.endMark,
+		Compact:    func(title string) bool { return phone && strings.Trim(title, "“”") == a.pageTitle() },
 	}
 	e.Do = a.do
 	e.DailyCard = func(c *ui.Context) { a.dailyCard(c, c.Now()) }
@@ -159,6 +161,60 @@ func chartCards(charts []netease.Playlist) []scene.Chart {
 	return out
 }
 
+// podcastsScene describes the page of podcasts: the listener's
+// subscriptions, then what NetEase picks and the most popular.
+func (a *app) podcastsScene() scene.Podcasts {
+	t := a.podcastTab
+	d := scene.Podcasts{
+		Loading: !t.hotPage.loaded && t.loading,
+		Error:   t.err,
+		Retry:   scene.Action{Kind: scene.Retry, Target: scene.Target{Page: scene.PagePodcasts}},
+	}
+	if !t.hotPage.loaded {
+		return d
+	}
+	bands := []struct {
+		title string
+		pods  []netease.Podcast
+	}{{"我的订阅", t.subs}, {"精选播客", t.picks}, {"热门播客", t.hot}}
+	for _, b := range bands {
+		if len(b.pods) == 0 {
+			continue
+		}
+		d.Blocks = append(d.Blocks, scene.Block{Title: b.title, Cards: podcastCards(b.pods)})
+	}
+	return d
+}
+
+// podcastCards describes podcasts as the cards that open and play them.
+func podcastCards(pods []netease.Podcast) []scene.Card {
+	cards := make([]scene.Card, len(pods))
+	for i := range pods {
+		pod := &pods[i]
+		sub := pod.LastProgram
+		if sub == "" {
+			sub = pod.RcmdText
+		}
+		if sub == "" {
+			sub = pod.DJ.Nickname
+		}
+		count := ""
+		if pod.PlayCount > 0 {
+			count = plays(pod.PlayCount)
+		}
+		cards[i] = scene.Card{
+			Key:     pod.ID,
+			Title:   pod.Name,
+			Sub:     sub,
+			Picture: scene.Picture{URL: pod.PicURL, PX: 400},
+			Count:   count,
+			Open:    scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PagePodcast, ID: pod.ID}},
+			Play:    scene.Action{Kind: scene.Play, Target: scene.Target{Page: scene.PagePodcast, ID: pod.ID}},
+		}
+	}
+	return cards
+}
+
 // do runs what a scene asks for.
 func (a *app) do(act scene.Action) {
 	if !act.Valid() {
@@ -166,10 +222,18 @@ func (a *app) do(act scene.Action) {
 	}
 	switch act.Kind {
 	case scene.Retry:
-		a.loadHome()
+		switch act.Target.Page {
+		case scene.PagePodcasts:
+			a.loadPodcastTab()
+		default:
+			a.loadHome()
+		}
 	case scene.Play:
-		if act.Target.Page == scene.PagePlaylist {
+		switch act.Target.Page {
+		case scene.PagePlaylist:
 			a.loadPlaylist(act.Target.ID, true)
+		case scene.PagePodcast:
+			a.playPodcast(act.Target.ID)
 		}
 	case scene.Open:
 		page, ok := pageOf(act.Target.Page)

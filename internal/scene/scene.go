@@ -114,3 +114,13 @@ type Charts struct {
 	Official []Chart
 	Rest     []Card
 }
+
+// Podcasts is the page of podcasts: what the listener subscribes to, what
+// NetEase picks, and the most popular, in bands. With no bands it is either
+// loading, when Loading is set, or has nothing to show but a retry.
+type Podcasts struct {
+	Loading bool
+	Error   string
+	Retry   Action
+	Blocks  []Block
+}
