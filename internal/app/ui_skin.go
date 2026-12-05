@@ -33,6 +33,7 @@ func (a *app) env(c *ui.Context) *skin.Env {
 		Platform: platform,
 		Icon:     appIcon,
 		PlayIcon: playPause,
+		Cover:    func(c *ui.Context, cov skin.Cover, radius ...float32) { a.coverFill(c, cov.URL, cov.PX, radius...) },
 	}
 }
 
@@ -52,6 +53,8 @@ func appIcon(i skin.Icon) *ui.SVG {
 		return iconPause
 	case skin.IconNote:
 		return iconNote
+	case skin.IconHeadset:
+		return iconHeadset
 	}
 	return nil
 }

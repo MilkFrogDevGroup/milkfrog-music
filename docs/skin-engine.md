@@ -114,9 +114,16 @@ type Env struct {
 - `internal/skin/milk/style.go`：奶蛙的胶囊（桌面 24×16、手机 21×14，`skin/milk` 自带眼睛 SVG）与蛙肚播放键；`playShell` 与 `belly` 从 `internal/app/ui_milk_art.go` 搬来。该文件已删除，`milkTheme()` 移到 `ui_skin.go`。
 - app 侧：`skin.Skin` 加 `Style Style` 字段；`ui_skin.go` 加 `milkTheme()`、`env(*ui.Context)`、`styleOf()`（`skin.Merge(classic.Default(), skinOf().Style)`）与 `appIcon`。`section`（ui_pages.go）、`phoneSectionTitle`、transport（ui_player.go:336-348 的三分支）、手机迷你条与 `ui_mobile.go` 的播放键全部改走 style；19 个 `section` 调用点没动，外边距留在 `app.section` 里，所以链式 `.Margin` 仍能覆盖。
 
-**没做**（下一批）：`heading`、`playlistCard`/`coverCard`/`chartCard`、`trackRows` 的行、`navItem`、`searchField`、品牌行、迷你条阴影、`pillButton`/`iconButton`。
+**第二批（同日）**：歌单卡与榜单卡也搬了。
 
-**完成证据**：`go build ./...`、`go vet ./internal/app ./internal/skin/...`、`gofmt -l internal` 干净；`scripts/with-mygo-fix.sh go test ./internal/skin/... ./internal/app` 全绿（app 115.2s）；主题/手机播放相关测试 `-count=5` 通过。视觉回归用 HEAD 基线对比：12 张桌面帧（两种皮肤 × 明暗 × home/playlist/settings/volume/nowplaying/native）与 24 张手机帧逐像素相同。
+- `Style` 加 `PlaylistCard func(*Env, Card) ui.Element` 与 `ChartCard func(*Env, Chart) ui.Element`；`Icon` 加 `IconHeadset`，`Env` 加 `Cover func(*ui.Context, Cover, ...float32)`。
+- 数据是值，不是闭包：`Card{Name, Sub, Cover{URL, PX}, PlayCount string, Play func()}`、`Chart{Name, Freq, Cover, Lines []ChartLine}`。播放数由 app 先 `plays()` 格式化，皮肤不碰数字格式；`PlayCount` 空串不画胶囊，`Play` nil 不画播放键。
+- `internal/skin/classic/card.go`：封面卡（hover 上浮 3px 与阴影、播放数胶囊、hover 才现的播放键、手机常显）与榜单卡（84×84 封面、名称+频率、前三行名次）。
+- app 侧：`ui_pages.go` 的 `coverCard`/`chartCard` 只剩组数据与 `.Clicked()`，`coverPlayButton` 删除；`env` 加 `Cover` 包装 `coverFill`，`appIcon` 加 `IconHeadset`。`ui_search.go:245`、`ui_podcast.go:516` 的调用点没动。
+
+**没做**（下一批）：`heading`、`trackRows` 的行、`navItem`、`searchField`、品牌行、迷你条阴影、`pillButton`/`iconButton`。
+
+**完成证据**：`go build ./...`、`go vet ./internal/app ./internal/skin/...`、`gofmt -l internal` 干净；`scripts/with-mygo-fix.sh go test ./internal/skin/... ./internal/app` 全绿（app 115.2s）；主题/手机播放相关测试 `-count=5` 通过。视觉回归用 HEAD 基线对比：12 张桌面帧（两种皮肤 × 明暗 × home/playlist/settings/volume/nowplaying/native）与 24 张手机帧逐像素相同；卡片搬完再渲一遍，两批帧都仍然逐像素相同（app 110.2s）。
 
 **回退**：样式函数是纯渲染，revert 只损失新皮肤能力。
 
@@ -227,7 +234,7 @@ type Env struct {
 ## 进度
 
 - [x] A 令牌化 —— skin 包 + 令牌落地（2026-12-05）
-- [ ] B 样式集 —— Section 与 PlayButton 已迁，Card/Row/Nav/MiniBar 待做（2026-12-05）
+- [ ] B 样式集 —— Section、PlayButton、PlaylistCard、ChartCard 已迁，Row/Nav/Heading/Search/Brand/MiniBar 待做（2026-12-05）
 - [ ] C1 home
 - [ ] C2 playlist / album / artist / daily / charts
 - [ ] C3 search / podcasts / mine / user / settings

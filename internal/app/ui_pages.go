@@ -163,39 +163,12 @@ func (a *app) playlistCard(c *ui.Context, pl *netease.Playlist) {
 // times it was played on it, over its name and a line under that. The
 // button on the cover calls play; it reports whether the rest was clicked.
 func (a *app) coverCard(c *ui.Context, name, cover string, playCount float64, sub string, play func()) bool {
-	p := a.pal
-	// From the top: a grid stretches the cards of a row as tall as the
-	// tallest, whose name or line under it takes two lines.
-	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).Justify(ui.Start).FocusRing(false).Label(name)
-	// Touch and mouse feedback use the current pointer position.
-	hovered := card.Hovered()
-	card.Children(func() {
-		art := ui.Box(c).AspectRatio(1).Radius(10)
-		lift := ui.Pose{}
-		if hovered {
-			lift = ui.Pose{Y: -3}
-			art.Shadow(0, 12, 28, -6, p.CardShade)
-		} else {
-			art.Shadow(0, 2, 8, -2, p.CardShade)
-		}
-		art.AnimatePose(lift, ui.Snappy)
-		art.Children(func() {
-			a.coverFill(c, cover, 400, 10)
-			if playCount > 0 {
-				ui.Row(c).Absolute().Top(8).Right(8).Padding(2, 7).Radius(999).Gap(3).AlignItems(ui.Center).
-					Background(ui.RGBA(0, 0, 0, 0.35)).TextColor(ui.RGB(255, 255, 255)).Children(func() {
-					ui.Icon(c, iconHeadset).Size(10, 10)
-					ui.Text(c, plays(playCount)).FontSize(10.5).FontWeight(600)
-				})
-			}
-			a.coverPlayButton(c, hovered, play)
-		})
-		ui.Text(c, name).FontSize(13).FontWeight(500).MaxLines(2).LineHeight(1.35)
-		if sub != "" {
-			ui.Text(c, sub).FontSize(12).TextColor(p.Muted).SingleLine().Margin(-6, 0, 0, 0)
-		}
-	})
-	return card.Clicked()
+	count := ""
+	if playCount > 0 {
+		count = plays(playCount)
+	}
+	d := skin.Card{Name: name, Sub: sub, Cover: skin.Cover{URL: cover, PX: 400}, PlayCount: count, Play: play}
+	return a.styleOf().PlaylistCard(a.env(c), d).Clicked()
 }
 
 // coverFill fills its parent with a cover, its corners rounded by radius.
@@ -211,59 +184,14 @@ func (a *app) coverFill(c *ui.Context, url string, px int, radius ...float32) {
 	box.Children(func() { artImageCorners(c, bmp, in, radius...) })
 }
 
-// coverPlayButton plays a playlist or a podcast from its card, without
-// opening it.
-func (a *app) coverPlayButton(c *ui.Context, shown bool, play func()) {
-	b := ui.ButtonBase(c.Key("play")).Absolute().Bottom(10).Right(10).Size(38, 38).Radius(999).Center().
-		Background(a.pal.Accent).TextColor(a.pal.OnAccent).Label("播放").FocusRing(false).
-		Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, 0.3))
-	pose := ui.Pose{Fade: 1, Scale: 0.8, Y: 6}
-	// Keep the action visible on phones, with feedback while touching it.
-	hovered := b.Hovered()
-	if shown || phone || hovered {
-		pose = ui.Pose{Scale: 1}
-		if hovered {
-			pose.Scale = 1.08
-		}
-	}
-	b.AnimatePose(pose, ui.Snappy)
-	b.Children(func() { ui.Icon(c, iconPlay).Size(15, 15).Margin(0, 0, 0, 2) })
-	if b.Clicked() {
-		play()
-	}
-}
-
 // chartCard shows a chart with its top three songs beside its cover.
 func (a *app) chartCard(c *ui.Context, pl *netease.Playlist) {
-	p := a.pal
-	card := ui.ButtonBase(c).Gap(14).Padding(12).Radius(14).AlignItems(ui.Center).FocusRing(false).Label(pl.Name)
-	hovered := card.Hovered()
-	bg := p.Hover
-	if hovered {
-		bg = p.Press
+	lines := make([]skin.ChartLine, len(pl.Preview))
+	for i, line := range pl.Preview {
+		lines[i] = skin.ChartLine{First: line.First, Second: line.Second}
 	}
-	card.Background(card.AnimateColor("bg", bg, ui.Animation{Duration: 140 * time.Millisecond}))
-	card.Children(func() {
-		ui.Box(c).Size(84, 84).Radius(9).Shadow(0, 3, 10, -2, p.CardShade).Children(func() {
-			a.coverFill(c, pl.Cover(), 200, 9)
-		})
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(5).Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Baseline).Children(func() {
-				ui.Text(c, pl.Name).FontSize(14).FontWeight(700).SingleLine()
-				ui.Text(c, pl.UpdateFreq).FontSize(11).TextColor(p.Faint).SingleLine()
-			})
-			for i, line := range pl.Preview {
-				ui.Row(c).Gap(7).Children(func() {
-					ui.Textf(c, "%d", i+1).FontSize(12).FontWeight(700).Width(10).FontFeatures("tnum").TextColor(p.Muted)
-					ui.RichText(c,
-						ui.Span{Text: line.First, Weight: 500},
-						ui.Span{Text: "  " + line.Second, Color: p.Muted},
-					).FontSize(12).SingleLine().Shrink(1).MinWidth(0)
-				})
-			}
-		})
-	})
-	if card.Clicked() {
+	d := skin.Chart{Name: pl.Name, Freq: pl.UpdateFreq, Cover: skin.Cover{URL: pl.Cover(), PX: 200}, Lines: lines}
+	if a.styleOf().ChartCard(a.env(c), d).Clicked() {
 		a.open(route{page: pagePlaylist, id: pl.ID})
 	}
 }
