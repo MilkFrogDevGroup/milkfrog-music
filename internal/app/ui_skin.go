@@ -38,6 +38,7 @@ func (a *app) env(c *ui.Context) *skin.Env {
 		Thumb: func(c *ui.Context, cov skin.Cover, size, radius float32) ui.Element {
 			return a.cover(c, cov.URL, cov.PX, size, radius)
 		},
+		Account: a.accountRow,
 	}
 }
 
@@ -73,6 +74,14 @@ func appIcon(i skin.Icon) *ui.SVG {
 		return iconPlus
 	case skin.IconCheck:
 		return iconCheck
+	case skin.IconDaily:
+		return iconDaily
+	case skin.IconRadio:
+		return iconRadio
+	case skin.IconCharts:
+		return iconCharts
+	case skin.IconSettings:
+		return iconSettings
 	}
 	return nil
 }

@@ -140,6 +140,31 @@ func TestPhoneFrames(t *testing.T) {
 	}
 }
 
+// The rows of My Music open what they name: a place on the app, then a
+// playlist of the listener's own.
+func TestPhoneMineNavigation(t *testing.T) {
+	asPhone(t)
+	a := phoneApp()
+	tt := phoneFrame(a)
+	a.open(route{page: pageMine})
+	tt.Frame()
+	if err := tt.Click("每日推荐"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.route.page != pageDaily {
+		t.Fatalf("opened %+v", a.route)
+	}
+	a.open(route{page: pageMine})
+	tt.Frame()
+	if err := tt.Click("通勤路上"); err != nil {
+		t.Fatal(err)
+	}
+	if a.route.page != pagePlaylist || a.route.id != 30 {
+		t.Fatalf("opened %+v", a.route)
+	}
+}
+
 // Both themes return from My Music to Home without leaving a back-loop, and still open the mini player.
 func TestPhoneHomeNavigation(t *testing.T) {
 	asPhone(t)

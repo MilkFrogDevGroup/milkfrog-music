@@ -29,6 +29,10 @@ const (
 	IconMore
 	IconPlus
 	IconCheck
+	IconDaily
+	IconRadio
+	IconCharts
+	IconSettings
 )
 
 // Env is what a style draws with: where it draws, in whose colours, and the
@@ -69,6 +73,9 @@ type Env struct {
 	SkeletonCards func(*ui.Context)
 	// Foot draws the end of a page that loads more as it comes into view.
 	Foot func(*ui.Context)
+	// Account draws who is signed in, under the listener's own page; nil
+	// leaves it out.
+	Account func(*ui.Context)
 }
 
 // Section is a run of a page, named above what it holds.
@@ -279,6 +286,22 @@ type PodcastRow struct {
 	Cover       Cover
 }
 
+// MineRow is a destination on the listener's own page: its glyph, its name,
+// and a line under it.
+type MineRow struct {
+	Label string
+	Sub   string
+	Icon  Icon
+}
+
+// PlaylistRow is a playlist in a list: its cover, its name, and the line
+// under it.
+type PlaylistRow struct {
+	Name  string
+	Sub   string
+	Cover Cover
+}
+
 // Heading is a page's name, with the line above it that says what it holds.
 type Heading struct {
 	Title, Sub string
@@ -310,6 +333,8 @@ type Style struct {
 	PodcastHeader func(*Env, PodcastHeader) ui.Element
 	Program       func(*Env, Program) ui.Element
 	UserHeader    func(*Env, UserHeader) ui.Element
+	MineRow       func(*Env, MineRow) ui.Element
+	PlaylistRow   func(*Env, PlaylistRow) ui.Element
 	Empty         func(*Env, string) ui.Element
 }
 
@@ -371,6 +396,12 @@ func Merge(base, over Style) Style {
 	}
 	if over.UserHeader != nil {
 		base.UserHeader = over.UserHeader
+	}
+	if over.MineRow != nil {
+		base.MineRow = over.MineRow
+	}
+	if over.PlaylistRow != nil {
+		base.PlaylistRow = over.PlaylistRow
 	}
 	if over.Empty != nil {
 		base.Empty = over.Empty

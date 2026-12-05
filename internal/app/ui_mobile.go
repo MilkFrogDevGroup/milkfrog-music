@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui/mobile"
 
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
 )
 
@@ -355,91 +356,70 @@ func (a *app) pageInset() float32 {
 // on a desktop: what plays from the day, the radio and the charts, and the
 // playlists they made and saved.
 func (a *app) minePage(c *ui.Context) {
-	top, bottom := a.insets(c)
-	ui.Scroll(c.Key("mine")).TrackScroll(&a.pageScroll).Grow(1).
-		Padding(top+pageGap, a.pad(), bottom+24, a.pad()).Children(func() {
-		a.startMark(c)
-		defer a.endMark(c)
-		hello := "我的音乐"
-		if a.profile != nil {
-			hello = a.profile.Nickname
-		}
-		a.heading(c, hello, "")
-		entries := []struct {
-			icon  *ui.SVG
-			label string
-			r     route
-		}{
-			{iconDaily, "每日推荐", route{page: pageDaily}},
-			{iconRadio, "私人 FM", route{page: pageFM}},
-			{iconCharts, "排行榜", route{page: pageCharts}},
-			{iconSettings, "设置", route{page: pageSettings}},
-		}
-		for i, e := range entries {
-			if a.mineRow(c.Key(i), e.icon, e.label, "").Clicked() {
-				a.open(e.r)
-			}
-		}
-		if len(a.mine) > 0 {
-			a.section(c, "我的歌单")
-			for i := range a.mine {
-				if a.playlistRow(c.Key(a.mine[i].ID), &a.mine[i]).Clicked() {
-					a.open(route{page: pagePlaylist, id: a.mine[i].ID})
-				}
-			}
-		}
-		if len(a.saved) > 0 {
-			a.section(c, "收藏的歌单")
-			for i := range a.saved {
-				if a.playlistRow(c.Key(a.saved[i].ID), &a.saved[i]).Clicked() {
-					a.open(route{page: pagePlaylist, id: a.saved[i].ID})
-				}
-			}
-		}
-		a.accountRow(c)
-	})
+	e := a.pageEnv(c)
+	a.pages().Mine(e, a.mineScene())
 }
 
-func (a *app) mineRow(c *ui.Context, icon *ui.SVG, label, sub string) ui.Element {
-	p := a.pal
-	b := ui.ButtonBase(c).Height(48).PaddingX(4).Gap(12).Radius(10).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(label)
-	if b.Pressed() {
-		b.Background(p.Hover)
+// mineScene describes the listener's own page: their name, the places they
+// may go, and their playlists.
+func (a *app) mineScene() scene.Mine {
+	d := scene.Mine{Hello: "我的音乐"}
+	if a.profile != nil {
+		d.Hello = a.profile.Nickname
 	}
-	b.Children(func() {
-		ui.Box(c).Size(34, 34).Radius(8).Background(p.Hover).Center().Children(func() {
-			ui.Icon(c, icon).Size(18, 18).TextColor(p.Text)
+	for _, en := range []struct {
+		label string
+		page  scene.Page
+	}{
+		{"每日推荐", scene.PageDaily},
+		{"私人 FM", scene.PageFM},
+		{"排行榜", scene.PageCharts},
+		{"设置", scene.PageSettings},
+	} {
+		d.Entries = append(d.Entries, scene.MineEntry{
+			Label: en.label,
+			Open:  scene.Action{Kind: scene.Open, Target: scene.Target{Page: en.page}},
 		})
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, label).FontSize(14.5).FontWeight(500).SingleLine()
-			if sub != "" {
-				ui.Text(c, sub).FontSize(12).TextColor(p.Muted).SingleLine()
-			}
-		})
-	})
-	return b
+	}
+	d.Created = playlistRows(a.mine)
+	d.Saved = playlistRows(a.saved)
+	return d
 }
 
-// playlistRow is a playlist in a list on a phone: its cover, its name, and
-// how many songs it has.
+// playlistRows describes playlists as the rows that open them, under the
+// name of who made them or how many songs they hold.
+func playlistRows(playlists []netease.Playlist) []scene.PlaylistRow {
+	out := make([]scene.PlaylistRow, len(playlists))
+	for i := range playlists {
+		pl := &playlists[i]
+		sub := pl.Creator.Nickname
+		if sub == "" {
+			sub = count(int(pl.TrackCount)) + "首"
+		}
+		out[i] = scene.PlaylistRow{
+			Key:     pl.ID,
+			Name:    pl.Name,
+			Sub:     sub,
+			Picture: scene.Picture{URL: pl.Cover(), PX: 120},
+			Open:    scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PagePlaylist, ID: pl.ID}},
+		}
+	}
+	return out
+}
+
+// playlistRow is a playlist in a list on a phone, which the sheets the app
+// still draws use: its cover, its name, and a line under it.
 func (a *app) playlistRow(c *ui.Context, pl *netease.Playlist) ui.Element {
-	p := a.pal
-	b := ui.ButtonBase(c).Height(60).PaddingX(4).Gap(12).Radius(10).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(pl.Name)
-	if b.Pressed() {
-		b.Background(p.Hover)
+	sub := pl.Creator.Nickname
+	if sub == "" {
+		sub = count(int(pl.TrackCount)) + "首"
 	}
-	b.Children(func() {
-		a.cover(c, pl.Cover(), 120, 48, 8)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, pl.Name).FontSize(14).FontWeight(500).SingleLine()
-			sub := pl.Creator.Nickname
-			if sub == "" {
-				sub = count(int(pl.TrackCount)) + "首"
-			}
-			ui.Text(c, sub).FontSize(12).TextColor(p.Muted).SingleLine()
-		})
-	})
-	return b
+	d := skin.PlaylistRow{
+		Name:  pl.Name,
+		Sub:   sub,
+		Cover: skin.Cover{URL: pl.Cover(), PX: 120},
+	}
+	return a.styleOf().PlaylistRow(a.env(c), d)
 }
 
 // phoneNowPlaying is Now Playing on a phone: the cover and the lyrics are

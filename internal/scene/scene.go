@@ -256,3 +256,28 @@ type Results struct {
 	Users     []UserRow
 	Podcasts  []PodcastRow
 }
+
+// MineEntry is a destination at the top of the listener's own page.
+type MineEntry struct {
+	Label string
+	Open  Action
+}
+
+// PlaylistRow is a playlist in a list of the listener's own: its cover, its
+// name, and the line under it.
+type PlaylistRow struct {
+	Key     int64
+	Name    string
+	Sub     string
+	Picture Picture
+	Open    Action
+}
+
+// Mine is the listener's own music on a phone: their name, where they may
+// go, and the playlists they made and saved.
+type Mine struct {
+	Hello   string
+	Entries []MineEntry
+	Created []PlaylistRow
+	Saved   []PlaylistRow
+}
