@@ -51,6 +51,8 @@ type Pages struct {
 	// PhoneNowPlaying is the phone's Now Playing: its bar, the cover or
 	// lyrics under it, and the background behind both.
 	PhoneNowPlaying func(*Env, PhoneNow) ui.Element
+	// PhoneCover is the cover page of a phone's Now Playing, under that bar.
+	PhoneCover func(*Env, PhoneCover) ui.Element
 }
 
 // PhoneNow is a phone's Now Playing as a skin lays it out. Background draws
@@ -65,6 +67,37 @@ type PhoneNow struct {
 	// is in front and whether the glow may move.
 	Background func(*ui.Context, bool, bool)
 	Pages      func(*ui.Context)
+}
+
+// PhoneCover is the cover page of a phone's Now Playing. The app owns the
+// artwork and the controls that change its state; the skin lays them out
+// over the song.
+type PhoneCover struct {
+	Title      string
+	Artists    []Link
+	Album      string
+	AlbumLink  Link
+	Position   string
+	Duration   string
+	Playing    bool
+	Moving     bool
+	Artwork    func(*ui.Context, float32, float32) ui.Element
+	Add        func(*ui.Context) ui.Element
+	Menu       func(*ui.Menu)
+	Progress   func(*ui.Context, bool)
+	Mode       func(*ui.Context) ui.Element
+	Icons      PhoneCoverIcons
+	ShowLyrics scene.Action
+	TogglePlay scene.Action
+	Previous   scene.Action
+	Next       scene.Action
+	Queue      scene.Action
+}
+
+// PhoneCoverIcons are the glyphs on the cover page's controls. The app owns
+// the artwork; a skin that does not change them leaves them nil.
+type PhoneCoverIcons struct {
+	Play, Pause, Prev, Next *ui.SVG
 }
 
 // PhonePage is a phone page as a skin lays it out: the frame's words and the
@@ -108,6 +141,9 @@ func MergePages(base, over Pages) Pages {
 	}
 	if over.PhoneNowPlaying != nil {
 		base.PhoneNowPlaying = over.PhoneNowPlaying
+	}
+	if over.PhoneCover != nil {
+		base.PhoneCover = over.PhoneCover
 	}
 	return base
 }

@@ -334,6 +334,13 @@ type Env struct {
 - app：`npSheets` 只把内容包进 `onDarkSheet`（当前皮肤 Dark 令牌 + 深色 `ui.Theme`），因为 sheet 的内容闭包会在页面返回后才建，早先在外层切主题会被恢复掉；评论标题显式取 `a.pal.Text`。队列抽屉的 mini 与 Now Playing 用不同的 key，避免共享同一个 `ui.Local` 状态互相顶掉。
 - 验收：`TestPhoneFrames` 23 张里只有 `phone-np-queue` 与 `phone-np-comments` 变化（原生深色面板由 #141416 提到 #1c1c1f，评论标题由不可读变为可读）；奶蛙队列/评论/歌单抽屉人工看过，面板为 #2b271c、文字为暗色令牌；`TestPhoneQueueFlickAndGrip`、`TestPhonePlaylistStaysOpen`、`TestPhoneNowPlayingSheets` 与 `TestPhone*` `-count=5` 通过。
 
+**D 第五批 —— 手机封面页已迁（2026-12-06）**
+
+- 契约：`skin.Pages.PhoneCover func(*Env, PhoneCover)`。这个页面大量依赖 app 状态（封面缓存、拖动进度、播放模式、歌曲菜单、登录），所以不做纯场景：`PhoneCover` 携带标题、歌手与专辑链接、时间、封面/添加/进度/模式回调与四个控制图标，布局交给皮肤。
+- 布局：`classic/phone_cover.go` 复刻原来的封面尺寸公式、24/18/14 间距、24 号标题、16 号歌手行、92 高控制条与 68 圆播放键；链接走 `trackLink`，播客整行与播客专辑都指向播客页。控件 key 保持 `art`、`add`、`mode`、`prev`、`play`、`next`、`queue`、`progress`，旧测试照旧点得到。
+- app：`ui_phone_player.go` 的 `phoneCoverPage` 只组装 `phoneCoverScene`；`phonePlayerArtwork` 保留封面缓存与占位音符，`phoneCoverLinks` / `phoneCoverAlbumLink` 负责把歌曲、播客与专辑翻成 `skin.Link`；`phoneMode` 改为返回图标元素。
+- 验收：`TestPhoneNowFrames` 四张与 `TestPhonePlayerTransitionFrames` 七张和基线（HEAD 1604e81）逐字节一致；`TestPhoneFrames` 23 张里只有已知的 `phone-np-comments` 骨架动画相位不同；`TestPhoneNowPlaying`、`TestPhonePlayer`、`TestPhonePages` 通过。
+
 ### E 注册表与设置页切换
 
 **目的**：皮肤列表与预览由注册表驱动，设置页不再认识具体皮肤。
@@ -414,6 +421,6 @@ type Env struct {
 - [x] C2 playlist / album / artist / daily / charts —— charts、TrackRow、集合页页头与手机列表标题已迁（2026-12-05）；列表容器与骨架仍留 app
 - [x] C3 search / podcasts / mine / user / settings —— 分段控件、艺人卡、专辑卡、用户行、播客行、空态、播客列表页、播客页、用户页、搜索页结果区与单曲列表、我的页、设置页均已迁（2026-12-05）；列表容器契约落在 `Page.List` + `Env.TrackLike/TrackMenu`
 - [x] C4 nowplaying / player bar / queue / lyrics / stage / wall（2026-12-06）
-- [ ] D 手机布局入引擎（手机外壳已迁：classic/phone + milk/phone；手机首页、Now Playing 与底部 sheet 仍留 app）
+- [ ] D 手机布局入引擎（手机外壳、首页、Now Playing、底部 sheet 与封面页已迁；剩歌词页内部）
 - [ ] E 注册表与设置页切换
 - [ ] F 收尾与防回退

@@ -173,68 +173,99 @@ func (a *app) phoneShowLyrics(on bool) {
 }
 
 func phonePlayerArt(c *ui.Context, art *artwork, size, radius float32) {
+	phonePlayerArtwork(c, art, size, radius)
+}
+
+// phonePlayerArtwork is phonePlayerArt as an element, for a skin that lays
+// the cover page out itself.
+func phonePlayerArtwork(c *ui.Context, art *artwork, size, radius float32) ui.Element {
 	if bmp := bitmap(art); bmp != nil {
-		ui.Image(c, bmp).Size(size, size).Fit(ui.Cover).Radius(radius).Shrink(0)
-	} else {
-		ui.Box(c).Size(size, size).Radius(radius).Shrink(0).Background(white.Alpha(.10)).Center().Children(func() {
-			ui.Icon(c, iconNote).Size(size*.3, size*.3).TextColor(white.Alpha(.45))
-		})
+		return ui.Image(c, bmp).Size(size, size).Fit(ui.Cover).Radius(radius).Shrink(0)
 	}
+	return ui.Box(c).Size(size, size).Radius(radius).Shrink(0).Background(white.Alpha(.10)).Center().Children(func() {
+		ui.Icon(c, iconNote).Size(size*.3, size*.3).TextColor(white.Alpha(.45))
+	})
 }
 
 func (a *app) phoneCoverPage(c *ui.Context, tr *netease.Track, art *artwork, moving bool) {
-	w, h := c.Size()
-	_, right, _, left := c.SafeArea()
-	size := max(1, min(w-40-left-right, h*.43, max(120, h-425), 420))
-	ui.Column(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
-		ui.Box(c).Height(24).Shrink(0)
-		ui.ButtonBase(c.Key("art")).Label("查看歌词").Size(size, size).AlignSelf(ui.Center).Radius(12).Shrink(0).OnClick(func() { a.phoneShowLyrics(true) }).Children(func() {
-			phonePlayerArt(c, art, size, 12)
-		})
-		ui.Box(c).Grow(1).MinHeight(18)
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Shrink(0).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(7).Children(func() {
-				ui.Text(c, tr.Name).FontSize(24).FontWeight(750).LineHeight(1.18).MaxLines(2)
-				a.artistLinks(c, tr, white.Alpha(.67), white, true).FontSize(16).LineHeight(1.35).SingleLine()
-			})
-			phoneNPIcon(c.Key("add"), phoneNPPlus, "添加到歌单", 29, white, func() {
+	e := a.env(c)
+	e.Do = a.do
+	a.pages().PhoneCover(e, a.phoneCoverScene(tr, art, moving))
+}
+
+// phoneCoverScene is the cover page of a phone's Now Playing: what the song
+// is, where it has got to, and the parts of the page only the app can draw.
+func (a *app) phoneCoverScene(tr *netease.Track, art *artwork, moving bool) skin.PhoneCover {
+	pos := a.pl.Position()
+	if a.npScrub.held {
+		pos = secs(a.npScrub.v)
+	}
+	return skin.PhoneCover{
+		Title:     tr.Name,
+		Artists:   phoneCoverLinks(tr),
+		Album:     tr.Album.Name,
+		AlbumLink: phoneCoverAlbumLink(tr),
+		Position:  clock(pos),
+		Duration:  clock(a.pl.Duration()),
+		Playing:   a.pl.Playing(),
+		Moving:    moving,
+		Artwork:   func(c *ui.Context, size, radius float32) ui.Element { return phonePlayerArtwork(c, art, size, radius) },
+		Add: func(c *ui.Context) ui.Element {
+			return phoneNPIcon(c.Key("add"), phoneNPPlus, "添加到歌单", 29, white, func() {
 				if a.profile == nil {
 					a.openLogin()
 					return
 				}
 				a.phoneNow.playlistTrack = *tr
 				a.phoneNow.playlists = true
-			}).ContextMenu(func(m *ui.Menu) {
-				if m.Item("查看评论").Chosen() {
-					a.commentsSheet = true
-				}
-				m.Separator()
-				a.songItems(tr, 0)(m)
 			})
-		})
-		ui.Box(c).Height(14).Shrink(0)
-		ui.Column(c).FillWidth().Shrink(0).Children(func() {
-			a.phoneProgress(c.Key("progress"), moving)
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-				pos := a.pl.Position()
-				if a.npScrub.held {
-					pos = secs(a.npScrub.v)
-				}
-				ui.Text(c, clock(pos)).FontSize(12).TextColor(white.Alpha(.64))
-				ui.Box(c).Grow(1)
-				ui.Text(c, clock(a.pl.Duration())).FontSize(12).TextColor(white.Alpha(.64))
-			})
-		})
-		ui.Row(c).FillWidth().Height(92).Shrink(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-			a.phoneMode(c.Key("mode"))
-			phoneNPIcon(c.Key("prev"), phoneNPPrev, "上一首", 28, white, a.pl.Prev)
-			ui.ButtonBase(c.Key("play")).Label("播放/暂停").Size(68, 68).Shrink(0).Radius(34).Background(white.Alpha(.94)).TextColor(ui.Hex("#34303e")).Center().Children(func() {
-				ui.Icon(c, a.phonePlayIcon()).Size(30, 30)
-			}).OnClick(a.pl.TogglePlay)
-			phoneNPIcon(c.Key("next"), phoneNPNext, "下一首", 28, white, a.pl.Next)
-			phoneNPIcon(c.Key("queue"), iconQueue, "打开播放队列", 23, white.Alpha(.8), func() { a.queueSheet = true })
-		})
-	})
+		},
+		Menu: func(m *ui.Menu) {
+			if m.Item("查看评论").Chosen() {
+				a.commentsSheet = true
+			}
+			m.Separator()
+			a.songItems(tr, 0)(m)
+		},
+		Progress:   func(c *ui.Context, moving bool) { a.phoneProgress(c.Key("progress"), moving) },
+		Mode:       func(c *ui.Context) ui.Element { return a.phoneMode(c.Key("mode")) },
+		Icons:      skin.PhoneCoverIcons{Play: phoneNPPlay, Pause: phoneNPPause, Prev: phoneNPPrev, Next: phoneNPNext},
+		ShowLyrics: scene.Action{Kind: scene.ShowLyrics},
+		TogglePlay: scene.Action{Kind: scene.TogglePlay},
+		Previous:   scene.Action{Kind: scene.Previous},
+		Next:       scene.Action{Kind: scene.Next},
+		Queue:      scene.Action{Kind: scene.OpenQueue},
+	}
+}
+
+// phoneCoverAlbumLink opens the album under the artists, or the podcast when
+// the song is an episode.
+func phoneCoverAlbumLink(tr *netease.Track) skin.Link {
+	link := skin.Link{Name: tr.Album.Name}
+	switch {
+	case tr.PodcastID != 0:
+		link.Page, link.ID = scene.PagePodcast, tr.PodcastID
+	case tr.Album.ID != 0:
+		link.Page, link.ID = scene.PageAlbum, tr.Album.ID
+	}
+	return link
+}
+
+// phoneCoverLinks names the artists under the cover. A podcast's whole row
+// opens the podcast, as its episode's artists do elsewhere.
+func phoneCoverLinks(tr *netease.Track) []skin.Link {
+	links := make([]skin.Link, 0, len(tr.Artists))
+	for _, ar := range tr.Artists {
+		link := skin.Link{Name: ar.Name}
+		switch {
+		case tr.PodcastID != 0:
+			link.Page, link.ID = scene.PagePodcast, tr.PodcastID
+		case ar.ID != 0:
+			link.Page, link.ID = scene.PageArtist, ar.ID
+		}
+		links = append(links, link)
+	}
+	return links
 }
 
 func (a *app) phonePlayIcon() *ui.SVG {
@@ -244,7 +275,7 @@ func (a *app) phonePlayIcon() *ui.SVG {
 	return phoneNPPlay
 }
 
-func (a *app) phoneMode(c *ui.Context) {
+func (a *app) phoneMode(c *ui.Context) ui.Element {
 	pl := a.pl
 	icon, label, tint := iconRepeat, "列表循环", white.Alpha(.8)
 	switch {
@@ -255,7 +286,7 @@ func (a *app) phoneMode(c *ui.Context) {
 	case pl.Repeat() == player.RepeatOff:
 		label, tint = "关闭循环", white.Alpha(.46)
 	}
-	phoneNPIcon(c, icon, "播放模式："+label, 21, tint, func() {
+	return phoneNPIcon(c, icon, "播放模式："+label, 21, tint, func() {
 		switch {
 		case pl.Shuffle():
 			pl.SetMode(false, player.RepeatOne)
