@@ -135,8 +135,25 @@ func (a *app) shortcuts(c *ui.Context) {
 		a.nowPlaying = false
 		a.searchBox.Focus(c)
 	})
+	// The whole screen: ⌘⇧F on every platform, with the key the system
+	// itself uses there: ⌃⌘F on a Mac, F11 elsewhere.
+	c.OnShortcut(ui.Cmd|ui.Shift, ui.KeyF, a.toggleFullscreen)
+	if runtime.GOOS == "darwin" {
+		c.OnShortcut(ui.Cmd|ui.Ctrl, ui.KeyF, a.toggleFullscreen)
+	} else {
+		c.OnShortcut(0, ui.KeyF11, a.toggleFullscreen)
+	}
+	// Escape leaves the screen first, then the view.
+	if a.fullscreen || a.nowPlaying {
+		c.OnShortcut(0, ui.KeyEscape, func() {
+			if a.fullscreen {
+				a.exitFullscreen()
+				return
+			}
+			a.nowPlaying = false
+		})
+	}
 	if a.nowPlaying {
-		c.OnShortcut(0, ui.KeyEscape, func() { a.nowPlaying = false })
 		// ⌘ and a number choose Now Playing's tab of that place.
 		if a.pl.Current() != nil {
 			for i, t := range a.npTabs() {
@@ -406,6 +423,7 @@ func (a *app) pageTop(c *ui.Context) {
 			}
 		})
 	}
+	a.windowControls(c, a.pal.muted)
 }
 
 func (a *app) content(c *ui.Context) {

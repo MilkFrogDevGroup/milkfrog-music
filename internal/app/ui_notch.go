@@ -36,6 +36,7 @@ type notch struct {
 	unwatch    func() // stops them polling, nil while they don't
 	active     bool   // the app is active, when they go unseen over the menu bar
 	polling    bool   // a poll is due
+	aside      bool   // the window plays on the whole screen: it stays away
 
 	lyrics   notchLyrics
 	presence islandPresence
@@ -79,7 +80,10 @@ func newNotch(a *app) *notch {
 	raiseAboveMenuBar(n.win.NativeHandle())
 	n.win.SetIgnoreMouseEvents(true)
 	n.passing = true
-	if a.settings.Notch {
+	// A window state can come back on the whole screen: the island waits,
+	// and never shows over it for the moment it takes to hear about it.
+	n.aside = a.fullscreen || a.win.IsFullScreen()
+	if a.settings.Notch && !n.aside {
 		n.win.ShowInactive()
 		pinToTop(n.win.NativeHandle(), float64(n.winW), float64(n.winH))
 	}
@@ -103,7 +107,7 @@ func newNotch(a *app) *notch {
 // greeting. Otherwise it lets them be: each, anywhere on the screen, would
 // wake the app for nothing.
 func (n *notch) watch() {
-	on := (n.a.settings.Notch || n.hello) && !n.pausedLyrics()
+	on := (n.a.settings.Notch || n.hello) && !n.pausedLyrics() && !n.aside
 	switch {
 	case on && n.unwatch == nil:
 		n.unwatch, n.watched = watchPointer(n.poll)
@@ -144,6 +148,13 @@ func (n *notch) setEnabled(on bool) {
 	if n.win == nil {
 		return // as in tests
 	}
+	if n.aside {
+		// The screen plays: it waits for the window to come back.
+		n.win.Hide()
+		n.watch()
+		n.win.Invalidate()
+		return
+	}
 	if on == n.win.IsVisible() {
 		n.win.Invalidate()
 		n.watch()
@@ -161,12 +172,39 @@ func (n *notch) setEnabled(on bool) {
 	n.watch()
 }
 
+// setAside puts the island away while the main window takes the whole
+// screen: the screen is the player there, its own lyrics among them, and
+// the island comes back, as the setting has it, when the window does.
+func (n *notch) setAside(on bool) {
+	if n.win == nil {
+		return // as in tests
+	}
+	n.aside = on
+	if on {
+		n.open, n.hello = false, false
+		n.passing = true
+		n.win.SetIgnoreMouseEvents(true)
+		n.win.Hide()
+		n.watch()
+		return
+	}
+	if n.a.settings.Notch {
+		// Placed first, then shown: it comes back where the housing is,
+		// rather than where a display it was on put it.
+		pinToTop(n.win.NativeHandle(), float64(n.winW), float64(n.winH))
+		n.win.ShowInactive()
+	}
+	n.watch()
+	n.win.Invalidate()
+	n.poll()
+}
+
 // greet shows the notch once, as the first song plays, to a listener who
 // never turned it on: it grows out of the housing, or the top of a screen
 // without one, with the song and a way to keep it, and goes back in.
 func (n *notch) greet() {
 	s := &n.a.settings
-	if runtime.GOOS != "darwin" || s.Notch || s.NotchGreeted {
+	if runtime.GOOS != "darwin" || s.Notch || s.NotchGreeted || n.aside {
 		return
 	}
 	s.NotchGreeted = true

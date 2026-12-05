@@ -211,19 +211,36 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *netease.Track, art *artwork, acc
 		a.wallState.track = 0
 	}
 	{
-		// The top strip drags the window; the chevron closes the view,
-		// showing only while the pointer is in the window, as the pane tabs do.
+		// The top strip drags the window. Its buttons sit at the right, one
+		// row of the same size and the same gaps: the chevron that closes the
+		// view, which shows while the pointer is in the window, as the pane
+		// tabs do, and always on the whole screen, the whole screen, and the
+		// window's own buttons, where the window has the app's. The whole
+		// screen has no window to move, so they go then.
 		ui.Row(c).Height(topBar(c)).Justify(ui.Center).AlignItems(ui.Center).DragWindow().Children(func() {
-			reveal(ui.Box(c.Key("close-reveal")), pointerIn).Children(func() {
-				if iconButton(c.Key("close"), iconDown, 22, white.Alpha(0.7), "关闭").Clicked() {
-					a.nowPlaying = false
+			ui.Row(c).Absolute().Right(20).Top(0).Height(topBar(c)).AlignItems(ui.Center).Gap(2).Children(func() {
+				reveal(ui.Box(c.Key("close-reveal")), pointerIn || a.fullscreen).Children(func() {
+					if iconButtonIn(c, iconDown, 19, 32, white.Alpha(0.7), "关闭正在播放").Clicked() {
+						a.nowPlaying = false
+						a.exitFullscreen()
+					}
+				})
+				screen, screenLabel := iconExpand, "全屏播放"
+				if a.fullscreen {
+					screen, screenLabel = iconCollapse, "退出全屏"
+				}
+				if iconButtonIn(c, screen, 17, 32, white.Alpha(0.7), screenLabel).Clicked() && tr != nil {
+					a.toggleFullscreen()
+				}
+				if a.drawsWindowControls() && !a.fullscreen {
+					a.windowControlButtons(c, white.Alpha(0.7))
 				}
 			})
 		})
 		if a.npPane == paneStage {
 			// The stage takes the whole view: the lyrics are the show, the
 			// controls a slim bar at the foot.
-			reveal(npTabsRow(c, w), pointerIn).Children(func() {
+			reveal(npTabsRow(c, w), pointerIn || a.fullscreen).Children(func() {
 				a.paneTabs(c)
 				a.stageStyleButton(c)
 			})
@@ -246,7 +263,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *netease.Track, art *artwork, acc
 		// the controls.
 		side = max(coverSize, 280)
 		padX := npSideX(w)
-		reveal(npTabsRow(c, w), pointerIn).Children(func() { a.paneTabs(c) })
+		reveal(npTabsRow(c, w), pointerIn || a.fullscreen).Children(func() { a.paneTabs(c) })
 		ui.Row(c).Grow(1).Padding(0, padX, 44, padX).Gap(72).AlignItems(ui.Stretch).Children(func() {
 			var coverTop float32
 			ui.Column(c).Width(side).Justify(ui.Center).Gap(0).Children(func() {

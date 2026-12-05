@@ -115,20 +115,27 @@ type app struct {
 	searched    route                 // the search last shown, which the sidebar goes back to
 	suggestions suggestState          // what the search field's query may be after
 
-	nowPlaying  bool
-	npOpen      bool      // Now Playing as it last showed: open or not
-	npChangedAt time.Time // when it last opened or closed
-	npPane      int       // paneLyrics, paneQueue, paneStage, paneComments, paneProgram or paneCaptions
-	npPaneTop   float32   // how far the cover beside the pane starts below its top
-	lyricScroll ui.ScrollState
-	lyricGlide  lyricGlide
-	lyricAt     int
-	lyricTrack  int64
-	queueEdit   queueEditState
-	queueList   ui.ListState
-	queueAt     int // the row of the queue pane last scrolled to, -1 while it is hidden
-	comments    commentState
-	tabCount    rollState // the count on the comments' tab, as it rolls
+	nowPlaying bool
+	// fullscreen is immersive playback: the window fills the screen and Now
+	// Playing keeps the pane it was on. Not read from win.IsFullScreen(),
+	// which answers only after the system's own animation.
+	fullscreen bool
+	// pendingFullScreen is a screen the window state remembered, waiting for
+	// the session to bring back what played on it: that lands after the state.
+	pendingFullScreen bool
+	npOpen            bool      // Now Playing as it last showed: open or not
+	npChangedAt       time.Time // when it last opened or closed
+	npPane            int       // paneLyrics, paneQueue, paneStage, paneComments, paneProgram or paneCaptions
+	npPaneTop         float32   // how far the cover beside the pane starts below its top
+	lyricScroll       ui.ScrollState
+	lyricGlide        lyricGlide
+	lyricAt           int
+	lyricTrack        int64
+	queueEdit         queueEditState
+	queueList         ui.ListState
+	queueAt           int // the row of the queue pane last scrolled to, -1 while it is hidden
+	comments          commentState
+	tabCount          rollState // the count on the comments' tab, as it rolls
 
 	fmMode        int    // the FM mode chosen, in fmModes
 	radioStarting string // the radio asked for its first songs, or ""
@@ -299,6 +306,10 @@ func Run() error {
 			MinHeight:     580,
 			StateKey:      "main",
 			TitleBarStyle: mygo.TitleBarHidden,
+			// The window's buttons at the corner are the app's off macOS,
+			// drawn with the rest of the page: MyGo's would sit over it,
+			// half a page away from the colors it paints.
+			HideWindowButtons: runtime.GOOS != "darwin",
 			// As tall as the edge over a page (Linux, Windows).
 			TitleBarHeight: buttonsHeight,
 			// Inset from the corner, within the sidebar, as macOS 26's
@@ -328,6 +339,41 @@ func Run() error {
 		a.win.OnHide(a.syncDock)
 		// Shown or switched to the morning after, it shows the new day's.
 		a.win.OnFocus(a.freshenHome)
+		// The window's buttons are the app's off macOS: they follow it as it
+		// is maximized or snapped, which the pointer never tells them of.
+		a.win.OnMaximize(a.redraw)
+		a.win.OnUnmaximize(a.redraw)
+		a.win.OnRestore(a.redraw)
+		// The screen plays, whoever asked for it, the green button and the
+		// system's key included, and Now Playing keeps its pane there.
+		a.win.OnEnterFullScreen(func() {
+			a.fullscreen, a.pendingFullScreen = true, false
+			if a.pl != nil && a.pl.Current() != nil {
+				a.nowPlaying = true
+			}
+			// The screen is the player: the island steps aside, and comes
+			// back with the window.
+			if a.notch != nil {
+				a.notch.setAside(true)
+			}
+			a.redraw()
+		})
+		a.win.OnLeaveFullScreen(func() {
+			// Whoever asked, the screen is gone: it waits for no song now.
+			a.pendingFullScreen = false
+			if a.fullscreen {
+				a.fullscreen = false
+				a.redraw()
+			}
+			if a.notch != nil {
+				a.notch.setAside(false)
+			}
+		})
+		// The window state remembers full screen: it comes back playing the
+		// whole screen, as it was left.
+		if a.win.IsFullScreen() {
+			a.restoredFullScreen()
+		}
 		if !phone {
 			a.applyTray()
 		}
