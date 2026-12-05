@@ -3,7 +3,11 @@
 // fetches, plays or navigates.
 package skin
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+
+	"milkfrog-music/internal/scene"
+)
 
 // Platform is the layout a style draws for.
 type Platform int
@@ -30,12 +34,23 @@ type Env struct {
 	*ui.Context
 	Tokens   Tokens
 	Platform Platform
+	// Style is the skin's drawing of the view's parts, merged over the
+	// classic one.
+	Style Style
+	// Page is the frame the page is drawn in.
+	Page Page
 	// Icon returns the app's artwork for a glyph.
 	Icon func(Icon) *ui.SVG
 	// PlayIcon draws the turn from play to pause inside b, sized to size.
 	PlayIcon func(c *ui.Context, b ui.Element, playing bool, size float32)
 	// Cover fills its parent with cov's artwork, its corners rounded.
 	Cover func(c *ui.Context, cov Cover, radius ...float32)
+	// Do runs what the scene asks for.
+	Do func(scene.Action)
+	// DailyCard and Skeleton draw the parts of a page the app still owns,
+	// until their own page moves with them.
+	DailyCard func(*ui.Context)
+	Skeleton  func(*ui.Context)
 }
 
 // Section is a run of a page, named above what it holds.

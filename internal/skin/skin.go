@@ -64,6 +64,9 @@ type Skin struct {
 	// Style is what the skin draws itself. Its nil parts are the classic
 	// style's, so a skin overrides only the controls it changes.
 	Style Style
+	// Pages is how the skin composes whole pages. Its nil pages are the
+	// classic ones.
+	Pages Pages
 	Light Tokens
 	Dark  Tokens
 }

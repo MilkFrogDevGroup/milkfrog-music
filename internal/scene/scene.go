@@ -1,0 +1,106 @@
+// Package scene describes what a page shows: its words, its pictures, and
+// what pressing its parts does. A scene holds no views, no state and no
+// network; a skin draws it.
+package scene
+
+// Page names a page an action can open.
+type Page string
+
+const (
+	PageHome     Page = "home"
+	PageDaily    Page = "daily"
+	PageCharts   Page = "charts"
+	PagePlaylist Page = "playlist"
+	PageSearch   Page = "search"
+	PageFM       Page = "fm"
+	PageArtist   Page = "artist"
+	PageAlbum    Page = "album"
+	PageUser     Page = "user"
+	PagePodcast  Page = "podcast"
+	PagePodcasts Page = "podcasts"
+	PageMine     Page = "mine"
+	PageSettings Page = "settings"
+)
+
+// Target is the page an action opens, and what that page shows.
+type Target struct {
+	Page  Page
+	ID    int64
+	Query string
+}
+
+// Kind is what an action asks for.
+type Kind uint8
+
+const (
+	// Open goes to Target's page.
+	Open Kind = iota
+	// Play starts Target's playlist.
+	Play
+	// Retry loads again what a page failed to.
+	Retry
+)
+
+// Action is something the reader does to the scene.
+type Action struct {
+	Kind   Kind
+	Target Target
+}
+
+// Valid reports whether a is set: the zero Action asks for nothing.
+func (a Action) Valid() bool { return a.Target.Page != "" || a.Kind == Retry }
+
+// Picture is artwork, with the width the app should fetch it at.
+type Picture struct {
+	URL string
+	PX  int
+}
+
+// Card is a playlist or a podcast: its cover, its name, a line under it,
+// and how often it was played.
+type Card struct {
+	Key     int64
+	Title   string
+	Sub     string
+	Picture Picture
+	Count   string // how often it was played, empty when unknown
+	Open    Action // pressing the card
+	Play    Action // the play button on its cover
+}
+
+// Line is a song of a chart's preview: where it sits, and what it is.
+type Line struct {
+	First, Second string
+}
+
+// Chart is a chart's card: a cover beside its top songs.
+type Chart struct {
+	Key     int64
+	Title   string
+	Sub     string
+	Picture Picture
+	Lines   []Line
+	Open    Action
+}
+
+// Block is one band of a page: a name, then cards or charts.
+type Block struct {
+	Title  string
+	Cards  []Card
+	Charts []Chart
+}
+
+// Home is the page that greets, then shows what to play. With no blocks it
+// is either loading, when Loading is set, or has nothing to show but a
+// retry.
+type Home struct {
+	Hello string
+	Date  string
+	// Loading stands a skeleton in for the blocks that are still coming.
+	Loading bool
+	Error   string
+	Retry   Action
+	// Daily is the day's songs leading the page.
+	Daily  bool
+	Blocks []Block
+}

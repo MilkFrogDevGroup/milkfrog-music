@@ -1,0 +1,46 @@
+package skin
+
+import (
+	"github.com/egoist/mygo/ui"
+
+	"milkfrog-music/internal/scene"
+)
+
+// Page is the frame a page is drawn in: the room the window's chrome takes
+// above and below it, the room along its sides, and the marks that report
+// where its content starts and ends as it scrolls.
+type Page struct {
+	Scroll *ui.ScrollState
+	// Top and Bottom are the room under the bars at the window's edges.
+	Top, Bottom float32
+	// Pad is the room along the page's sides, and Side the room the
+	// sidebar takes beside it.
+	Pad, Side float32
+	// Heading, Section and SectionTop are the type of the page's name and
+	// of the names over its bands, and the room over a band's name.
+	Heading, Section, SectionTop float32
+	// MarkStart and MarkEnd report where the page's content starts and
+	// ends: once it has moved up it is under the bar at the top.
+	MarkStart, MarkEnd func(*ui.Context)
+}
+
+// Pages is a skin's composition of the pages it draws. A nil page falls
+// back to the classic one, so a skin overrides only the pages it changes.
+type Pages struct {
+	Home func(*Env, scene.Home) ui.Element
+}
+
+// MergePages fills the pages over leaves nil from base.
+func MergePages(base, over Pages) Pages {
+	if over.Home != nil {
+		base.Home = over.Home
+	}
+	return base
+}
+
+// Columns returns how many cards of at least min DIPs fit across the page.
+func (e *Env) Columns(min float32) int {
+	w, _ := e.Context.Size()
+	inner := w - e.Page.Side - 2*e.Page.Pad
+	return max(2, int((inner+20)/(min+20)))
+}

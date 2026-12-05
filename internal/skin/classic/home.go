@@ -1,0 +1,133 @@
+package classic
+
+import (
+	"github.com/egoist/mygo/ui"
+
+	"milkfrog-music/internal/scene"
+	"milkfrog-music/internal/skin"
+)
+
+// The home page's own room: over its first band, and under its last, which
+// the player's bar sits over.
+const (
+	homeGap    = 12
+	homeBottom = 48
+)
+
+// DefaultPages is the classic composition of the pages.
+func DefaultPages() skin.Pages {
+	return skin.Pages{Home: home}
+}
+
+// home greets, leads with the day's songs, then shows the bands of what to
+// play: a skeleton while they load, a retry when they failed.
+func home(e *skin.Env, h scene.Home) ui.Element {
+	s := e.Style
+	if s.Section == nil {
+		s = Default()
+	}
+	p := e.Page
+	if !h.Loading && len(h.Blocks) == 0 {
+		return homeRetry(e, h)
+	}
+	scroll := ui.Scroll(e.Key("home")).TrackScroll(p.Scroll).Grow(1).
+		Padding(p.Top+homeGap, p.Pad, p.Bottom+homeBottom, p.Pad).
+		ScrollbarInsets(p.Top, 0, p.Bottom, 0)
+	scroll.Children(func() {
+		if p.MarkStart != nil {
+			p.MarkStart(e.Context)
+		}
+		defer func() {
+			if p.MarkEnd != nil {
+				p.MarkEnd(e.Context)
+			}
+		}()
+		s.Heading(e, skin.Heading{Title: h.Hello, Sub: h.Date, Size: p.Heading})
+		if h.Loading {
+			if e.Skeleton != nil {
+				e.Skeleton(e.Context)
+			}
+			return
+		}
+		if h.Daily && e.DailyCard != nil {
+			e.DailyCard(e.Context)
+		}
+		for _, b := range h.Blocks {
+			s.Section(e, skin.Section{Title: b.Title, Size: p.Section}).Margin(p.SectionTop, 0, 14, 0)
+			if len(b.Charts) > 0 {
+				ui.Grid(e.Context).Columns(min(4, max(2, e.Columns(260)))).Gap(20).Children(func() {
+					for _, d := range b.Charts {
+						homeChart(e, s, d)
+					}
+				})
+				continue
+			}
+			cols := e.Columns(168)
+			ui.Grid(e.Context).Columns(cols).GapX(20).GapY(28).Children(func() {
+				for _, d := range b.Cards {
+					homeCard(e, s, d)
+				}
+			})
+		}
+	})
+	return scroll
+}
+
+// homeRetry is what the page shows instead of its bands when they failed:
+// what went wrong, and the button that loads them again.
+func homeRetry(e *skin.Env, h scene.Home) ui.Element {
+	p := e.Page
+	col := ui.Column(e.Context).Grow(1).Padding(p.Top, 0, p.Bottom, 0).Center().Gap(12)
+	col.Children(func() {
+		ui.Text(e.Context, h.Error).TextColor(e.Tokens.Muted).FontSize(13)
+		if h.Retry.Valid() && ui.Button(e.Context, "重试").Clicked() {
+			do(e, h.Retry)
+		}
+	})
+	return col
+}
+
+// homeCard is one of the page's playlists, its play button and its click
+// run as the scene asks.
+func homeCard(e *skin.Env, s skin.Style, d scene.Card) {
+	e.Key(d.Key)
+	var play func()
+	if d.Play.Valid() {
+		play = func() { do(e, d.Play) }
+	}
+	card := skin.Card{
+		Name:      d.Title,
+		Sub:       d.Sub,
+		Cover:     skin.Cover{URL: d.Picture.URL, PX: d.Picture.PX},
+		PlayCount: d.Count,
+		Play:      play,
+	}
+	if s.PlaylistCard(e, card).Clicked() && d.Open.Valid() {
+		do(e, d.Open)
+	}
+}
+
+// homeChart is one of the page's charts.
+func homeChart(e *skin.Env, s skin.Style, d scene.Chart) {
+	e.Key(d.Key)
+	lines := make([]skin.ChartLine, len(d.Lines))
+	for i, line := range d.Lines {
+		lines[i] = skin.ChartLine{First: line.First, Second: line.Second}
+	}
+	card := skin.Chart{
+		Name:  d.Title,
+		Freq:  d.Sub,
+		Cover: skin.Cover{URL: d.Picture.URL, PX: d.Picture.PX},
+		Lines: lines,
+	}
+	if s.ChartCard(e, card).Clicked() && d.Open.Valid() {
+		do(e, d.Open)
+	}
+}
+
+// do runs what a scene asks for; a nil Do draws without acting.
+func do(e *skin.Env, a scene.Action) {
+	if e.Do != nil {
+		e.Do(a)
+	}
+}

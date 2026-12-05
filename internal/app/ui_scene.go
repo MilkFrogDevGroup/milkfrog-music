@@ -1,0 +1,165 @@
+package app
+
+import (
+	"fmt"
+
+	"github.com/egoist/mygo/ui"
+
+	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/scene"
+	"milkfrog-music/internal/skin"
+)
+
+// pageEnv is what a page renderer draws with: the usual environment, the
+// frame of the page, and the parts of it the app still draws itself.
+func (a *app) pageEnv(c *ui.Context) *skin.Env {
+	e := a.env(c)
+	top, bottom := a.insets(c)
+	m := a.m()
+	e.Style = a.styleOf()
+	e.Page = skin.Page{
+		Scroll:     &a.pageScroll,
+		Top:        top,
+		Bottom:     bottom,
+		Pad:        a.pad(),
+		Side:       a.sideWidth(),
+		Heading:    m.heading,
+		Section:    m.section,
+		SectionTop: m.sectionTop,
+		MarkStart:  a.startMark,
+		MarkEnd:    a.endMark,
+	}
+	e.Do = a.do
+	e.DailyCard = func(c *ui.Context) { a.dailyCard(c, c.Now()) }
+	e.Skeleton = func(c *ui.Context) { a.homeSkeleton(c, a.pageShimmer(c)) }
+	return e
+}
+
+// homeScene describes the home page, which a skin draws. A phone has its
+// own layout, which reads this the same way once it moves into the skin.
+func (a *app) homeScene(c *ui.Context) scene.Home {
+	empty := len(a.featured) == 0 && len(a.charts) == 0
+	now := c.Now()
+	h := scene.Home{
+		Hello:   greeting(now),
+		Date:    fmt.Sprintf("%d月%d日 %s", now.Month(), now.Day(), weekday(now)),
+		Loading: empty && a.homeLoading,
+		Error:   a.homeErr,
+		Retry:   scene.Action{Kind: scene.Retry},
+	}
+	if a.profile != nil {
+		h.Hello += "，" + a.profile.Nickname
+	}
+	if empty {
+		return h
+	}
+	h.Daily = len(a.daily) > 0
+	if len(a.recPlaylists) > 0 {
+		// The greeting's band shows two rows of its pick, no more.
+		picks := a.recPlaylists
+		picks = picks[:min(len(picks), a.columns(c, 168)*2)]
+		h.Blocks = append(h.Blocks, scene.Block{Title: "今日为你推荐", Cards: playlistCards(picks)})
+	}
+	official := a.charts[:min(4, len(a.charts))]
+	h.Blocks = append(h.Blocks, scene.Block{Title: "官方榜单", Charts: chartCards(official)})
+	h.Blocks = append(h.Blocks, scene.Block{Title: "推荐歌单", Cards: playlistCards(a.featured)})
+	return h
+}
+
+// playlistCards describes playlists as the cards that open and play them.
+func playlistCards(playlists []netease.Playlist) []scene.Card {
+	cards := make([]scene.Card, len(playlists))
+	for i := range playlists {
+		pl := &playlists[i]
+		count := ""
+		if pl.PlayCount > 0 {
+			count = plays(pl.PlayCount)
+		}
+		cards[i] = scene.Card{
+			Key:     pl.ID,
+			Title:   pl.Name,
+			Sub:     pl.UpdateFreq,
+			Picture: scene.Picture{URL: pl.Cover(), PX: 400},
+			Count:   count,
+			Open:    scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PagePlaylist, ID: pl.ID}},
+			Play:    scene.Action{Kind: scene.Play, Target: scene.Target{Page: scene.PagePlaylist, ID: pl.ID}},
+		}
+	}
+	return cards
+}
+
+// chartCards describes charts as the cards that open them.
+func chartCards(charts []netease.Playlist) []scene.Chart {
+	out := make([]scene.Chart, len(charts))
+	for i := range charts {
+		pl := &charts[i]
+		lines := make([]scene.Line, len(pl.Preview))
+		for j, line := range pl.Preview {
+			lines[j] = scene.Line{First: line.First, Second: line.Second}
+		}
+		out[i] = scene.Chart{
+			Key:     pl.ID,
+			Title:   pl.Name,
+			Sub:     pl.UpdateFreq,
+			Picture: scene.Picture{URL: pl.Cover(), PX: 200},
+			Lines:   lines,
+			Open:    scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PagePlaylist, ID: pl.ID}},
+		}
+	}
+	return out
+}
+
+// do runs what a scene asks for.
+func (a *app) do(act scene.Action) {
+	if !act.Valid() {
+		return
+	}
+	switch act.Kind {
+	case scene.Retry:
+		a.loadHome()
+	case scene.Play:
+		if act.Target.Page == scene.PagePlaylist {
+			a.loadPlaylist(act.Target.ID, true)
+		}
+	case scene.Open:
+		page, ok := pageOf(act.Target.Page)
+		if !ok {
+			return
+		}
+		a.open(route{page: page, id: act.Target.ID, query: act.Target.Query})
+	}
+}
+
+// pageOf names the route a scene's page means. The phone's radio has no
+// scene name: nothing in a scene opens it.
+func pageOf(p scene.Page) (pageKind, bool) {
+	switch p {
+	case scene.PageHome:
+		return pageHome, true
+	case scene.PageDaily:
+		return pageDaily, true
+	case scene.PageCharts:
+		return pageCharts, true
+	case scene.PagePlaylist:
+		return pagePlaylist, true
+	case scene.PageSearch:
+		return pageSearch, true
+	case scene.PageFM:
+		return pageFM, true
+	case scene.PageArtist:
+		return pageArtist, true
+	case scene.PageAlbum:
+		return pageAlbum, true
+	case scene.PageUser:
+		return pageUser, true
+	case scene.PagePodcast:
+		return pagePodcast, true
+	case scene.PagePodcasts:
+		return pagePodcasts, true
+	case scene.PageMine:
+		return pageMine, true
+	case scene.PageSettings:
+		return pageSettings, true
+	}
+	return 0, false
+}

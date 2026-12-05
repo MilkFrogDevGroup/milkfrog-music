@@ -151,6 +151,16 @@ type Env struct {
 - 滚动与列表状态从 `a.pageScroll`/`a.trackList` 挪进引擎的 keyed store，key 沿用 `a.route`，切皮肤不丢位置。
 - 行为通过 `scene.Action`：Open、Play、Seek、Like、Menu、Back、Forward、Shuffle、Volume。
 
+**C1 —— 桌面首页已完成（2026-12-05）**
+
+- 新包 `internal/scene` 只放数据，不 import app，也不 import skin：`Page`（`PageHome`…`PageSettings`，前缀是因为 `Home` 本身是场景类型）、`Target{Page, ID, Query}`、`Action{Kind, Target}`（`Open` 去某页、`Play` 播某歌单、`Retry` 重载失败内容）与 `Valid()`、`Picture{URL, PX}`、`Card`、`Chart`、`Line`、`Block`、`Home{Hello, Date, Loading, Error, Retry, Daily, Blocks}`。
+- `internal/skin/page.go`：`Page{Scroll, Top, Bottom, Pad, Side, Heading, Section, SectionTop, MarkStart, MarkEnd}` 是首页要的版心与滚动状态；`Pages{Home func(*Env, scene.Home) ui.Element}` 与 `MergePages`；`(*Env).Columns(min)` 按窗口宽减侧栏与内边距算列数，皮肤不自己量窗口。
+- `Env` 加五项：`Style`（已 Merge 的样式集，渲染器不必再查注册表）、`Page`、`Do func(scene.Action)`、`DailyCard`、`Skeleton`。后两项是过渡缝：每日推荐卡与骨架同时被 daily 页用，等 C2 随 daily 页一起搬，现在由 app 挂在 Env 上。
+- `internal/skin/classic/home.go`：`home` 是原 `homePage` 的直译——`Scroll` 带 `TrackScroll(a.pageScroll)`、顶底间距 `Page.Top+12` / `Page.Bottom+48`、页头 `Heading`、加载时 `Skeleton`、失败时 `homeRetry`（居中的说明 + 重试键），其余按 Block 画 `Section` + `Grid`；榜单列数 `min(4, max(2, Columns(260)))`，歌单 `Columns(168)`、`GapX(20) GapY(28)`。
+- **渲染器不做截断**：`今日为你推荐` 的条数在 scene 构造时按 `a.columns*2` 截好，渲染器只画收到的数据。这样截断与列数同源，皮肤换列宽不会和 app 的截断打架。
+- app 侧新文件 `internal/app/ui_scene.go`：`pageEnv`（把 style/page/do/hooks 装进 Env）、`homeScene`（问候 + 日期 + 三个区块 + 空/加载/错误）、`playlistCards`/`chartCards`（值，不是闭包）、`do`（Retry→loadHome、Play→loadPlaylist、Open→pageOf→open）、`pageOf`（scene 页名到 `pageKind` 的 13 个 case）。`homePage` 本体只剩两行。
+- 范围取舍：手机首页 `phoneHomePage` 不动，等 D 期（手机布局本来就是奶蛙的，先搬会让 D 的改动面翻倍）；`chartsPage` 不动，它是独立页面，归 C2；每日推荐卡与骨架留在 app，走 Env 钩子。
+
 **完成定义**：`internal/app` 非测试代码里 `ui.Text/ui.Row/ui.Column/ui.Box/ui.ButtonBase/ui.Icon` 调用只剩窗口骨架（`<= 40` 处并列入白名单）；每页交互测试绿；`NM_FRAMES` 出图与改造前对比一致。
 
 **回退**：按页 revert；场景与渲染分属两个包，互不牵连。
@@ -203,7 +213,7 @@ type Env struct {
 
 新增：
 
-- 已落地（2026-12-05，`internal/skin/skin_contract_test.go`）：`TestSkinTextContrast`（每个皮肤明暗两套的正文 / 次要文字 / Accent 上文字对比度）与 `TestStyleMergesEveryPart`（Merge 之后每个样式部件都非 nil，品牌行除外）。场景层尚未存在，下面三条等 C 期：
+- 已落地（2026-12-05，`internal/skin/skin_contract_test.go`）：`TestSkinTextContrast`（每个皮肤明暗两套的正文 / 次要文字 / Accent 上文字对比度）、`TestStyleMergesEveryPart`（Merge 之后每个样式部件都非 nil，品牌行除外）、`TestPagesMergeEveryPage`（MergePages 之后每个场景渲染器都非 nil）。`TestStyleMergesEveryPart` 在 C1 顺手修过一次：把 typed nil 函数装进 `map[string]any` 后接口本身不是 nil，旧写法永远不会报错，现在逐项比较 `f == nil`。下面三条等页面搬够再写：
 - `TestSkinContract`：每个注册皮肤在 Desktop 与 Phone 各跑一遍空场景、加载态、错误态、超长标题、缺封面，不 panic，且保留必需 label。
 - `TestSkinPackageIsolation`：`go list -deps ./internal/skin/...` 不出现 `milkfrog-music/internal/app`。
 - `TestNoSkinChecksInApp`：`internal/app` 里不出现皮肤 id 字面量与 `milkTheme`。
@@ -244,7 +254,7 @@ type Env struct {
 - [x] A 令牌化 —— skin 包 + 令牌落地（2026-12-05）
 - [x] B 样式集 —— Section、PlayButton、PlaylistCard、ChartCard、Brand、Search、Nav、Heading 已迁；TrackRow 与按钮族有意留下，等 C 期场景需要（2026-12-05）
 - [x] 皮肤契约测试 —— 对比度与 Merge 完整性（2026-12-05，提前于 F 期）
-- [ ] C1 home
+- [x] C1 home —— 桌面首页（scene.Home + classic/home.go + ui_scene.go）；手机首页留 D，daily 卡与骨架留 C2（2026-12-05）
 - [ ] C2 playlist / album / artist / daily / charts
 - [ ] C3 search / podcasts / mine / user / settings
 - [ ] C4 nowplaying / player / queue / lyrics

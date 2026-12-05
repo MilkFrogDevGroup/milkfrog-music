@@ -43,6 +43,12 @@ func (a *app) styleOf() skin.Style {
 	return skin.Merge(classic.Default(), a.skinOf().Style)
 }
 
+// pages is the chosen skin's composition of the pages, over the classic
+// one, which fills the pages the skin leaves alone.
+func (a *app) pages() skin.Pages {
+	return skin.MergePages(classic.DefaultPages(), a.skinOf().Pages)
+}
+
 // appIcon is the artwork a style names. The skins draw with the app's
 // icons rather than carrying copies.
 func appIcon(i skin.Icon) *ui.SVG {

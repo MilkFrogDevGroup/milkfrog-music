@@ -39,14 +39,38 @@ func TestStyleMergesEveryPart(t *testing.T) {
 	base := classic.Default()
 	for _, s := range skin.All() {
 		m := skin.Merge(base, s.Style)
-		parts := map[string]any{
-			"SearchField": m.SearchField, "NavItem": m.NavItem, "Heading": m.Heading,
-			"Section": m.Section, "PlayButton": m.PlayButton,
-			"PlaylistCard": m.PlaylistCard, "ChartCard": m.ChartCard,
+		parts := []struct {
+			name    string
+			missing bool
+		}{
+			{"SearchField", m.SearchField == nil}, {"NavItem", m.NavItem == nil},
+			{"Heading", m.Heading == nil}, {"Section", m.Section == nil},
+			{"PlayButton", m.PlayButton == nil}, {"PlaylistCard", m.PlaylistCard == nil},
+			{"ChartCard", m.ChartCard == nil},
 		}
-		for name, part := range parts {
-			if part == nil {
-				t.Errorf("%s: %s is nil after Merge", s.ID, name)
+		for _, p := range parts {
+			if p.missing {
+				t.Errorf("%s: %s is nil after Merge", s.ID, p.name)
+			}
+		}
+	}
+}
+
+// Every skin's pages resolve once merged too, so opening one never calls a
+// nil renderer. A skin without its own pages shows the classic ones.
+func TestPagesMergeEveryPage(t *testing.T) {
+	base := classic.DefaultPages()
+	for _, s := range skin.All() {
+		m := skin.MergePages(base, s.Pages)
+		pages := []struct {
+			name    string
+			missing bool
+		}{
+			{"Home", m.Home == nil},
+		}
+		for _, p := range pages {
+			if p.missing {
+				t.Errorf("%s: %s is nil after MergePages", s.ID, p.name)
 			}
 		}
 	}
