@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/skin"
 )
 
 // artistLinks shows a track's artists as its credits read, each a link to
@@ -348,55 +349,47 @@ func (a *app) artistHeader(c *ui.Context, d *artistData) {
 		a.artistHeaderPhone(c, ar, songs)
 		return
 	}
-	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 8, 0).Children(func() {
-		photo := ar.Avatar
-		if photo == "" {
-			photo = ar.PicURL
-		}
-		ui.Box(c).Size(artistPhotoSize, artistPhotoSize).Radius(artistPhotoSize/2).Shadow(0, 18, 40, -10, p.CardShade).Children(func() {
-			a.coverFill(c, photo, 600, artistPhotoSize/2)
-		})
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-			ui.Text(c, "歌手").FontSize(12).FontWeight(600).TextColor(a.selectedText())
-			ui.Text(c, ar.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
-			var meta []string
-			if aka := distinct(append([]string{ar.Trans}, ar.Alias...)); len(aka) > 0 {
-				meta = append(meta, strings.Join(aka, " / "))
-			}
-			if ar.MusicSize > 0 {
-				meta = append(meta, fmt.Sprintf("%d 首歌曲", ar.MusicSize))
-			}
-			if ar.AlbumSize > 0 {
-				meta = append(meta, fmt.Sprintf("%d 张专辑", ar.AlbumSize))
-			}
-			ui.Text(c, strings.Join(meta, " · ")).FontSize(13).TextColor(p.Muted)
-			if d := strings.TrimSpace(ar.BriefDesc); d != "" {
-				ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.Muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
-			}
-			ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
-				if pillButton(c.Key("play"), iconPlay, "播放", p.Accent, p.OnAccent).Clicked() {
-					if a.pl.Shuffle() {
-						a.pl.ToggleShuffle()
-					}
-					a.playQueue(songs)
+	photo := ar.Avatar
+	if photo == "" {
+		photo = ar.PicURL
+	}
+	var meta []string
+	if aka := distinct(append([]string{ar.Trans}, ar.Alias...)); len(aka) > 0 {
+		meta = append(meta, strings.Join(aka, " / "))
+	}
+	if ar.MusicSize > 0 {
+		meta = append(meta, fmt.Sprintf("%d 首歌曲", ar.MusicSize))
+	}
+	if ar.AlbumSize > 0 {
+		meta = append(meta, fmt.Sprintf("%d 张专辑", ar.AlbumSize))
+	}
+	a.styleOf().Collection(a.env(c), skin.Collection{
+		Kind: "歌手", Title: ar.Name, Cover: skin.Cover{URL: photo, PX: 600}, Round: true, Bottom: 8,
+		Meta:        func(c *ui.Context) { ui.Text(c, strings.Join(meta, " · ")).FontSize(13).TextColor(p.Muted) },
+		Description: strings.TrimSpace(ar.BriefDesc),
+		Actions: func(c *ui.Context) {
+			if pillButton(c.Key("play"), iconPlay, "播放", p.Accent, p.OnAccent).Clicked() {
+				if a.pl.Shuffle() {
+					a.pl.ToggleShuffle()
 				}
-				if pillButton(c.Key("shuffle"), iconShuffle, "随机播放", p.Hover.Over(p.BG), p.Text).Clicked() {
-					if !a.pl.Shuffle() {
-						a.pl.ToggleShuffle()
-					}
-					a.playQueue(songs)
+				a.playQueue(songs)
+			}
+			if pillButton(c.Key("shuffle"), iconShuffle, "随机播放", p.Hover.Over(p.BG), p.Text).Clicked() {
+				if !a.pl.Shuffle() {
+					a.pl.ToggleShuffle()
 				}
-				icon, label := iconPlus, "关注"
-				if ar.Followed {
-					icon, label = iconCheck, "已关注"
-				}
-				if pillButton(c.Key("follow"), icon, label, p.Hover.Over(p.BG), p.Text).Clicked() {
-					a.toggleFollow(ar.ID)
-				}
-			})
-		})
+				a.playQueue(songs)
+			}
+			icon, label := iconPlus, "关注"
+			if ar.Followed {
+				icon, label = iconCheck, "已关注"
+			}
+			if pillButton(c.Key("follow"), icon, label, p.Hover.Over(p.BG), p.Text).Clicked() {
+				a.toggleFollow(ar.ID)
+			}
+		},
+		Tail: func(c *ui.Context) { a.artistTabs(c) },
 	})
-	a.artistTabs(c)
 }
 
 // artistTabs is what an artist's page lists, under their name.
@@ -424,9 +417,11 @@ func (a *app) artistHeaderPhone(c *ui.Context, ar *netease.ArtistProfile, songs 
 	if photo == "" {
 		photo = ar.PicURL
 	}
-	a.collectionHeaderPhone(c, phoneCollection{
-		kind: "ARTIST", title: ar.Name, cover: photo, artist: true, description: strings.TrimSpace(ar.BriefDesc),
-		metadata: func(c *ui.Context) {
+	a.styleOf().Collection(a.env(c), skin.Collection{
+		Kind: "ARTIST", Title: ar.Name, Cover: skin.Cover{URL: photo, PX: 240}, Round: true, Compact: true,
+		Description: strings.TrimSpace(ar.BriefDesc), Expanded: a.collectionExpanded,
+		OnExpand: func() { a.collectionExpanded = !a.collectionExpanded },
+		Meta: func(c *ui.Context) {
 			ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
 				ui.Textf(c, "%d 首歌曲", max(ar.MusicSize, len(ar.Songs))).FontSize(11).TextColor(p.Muted)
 				label := "+ 关注"

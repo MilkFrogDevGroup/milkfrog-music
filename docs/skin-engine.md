@@ -175,6 +175,14 @@ type Env struct {
 - 行的链接（艺人、专辑、播客）改由样式直接派发 `scene.Open`，`skin.Link` 因此带上 `Page`：一集的嘉宾与播客都指向播客页，普通歌的艺人/专辑各自指向艺人页/专辑页。`trackRows` 的行环境要装 `Do`（`a.do`），否则点击链接会踩空。
 - 验收：`TestDesktopMilkFrames` 新增 charts 场景，14 张桌面帧与改造前逐像素一致；23 张手机帧同样一致；`internal/app` 106.5s、`internal/skin` 1.9s 全绿。
 
+**C2 —— 集合页页头与列表标题已迁（2026-12-05，第二批）**
+
+- `skin.Collection` 描述一页的头：`Kind`、`Title`、`Cover`、`Art`（自绘封面，日推把日期画在封面之上）、`Round`（歌手圆像）、`Meta func(*ui.Context)`（app 画署名/链接行，样式决定位置）、`Description`、`Actions func(*ui.Context)`（app 画按钮，样式决定行距）、`Tail func(*ui.Context)`（头部内部的下沿，如歌手页的分段控件）、`Bottom`、`Compact`、`Expanded`、`OnExpand`。
+- `classic/collection.go`：桌面 212 图 + 28 间距 + 30/800 标题 + 底部 26（歌手 8）；手机紧凑版 76/68 图、23/750 标题、简介两行 + 「展开/收起」，外层 20,16,16,16 与 13 间距。`Style.Collection` 承接 playlist、album、artist、daily 四个桌面页头与三个手机紧凑页头；手机日推仍走同一套桌面式页头，尺寸由样式按平台选 132/22/16。
+- `skin.TrackHeading` + `Style.TrackHeading`：手机列表上方的标题行（`Section`、条数、更多菜单、播放键），app 只传标题、条数与回调，视觉与按钮全在样式里。`Icon` 因此加 `IconMore`。
+- app 侧：`playlistHeader`/`albumHeader`/`artistHeader`/`dailyPage` 头段各只剩组数据；`phoneCollection` 结构与 `collectionHeaderPhone` 删除；`phoneTrackHeading` 变一行；`env` 装上 `Style`（`a.styleOf()`），样式里的 `section` 复用合并后的 `Section`。
+- 验收：桌面帧从 14 张扩到 20 张（新增 album、artist、daily 三个场景），与改造前逐像素一致；23 张手机帧（含 album、artist、daily）同样一致；`internal/app` 104.7s、`internal/skin` 0.6s 全绿；契约测试补上 `TrackRow`/`Collection`/`TrackHeading`。
+
 ### D 手机布局入引擎
 
 **目的**：手机 UI 不再留在 app 包；两套皮肤各有自己的手机布局。
@@ -265,7 +273,7 @@ type Env struct {
 - [x] B 样式集 —— Section、PlayButton、PlaylistCard、ChartCard、Brand、Search、Nav、Heading 已迁；TrackRow 与按钮族有意留下，等 C 期场景需要（2026-12-05）
 - [x] 皮肤契约测试 —— 对比度与 Merge 完整性（2026-12-05，提前于 F 期）
 - [x] C1 home —— 桌面首页（scene.Home + classic/home.go + ui_scene.go）；手机首页留 D，daily 卡与骨架留 C2（2026-12-05）
-- [ ] C2 playlist / album / artist / daily / charts —— charts 与 TrackRow 已迁（2026-12-05），页头与列表容器待做
+- [x] C2 playlist / album / artist / daily / charts —— charts、TrackRow、集合页页头与手机列表标题已迁（2026-12-05）；列表容器与骨架仍留 app
 - [ ] C3 search / podcasts / mine / user / settings
 - [ ] C4 nowplaying / player / queue / lyrics
 - [ ] D 手机布局入引擎（milk/phone 迁入 + 新写 classic/phone）

@@ -26,6 +26,7 @@ const (
 	IconNote
 	IconHeadset
 	IconSearch
+	IconMore
 )
 
 // Env is what a style draws with: where it draws, in whose colours, and the
@@ -152,6 +153,47 @@ type Track struct {
 	Wide     bool   // room for the album column
 }
 
+// Collection is a page's header: the artwork of a playlist, an album, an
+// artist or the day's songs, what it is, and what can be done with it.
+type Collection struct {
+	Kind  string
+	Title string
+	Cover Cover
+	// Art draws the artwork in place of Cover, sized by the style: the daily
+	// card paints its date over the first cover of the day.
+	Art func(c *ui.Context, size, radius float32)
+	// Round crops the artwork to a circle, as an artist's portrait is.
+	Round bool
+	// Meta draws the line of credits under the title, in the style's colours
+	// and type; nil leaves it out.
+	Meta func(c *ui.Context)
+	// Description is the blurb under the credits, cut to two lines.
+	Description string
+	// Actions draws the controls under the blurb in the style's row; nil
+	// leaves the row out.
+	Actions func(c *ui.Context)
+	// Tail draws what sits under the header inside it, as an artist's tabs;
+	// nil leaves it out.
+	Tail func(c *ui.Context)
+	// Bottom is the room under the header, before the list.
+	Bottom float32
+	// Compact draws the phone's smaller header: artwork beside the name,
+	// the blurb under them both, and no controls of its own.
+	Compact bool
+	// Expanded shows the whole blurb, when the header can be told to.
+	Expanded bool
+	OnExpand func()
+}
+
+// TrackHeading is the line above a phone's list of songs: what it lists,
+// how many, and what can be done with them.
+type TrackHeading struct {
+	Title string
+	Count int
+	Menu  func(*ui.Menu) // nil hides the menu
+	Play  func()         // nil hides the play button
+}
+
 // Heading is a page's name, with the line above it that says what it holds.
 type Heading struct {
 	Title, Sub string
@@ -173,6 +215,8 @@ type Style struct {
 	PlaylistCard func(*Env, Card) ui.Element
 	ChartCard    func(*Env, Chart) ui.Element
 	TrackRow     func(*Env, Track) ui.Element
+	Collection   func(*Env, Collection) ui.Element
+	TrackHeading func(*Env, TrackHeading) ui.Element
 }
 
 // Merge fills the parts over leaves nil from base.
@@ -203,6 +247,12 @@ func Merge(base, over Style) Style {
 	}
 	if over.TrackRow != nil {
 		base.TrackRow = over.TrackRow
+	}
+	if over.Collection != nil {
+		base.Collection = over.Collection
+	}
+	if over.TrackHeading != nil {
+		base.TrackHeading = over.TrackHeading
 	}
 	return base
 }

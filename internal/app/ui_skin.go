@@ -31,6 +31,7 @@ func (a *app) env(c *ui.Context) *skin.Env {
 		Context:  c,
 		Tokens:   a.tokens(c.Theme()),
 		Platform: platform,
+		Style:    a.styleOf(),
 		Icon:     appIcon,
 		PlayIcon: playPause,
 		Cover:    func(c *ui.Context, cov skin.Cover, radius ...float32) { a.coverFill(c, cov.URL, cov.PX, radius...) },
@@ -66,6 +67,8 @@ func appIcon(i skin.Icon) *ui.SVG {
 		return iconHeadset
 	case skin.IconSearch:
 		return iconSearch
+	case skin.IconMore:
+		return iconMore
 	}
 	return nil
 }

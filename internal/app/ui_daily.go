@@ -10,6 +10,7 @@ import (
 
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
+	"milkfrog-music/internal/skin"
 )
 
 // dailyArt is the cover of the day's songs: their first cover, blurred,
@@ -486,40 +487,39 @@ func (a *app) dailyPage(c *ui.Context) {
 	s := a.pageShimmer(c)
 	header := func(c *ui.Context) {
 		p := a.pal
-		// A phone has less room beside the date than a desktop has.
+		// A phone has less room beside the date than a desktop has; the
+		// style sizes the artwork, the name and the buttons to fit.
 		m := a.m()
-		art, titleSize, gap := m.dailyArt, m.dailyTitle, m.dailyGap
-		play, shuffle := m.dailyPlay, m.dailyShuffle
-		ui.Row(c).Gap(gap).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
-			a.dailyArt(c, now, art)
-			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-				ui.Text(c, "每日推荐").FontSize(12).FontWeight(600).TextColor(a.selectedText())
-				ui.Text(c, "每日歌曲推荐").FontSize(titleSize).FontWeight(800).LetterSpacing(-0.6)
-				if loading {
-					s.text(c, 13, 1.3).Width(240)
-					ui.Row(c).Gap(10).Margin(8, 0, 0, 0).Children(func() {
-						s.bone(c, 18).Size(112, 36)
-						s.bone(c, 18).Size(112, 36)
-					})
-					return
-				}
+		d := skin.Collection{
+			Kind: "每日推荐", Title: "每日歌曲推荐", Bottom: 26,
+			Art: func(c *ui.Context, size, radius float32) { a.dailyArt(c, now, size) },
+		}
+		if loading {
+			d.Meta = func(c *ui.Context) { s.text(c, 13, 1.3).Width(240) }
+			d.Actions = func(c *ui.Context) {
+				s.bone(c, 18).Size(112, 36)
+				s.bone(c, 18).Size(112, 36)
+			}
+		} else {
+			d.Meta = func(c *ui.Context) {
 				ui.Text(c, fmt.Sprintf("%d 首 · %s", len(songs), a.dailyBlurb())).FontSize(13).TextColor(p.Muted)
-				ui.Row(c).Gap(10).Margin(8, 0, 0, 0).Children(func() {
-					if pillButton(c.Key("play"), iconPlay, play, p.Accent, p.OnAccent).Clicked() {
-						if a.pl.Shuffle() {
-							a.pl.ToggleShuffle()
-						}
-						a.playQueue(songs)
+			}
+			d.Actions = func(c *ui.Context) {
+				if pillButton(c.Key("play"), iconPlay, m.dailyPlay, p.Accent, p.OnAccent).Clicked() {
+					if a.pl.Shuffle() {
+						a.pl.ToggleShuffle()
 					}
-					if pillButton(c.Key("shuffle"), iconShuffle, shuffle, p.Hover.Over(p.BG), p.Text).Clicked() {
-						if !a.pl.Shuffle() {
-							a.pl.ToggleShuffle()
-						}
-						a.playQueue(songs)
+					a.playQueue(songs)
+				}
+				if pillButton(c.Key("shuffle"), iconShuffle, m.dailyShuffle, p.Hover.Over(p.BG), p.Text).Clicked() {
+					if !a.pl.Shuffle() {
+						a.pl.ToggleShuffle()
 					}
-				})
-			})
-		})
+					a.playQueue(songs)
+				}
+			}
+		}
+		a.styleOf().Collection(a.env(c), d)
 	}
 	if loading {
 		a.trackSkeleton(c, s, true, header)

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/skin"
 )
 
 // albumDetail loads an album from NetEase; tests replace it.
@@ -64,13 +65,9 @@ func (a *app) albumHeader(c *ui.Context, al *netease.AlbumProfile) {
 		return
 	}
 	p := a.pal
-	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
-		ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.CardShade).Children(func() {
-			a.coverFill(c, al.PicURL, 600, 14)
-		})
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-			ui.Text(c, "专辑").FontSize(12).FontWeight(600).TextColor(a.selectedText())
-			ui.Text(c, al.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
+	a.styleOf().Collection(a.env(c), skin.Collection{
+		Kind: "专辑", Title: al.Name, Cover: skin.Cover{URL: al.PicURL, PX: 600}, Bottom: 26,
+		Meta: func(c *ui.Context) {
 			ui.RichText(c).FontSize(13).TextColor(p.Muted).Children(func() {
 				for i, ar := range al.Artists {
 					if i > 0 {
@@ -84,27 +81,27 @@ func (a *app) albumHeader(c *ui.Context, al *netease.AlbumProfile) {
 				}
 				ui.Text(c, meta)
 			})
-			if d := strings.TrimSpace(al.Description); d != "" {
-				ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.Muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
-			}
-			ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
-				if pillButton(c.Key("play"), iconPlay, "播放", p.Accent, p.OnAccent).Clicked() {
-					if a.pl.Shuffle() {
-						a.pl.ToggleShuffle()
-					}
-					a.playQueue(al.Songs)
+		},
+		Description: strings.TrimSpace(al.Description),
+		Actions: func(c *ui.Context) {
+			if pillButton(c.Key("play"), iconPlay, "播放", p.Accent, p.OnAccent).Clicked() {
+				if a.pl.Shuffle() {
+					a.pl.ToggleShuffle()
 				}
-			})
-		})
+				a.playQueue(al.Songs)
+			}
+		},
 	})
 }
 
 // albumHeaderPhone preserves artist links and playback in the shared collection layout.
 func (a *app) albumHeaderPhone(c *ui.Context, al *netease.AlbumProfile) {
 	p := a.pal
-	a.collectionHeaderPhone(c, phoneCollection{
-		kind: "ALBUM", title: al.Name, cover: al.PicURL, description: strings.TrimSpace(al.Description),
-		metadata: func(c *ui.Context) {
+	a.styleOf().Collection(a.env(c), skin.Collection{
+		Kind: "ALBUM", Title: al.Name, Cover: skin.Cover{URL: al.PicURL, PX: 240}, Compact: true,
+		Description: strings.TrimSpace(al.Description), Expanded: a.collectionExpanded,
+		OnExpand: func() { a.collectionExpanded = !a.collectionExpanded },
+		Meta: func(c *ui.Context) {
 			ui.RichText(c).FontSize(11).TextColor(p.Muted).Children(func() {
 				for i, ar := range al.Artists {
 					if i > 0 {

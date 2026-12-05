@@ -124,37 +124,26 @@ func (a *app) playlistHeader(c *ui.Context, pl *netease.Playlist) {
 		a.playlistHeaderPhone(c, pl)
 		return
 	}
-	p := a.pal
-	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
-		ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.CardShade).Children(func() {
-			// The liked songs keep the artwork NetEase makes for them, as
-			// every other playlist does in either skin: a flat heart here
-			// hid the covers of the songs just liked.
-			a.coverFill(c, pl.Cover(), 600, 14)
-		})
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-			kind := "PLAYLIST"
-			if pl.UpdateFreq != "" {
-				kind = "榜单 · " + pl.UpdateFreq
-			}
-			ui.Text(c, kind).FontSize(12).FontWeight(600).TextColor(a.selectedText())
-			ui.Text(c, pl.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
-			var meta []string
-			if pl.Creator.Nickname != "" {
-				meta = append(meta, pl.Creator.Nickname)
-			}
-			meta = append(meta, fmt.Sprintf("%d 首", len(pl.Tracks)))
-			if pl.PlayCount > 0 {
-				meta = append(meta, plays(pl.PlayCount)+" 次播放")
-			}
-			ui.Text(c, strings.Join(meta, " · ")).FontSize(13).TextColor(p.Muted)
-			if d := strings.TrimSpace(pl.Description); d != "" {
-				ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.Muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
-			}
-			ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
-				a.playlistActions(c, pl)
-			})
-		})
+	kind := "PLAYLIST"
+	if pl.UpdateFreq != "" {
+		kind = "榜单 · " + pl.UpdateFreq
+	}
+	var meta []string
+	if pl.Creator.Nickname != "" {
+		meta = append(meta, pl.Creator.Nickname)
+	}
+	meta = append(meta, fmt.Sprintf("%d 首", len(pl.Tracks)))
+	if pl.PlayCount > 0 {
+		meta = append(meta, plays(pl.PlayCount)+" 次播放")
+	}
+	// The liked songs keep the artwork NetEase makes for them, as every
+	// other playlist does in either skin: a flat heart here hid the covers
+	// of the songs just liked.
+	a.styleOf().Collection(a.env(c), skin.Collection{
+		Kind: kind, Title: pl.Name, Cover: skin.Cover{URL: pl.Cover(), PX: 600}, Bottom: 26,
+		Meta:        func(c *ui.Context) { ui.Text(c, strings.Join(meta, " · ")).FontSize(13).TextColor(a.pal.Muted) },
+		Description: strings.TrimSpace(pl.Description),
+		Actions:     func(c *ui.Context) { a.playlistActions(c, pl) },
 	})
 }
 
@@ -172,9 +161,11 @@ func (a *app) playlistHeaderPhone(c *ui.Context, pl *netease.Playlist) {
 	if pl.PlayCount > 0 {
 		meta = append(meta, plays(pl.PlayCount)+" 次播放")
 	}
-	a.collectionHeaderPhone(c, phoneCollection{
-		kind: kind, title: pl.Name, cover: pl.Cover(), description: strings.TrimSpace(pl.Description),
-		metadata: func(c *ui.Context) { ui.Text(c, strings.Join(meta, " · ")).FontSize(11).TextColor(a.pal.Muted) },
+	a.styleOf().Collection(a.env(c), skin.Collection{
+		Kind: kind, Title: pl.Name, Cover: skin.Cover{URL: pl.Cover(), PX: 240}, Compact: true,
+		Description: strings.TrimSpace(pl.Description), Expanded: a.collectionExpanded,
+		Meta:     func(c *ui.Context) { ui.Text(c, strings.Join(meta, " · ")).FontSize(11).TextColor(a.pal.Muted) },
+		OnExpand: func() { a.collectionExpanded = !a.collectionExpanded },
 	})
 	a.phoneTrackHeading(c, "歌曲", pl.Tracks, func(m *ui.Menu) {
 		if len(pl.Tracks) > 0 && m.Item("随机播放").Chosen() {

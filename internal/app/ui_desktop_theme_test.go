@@ -211,7 +211,7 @@ func TestDesktopMilkFrames(t *testing.T) {
 		if dark {
 			mode = "dark"
 		}
-		for _, scene := range []string{"home", "charts", "playlist", "settings", "volume", "nowplaying", "native"} {
+		for _, scene := range []string{"home", "charts", "playlist", "album", "artist", "daily", "settings", "volume", "nowplaying", "native"} {
 			a := phoneArtwork()
 			a.settings.DesktopTheme = "milk"
 			view, width, height := a.view, 1200, 800
@@ -221,6 +221,12 @@ func TestDesktopMilkFrames(t *testing.T) {
 			case "playlist":
 				a.playlists[30].SpecialType = 5
 				a.open(route{page: pagePlaylist, id: 30})
+			case "album":
+				a.open(route{page: pageAlbum, id: 8})
+			case "artist":
+				a.open(route{page: pageArtist, id: 7})
+			case "daily":
+				a.open(route{page: pageDaily})
 			case "settings":
 				view, width, height = a.settingsView, 560, 720
 			case "volume":
