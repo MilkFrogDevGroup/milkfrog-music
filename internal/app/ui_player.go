@@ -405,10 +405,12 @@ func (a *app) playerScene(tr *netease.Track) scene.Player {
 	p.HasTrack = true
 	p.Title = tr.Name
 	p.Artists = sceneLinks(tr, tr.Artists)
+	p.Album = sceneAlbum(tr)
 	p.Picture = scene.Picture{URL: tr.Album.PicURL, PX: 120}
 	p.Liked = a.isLiked(tr)
 	p.Position = clock(a.pl.Position())
 	p.Duration = clock(a.pl.Duration())
+	p.Remaining = clock(a.pl.Duration() - a.pl.Position())
 	p.Error = a.pl.Err()
 	if a.picked.id == tr.ID {
 		p.Picked = a.picked.heard

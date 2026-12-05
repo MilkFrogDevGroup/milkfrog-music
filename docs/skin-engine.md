@@ -284,6 +284,13 @@ type Env struct {
 - app：`ui_stage.go` 只留 `stageLight`、`stagePane` 与 `stageScene`；风格菜单和设置仍在 app；旧舞台绘制与 `ui_stage_styles.go` 的 400 余行搬到 classic。
 - 验收：`TestStage*`、`TestTilt*` 与歌词/正在播放测试通过；`TestStageFrames` 三张风格网格与 `TestDesktopMilkFrames` 20 张和基线（HEAD 68a59c7）一致（间奏呼吸点随真实时钟，差异只在三点上，重跑同样波动）。
 
+**C4 —— 律动墙已迁（2026-12-06，第六批）**
+
+- 场景：`scene.Wall{Queue, Player, Top, Frost, Foot, Width, Height, Lines, Active, Position}`；`Player` 加 `Album Link` 与 `Remaining`（墙脚倒计时）。
+- 样式：`Style.Wall` 承接整面墙与墙脚控制条；`Env` 加 `WallView`（`WallState` 的拖动、滚动与上次带到视野的歌）、`WallBackdrop`（霜层与脚层下露出的背景）、`WallRadio` 与 `WallCover`。`classic/wall.go` 复刻布局、两轴拖动、抛掷滑行、行摆动、霜层/脚层、悬停说明、播放键、封面呼吸与墙脚进度。
+- app：`ui_wall.go` 只留 `top`、歌词、env 钩子与 `scene.Wall`；队列封面按 240 取，墙歌封面按 600 取；点击封面发既有的 `scene.QueueJump`。`wallState` 从 app 的私有字段改成 `skin.WallState`，测试只改字段名。
+- 验收：`TestWall*` 全套通过；`TestWallFrames` 四张（300/7 首 × 未滚/滚入霜层）与基线（HEAD 2572d62）逐像素一致；全量 `./internal/...` 全绿。
+
 ### D 手机布局入引擎
 
 **目的**：手机 UI 不再留在 app 包；两套皮肤各有自己的手机布局。
@@ -376,7 +383,7 @@ type Env struct {
 - [x] C1 home —— 桌面首页（scene.Home + classic/home.go + ui_scene.go）；手机首页留 D，daily 卡与骨架留 C2（2026-12-05）
 - [x] C2 playlist / album / artist / daily / charts —— charts、TrackRow、集合页页头与手机列表标题已迁（2026-12-05）；列表容器与骨架仍留 app
 - [x] C3 search / podcasts / mine / user / settings —— 分段控件、艺人卡、专辑卡、用户行、播客行、空态、播客列表页、播客页、用户页、搜索页结果区与单曲列表、我的页、设置页均已迁（2026-12-05）；列表容器契约落在 `Page.List` + `Env.TrackLike/TrackMenu`
-- [ ] C4 nowplaying / queue / lyrics（播放条、外壳、待播清单、歌词与舞台已迁，2026-12-06；律动墙待做）
+- [x] C4 nowplaying / player bar / queue / lyrics / stage / wall（2026-12-06）
 - [ ] D 手机布局入引擎（milk/phone 迁入 + 新写 classic/phone）
 - [ ] E 注册表与设置页切换
 - [ ] F 收尾与防回退

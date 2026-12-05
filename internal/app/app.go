@@ -151,12 +151,12 @@ type app struct {
 	underTop, underBottom bool
 	barScrub              scrubState
 	npScrub               scrubState
-	backdropCache         backdropCache // the backdrop of Now Playing, as last painted
-	npArt                 *artwork      // the cover whose colors Now Playing shows
-	npCoverState          coverState    // the cover of Now Playing, as it is tilted and flicked
-	wallState             wallState     // the wall of the queue's covers, as it is dragged
-	quiet                 quietState    // the quiet parts of the song playing, for its hot comments
-	captions              captionState  // the episode playing's captions, and the model that writes them
+	backdropCache         backdropCache  // the backdrop of Now Playing, as last painted
+	npArt                 *artwork       // the cover whose colors Now Playing shows
+	npCoverState          coverState     // the cover of Now Playing, as it is tilted and flicked
+	wallState             skin.WallState // the wall of the queue's covers, as it is dragged
+	quiet                 quietState     // the quiet parts of the song playing, for its hot comments
+	captions              captionState   // the episode playing's captions, and the model that writes them
 	sig                   playerSig
 	quitting              bool
 

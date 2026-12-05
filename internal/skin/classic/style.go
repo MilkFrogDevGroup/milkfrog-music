@@ -16,7 +16,7 @@ func Default() skin.Style {
 		Segmented: segmented, ArtistCard: artistCard, AlbumCard: albumCard,
 		UserRow: userRow, PodcastRow: podcastRow, PodcastHeader: podcastHead, Program: programRow, UserHeader: userHead,
 		MineRow: mineRow, PlaylistRow: playlistRow,
-		SettingsGroup: settingsGroup, SettingsRow: settingsRow, SettingsLink: settingsLink, PlayerBar: playerBar, NowPlaying: nowPlaying, Queue: queuePane, Lyrics: lyricsPane, Stage: stagePane, Empty: empty}
+		SettingsGroup: settingsGroup, SettingsRow: settingsRow, SettingsLink: settingsLink, PlayerBar: playerBar, NowPlaying: nowPlaying, Queue: queuePane, Lyrics: lyricsPane, Stage: stagePane, Wall: wallPane, Empty: empty}
 }
 
 // section names a run of a page: plain type on the desktop, a note in a

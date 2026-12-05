@@ -116,12 +116,15 @@ type Player struct {
 	HasTrack bool
 	Title    string
 	Artists  []Link
+	Album    Link
 	Picture  Picture
 	Liked    bool
 	Playing  bool
 	Loading  bool
 	Position string
 	Duration string
+	// Remaining is how much of the song is left, counting down.
+	Remaining string
 	// Picked is what the app says over the artists just after a song is
 	// picked up; Error what went wrong loading it.
 	Picked string
@@ -445,6 +448,23 @@ type QueueRow struct {
 	Length   string
 	Playable bool
 	Current  bool
+}
+
+// Wall is the queue as a wall of its covers, under the song playing: where
+// it starts, how far the frost over its top and the controls along its foot
+// reach, and the size of the area it fills. Position and Active say which
+// line of the lyrics is sung, for the song's lines to change with it.
+type Wall struct {
+	Queue    Queue
+	Player   Player
+	Top      float32
+	Frost    float32
+	Foot     float32
+	Width    float32
+	Height   float32
+	Lines    []LyricLine
+	Active   int
+	Position time.Duration
 }
 
 // Results is a page of search results: what was looked for, the kinds it may

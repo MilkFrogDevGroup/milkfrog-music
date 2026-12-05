@@ -143,6 +143,25 @@ type Env struct {
 	StageQuiet    func(c *ui.Context, el ui.Element) (float32, bool)
 	StageCard     func(*ui.Context, float32, float32, float32)
 	StageSkeleton func(*ui.Context, float32, float32)
+	// WallView is the wall as the pointer and the trackpad moved it, kept
+	// from one frame to the next. WallBackdrop paints the backdrop again
+	// over a band of the wall, faded by alpha; WallRadio draws the chip of
+	// the radio playing, if one is.
+	WallView     *WallState
+	WallBackdrop func(p *ui.Painter, full, band ui.Rect, alpha func(float32) float32)
+	WallRadio    func(*ui.Context)
+	// WallCover draws the artwork of the song over the wall, as the app has
+	// it, at size.
+	WallCover func(*ui.Context, float32) ui.Element
+}
+
+// WallState is the wall as the pointer and the trackpad move it.
+type WallState struct {
+	Off   ui.Point // where Draggable rests it
+	Pan   ui.Point // where the trackpad moved it, besides
+	Shown ui.Point // where Draggable showed it in the last frame
+	// Track is the song the wall last brought into view, 0 until it shows.
+	Track int64
 }
 
 // QueueState is where the queue pane keeps its scroll and the rows it
@@ -496,6 +515,7 @@ type Style struct {
 	Queue         func(*Env, scene.Queue) ui.Element
 	Lyrics        func(*Env, scene.Lyrics) ui.Element
 	Stage         func(*Env, scene.Stage) ui.Element
+	Wall          func(*Env, scene.Wall) ui.Element
 	Empty         func(*Env, string) ui.Element
 }
 
@@ -587,6 +607,9 @@ func Merge(base, over Style) Style {
 	}
 	if over.Stage != nil {
 		base.Stage = over.Stage
+	}
+	if over.Wall != nil {
+		base.Wall = over.Wall
 	}
 	if over.Empty != nil {
 		base.Empty = over.Empty

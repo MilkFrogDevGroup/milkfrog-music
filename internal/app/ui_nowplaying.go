@@ -126,7 +126,7 @@ func (a *app) nowPlayingLayerIn(c *ui.Context, open, settled bool) {
 		// Closed: nothing to paint or click.
 		layer.Invisible()
 		a.queueView.Reset()
-		a.wallState.track = 0
+		a.wallState.Track = 0
 		return
 	}
 	if milk && !settled {
@@ -261,7 +261,7 @@ func (a *app) settleNPPane(tr *netease.Track) {
 		a.queueView.Reset()
 	}
 	if a.npPane != paneWall {
-		a.wallState.track = 0
+		a.wallState.Track = 0
 	}
 }
 
@@ -350,7 +350,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *netease.Track, art *artwork, acc
 		a.queueView.Reset()
 	}
 	if a.npPane != paneWall {
-		a.wallState.track = 0
+		a.wallState.Track = 0
 	}
 	{
 		// The top strip drags the window. Its buttons sit at the right, one
