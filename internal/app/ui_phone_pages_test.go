@@ -129,8 +129,7 @@ func TestPhonePagesSeekAfterSlide(t *testing.T) {
 // Render both pages without playback timers that could mask a missing wake-up after a tab animation.
 func phonePagesFrame(a *app) *ui.Tester {
 	return ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
-			a.phonePlayerNav(c)
+		a.phoneNowShell(c, false, nil, func(c *ui.Context) {
 			a.phonePlayerPages(c, a.pl.Current(), nil, true, false)
 		})
 	}, 414, 896)

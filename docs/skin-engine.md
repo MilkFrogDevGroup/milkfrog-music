@@ -319,6 +319,13 @@ type Env struct {
 - app：`ui_phone_pages.go` 的 `phoneHomePage` 只组装 `phoneHomeScene()`（每日卡、三组歌单、错误重试、账户行），旧的 `phoneDailyCard/phoneDiscovery/phoneShelf/phoneRadioRipple` 已删。
 - 验收：milk 首页明暗与 360 宽三帧在基线 worktree（HEAD a4ce81d）强制 `MobileTheme="milk"` 后逐像素一致；`TestPhoneHomeShortDragOnCard`（卡片上短拖滚动、随后点击仍打开）与 `TestPhoneHomeDestinations` 通过；`TestPhone*` 全部通过（43.1s）。
 
+**D 第三批 —— 手机正在播放外壳已迁（2026-12-06）**
+
+- 场景：`scene.PhoneNowPlaying{ShowLyrics}`；动作加 `ShowCover`、`ShowLyrics`。`OpenQueue` 在手机上改为打开队列 sheet，桌面仍是 Now Playing 的队列面板。
+- 契约：`skin.Pages.PhoneNowPlaying func(*Env, PhoneNow)`，`PhoneNow{Scene, Moving, Background, Pages}`。外壳画顶栏、收起、封面/歌词分段、歌词页的队列入口与页面内边距；`Background` 画歌曲光晕与歌词遮罩，`Pages` 仍是封面与歌词两页，保留 app 的手势、跟随和词级动画。
+- 布局：`classic/phone_now.go` 复刻原来的 44 高顶栏、34 高胶囊分段与 44 圆钮；所有皮肤共用这套沉浸式正在播放，只有背景钩子按当前歌曲取色。旧的 `phonePlayerNav` 已删，app 只留 `phoneNowShell` 组装环境与场景。
+- 验收：`TestPhoneNowFrames` 四张与 `TestPhonePlayerTransitionFrames` 七张和基线（HEAD 590d8f6）逐字节一致；`TestPhonePages`、`TestPhoneNowPlayingSheets`、`TestPhonePlayer` 通过。
+
 ### E 注册表与设置页切换
 
 **目的**：皮肤列表与预览由注册表驱动，设置页不再认识具体皮肤。

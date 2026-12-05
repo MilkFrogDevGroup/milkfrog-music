@@ -8,6 +8,8 @@ import (
 	"milkfrog-music/internal/lyrics"
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
+	"milkfrog-music/internal/scene"
+	"milkfrog-music/internal/skin"
 )
 
 var phoneTabMotion = ui.Animation{Duration: 240 * time.Millisecond, Ease: ui.CubicBezier(.25, .10, .25, 1)}
@@ -63,7 +65,6 @@ func (a *app) phoneNowStage(c *ui.Context, open, settled bool) {
 	if a.npArt != nil && !a.npArt.failed {
 		tint = a.npArt.tint
 	}
-	top, right, bottom, left := c.SafeArea()
 	moving := open && a.pl.Playing() && !a.pl.Loading() && c.WindowActive()
 	// The position still comes from the player. Don't run decorative loops
 	// or rebuild lyrics underneath a moving page or a modal sheet.
@@ -71,21 +72,31 @@ func (a *app) phoneNowStage(c *ui.Context, open, settled bool) {
 	if moving {
 		c.After(250 * time.Millisecond)
 	}
-	ui.Box(c.Key("milk-now")).Absolute().Top(0).Right(0).Bottom(0).Left(0).TextColor(white).Children(func() {
-		a.phoneNow.glow.background(c, tint, moving)
-		shade := ui.Pose{}
-		if a.phoneNow.lyrics {
-			shade.Fade = 1
-		}
-		ui.Box(c.Key("shade")).Absolute().Top(0).Right(0).Bottom(0).Left(0).PassThrough().
-			Background(ui.RGB(0, 0, 0).Alpha(.32)).AnimatePose(shade, phoneTabMotion)
-		// The glow switches between one and two children. Keep the content's
-		// identity independent of those siblings so pausing it cannot remount
-		// the track (and restart its animation) during a tab switch.
-		ui.Column(c.Key("content")).Absolute().Top(0).Right(0).Bottom(0).Left(0).Padding(top+6, 20+right, bottom+10, 20+left).Children(func() {
-			a.phonePlayerNav(c)
+	a.phoneNowShell(c, moving,
+		func(c *ui.Context, showLyrics, moving bool) {
+			a.phoneNow.glow.background(c, tint, moving)
+			shade := ui.Pose{}
+			if showLyrics {
+				shade.Fade = 1
+			}
+			ui.Box(c.Key("shade")).Absolute().Top(0).Right(0).Bottom(0).Left(0).PassThrough().
+				Background(ui.RGB(0, 0, 0).Alpha(.32)).AnimatePose(shade, phoneTabMotion)
+		},
+		func(c *ui.Context) {
 			a.phonePlayerPages(c, tr, art, open, moving)
 		})
+}
+
+// phoneNowShell draws the phone's Now Playing frame from the skin, with the
+// song's glow behind it and the cover and lyrics filling the page.
+func (a *app) phoneNowShell(c *ui.Context, moving bool, background func(*ui.Context, bool, bool), pages func(*ui.Context)) {
+	e := a.env(c)
+	e.Do = a.do
+	a.pages().PhoneNowPlaying(e, skin.PhoneNow{
+		Scene:      scene.PhoneNowPlaying{ShowLyrics: a.phoneNow.lyrics},
+		Moving:     moving,
+		Background: background,
+		Pages:      pages,
 	})
 }
 
@@ -159,38 +170,6 @@ func (a *app) phonePlayerPages(c *ui.Context, tr *netease.Track, art *artwork, o
 
 func (a *app) phoneShowLyrics(on bool) {
 	a.phoneNow.lyrics = on
-}
-
-func (a *app) phonePlayerNav(c *ui.Context) {
-	ui.Row(c).FillWidth().Height(44).Shrink(0).AlignItems(ui.Center).Children(func() {
-		label := "收起播放页面"
-		if a.phoneNow.lyrics {
-			label = "关闭歌词"
-		}
-		phoneNPIcon(c.Key("close"), iconDown, label, 21, white.Alpha(.8), func() { a.nowPlaying = false })
-		ui.Box(c).Grow(1)
-		ui.Row(c).Height(34).Radius(18).Background(white.Alpha(.08)).PaddingX(3).AlignItems(ui.Center).Children(func() {
-			for _, tab := range []struct {
-				lyrics bool
-				text   string
-			}{{false, "封面"}, {true, "歌词"}} {
-				selected := a.phoneNow.lyrics == tab.lyrics
-				fg, bg := white.Alpha(.5), ui.Transparent
-				if selected {
-					fg, bg = white, white.Alpha(.13)
-				}
-				ui.ButtonBase(c.Key(tab.lyrics)).Label("切换到" + tab.text).Checked(selected).Height(28).PaddingX(15).Radius(14).Background(bg).TextColor(fg).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, tab.text).FontSize(12).FontWeight(600)
-				}).OnClick(func() { a.phoneShowLyrics(tab.lyrics) })
-			}
-		})
-		ui.Box(c).Grow(1)
-		if a.phoneNow.lyrics {
-			phoneNPIcon(c.Key("queue"), iconQueue, "打开播放队列", 21, white.Alpha(.8), func() { a.queueSheet = true })
-		} else {
-			ui.Box(c).Size(44, 44).Shrink(0)
-		}
-	})
 }
 
 func phonePlayerArt(c *ui.Context, art *artwork, size, radius float32) {

@@ -48,6 +48,23 @@ type Pages struct {
 	Phone func(*Env, PhonePage) ui.Element
 	// PhoneHome is the home a phone opens on, under that frame.
 	PhoneHome func(*Env, scene.PhoneStart) ui.Element
+	// PhoneNowPlaying is the phone's Now Playing: its bar, the cover or
+	// lyrics under it, and the background behind both.
+	PhoneNowPlaying func(*Env, PhoneNow) ui.Element
+}
+
+// PhoneNow is a phone's Now Playing as a skin lays it out. Background draws
+// the glow and shade the pages sit on; Pages draws the cover and lyrics that
+// move between each other.
+type PhoneNow struct {
+	Scene scene.PhoneNowPlaying
+	// Moving is whether the glow may drift: the view is open, playing and
+	// settled, with no sheet or tab slide over it.
+	Moving bool
+	// Background draws what the pages sit on, told whether the lyrics page
+	// is in front and whether the glow may move.
+	Background func(*ui.Context, bool, bool)
+	Pages      func(*ui.Context)
 }
 
 // PhonePage is a phone page as a skin lays it out: the frame's words and the
@@ -88,6 +105,9 @@ func MergePages(base, over Pages) Pages {
 	}
 	if over.PhoneHome != nil {
 		base.PhoneHome = over.PhoneHome
+	}
+	if over.PhoneNowPlaying != nil {
+		base.PhoneNowPlaying = over.PhoneNowPlaying
 	}
 	return base
 }

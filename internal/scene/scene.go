@@ -88,7 +88,16 @@ const (
 	PhoneHome
 	// OpenMiniQueue shows the queue over the mini player.
 	OpenMiniQueue
+	// ShowCover and ShowLyrics turn a phone's Now Playing to that page.
+	ShowCover
+	ShowLyrics
 )
+
+// PhoneNowPlaying is what a phone's Now Playing shows beyond the song itself:
+// which of its two pages is in front.
+type PhoneNowPlaying struct {
+	ShowLyrics bool
+}
 
 // Action is something the reader does to the scene.
 type Action struct {

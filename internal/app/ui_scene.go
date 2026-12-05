@@ -277,7 +277,17 @@ func (a *app) do(act scene.Action) {
 	case scene.OpenComments:
 		a.nowPlaying, a.npPane = true, paneComments
 	case scene.OpenQueue:
+		// A phone's queue is a sheet over Now Playing; the desktop's is a
+		// pane inside it.
+		if phone {
+			a.queueSheet = true
+			return
+		}
 		a.nowPlaying, a.npPane = true, paneQueue
+	case scene.ShowCover:
+		a.phoneShowLyrics(false)
+	case scene.ShowLyrics:
+		a.phoneShowLyrics(true)
 	case scene.ShowPane:
 		a.choosePane(act.Target.Index)
 	case scene.CloseNowPlaying:
