@@ -55,6 +55,8 @@ func appIcon(i skin.Icon) *ui.SVG {
 		return iconNote
 	case skin.IconHeadset:
 		return iconHeadset
+	case skin.IconSearch:
+		return iconSearch
 	}
 	return nil
 }

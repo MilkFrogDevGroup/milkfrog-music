@@ -22,7 +22,16 @@ var eyes = ui.MustParseSVG([]byte(`<svg viewBox="0 0 32 12"><circle cx="9" cy="6
 // style is what MilkFrog draws itself: the section's face and the belly
 // that plays.
 func style() skin.Style {
-	return skin.Style{Section: section, PlayButton: playButton}
+	return skin.Style{Brand: brand, Section: section, PlayButton: playButton}
+}
+
+// brand sets the mascot's app at the top of the sidebar, where the native
+// skin leaves the title bar to name the app.
+func brand(e *skin.Env, d skin.Brand) ui.Element {
+	return ui.Row(e.Context.Key("milk-brand")).Height(40).PaddingX(8).Gap(9).AlignItems(ui.Center).Margin(0, 0, 8, 0).Children(func() {
+		ui.Image(e.Context, d.Art).Size(32, 32).Fit(ui.Contain).Shrink(0)
+		ui.Text(e.Context, d.Name).FontSize(15).FontWeight(700).TextColor(e.Tokens.Text)
+	})
 }
 
 func section(e *skin.Env, s skin.Section) ui.Element {

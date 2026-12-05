@@ -31,22 +31,14 @@ func (a *app) heading(c *ui.Context, title, sub string) {
 	// A phone holds a heading one step smaller than a desktop does, and it
 	// repeats the name the bar along its top already says: the line under
 	// it stays, the name goes.
-	size := a.m().heading
-	if phone {
-		if strings.Trim(title, "“”") == a.pageTitle() {
-			if sub == "" {
-				return
-			}
-			ui.Text(c, sub).FontSize(12).FontWeight(600).TextColor(a.pal.Muted).LetterSpacing(0.4).Margin(0, 0, 14, 0)
+	d := skin.Heading{Title: title, Sub: sub, Size: a.m().heading}
+	if phone && strings.Trim(title, "“”") == a.pageTitle() {
+		if sub == "" {
 			return
 		}
+		d.Compact = true
 	}
-	ui.Column(c).Gap(4).Margin(0, 0, 18, 0).Children(func() {
-		if sub != "" {
-			ui.Text(c, sub).FontSize(12).FontWeight(600).TextColor(a.pal.Muted).LetterSpacing(0.4)
-		}
-		ui.Text(c, title).FontSize(size).FontWeight(700).LetterSpacing(-0.6)
-	})
+	a.styleOf().Heading(a.env(c), d)
 }
 
 func (a *app) section(c *ui.Context, title string) ui.Element {

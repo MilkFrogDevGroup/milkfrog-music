@@ -21,6 +21,7 @@ const (
 	IconPause
 	IconNote
 	IconHeadset
+	IconSearch
 )
 
 // Env is what a style draws with: where it draws, in whose colours, and the
@@ -81,9 +82,43 @@ type Chart struct {
 	Lines []ChartLine
 }
 
+// Brand names the app at the top of the sidebar. A skin without one shows
+// no brand row, as the platform itself does.
+type Brand struct {
+	Name string
+	Art  *ui.Bitmap // the app's icon
+}
+
+// Search is the field atop the sidebar. Input builds what the field holds,
+// around anchor, which its suggestions attach to.
+type Search struct {
+	Focused bool
+	Input   func(c *ui.Context, anchor ui.Element) ui.Element
+}
+
+// Nav is one destination in the sidebar, its click left to the app.
+type Nav struct {
+	Icon     *ui.SVG
+	Label    string
+	Selected bool
+}
+
+// Heading is a page's name, with the line above it that says what it holds.
+type Heading struct {
+	Title, Sub string
+	Size       float32
+	// Compact is a phone heading whose name the bar above already says: it
+	// keeps the line under it and drops the name.
+	Compact bool
+}
+
 // Style is a skin's drawing of a view's parts. A nil part falls back to the
 // classic one, so a skin overrides only what it changes.
 type Style struct {
+	Brand        func(*Env, Brand) ui.Element
+	SearchField  func(*Env, Search) ui.Element
+	NavItem      func(*Env, Nav) ui.Element
+	Heading      func(*Env, Heading) ui.Element
 	Section      func(*Env, Section) ui.Element
 	PlayButton   func(*Env, PlayButton) ui.Element
 	PlaylistCard func(*Env, Card) ui.Element
@@ -92,6 +127,18 @@ type Style struct {
 
 // Merge fills the parts over leaves nil from base.
 func Merge(base, over Style) Style {
+	if over.Brand != nil {
+		base.Brand = over.Brand
+	}
+	if over.SearchField != nil {
+		base.SearchField = over.SearchField
+	}
+	if over.NavItem != nil {
+		base.NavItem = over.NavItem
+	}
+	if over.Heading != nil {
+		base.Heading = over.Heading
+	}
 	if over.Section != nil {
 		base.Section = over.Section
 	}

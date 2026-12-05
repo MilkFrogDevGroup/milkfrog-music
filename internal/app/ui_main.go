@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/skin"
 	"milkfrog-music/resources"
 )
 
@@ -244,11 +245,8 @@ func (a *app) sidebar(c *ui.Context) {
 	// Where nothing in it takes the press, the sidebar moves the window, as
 	// the title bar it reaches up into would.
 	ui.Column(c).Fill().Padding(top, 14, 14, 14).Gap(4).DragWindow().Children(func() {
-		if a.milkTheme() {
-			ui.Row(c.Key("milk-brand")).Height(40).PaddingX(8).Gap(9).AlignItems(ui.Center).Margin(0, 0, 8, 0).Children(func() {
-				ui.Image(c, resources.AppIcon()).Size(32, 32).Fit(ui.Contain).Shrink(0)
-				ui.Text(c, "MilkFrog Music").FontSize(15).FontWeight(700).TextColor(a.pal.Text)
-			})
+		if brand := a.styleOf().Brand; brand != nil {
+			brand(a.env(c), skin.Brand{Name: "MilkFrog Music", Art: resources.AppIcon()})
 		}
 		a.searchField(c)
 
@@ -274,25 +272,8 @@ func (a *app) sidebar(c *ui.Context) {
 }
 
 func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
-	p := a.pal
 	selected := a.route.page == r.page && !a.nowPlaying
-	b := ui.ButtonBase(c.Key(label)).Height(34).PaddingX(10).Gap(10).Radius(8).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false)
-	bg := ui.Transparent
-	switch {
-	case selected:
-		bg = p.Press
-	case b.Hovered():
-		bg = p.Hover
-	}
-	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
-	color := p.Text
-	if selected {
-		color = a.selectedText()
-	}
-	b.Children(func() {
-		ui.Icon(c, icon).Size(17, 17).TextColor(color)
-		ui.Text(c, label).FontSize(13.5).FontWeight(500).TextColor(p.Text)
-	})
+	b := a.styleOf().NavItem(a.env(c.Key(label)), skin.Nav{Icon: icon, Label: label, Selected: selected})
 	if b.Clicked() {
 		a.open(r)
 	}

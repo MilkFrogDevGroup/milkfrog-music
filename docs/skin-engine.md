@@ -102,7 +102,7 @@ type Env struct {
 
 **回退**：单 commit，可整体 revert；令牌是纯数据，不涉及交互。
 
-### B 样式集 —— 进行中（2026-12-05 落第一批）
+### B 样式集 —— 进行中（2026-12-05 落三批）
 
 **目的**：把「组件长什么样」从调用点挪进 `classic.Style`。
 
@@ -121,7 +121,14 @@ type Env struct {
 - `internal/skin/classic/card.go`：封面卡（hover 上浮 3px 与阴影、播放数胶囊、hover 才现的播放键、手机常显）与榜单卡（84×84 封面、名称+频率、前三行名次）。
 - app 侧：`ui_pages.go` 的 `coverCard`/`chartCard` 只剩组数据与 `.Clicked()`，`coverPlayButton` 删除；`env` 加 `Cover` 包装 `coverFill`，`appIcon` 加 `IconHeadset`。`ui_search.go:245`、`ui_podcast.go:516` 的调用点没动。
 
-**没做**（下一批）：`heading`、`trackRows` 的行、`navItem`、`searchField`、品牌行、迷你条阴影、`pillButton`/`iconButton`。
+**第三批（同日）**：侧栏与页头也搬了。
+
+- `Style` 加 `Brand`、`SearchField`、`NavItem`、`Heading` 四项。`Brand` 是可选画法（nil = 没有品牌行，原生就是这样），自带 `Art *ui.Bitmap` 让皮肤决定放不放应用图标；`Search` 把输入框内容以 `Input func(*ui.Context, anchor ui.Element) ui.Element` 交给 app，弹层仍由 app 挂在 `anchor` 上；`Nav` 带 `Selected`，点击仍由 app 处理；`Heading` 带 `Compact`，手机页头重复顶栏名字时只留副行。
+- `internal/skin/classic/parts.go`：原 `heading`、`navItem`、`searchField` 的画法逐行搬入，颜色全取 `Env.Tokens`（选中态用 `Tokens.Selected`）。
+- `internal/skin/milk/style.go`：`brand`（40 高、32 图标、15/700 名字）。`milkTheme()` 的调用点从 9 处降到 8 处（侧栏品牌行不再判皮肤）。
+- app 侧：`ui_pages.go` 的 `heading` 只剩手机折叠判断后交 `skin.Heading`；`ui_main.go` 的 `navItem` 变一行；`ui_suggest.go` 的 `searchField` 拆成两层——外壳交 style，`searchInput` 保留 combobox、建议、弹层与提交逻辑，弹层锚点从字段元素改为传入的 `anchor`。`appIcon` 加了 `IconSearch`。
+
+**没做**（有意留下）：`trackRows` 的行、`pillButton`/`iconButton`、迷你条阴影。行的视觉本来就是令牌驱动、交互全在 app（拖拽、菜单、多列、手机 collection 另有一套），把它拆成样式会换来一大片 API 而没有皮肤差异；等真有皮肤要改行的排布时再动。迷你条阴影与手机场景色属于 C 期场景，不在 B 里搬。
 
 **完成证据**：`go build ./...`、`go vet ./internal/app ./internal/skin/...`、`gofmt -l internal` 干净；`scripts/with-mygo-fix.sh go test ./internal/skin/... ./internal/app` 全绿（app 115.2s）；主题/手机播放相关测试 `-count=5` 通过。视觉回归用 HEAD 基线对比：12 张桌面帧（两种皮肤 × 明暗 × home/playlist/settings/volume/nowplaying/native）与 24 张手机帧逐像素相同；卡片搬完再渲一遍，两批帧都仍然逐像素相同（app 110.2s）。
 
@@ -234,7 +241,7 @@ type Env struct {
 ## 进度
 
 - [x] A 令牌化 —— skin 包 + 令牌落地（2026-12-05）
-- [ ] B 样式集 —— Section、PlayButton、PlaylistCard、ChartCard 已迁，Row/Nav/Heading/Search/Brand/MiniBar 待做（2026-12-05）
+- [ ] B 样式集 —— Section、PlayButton、PlaylistCard、ChartCard、Brand、Search、Nav、Heading 已迁；TrackRow 与按钮族有意留下，等 C 期场景需要（2026-12-05）
 - [ ] C1 home
 - [ ] C2 playlist / album / artist / daily / charts
 - [ ] C3 search / podcasts / mine / user / settings
