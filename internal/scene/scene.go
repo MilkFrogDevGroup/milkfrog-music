@@ -71,12 +71,23 @@ const (
 	CloseNowPlaying
 	// ToggleFullscreen turns the whole screen on or off.
 	ToggleFullscreen
+	// QueueJump starts the entry of the queue being played.
+	QueueJump
+	// QueueRemove takes the entry out of the queue.
+	QueueRemove
+	// QueueMove moves the entry to Target's Index.
+	QueueMove
 )
 
 // Action is something the reader does to the scene.
 type Action struct {
 	Kind   Kind
 	Target Target
+	// Entry is the queue entry an action works on, and Revision the queue
+	// as it was when the action was built: an action on a queue that has
+	// since changed is dropped.
+	Entry    uint64
+	Revision uint64
 }
 
 // Valid reports whether a is set: the zero Action asks for nothing.
@@ -354,6 +365,27 @@ type NowPlaying struct {
 	Repeat  Repeat
 	Tabs    []Tab
 	Active  int
+}
+
+// Queue is the list of what plays next, in order. Current is the row
+// playing, or -1 when nothing is; CurrentID names that entry across the
+// reorderings that change its row.
+type Queue struct {
+	Revision  uint64
+	Rows      []QueueRow
+	Current   int
+	CurrentID uint64
+}
+
+// QueueRow is one entry of the queue: what it is and where it opens.
+type QueueRow struct {
+	Entry    uint64
+	Title    string
+	Artists  []Link
+	Picture  Picture
+	Length   string
+	Playable bool
+	Current  bool
 }
 
 // Results is a page of search results: what was looked for, the kinds it may

@@ -44,6 +44,8 @@ const (
 	IconQueue
 	IconExpand
 	IconCollapse
+	IconTrash
+	IconGrip
 )
 
 // Env is what a style draws with: where it draws, in whose colours, and the
@@ -117,6 +119,60 @@ type Env struct {
 	NowPlayingScrubber       func(*ui.Context, Scrubber) ui.Element
 	NowPlayingVolume         func(*ui.Context, ui.Color) ui.Element
 	NowPlayingWindowControls func(*ui.Context, ui.Color)
+	// QueueView is the scroll and rows of the queue pane, kept from one
+	// frame to the next; QueueMenu builds the menu of an entry.
+	QueueView *QueueState
+	QueueMenu func(entry, revision uint64) func(*ui.Menu)
+}
+
+// QueueState is where the queue pane keeps its scroll and the rows it
+// measures while an entry is dragged. Revisions of the queue start it over;
+// a row already showing stays where it is.
+type QueueState struct {
+	List      ui.ListState
+	Anchors   map[uint64]*ui.Handle
+	Revision  uint64
+	At        int // the row scrolled to, -1 while the pane is hidden
+	HasLast   bool
+	LastEntry uint64
+}
+
+// Reset forgets the row scrolled to, for when the pane is hidden.
+func (s *QueueState) Reset() { s.At = -1 }
+
+// Anchor returns the handle of entry's row, making it on first use.
+func (s *QueueState) Anchor(entry uint64) *ui.Handle {
+	if s.Anchors == nil {
+		s.Anchors = make(map[uint64]*ui.Handle)
+	}
+	h := s.Anchors[entry]
+	if h == nil {
+		h = &ui.Handle{}
+		s.Anchors[entry] = h
+	}
+	return h
+}
+
+// Sync brings the queue as it now is, scrolling to the entry playing and
+// staying put when a reorder leaves the same song playing.
+func (s *QueueState) Sync(revision uint64, current int, currentEntry uint64) {
+	if s.Anchors == nil || s.Revision != revision {
+		sameSong := s.HasLast && s.LastEntry == currentEntry
+		s.Revision = revision
+		s.Anchors = make(map[uint64]*ui.Handle)
+		if sameSong && s.At >= 0 {
+			s.At = current
+		}
+	}
+	s.HasLast, s.LastEntry = true, currentEntry
+	if current >= 0 && current != s.At {
+		if s.At < 0 {
+			s.List.ScrollTo(current, ui.Start)
+		} else {
+			s.List.ScrollIntoView(current)
+		}
+		s.At = current
+	}
 }
 
 // Scrubber is a progress bar the app owns: where to keep its state, how
@@ -417,6 +473,7 @@ type Style struct {
 	SettingsLink  func(*Env, SettingsLink) ui.Element
 	PlayerBar     func(*Env, scene.Player) ui.Element
 	NowPlaying    func(*Env, scene.NowPlaying) ui.Element
+	Queue         func(*Env, scene.Queue) ui.Element
 	Empty         func(*Env, string) ui.Element
 }
 
@@ -499,6 +556,9 @@ func Merge(base, over Style) Style {
 	}
 	if over.NowPlaying != nil {
 		base.NowPlaying = over.NowPlaying
+	}
+	if over.Queue != nil {
+		base.Queue = over.Queue
 	}
 	if over.Empty != nil {
 		base.Empty = over.Empty

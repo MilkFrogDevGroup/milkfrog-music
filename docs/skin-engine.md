@@ -261,6 +261,14 @@ type Env struct {
 - app：`nowPlayingView` 先 `commentsFor` 再 `settleNPPane`，然后按 pane 分叉；`nowPlayingScene` 组数据，`do` 加三个新 case。`TestEpisodeComments` 与 `TestCommentCountHoldsWhileLoading` 恢复通过。
 - 验收：桌面 20 张帧与基线 worktree（HEAD 1652f08）逐像素一致，含 nowplaying 明暗两张；修复过艺人行漏专辑参数与 `15/SingleLine` 导致的整列上移 4px。
 
+**C4 —— 待播清单已迁（2026-12-06，第三批）**
+
+- 场景：`scene.Queue{Revision, Rows []QueueRow, Current, CurrentID}`；`QueueRow{Entry, Title, Artists, Picture, Length, Playable, Current}`。`Action` 加 `Entry` 与 `Revision`，新动作 `QueueJump/QueueRemove/QueueMove`，移动的目标行在 `Target.Index`。队列在动作发出后换过一代，动作即作废。
+- 状态：`skin.QueueState` 带走 `ui.ListState`、拖动锚点与已滚到的行；`Sync` 在换歌时把当前行滚进视野，编辑后同一首歌换了行号则不滚，`Reset` 供面板隐藏时调用。
+- 样式：`Style.Queue` 承接虚拟列表、拖动排序、手机握把、行、空态和删除按钮；`Env` 加 `QueueView` 与 `QueueMenu`。右键菜单仍由 app 按 entry 找到歌曲，`iconTrash` 与握把图标进 `Icon`。
+- app：`queueScene` 按播放顺序组行，`do` 处理三个队列动作；`ui_queue.go` 从 200 行降到约 95 行。
+- 验收：`TestQueue*` 与 `TestPhoneQueueFlickAndGrip` `-count=5` 通过；`queue-rest/drag/dropped` 三张帧与桌面 20 张明暗帧和基线（HEAD 0bd02aa）逐像素一致。
+
 ### D 手机布局入引擎
 
 **目的**：手机 UI 不再留在 app 包；两套皮肤各有自己的手机布局。
@@ -353,7 +361,7 @@ type Env struct {
 - [x] C1 home —— 桌面首页（scene.Home + classic/home.go + ui_scene.go）；手机首页留 D，daily 卡与骨架留 C2（2026-12-05）
 - [x] C2 playlist / album / artist / daily / charts —— charts、TrackRow、集合页页头与手机列表标题已迁（2026-12-05）；列表容器与骨架仍留 app
 - [x] C3 search / podcasts / mine / user / settings —— 分段控件、艺人卡、专辑卡、用户行、播客行、空态、播客列表页、播客页、用户页、搜索页结果区与单曲列表、我的页、设置页均已迁（2026-12-05）；列表容器契约落在 `Page.List` + `Env.TrackLike/TrackMenu`
-- [ ] C4 nowplaying / queue / lyrics（播放条与正在播放外壳已迁，2026-12-06；队列、歌词、舞台待做）
+- [ ] C4 nowplaying / queue / lyrics（播放条、正在播放外壳与待播清单已迁，2026-12-06；歌词、舞台待做）
 - [ ] D 手机布局入引擎（milk/phone 迁入 + 新写 classic/phone）
 - [ ] E 注册表与设置页切换
 - [ ] F 收尾与防回退

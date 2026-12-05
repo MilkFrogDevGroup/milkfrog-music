@@ -281,6 +281,21 @@ func (a *app) do(act scene.Action) {
 		if a.pl.Current() != nil {
 			a.toggleFullscreen()
 		}
+	case scene.QueueJump:
+		if a.pl.QueueRevision() != act.Revision {
+			return
+		}
+		if tr, ok := a.queueTrack(act.Entry); ok && a.canPlay(&tr) {
+			a.pl.JumpEntry(act.Entry)
+		}
+	case scene.QueueRemove:
+		if a.pl.QueueRevision() == act.Revision {
+			a.pl.RemoveQueueEntry(act.Entry, act.Revision)
+		}
+	case scene.QueueMove:
+		if a.pl.QueueRevision() == act.Revision {
+			a.pl.MoveQueueEntry(act.Entry, act.Target.Index, act.Revision)
+		}
 	case scene.Open:
 		page, ok := pageOf(act.Target.Page)
 		if !ok {

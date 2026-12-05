@@ -104,6 +104,10 @@ func appIcon(i skin.Icon) *ui.SVG {
 		return iconExpand
 	case skin.IconCollapse:
 		return iconCollapse
+	case skin.IconTrash:
+		return iconTrash
+	case skin.IconGrip:
+		return iconGrip
 	}
 	return nil
 }

@@ -125,7 +125,8 @@ func (a *app) nowPlayingLayerIn(c *ui.Context, open, settled bool) {
 	if (!open && settled && !milk) || a.pl.Current() == nil {
 		// Closed: nothing to paint or click.
 		layer.Invisible()
-		a.queueAt, a.wallState.track = -1, 0
+		a.queueView.Reset()
+		a.wallState.track = 0
 		return
 	}
 	if milk && !settled {
@@ -257,7 +258,7 @@ func (a *app) settleNPPane(tr *netease.Track) {
 		a.npPane = a.lyricsPaneChosen()
 	}
 	if a.npPane != paneQueue {
-		a.queueAt = -1
+		a.queueView.Reset()
 	}
 	if a.npPane != paneWall {
 		a.wallState.track = 0
@@ -346,7 +347,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *netease.Track, art *artwork, acc
 		a.npPane = a.lyricsPaneChosen()
 	}
 	if a.npPane != paneQueue {
-		a.queueAt = -1
+		a.queueView.Reset()
 	}
 	if a.npPane != paneWall {
 		a.wallState.track = 0

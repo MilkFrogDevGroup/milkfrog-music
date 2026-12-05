@@ -132,9 +132,7 @@ type app struct {
 	lyricGlide        lyricGlide
 	lyricAt           int
 	lyricTrack        int64
-	queueEdit         queueEditState
-	queueList         ui.ListState
-	queueAt           int // the row of the queue pane last scrolled to, -1 while it is hidden
+	queueView         skin.QueueState // the queue pane's scroll and rows, -1 row while hidden
 	comments          commentState
 	tabCount          rollState // the count on the comments' tab, as it rolls
 
@@ -256,7 +254,7 @@ func Run() error {
 		podcastTab: &podcastTab{},
 		searches:   map[route]*searchData{},
 		lyricAt:    -1,
-		queueAt:    -1,
+		queueView:  skin.QueueState{At: -1},
 		cacheUsed:  -1,
 	}
 	mygo.App.OnSecondInstance(func([]string, string) { a.showMain() })
