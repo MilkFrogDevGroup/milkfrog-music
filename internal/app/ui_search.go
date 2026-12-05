@@ -132,27 +132,31 @@ func (a *app) searchPage(c *ui.Context) {
 	r := a.route
 	d := a.searches[r]
 	more := func() { a.moreResults(r, d) }
-	if r.kind == netease.SearchSongs {
-		header := func(c *ui.Context) { a.searchHeader(c, d) }
-		if !d.page.loaded && d.page.loading {
-			a.trackSkeleton(c, a.pageShimmer(c), true, header)
-			return
-		}
-		a.trackRows(c, d.res.Songs, true, header, func(c *ui.Context) {
-			a.pageFoot(c, &d.page, more)
-			a.searchEmpty(c, d)
-		})
+	if r.kind == netease.SearchSongs && !d.page.loaded && d.page.loading {
+		a.trackSkeleton(c, a.pageShimmer(c), true, func(c *ui.Context) { a.searchHeader(c, d) })
 		return
 	}
 	e := a.pageEnv(c)
 	e.Foot = func(c *ui.Context) { a.pageFoot(c, &d.page, more) }
 	e.SkeletonCards = func(c *ui.Context) { a.playlistCardsSkeleton(c, a.pageShimmer(c), a.columns(c, 156), 156, false) }
+	e.Bars = func(c *ui.Context) { a.nowPlayingBars(c) }
+	e.TrackLike = func(c *ui.Context, i int) ui.Element {
+		if i < 0 || i >= len(d.res.Songs) {
+			return ui.Box(c)
+		}
+		return a.likeButton(c, &d.res.Songs[i], 15, a.pal.Muted)
+	}
+	e.TrackMenu = func(i int) func(*ui.Menu) {
+		if i < 0 || i >= len(d.res.Songs) {
+			return nil
+		}
+		return a.songItems(&d.res.Songs[i], 0)
+	}
 	a.pages().Results(e, a.resultsScene(r, d))
 }
 
 // resultsScene describes what a search found of the kind showing, for a skin
-// to draw. The songs, which a list loads a row at a time, stay with the app
-// until lists move into the skin.
+// to draw.
 func (a *app) resultsScene(r route, d *searchData) scene.Results {
 	q := scene.Results{Title: "“" + r.query + "”", Sub: "搜索"}
 	active := 0
@@ -172,6 +176,32 @@ func (a *app) resultsScene(r route, d *searchData) scene.Results {
 	q.Loading = !d.page.loaded && d.page.loading
 	q.Empty = d.page.loaded && d.res.Len() == 0
 	res := &d.res
+	q.SongsShown = r.kind == netease.SearchSongs
+	if q.SongsShown {
+		cur := a.pl.Current()
+		for i := range res.Songs {
+			tr := &res.Songs[i]
+			q.Songs = append(q.Songs, scene.Track{
+				ID:       tr.ID,
+				Number:   i + 1,
+				Title:    tr.Name,
+				Alias:    firstAlias(tr.Alias),
+				Artists:  sceneLinks(tr, tr.Artists),
+				Album:    sceneAlbum(tr),
+				Picture:  scene.Picture{URL: tr.Album.PicURL, PX: 96},
+				Covers:   true,
+				Length:   clock(tr.Length()),
+				Playing:  cur != nil && cur.ID == tr.ID,
+				Playable: a.canPlay(tr),
+				Liked:    a.liked[tr.ID],
+				Reason:   tr.Reason,
+				Play: scene.Action{Kind: scene.PlayTrack, Target: scene.Target{
+					Page: scene.PageSearch, Query: r.query, Index: i,
+				}},
+			})
+		}
+		return q
+	}
 	switch r.kind {
 	case netease.SearchArtists:
 		for i := range res.Artists {
@@ -243,10 +273,34 @@ func (a *app) resultsScene(r route, d *searchData) scene.Results {
 	return q
 }
 
-func (a *app) searchEmpty(c *ui.Context, d *searchData) {
-	if d.page.loaded && d.res.Len() == 0 {
-		a.empty(c, "没有找到相关结果")
+// firstAlias is the alias a row shows after the title, if it has one.
+func firstAlias(alias []string) string {
+	if len(alias) == 0 {
+		return ""
 	}
+	return alias[0]
+}
+
+// sceneLinks describes a song's artists as links; an episode's credits open
+// its podcast instead.
+func sceneLinks(tr *netease.Track, artists []netease.Artist) []scene.Link {
+	out := make([]scene.Link, len(artists))
+	for i, ar := range artists {
+		out[i] = scene.Link{Name: ar.Name, Page: scene.PageArtist, ID: ar.ID}
+		if tr.PodcastID != 0 {
+			out[i] = scene.Link{Name: ar.Name, Page: scene.PagePodcast, ID: tr.PodcastID}
+		}
+	}
+	return out
+}
+
+// sceneAlbum is the album a song's row opens, or the podcast an episode's
+// does.
+func sceneAlbum(tr *netease.Track) scene.Link {
+	if tr.PodcastID != 0 {
+		return scene.Link{Name: tr.Album.Name, Page: scene.PagePodcast, ID: tr.PodcastID}
+	}
+	return scene.Link{Name: tr.Album.Name, Page: scene.PageAlbum, ID: tr.Album.ID}
 }
 
 // searchHeader is what was searched for, how many it found, and the tabs

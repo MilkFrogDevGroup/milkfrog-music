@@ -105,6 +105,22 @@ func TestSearchKindFromSongs(t *testing.T) {
 	}
 }
 
+// A song found by a search plays the songs found, from that one.
+func TestSearchSongPlays(t *testing.T) {
+	a := catalogApp()
+	a.open(route{page: pageSearch, query: "MyGO", kind: netease.SearchSongs})
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	if err := tt.Click("迷星叫"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	cur := a.pl.Current()
+	if cur == nil || cur.Name != "迷星叫" {
+		t.Fatalf("playing %+v", cur)
+	}
+}
+
 // The tabs above a page of results switch the search to another kind too.
 func TestSearchKindFromResults(t *testing.T) {
 	a := catalogApp()

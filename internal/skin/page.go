@@ -11,6 +11,10 @@ import (
 // where its content starts and ends as it scrolls.
 type Page struct {
 	Scroll *ui.ScrollState
+	// List is where a page of rows keeps its scroll, and TrackScroll the
+	// page scroll a phone's list of rows follows.
+	List        *ui.ListState
+	TrackScroll *ui.ScrollState
 	// Top and Bottom are the room under the bars at the window's edges.
 	Top, Bottom float32
 	// Pad is the room along the page's sides, and Inset the room a page

@@ -49,6 +49,8 @@ const (
 	// PickTab switches the search Target's query to the tab at Target's
 	// Index, the kinds of search in their order.
 	PickTab
+	// PlayTrack starts the songs of Target's search at Target's Index.
+	PlayTrack
 )
 
 // Action is something the reader does to the scene.
@@ -233,6 +235,33 @@ type UserRow struct {
 	Open      Action
 }
 
+// Link is a name that opens a page: an artist, an album, or the podcast an
+// episode came from.
+type Link struct {
+	Name string
+	Page Page
+	ID   int64
+}
+
+// Track is a song in a list: its number, its cover, its name, who wrote it,
+// and the state its row takes. Play starts the list it is in from this song.
+type Track struct {
+	ID       int64
+	Number   int
+	Title    string
+	Alias    string // the first alias, after the title
+	Artists  []Link
+	Album    Link
+	Picture  Picture
+	Covers   bool // whether the row shows the cover
+	Length   string
+	Playing  bool
+	Playable bool // VIP songs a guest cannot start
+	Liked    bool
+	Reason   string // why NetEase offered it, when it says
+	Play     Action
+}
+
 // Tab is one kind a search may look for, and what choosing it asks.
 type Tab struct {
 	Label string
@@ -242,13 +271,16 @@ type Tab struct {
 // Results is a page of search results: what was looked for, the kinds it may
 // look for instead, and what it found of the kind showing. Loading stands a
 // skeleton in for results still coming; Empty says the search found nothing.
+// SongsShown says the songs are what is showing, even when there are none.
 type Results struct {
-	Title   string
-	Sub     string
-	Tabs    []Tab
-	Active  int
-	Loading bool
-	Empty   bool
+	Title      string
+	Sub        string
+	Tabs       []Tab
+	Active     int
+	Loading    bool
+	Empty      bool
+	SongsShown bool
+	Songs      []Track
 
 	Artists   []ArtistCard
 	Albums    []AlbumCard

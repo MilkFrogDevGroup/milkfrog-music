@@ -66,6 +66,11 @@ type Env struct {
 	// LikeProgram draws the heart of the episode with id, in the row's own
 	// colours. Its nil leaves the cell empty.
 	LikeProgram func(*ui.Context, int64) ui.Element
+	// TrackLike draws the heart of the song at index in the list being
+	// drawn, and TrackMenu builds the menu of that song. The app sets them
+	// for a page whose rows it no longer builds itself.
+	TrackLike func(*ui.Context, int) ui.Element
+	TrackMenu func(int) func(*ui.Menu)
 	// DailyCard and Skeleton draw the parts of a page the app still owns,
 	// until their own page moves with them. SkeletonCards stands in for a
 	// grid of cards that is still coming, under a header already drawn.

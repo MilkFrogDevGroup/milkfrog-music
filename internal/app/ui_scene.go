@@ -19,18 +19,20 @@ func (a *app) pageEnv(c *ui.Context) *skin.Env {
 	m := a.m()
 	e.Style = a.styleOf()
 	e.Page = skin.Page{
-		Scroll:     &a.pageScroll,
-		Top:        top,
-		Bottom:     bottom,
-		Pad:        a.pad(),
-		Inset:      a.pageInset(),
-		Side:       a.sideWidth(),
-		Heading:    m.heading,
-		Section:    m.section,
-		SectionTop: m.sectionTop,
-		MarkStart:  a.startMark,
-		MarkEnd:    a.endMark,
-		Compact:    func(title string) bool { return phone && strings.Trim(title, "“”") == a.pageTitle() },
+		Scroll:      &a.pageScroll,
+		List:        &a.trackList,
+		TrackScroll: &a.pageScroll,
+		Top:         top,
+		Bottom:      bottom,
+		Pad:         a.pad(),
+		Inset:       a.pageInset(),
+		Side:        a.sideWidth(),
+		Heading:     m.heading,
+		Section:     m.section,
+		SectionTop:  m.sectionTop,
+		MarkStart:   a.startMark,
+		MarkEnd:     a.endMark,
+		Compact:     func(title string) bool { return phone && strings.Trim(title, "“”") == a.pageTitle() },
 	}
 	e.Do = a.do
 	e.DailyCard = func(c *ui.Context) { a.dailyCard(c, c.Now()) }
@@ -245,6 +247,11 @@ func (a *app) do(act scene.Action) {
 			return
 		}
 		a.show(route{page: pageSearch, query: act.Target.Query, kind: searchKinds[act.Target.Index].kind})
+	case scene.PlayTrack:
+		r := route{page: pageSearch, query: act.Target.Query, kind: netease.SearchSongs}
+		if d := a.searches[r]; d != nil && act.Target.Index >= 0 && act.Target.Index < len(d.res.Songs) {
+			a.pl.PlayQueueTrack(d.res.Songs, act.Target.Index)
+		}
 	case scene.Subscribe:
 		if d := a.podcasts[act.Target.ID]; d != nil {
 			a.toggleSubscribe(d)

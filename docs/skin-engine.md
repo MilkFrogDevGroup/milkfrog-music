@@ -238,6 +238,13 @@ type Env struct {
 - 账户行仍由 app 画（登录态、头像、下拉菜单都是 app 的状态），走 `Env.Account`：渲染器只在页尾调一次，手机播放器里「添加到歌单」的旧行也改成调 `Style.PlaylistRow`，皮肤换了行就一起换。
 - 验收：`TestPhoneFrames` 23 张（含 phone-mine）与 HEAD 逐像素一致；新增 `TestPhoneMineNavigation`（点「每日推荐」与「通勤路上」）`-count=5` 通过；全量 `./internal/...` 全绿（app 103.8s、skin 0.35s）；契约测试补 `MineRow`、`PlaylistRow` 与 `Mine` 页。
 
+**C3 —— 搜索单曲列表已迁（2026-12-05，第八批）**
+
+- 场景：`scene.Track{ID, Number, Title, Alias, Artists []Link, Album Link, Picture, Covers, Length, Playing, Playable, Liked, Reason, Play}`，以及 `scene.Link{Name, Page, ID}`；`scene.Results` 加 `SongsShown` 与 `Songs`。`SongsShown` 区分「单曲页没有结果」与「别的类型没有结果」，空态仍由渲染器画。
+- 列表契约：`skin.Page` 加 `List *ui.ListState` 与 `TrackScroll *ui.ScrollState`；`Env` 加 `TrackLike(Context, index)` 与 `TrackMenu(index)`。`classic/results.go` 的 `songResults` 现在拥有虚拟列表、随列表滚动的页头、页脚、`MarkStart/MarkEnd` 与像素边距；行本身仍走 `Style.TrackRow`。app 只提供按 index 取心的 `likeButton`、`songItems` 菜单和 `scene.PlayTrack` 的播放处理。
+- 页头复用 `resultsHeader`：普通结果页与单曲列表画同一份标题和分段控件，换段仍走 `scene.PickTab`。加载中的骨架仍由 app 的 `trackSkeleton` 画，它需要页头，所以保留 `searchHeader` 仅给骨架用。
+- 验收：`TestCatalogFrames` 24 张与基线 worktree（HEAD 9f5d285）逐像素一致；新增 `TestSearchSongPlays`（点搜索结果里的「迷星叫」从该首播放）`-count=5` 通过；`TestSearchKindFromSongs`、`TestSearchKindFromResults` 仍通过；全量 `./internal/...` 全绿（app 102.3s、skin 0.38s）。
+
 ### D 手机布局入引擎
 
 **目的**：手机 UI 不再留在 app 包；两套皮肤各有自己的手机布局。
@@ -329,7 +336,7 @@ type Env struct {
 - [x] 皮肤契约测试 —— 对比度与 Merge 完整性（2026-12-05，提前于 F 期）
 - [x] C1 home —— 桌面首页（scene.Home + classic/home.go + ui_scene.go）；手机首页留 D，daily 卡与骨架留 C2（2026-12-05）
 - [x] C2 playlist / album / artist / daily / charts —— charts、TrackRow、集合页页头与手机列表标题已迁（2026-12-05）；列表容器与骨架仍留 app
-- [ ] C3 search / podcasts / mine / user / settings —— 分段控件、艺人卡、专辑卡、用户行、播客行、空态、播客列表页、播客页与用户页已迁，搜索页结果区（单曲除外）、我的页与设置页已迁（2026-12-05）；单曲列表待列表容器契约
+- [x] C3 search / podcasts / mine / user / settings —— 分段控件、艺人卡、专辑卡、用户行、播客行、空态、播客列表页、播客页、用户页、搜索页结果区与单曲列表、我的页、设置页均已迁（2026-12-05）；列表容器契约落在 `Page.List` + `Env.TrackLike/TrackMenu`
 - [ ] C4 nowplaying / player / queue / lyrics
 - [ ] D 手机布局入引擎（milk/phone 迁入 + 新写 classic/phone）
 - [ ] E 注册表与设置页切换
