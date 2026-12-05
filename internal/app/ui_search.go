@@ -3,10 +3,12 @@ package app
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
 )
 
@@ -129,9 +131,9 @@ func (a *app) clearSearchHistory() {
 func (a *app) searchPage(c *ui.Context) {
 	r := a.route
 	d := a.searches[r]
-	header := func(c *ui.Context) { a.searchHeader(c, d) }
 	more := func() { a.moreResults(r, d) }
 	if r.kind == netease.SearchSongs {
+		header := func(c *ui.Context) { a.searchHeader(c, d) }
 		if !d.page.loaded && d.page.loading {
 			a.trackSkeleton(c, a.pageShimmer(c), true, header)
 			return
@@ -142,40 +144,103 @@ func (a *app) searchPage(c *ui.Context) {
 		})
 		return
 	}
-	a.scrollPage(c, func() {
-		header(c)
-		res := &d.res
-		switch r.kind {
-		case netease.SearchArtists:
-			ui.Grid(c).Columns(a.columns(c, 132)).GapX(20).GapY(28).Children(func() {
-				for i := range res.Artists {
-					a.artistCard(c.Key(res.Artists[i].ID), &res.Artists[i])
-				}
-			})
-		case netease.SearchAlbums:
-			a.albumGrid(c, res.Albums)
-		case netease.SearchPlaylists:
-			ui.Grid(c).Columns(a.columns(c, 156)).GapX(20).GapY(28).Children(func() {
-				for i := range res.Playlists {
-					a.foundPlaylistCard(c.Key(res.Playlists[i].ID), &res.Playlists[i])
-				}
-			})
-		case netease.SearchUsers:
-			for i := range res.Users {
-				a.userRow(c.Key(res.Users[i].UserID), &res.Users[i])
-			}
-		case netease.SearchPodcasts:
-			for i := range res.Podcasts {
-				a.podcastRow(c.Key(res.Podcasts[i].ID), &res.Podcasts[i])
+	e := a.pageEnv(c)
+	e.Foot = func(c *ui.Context) { a.pageFoot(c, &d.page, more) }
+	e.SkeletonCards = func(c *ui.Context) { a.playlistCardsSkeleton(c, a.pageShimmer(c), a.columns(c, 156), 156, false) }
+	a.pages().Results(e, a.resultsScene(r, d))
+}
+
+// resultsScene describes what a search found of the kind showing, for a skin
+// to draw. The songs, which a list loads a row at a time, stay with the app
+// until lists move into the skin.
+func (a *app) resultsScene(r route, d *searchData) scene.Results {
+	q := scene.Results{Title: "“" + r.query + "”", Sub: "搜索"}
+	active := 0
+	for i, k := range searchKinds {
+		if k.kind == r.kind {
+			active = i
+			if d.page.loaded {
+				q.Sub = fmt.Sprintf("搜索 · 找到 %d %s", d.res.Total, k.unit)
 			}
 		}
-		if !d.page.loaded && d.page.loading {
-			a.playlistCardsSkeleton(c, a.pageShimmer(c), a.columns(c, 156), 156, false)
-			return
+		q.Tabs = append(q.Tabs, scene.Tab{
+			Label: k.label,
+			Open:  scene.Action{Kind: scene.PickTab, Target: scene.Target{Page: scene.PageSearch, Query: r.query, Index: i}},
+		})
+	}
+	q.Active = active
+	q.Loading = !d.page.loaded && d.page.loading
+	q.Empty = d.page.loaded && d.res.Len() == 0
+	res := &d.res
+	switch r.kind {
+	case netease.SearchArtists:
+		for i := range res.Artists {
+			ar := &res.Artists[i]
+			photo := ar.Avatar
+			if photo == "" {
+				photo = ar.PicURL
+			}
+			q.Artists = append(q.Artists, scene.ArtistCard{
+				Key: ar.ID, Name: ar.Name, Picture: scene.Picture{URL: photo, PX: 400},
+				Open: scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PageArtist, ID: ar.ID}},
+			})
 		}
-		a.pageFoot(c, &d.page, more)
-		a.searchEmpty(c, d)
-	})
+	case netease.SearchAlbums:
+		for i := range res.Albums {
+			al := &res.Albums[i]
+			var meta []string
+			if al.ArtistNames() != "" {
+				meta = append(meta, al.ArtistNames())
+			}
+			if al.PublishTime > 0 {
+				meta = append(meta, time.UnixMilli(al.PublishTime).Format("2006"))
+			}
+			q.Albums = append(q.Albums, scene.AlbumCard{
+				Key: al.ID, Name: al.Name, Meta: strings.Join(meta, " · "), Picture: scene.Picture{URL: al.PicURL, PX: 400},
+				Open: scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PageAlbum, ID: al.ID}},
+			})
+		}
+	case netease.SearchPlaylists:
+		for i := range res.Playlists {
+			pl := &res.Playlists[i]
+			sub := fmt.Sprintf("%d 首", pl.TrackCount)
+			if pl.Creator.Nickname != "" {
+				sub += " · " + pl.Creator.Nickname
+			}
+			count := ""
+			if pl.PlayCount > 0 {
+				count = plays(pl.PlayCount)
+			}
+			q.Playlists = append(q.Playlists, scene.Card{
+				Key: pl.ID, Title: pl.Name, Sub: sub,
+				Picture: scene.Picture{URL: pl.Cover(), PX: 400}, Count: count,
+				Open: scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PagePlaylist, ID: pl.ID}},
+				Play: scene.Action{Kind: scene.Play, Target: scene.Target{Page: scene.PagePlaylist, ID: pl.ID}},
+			})
+		}
+	case netease.SearchUsers:
+		for i := range res.Users {
+			u := &res.Users[i]
+			q.Users = append(q.Users, scene.UserRow{
+				Key: u.UserID, Name: u.Nickname, Signature: u.Signature, Picture: scene.Picture{URL: u.AvatarURL, PX: 120},
+				Open: scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PageUser, ID: u.UserID}},
+			})
+		}
+	case netease.SearchPodcasts:
+		for i := range res.Podcasts {
+			pod := &res.Podcasts[i]
+			meta := []string{fmt.Sprintf("%d 期", pod.ProgramCount)}
+			if pod.DJ.Nickname != "" {
+				meta = append([]string{pod.DJ.Nickname}, meta...)
+			}
+			q.Podcasts = append(q.Podcasts, scene.PodcastRow{
+				Key: pod.ID, Name: pod.Name, Meta: strings.Join(meta, " · "), Desc: pod.Description,
+				Picture: scene.Picture{URL: pod.PicURL, PX: 160},
+				Open:    scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PagePodcast, ID: pod.ID}},
+			})
+		}
+	}
+	return q
 }
 
 func (a *app) searchEmpty(c *ui.Context, d *searchData) {

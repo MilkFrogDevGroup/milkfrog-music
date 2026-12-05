@@ -105,6 +105,21 @@ func TestSearchKindFromSongs(t *testing.T) {
 	}
 }
 
+// The tabs above a page of results switch the search to another kind too.
+func TestSearchKindFromResults(t *testing.T) {
+	a := catalogApp()
+	a.open(route{page: pageSearch, query: "MyGO", kind: netease.SearchArtists})
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	if err := tt.Click("用户"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.route != (route{page: pageSearch, query: "MyGO", kind: netease.SearchUsers}) {
+		t.Errorf("on %+v", a.route)
+	}
+}
+
 // The 歌单 tab searches playlists, and a playlist it found opens its page.
 func TestSearchPlaylists(t *testing.T) {
 	asked := fakeSearch(t)

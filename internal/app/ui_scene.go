@@ -240,6 +240,11 @@ func (a *app) do(act scene.Action) {
 		if d := a.podcasts[act.Target.ID]; d != nil {
 			a.playProgram(d, act.Target.Index)
 		}
+	case scene.PickTab:
+		if act.Target.Index < 0 || act.Target.Index >= len(searchKinds) {
+			return
+		}
+		a.show(route{page: pageSearch, query: act.Target.Query, kind: searchKinds[act.Target.Index].kind})
 	case scene.Subscribe:
 		if d := a.podcasts[act.Target.ID]; d != nil {
 			a.toggleSubscribe(d)

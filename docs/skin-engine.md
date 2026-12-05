@@ -216,6 +216,14 @@ type Env struct {
 - 只有本人页面才请求并展示订阅与关注：`userScene` 沿用 `profile.UserID == id` 的判断，非本人时两个 `Shown` 保持 false。
 - 验收：`TestOwnPageFrames` 的 1200×1200 本人页明暗两帧与 HEAD 逐像素一致；目录 24 张全一致；手机 23 张里 user 一致，其余仍是问候语、日期与评论动画；本人页交互测试 `-count=5` 通过；`internal/app` 123.1s、`internal/skin` 0.6s 全绿；契约测试补 `UserHeader` 与 `User` 页。
 
+**C3 —— 搜索页结果区已迁（2026-12-05，第五批）**
+
+- 场景：`scene.Results{Title, Sub, Tabs, Active, Loading, Empty, Artists, Albums, Playlists, Users, Podcasts}`，新类型 `scene.Tab{Label, Open}`、`scene.AlbumCard{Key, Name, Meta, Picture, Open}`、`scene.UserRow{Key, Name, Signature, Picture, Open}`；五种结果的切片互斥，当前结果类型只有一种非空。
+- 换段是一次动作：`scene.PickTab` 带 `Target{Page: PageSearch, Query, Index}`，`do` 里按 `searchKinds` 换成对应 kind 再 `show`。分段控件只在真的换了段时回调，点当前段不会重开。
+- `Pages` 加 `Results`；`classic/results.go` 复刻原来的页面：`pageHeading`（“query” + 搜索结果计数）、`Segmented`、按类型画艺人/专辑/歌单网格或用户/播客行、`Env.SkeletonCards`（app 配成 156 宽歌单骨架）、`Env.Foot`、空态「没有找到相关结果」。
+- 单曲仍走 app 的 `trackRows`：列表容器（虚拟滚动、随滚动的页头、`underTop/underBottom` 标记）还在 app 里，等列表契约后再迁；单曲页的页头也仍由 `searchHeader` 画。
+- 验收：`TestCatalogFrames` 24 张（含 search-artists/albums/users/podcasts 明暗两套）与 HEAD 逐字节一致；新增 `TestSearchKindFromResults` 验证在结果页点「用户」换段，`-count=5` 通过；全量 `./internal/...` 全绿（app 102.0s）。
+
 ### D 手机布局入引擎
 
 **目的**：手机 UI 不再留在 app 包；两套皮肤各有自己的手机布局。
@@ -307,7 +315,7 @@ type Env struct {
 - [x] 皮肤契约测试 —— 对比度与 Merge 完整性（2026-12-05，提前于 F 期）
 - [x] C1 home —— 桌面首页（scene.Home + classic/home.go + ui_scene.go）；手机首页留 D，daily 卡与骨架留 C2（2026-12-05）
 - [x] C2 playlist / album / artist / daily / charts —— charts、TrackRow、集合页页头与手机列表标题已迁（2026-12-05）；列表容器与骨架仍留 app
-- [ ] C3 search / podcasts / mine / user / settings —— 分段控件、艺人卡、专辑卡、用户行、播客行、空态、播客列表页、播客页与用户页已迁（2026-12-05）；搜索页结果区、我的、设置页待做
+- [ ] C3 search / podcasts / mine / user / settings —— 分段控件、艺人卡、专辑卡、用户行、播客行、空态、播客列表页、播客页与用户页已迁，搜索页结果区（单曲除外）已迁（2026-12-05）；单曲列表、我的、设置页待做
 - [ ] C4 nowplaying / player / queue / lyrics
 - [ ] D 手机布局入引擎（milk/phone 迁入 + 新写 classic/phone）
 - [ ] E 注册表与设置页切换

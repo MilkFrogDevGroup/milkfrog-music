@@ -46,6 +46,9 @@ const (
 	Subscribe
 	// PlayProgram plays a podcast's episodes from Target's Index.
 	PlayProgram
+	// PickTab switches the search Target's query to the tab at Target's
+	// Index, the kinds of search in their order.
+	PickTab
 )
 
 // Action is something the reader does to the scene.
@@ -208,4 +211,48 @@ type User struct {
 	Podcasts         []PodcastRow
 	ArtistsShown     bool
 	Artists          []ArtistCard
+}
+
+// AlbumCard is an album in a list: its cover, its name, and the artist and
+// year under it.
+type AlbumCard struct {
+	Key     int64
+	Name    string
+	Meta    string
+	Picture Picture
+	Open    Action
+}
+
+// UserRow is a listener in a list of users found: their photo, their name,
+// and what they say of themselves.
+type UserRow struct {
+	Key       int64
+	Name      string
+	Signature string
+	Picture   Picture
+	Open      Action
+}
+
+// Tab is one kind a search may look for, and what choosing it asks.
+type Tab struct {
+	Label string
+	Open  Action
+}
+
+// Results is a page of search results: what was looked for, the kinds it may
+// look for instead, and what it found of the kind showing. Loading stands a
+// skeleton in for results still coming; Empty says the search found nothing.
+type Results struct {
+	Title   string
+	Sub     string
+	Tabs    []Tab
+	Active  int
+	Loading bool
+	Empty   bool
+
+	Artists   []ArtistCard
+	Albums    []AlbumCard
+	Playlists []Card
+	Users     []UserRow
+	Podcasts  []PodcastRow
 }

@@ -77,6 +77,7 @@ func TestPagesMergeEveryPage(t *testing.T) {
 			{"Podcasts", m.Podcasts == nil},
 			{"Podcast", m.Podcast == nil},
 			{"User", m.User == nil},
+			{"Results", m.Results == nil},
 		}
 		for _, p := range pages {
 			if p.missing {
