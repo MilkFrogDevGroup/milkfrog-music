@@ -13,9 +13,10 @@ type Page struct {
 	Scroll *ui.ScrollState
 	// Top and Bottom are the room under the bars at the window's edges.
 	Top, Bottom float32
-	// Pad is the room along the page's sides, and Side the room the
-	// sidebar takes beside it.
-	Pad, Side float32
+	// Pad is the room along the page's sides, and Inset the room a page
+	// of rows keeps beyond a list that pads its rows instead. Side is the
+	// room the sidebar takes beside it.
+	Pad, Inset, Side float32
 	// Heading, Section and SectionTop are the type of the page's name and
 	// of the names over its bands, and the room over a band's name.
 	Heading, Section, SectionTop float32
@@ -33,6 +34,7 @@ type Pages struct {
 	Home     func(*Env, scene.Home) ui.Element
 	Charts   func(*Env, scene.Charts) ui.Element
 	Podcasts func(*Env, scene.Podcasts) ui.Element
+	Podcast  func(*Env, scene.Podcast) ui.Element
 }
 
 // MergePages fills the pages over leaves nil from base.
@@ -45,6 +47,9 @@ func MergePages(base, over Pages) Pages {
 	}
 	if over.Podcasts != nil {
 		base.Podcasts = over.Podcasts
+	}
+	if over.Podcast != nil {
+		base.Podcast = over.Podcast
 	}
 	return base
 }

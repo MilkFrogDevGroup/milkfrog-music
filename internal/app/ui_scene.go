@@ -23,6 +23,7 @@ func (a *app) pageEnv(c *ui.Context) *skin.Env {
 		Top:        top,
 		Bottom:     bottom,
 		Pad:        a.pad(),
+		Inset:      a.pageInset(),
 		Side:       a.sideWidth(),
 		Heading:    m.heading,
 		Section:    m.section,
@@ -234,6 +235,14 @@ func (a *app) do(act scene.Action) {
 			a.loadPlaylist(act.Target.ID, true)
 		case scene.PagePodcast:
 			a.playPodcast(act.Target.ID)
+		}
+	case scene.PlayProgram:
+		if d := a.podcasts[act.Target.ID]; d != nil {
+			a.playProgram(d, act.Target.Index)
+		}
+	case scene.Subscribe:
+		if d := a.podcasts[act.Target.ID]; d != nil {
+			a.toggleSubscribe(d)
 		}
 	case scene.Open:
 		page, ok := pageOf(act.Target.Page)

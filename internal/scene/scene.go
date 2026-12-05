@@ -27,6 +27,8 @@ type Target struct {
 	Page  Page
 	ID    int64
 	Query string
+	// Index is where in a list the action starts: the episode of a podcast.
+	Index int
 }
 
 // Kind is what an action asks for.
@@ -39,6 +41,11 @@ const (
 	Play
 	// Retry loads again what a page failed to.
 	Retry
+	// Subscribe adds a podcast to the listener's subscriptions, or takes it
+	// out.
+	Subscribe
+	// PlayProgram plays a podcast's episodes from Target's Index.
+	PlayProgram
 )
 
 // Action is something the reader does to the scene.
@@ -123,4 +130,40 @@ type Podcasts struct {
 	Error   string
 	Retry   Action
 	Blocks  []Block
+}
+
+// PodcastHeader is what a podcast's page says about it: what it is, who
+// hosts it, and what can be done with it.
+type PodcastHeader struct {
+	Kind       string
+	Title      string
+	Picture    Picture
+	Host       string
+	HostID     int64
+	Meta       string // how many episodes, and how many subscribers
+	Desc       string
+	Subscribed bool
+	Play       Action
+	Subscribe  Action
+}
+
+// Program is an episode in its podcast's list: when it aired, and how long
+// it runs.
+type Program struct {
+	ID       int64
+	Title    string
+	Date     string
+	Length   string
+	Picture  Picture
+	Playing  bool
+	Playable bool
+	Liked    bool
+	Play     Action
+}
+
+// Podcast is a podcast's page: what it is, and its episodes, newest first.
+type Podcast struct {
+	Header   PodcastHeader
+	Loaded   bool // the first page of episodes has come
+	Programs []Program
 }

@@ -27,6 +27,8 @@ const (
 	IconHeadset
 	IconSearch
 	IconMore
+	IconPlus
+	IconCheck
 )
 
 // Env is what a style draws with: where it draws, in whose colours, and the
@@ -56,6 +58,9 @@ type Env struct {
 	// Like draws the heart that likes a track, in the row's own colours.
 	// Its nil leaves the cell empty.
 	Like func(*ui.Context) ui.Element
+	// LikeProgram draws the heart of the episode with id, in the row's own
+	// colours. Its nil leaves the cell empty.
+	LikeProgram func(*ui.Context, int64) ui.Element
 	// DailyCard and Skeleton draw the parts of a page the app still owns,
 	// until their own page moves with them.
 	DailyCard func(*ui.Context)
@@ -155,6 +160,34 @@ type Track struct {
 	Wide     bool   // room for the album column
 }
 
+// PodcastHeader is the head of a podcast's page: its cover beside what it
+// is, or over it on a phone, and the buttons that play it and subscribe.
+type PodcastHeader struct {
+	Kind       string
+	Title      string
+	Cover      Cover
+	Host       Link
+	Meta       string
+	Desc       string
+	Subscribed bool
+	Play       scene.Action
+	Subscribe  scene.Action
+}
+
+// Program is an episode in its podcast's list: its cover, its name, when it
+// aired, and how long it runs, which a click plays.
+type Program struct {
+	ID       int64
+	Title    string
+	Date     string
+	Length   string
+	Cover    Cover
+	Playing  bool
+	Playable bool
+	Liked    bool
+	Play     scene.Action
+}
+
 // Collection is a page's header: the artwork of a playlist, an album, an
 // artist or the day's songs, what it is, and what can be done with it.
 type Collection struct {
@@ -246,23 +279,25 @@ type Heading struct {
 // Style is a skin's drawing of a view's parts. A nil part falls back to the
 // classic one, so a skin overrides only what it changes.
 type Style struct {
-	Brand        func(*Env, Brand) ui.Element
-	SearchField  func(*Env, Search) ui.Element
-	NavItem      func(*Env, Nav) ui.Element
-	Heading      func(*Env, Heading) ui.Element
-	Section      func(*Env, Section) ui.Element
-	PlayButton   func(*Env, PlayButton) ui.Element
-	PlaylistCard func(*Env, Card) ui.Element
-	ChartCard    func(*Env, Chart) ui.Element
-	TrackRow     func(*Env, Track) ui.Element
-	Collection   func(*Env, Collection) ui.Element
-	TrackHeading func(*Env, TrackHeading) ui.Element
-	Segmented    func(*Env, Segmented) ui.Element
-	ArtistCard   func(*Env, ArtistCard) ui.Element
-	AlbumCard    func(*Env, AlbumCard) ui.Element
-	UserRow      func(*Env, UserRow) ui.Element
-	PodcastRow   func(*Env, PodcastRow) ui.Element
-	Empty        func(*Env, string) ui.Element
+	Brand         func(*Env, Brand) ui.Element
+	SearchField   func(*Env, Search) ui.Element
+	NavItem       func(*Env, Nav) ui.Element
+	Heading       func(*Env, Heading) ui.Element
+	Section       func(*Env, Section) ui.Element
+	PlayButton    func(*Env, PlayButton) ui.Element
+	PlaylistCard  func(*Env, Card) ui.Element
+	ChartCard     func(*Env, Chart) ui.Element
+	TrackRow      func(*Env, Track) ui.Element
+	Collection    func(*Env, Collection) ui.Element
+	TrackHeading  func(*Env, TrackHeading) ui.Element
+	Segmented     func(*Env, Segmented) ui.Element
+	ArtistCard    func(*Env, ArtistCard) ui.Element
+	AlbumCard     func(*Env, AlbumCard) ui.Element
+	UserRow       func(*Env, UserRow) ui.Element
+	PodcastRow    func(*Env, PodcastRow) ui.Element
+	PodcastHeader func(*Env, PodcastHeader) ui.Element
+	Program       func(*Env, Program) ui.Element
+	Empty         func(*Env, string) ui.Element
 }
 
 // Merge fills the parts over leaves nil from base.
@@ -314,6 +349,12 @@ func Merge(base, over Style) Style {
 	}
 	if over.PodcastRow != nil {
 		base.PodcastRow = over.PodcastRow
+	}
+	if over.PodcastHeader != nil {
+		base.PodcastHeader = over.PodcastHeader
+	}
+	if over.Program != nil {
+		base.Program = over.Program
 	}
 	if over.Empty != nil {
 		base.Empty = over.Empty
