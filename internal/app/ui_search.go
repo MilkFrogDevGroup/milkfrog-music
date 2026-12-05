@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/skin"
 )
 
 // searchResults and searchSuggest search NetEase; tests replace them.
@@ -203,7 +204,7 @@ func (a *app) searchHeader(c *ui.Context, d *searchData) {
 		for i, k := range searchKinds {
 			labels[i] = k.label
 		}
-		if segmented(c.Key("kind"), &at, labels...) {
+		if a.segmented(c.Key("kind"), &at, labels...) {
 			r.kind = searchKinds[at].kind
 			a.show(r)
 		}
@@ -212,24 +213,12 @@ func (a *app) searchHeader(c *ui.Context, d *searchData) {
 
 // artistCard is an artist's round photo over their name, opening their page.
 func (a *app) artistCard(c *ui.Context, ar *netease.ArtistProfile) {
-	p := a.pal
-	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).FocusRing(false).Label(ar.Name)
-	hovered := card.Hovered()
-	card.Children(func() {
-		photo := ar.Avatar
-		if photo == "" {
-			photo = ar.PicURL
-		}
-		art := ui.Box(c).AspectRatio(1).Radius(999)
-		if hovered {
-			art.Shadow(0, 12, 28, -6, p.CardShade)
-		} else {
-			art.Shadow(0, 2, 8, -2, p.CardShade)
-		}
-		art.Children(func() { a.coverFill(c, photo, 400, 999) })
-		ui.Text(c, ar.Name).FontSize(13).FontWeight(500).SingleLine().AlignSelf(ui.Center)
-	})
-	if card.Clicked() {
+	photo := ar.Avatar
+	if photo == "" {
+		photo = ar.PicURL
+	}
+	d := skin.ArtistCard{Name: ar.Name, Cover: skin.Cover{URL: photo, PX: 400}}
+	if a.styleOf().ArtistCard(a.env(c), d).Clicked() {
 		a.open(route{page: pageArtist, id: ar.ID})
 	}
 }

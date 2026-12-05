@@ -183,6 +183,14 @@ type Env struct {
 - app 侧：`playlistHeader`/`albumHeader`/`artistHeader`/`dailyPage` 头段各只剩组数据；`phoneCollection` 结构与 `collectionHeaderPhone` 删除；`phoneTrackHeading` 变一行；`env` 装上 `Style`（`a.styleOf()`），样式里的 `section` 复用合并后的 `Section`。
 - 验收：桌面帧从 14 张扩到 20 张（新增 album、artist、daily 三个场景），与改造前逐像素一致；23 张手机帧（含 album、artist、daily）同样一致；`internal/app` 104.7s、`internal/skin` 0.6s 全绿；契约测试补上 `TrackRow`/`Collection`/`TrackHeading`。
 
+**C3 —— 搜索与目录的结果件已迁（2026-12-05，第一批）**
+
+- 样式新增六个件：`Segmented`（等宽分段控件，选中段浮在滑动的胶囊上，`OnPick` 报告用户选了哪一段）、`ArtistCard`（圆形头像 + 名字）、`AlbumCard`（封面 + 名字 + 艺人/年份）、`UserRow`（头像 + 昵称 + 签名）、`PodcastRow`（封面 + 名字 + 主播/期数 + 简介）、`Empty`（列表为空时的那句话）。
+- 选择留在 app：分段控件只在用户换了段时回调，app 自己改 `a.artistTab` / 搜索类型 / 外观模式；专辑卡的「艺人页不重复写艺人名」、播客行的主播与期数、用户签名仍由 app 组装成字符串，样式只负责怎么画。
+- `segmented` 从自由函数变成 `(*app).segmented`：套一层 `Style.Segmented`，把选中段写回调用方的 `*int`，返回是否换了段——五个调用点（搜索类型、歌手分段、私人 FM 模式、外观、刘海字体）不用改逻辑。
+- `artistCard`、`albumCard`、`userRow`、`podcastRow`、`empty` 各自缩成「组数据 + 调样式 + 处理点击」，封面走 `Env.Cover`/`Env.Thumb`，尺寸与取图 px 保持原值。
+- 验收：`TestCatalogFrames` 的 24 张目录帧（五种搜索结果、歌手的三个 tab、专辑、用户、播客、播客列表的明暗）与改造前逐像素一致；桌面 20 张、手机 23 张同样一致；`internal/app` 105.7s、`internal/skin` 2.1s 全绿；契约测试补齐六个件。
+
 ### D 手机布局入引擎
 
 **目的**：手机 UI 不再留在 app 包；两套皮肤各有自己的手机布局。
@@ -274,7 +282,7 @@ type Env struct {
 - [x] 皮肤契约测试 —— 对比度与 Merge 完整性（2026-12-05，提前于 F 期）
 - [x] C1 home —— 桌面首页（scene.Home + classic/home.go + ui_scene.go）；手机首页留 D，daily 卡与骨架留 C2（2026-12-05）
 - [x] C2 playlist / album / artist / daily / charts —— charts、TrackRow、集合页页头与手机列表标题已迁（2026-12-05）；列表容器与骨架仍留 app
-- [ ] C3 search / podcasts / mine / user / settings
+- [ ] C3 search / podcasts / mine / user / settings —— 分段控件、艺人卡、专辑卡、用户行、播客行、空态已迁（2026-12-05）；页面骨架与其余部件待做
 - [ ] C4 nowplaying / player / queue / lyrics
 - [ ] D 手机布局入引擎（milk/phone 迁入 + 新写 classic/phone）
 - [ ] E 注册表与设置页切换

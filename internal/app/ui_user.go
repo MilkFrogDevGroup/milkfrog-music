@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/skin"
 )
 
 // userDetail and userPlaylists load a user and their playlists from
@@ -203,21 +204,8 @@ func (a *app) userPage(c *ui.Context) {
 
 // userRow is a user in a list, opening their page.
 func (a *app) userRow(c *ui.Context, u *netease.User) {
-	p := a.pal
-	row := ui.ButtonBase(c).Padding(10, 12).Gap(14).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(u.Nickname)
-	if row.Hovered() {
-		row.Background(p.Hover)
-	}
-	row.Children(func() {
-		a.cover(c, u.AvatarURL, 120, 48, 24)
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
-			ui.Text(c, u.Nickname).FontSize(14).FontWeight(600).SingleLine()
-			if u.Signature != "" {
-				ui.Text(c, u.Signature).FontSize(12.5).TextColor(p.Muted).SingleLine()
-			}
-		})
-	})
-	if row.Clicked() {
+	d := skin.UserRow{Name: u.Nickname, Signature: u.Signature, Cover: skin.Cover{URL: u.AvatarURL, PX: 120}}
+	if a.styleOf().UserRow(a.env(c), d).Clicked() {
 		a.open(route{page: pageUser, id: u.UserID})
 	}
 }

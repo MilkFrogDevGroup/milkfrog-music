@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/skin"
 )
 
 // These load a podcast and its episodes from NetEase, and subscribe to it,
@@ -330,26 +331,15 @@ func (a *app) programRow(c *ui.Context, d *podcastData, i int, cur *netease.Trac
 
 // podcastRow is a podcast in a list, opening its page.
 func (a *app) podcastRow(c *ui.Context, pod *netease.Podcast) {
-	p := a.pal
-	row := ui.ButtonBase(c).Padding(10, 12).Gap(14).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(pod.Name)
-	if row.Hovered() {
-		row.Background(p.Hover)
+	meta := []string{fmt.Sprintf("%d 期", pod.ProgramCount)}
+	if pod.DJ.Nickname != "" {
+		meta = append([]string{pod.DJ.Nickname}, meta...)
 	}
-	row.Children(func() {
-		a.cover(c, pod.PicURL, 160, 64, 8)
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
-			ui.Text(c, pod.Name).FontSize(14).FontWeight(600).SingleLine()
-			meta := []string{fmt.Sprintf("%d 期", pod.ProgramCount)}
-			if pod.DJ.Nickname != "" {
-				meta = append([]string{pod.DJ.Nickname}, meta...)
-			}
-			ui.Text(c, strings.Join(meta, " · ")).FontSize(12.5).TextColor(p.Muted).SingleLine()
-			if pod.Description != "" {
-				ui.Text(c, pod.Description).FontSize(12.5).TextColor(p.Muted).SingleLine()
-			}
-		})
-	})
-	if row.Clicked() {
+	d := skin.PodcastRow{
+		Name: pod.Name, Meta: strings.Join(meta, " · "), Description: pod.Description,
+		Cover: skin.Cover{URL: pod.PicURL, PX: 160},
+	}
+	if a.styleOf().PodcastRow(a.env(c), d).Clicked() {
 		a.open(route{page: pagePodcast, id: pod.ID})
 	}
 }

@@ -227,7 +227,7 @@ func (a *app) fmPage(c *ui.Context) {
 			labels[i] = m.label
 		}
 		pick := func() {
-			if segmented(c.Key("fm-mode"), &mode, labels...) {
+			if a.segmented(c.Key("fm-mode"), &mode, labels...) {
 				a.fmMode = mode
 				// Playing the FM, it changes to the mode at once.
 				if strings.HasPrefix(a.pl.Radio(), "fm:") {

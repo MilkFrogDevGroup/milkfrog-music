@@ -132,31 +132,15 @@ func (a *app) albumGrid(c *ui.Context, albums []netease.AlbumProfile) {
 // albumCard is an album's cover, lifting under the pointer, over its name
 // and the year it came out.
 func (a *app) albumCard(c *ui.Context, al *netease.AlbumProfile) {
-	p := a.pal
-	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).FocusRing(false).Label(al.Name)
-	hovered := card.Hovered()
-	card.Children(func() {
-		art := ui.Box(c).AspectRatio(1).Radius(10)
-		lift := ui.Pose{}
-		if hovered {
-			lift = ui.Pose{Y: -3}
-			art.Shadow(0, 12, 28, -6, p.CardShade)
-		} else {
-			art.Shadow(0, 2, 8, -2, p.CardShade)
-		}
-		art.AnimatePose(lift, ui.Snappy)
-		art.Children(func() { a.coverFill(c, al.PicURL, 400, 10) })
-		ui.Text(c, al.Name).FontSize(13).FontWeight(500).MaxLines(2).LineHeight(1.35)
-		var meta []string
-		if a.route.page != pageArtist {
-			meta = append(meta, al.ArtistNames())
-		}
-		if al.PublishTime > 0 {
-			meta = append(meta, time.UnixMilli(al.PublishTime).Format("2006"))
-		}
-		ui.Text(c, strings.Join(meta, " · ")).FontSize(12).TextColor(p.Muted).SingleLine().Margin(-6, 0, 0, 0)
-	})
-	if card.Clicked() {
+	var meta []string
+	if a.route.page != pageArtist {
+		meta = append(meta, al.ArtistNames())
+	}
+	if al.PublishTime > 0 {
+		meta = append(meta, time.UnixMilli(al.PublishTime).Format("2006"))
+	}
+	d := skin.AlbumCard{Name: al.Name, Meta: strings.Join(meta, " · "), Cover: skin.Cover{URL: al.PicURL, PX: 400}}
+	if a.styleOf().AlbumCard(a.env(c), d).Clicked() {
 		a.open(route{page: pageAlbum, id: al.ID})
 	}
 }

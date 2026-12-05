@@ -489,7 +489,7 @@ func (a *app) settingsSectionBody(c *ui.Context, p skin.Tokens, id int64, group 
 					i = k
 				}
 			}
-			if segmented(c.Key("appearance"), &i, "跟随系统", "浅色", "深色") {
+			if a.segmented(c.Key("appearance"), &i, "跟随系统", "浅色", "深色") {
 				s.Appearance = modes[i]
 				a.appearanceChanged()
 			}
@@ -661,7 +661,7 @@ func (a *app) settingsSectionBody(c *ui.Context, p skin.Tokens, id int64, group 
 					i = 2
 				}
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					if segmented(c.Key("island-font"), &i, "跟随全局", "系统字体", extendedIslandFont.name) {
+					if a.segmented(c.Key("island-font"), &i, "跟随全局", "系统字体", extendedIslandFont.name) {
 						s.IslandFont = []string{"", "system", "wenkai"}[i]
 						// Not a.changed: the font changes nothing the windows
 						// are themed by.

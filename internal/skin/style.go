@@ -194,6 +194,44 @@ type TrackHeading struct {
 	Play  func()         // nil hides the play button
 }
 
+// Segmented is a control of equal segments, one of them chosen: the kinds a
+// search may look for, or the parts of an artist's page.
+type Segmented struct {
+	Tabs   []string
+	Active int
+	// OnPick hears the segment the user chose, once they chose another.
+	OnPick func(int)
+}
+
+// ArtistCard is an artist's round portrait over their name.
+type ArtistCard struct {
+	Name  string
+	Cover Cover
+}
+
+// AlbumCard is an album's cover over its name and the year it came out.
+type AlbumCard struct {
+	Name  string
+	Meta  string // its artists and year, as the page shows them
+	Cover Cover
+}
+
+// UserRow is a listener in a list, with what they say of themselves.
+type UserRow struct {
+	Name      string
+	Signature string
+	Cover     Cover
+}
+
+// PodcastRow is a podcast in a list: its cover, its name, who makes it, and
+// what it is about.
+type PodcastRow struct {
+	Name        string
+	Meta        string // its DJ and how many episodes it has
+	Description string
+	Cover       Cover
+}
+
 // Heading is a page's name, with the line above it that says what it holds.
 type Heading struct {
 	Title, Sub string
@@ -217,6 +255,12 @@ type Style struct {
 	TrackRow     func(*Env, Track) ui.Element
 	Collection   func(*Env, Collection) ui.Element
 	TrackHeading func(*Env, TrackHeading) ui.Element
+	Segmented    func(*Env, Segmented) ui.Element
+	ArtistCard   func(*Env, ArtistCard) ui.Element
+	AlbumCard    func(*Env, AlbumCard) ui.Element
+	UserRow      func(*Env, UserRow) ui.Element
+	PodcastRow   func(*Env, PodcastRow) ui.Element
+	Empty        func(*Env, string) ui.Element
 }
 
 // Merge fills the parts over leaves nil from base.
@@ -253,6 +297,24 @@ func Merge(base, over Style) Style {
 	}
 	if over.TrackHeading != nil {
 		base.TrackHeading = over.TrackHeading
+	}
+	if over.Segmented != nil {
+		base.Segmented = over.Segmented
+	}
+	if over.ArtistCard != nil {
+		base.ArtistCard = over.ArtistCard
+	}
+	if over.AlbumCard != nil {
+		base.AlbumCard = over.AlbumCard
+	}
+	if over.UserRow != nil {
+		base.UserRow = over.UserRow
+	}
+	if over.PodcastRow != nil {
+		base.PodcastRow = over.PodcastRow
+	}
+	if over.Empty != nil {
+		base.Empty = over.Empty
 	}
 	return base
 }
