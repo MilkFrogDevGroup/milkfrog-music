@@ -54,7 +54,7 @@ func (a *app) phoneView(c *ui.Context) {
 // phoneTop is the bar along the top of the phone: where the page goes back
 // to, what it is, and the search, which turns the bar into its field.
 func (a *app) phoneTop(c *ui.Context) {
-	p := a.pal
+	p := a.palette(c)
 	top, _, _, left := c.SafeArea()
 	bar := ui.Row(c).FillWidth().Shrink(0).Height(phoneHeaderHeight+top).
 		Padding(top, 12+left, 0, 12+left).AlignItems(ui.Center).Gap(8)
@@ -80,12 +80,12 @@ func (a *app) phoneTop(c *ui.Context) {
 // phoneBars keeps the icons of the system's bars legible on the page's
 // color, once, as the palette it reads from settles.
 func (a *app) phoneBars(c *ui.Context) {
-	if a.barsFor == a.pal.Dark {
+	if a.barsFor == a.palette(c).Dark {
 		return
 	}
-	a.barsFor = a.pal.Dark
+	a.barsFor = a.palette(c).Dark
 	style := mygo.BarStyleDark
-	if a.pal.Dark {
+	if a.palette(c).Dark {
 		style = mygo.BarStyleLight
 	}
 	mygo.SystemBars.SetStyle(style)
@@ -94,7 +94,7 @@ func (a *app) phoneBars(c *ui.Context) {
 // phoneSearchBar is the top bar while it searches: the field, and the way
 // out of it.
 func (a *app) phoneSearchBar(c *ui.Context) {
-	p := a.pal
+	p := a.palette(c)
 	field := ui.Row(c).Grow(1).Height(34).PaddingX(10).Gap(8).Radius(10).AlignItems(ui.Center).
 		Background(p.Hover).Border(1, p.Hairline)
 	field.Children(func() {
@@ -121,7 +121,7 @@ func (a *app) phoneSearchBar(c *ui.Context) {
 // searches: the searches before, to tap, with nothing there to search for
 // yet.
 func (a *app) phoneSearchBody(c *ui.Context) {
-	p := a.pal
+	p := a.palette(c)
 	hist := a.settings.SearchHistory
 	if len(hist) == 0 {
 		return
@@ -154,7 +154,7 @@ func (a *app) phoneSearchBody(c *ui.Context) {
 // phoneBar is what plays, along the foot of the phone, over the tabs: a
 // touch on it opens Now Playing.
 func (a *app) phoneBar(c *ui.Context) {
-	p := a.pal
+	p := a.palette(c)
 	pl := a.pl
 	tr := pl.Current()
 	a.tickTimes(c)
@@ -218,7 +218,7 @@ func (a *app) phoneBar(c *ui.Context) {
 // phoneTabsBar is the tabs along the foot of the phone, above the system's
 // bar.
 func (a *app) phoneTabsBar(c *ui.Context) {
-	p := a.pal
+	p := a.palette(c)
 	sel := a.tabIndex()
 	_, _, bottom, left := c.SafeArea()
 	bar := ui.Row(c).FillWidth().Shrink(0).Height(phoneTabsHeight+bottom).
@@ -229,7 +229,7 @@ func (a *app) phoneTabsBar(c *ui.Context) {
 			on := i == sel
 			color := p.Muted
 			if on {
-				color = a.selectedText()
+				color = a.selectedText(c)
 			}
 			item := ui.ButtonBase(c.Key(i)).Column().Grow(1).Basis(0).Height(phoneTabsHeight).
 				AlignItems(ui.Center).Justify(ui.Center).Gap(3).FocusRing(false).
@@ -574,9 +574,9 @@ func (a *app) npSheets(c *ui.Context, tr *netease.Track) {
 		a.onDarkSheet(c, func() {
 			ui.Column(c).Fill().Padding(0, 0, bottom, 0).Children(func() {
 				ui.Row(c).Height(52).AlignItems(ui.Center).Padding(0, 20).Children(func() {
-					ui.Text(c, "评论").FontSize(17).FontWeight(700).TextColor(a.pal.Text)
+					ui.Text(c, "评论").FontSize(17).FontWeight(700).TextColor(a.palette(c).Text)
 					ui.Spacer(c)
-					if b := iconButton(c.Key("comments-close"), iconX, 18, a.pal.Muted, "关闭"); b.Clicked() {
+					if b := iconButton(c.Key("comments-close"), iconX, 18, a.palette(c).Muted, "关闭"); b.Clicked() {
 						a.commentsSheet = false
 					}
 				})
@@ -593,9 +593,6 @@ func (a *app) onDarkSheet(c *ui.Context, draw func()) {
 	t := *ui.DarkTheme()
 	dark.Apply(&t)
 	c.SetTheme(&t)
-	saved := a.pal
-	a.pal = dark
-	defer func() { a.pal = saved }()
 	draw()
 }
 
@@ -610,13 +607,13 @@ func (a *app) phoneMiniQueueSheet(c *ui.Context, open *bool) {
 }
 
 func (a *app) queueDrawer(c *ui.Context, open *bool, key string, dark bool) {
-	bg := a.pal.Sheet
+	bg := a.palette(c).Sheet
 	draw := func(c *ui.Context) {
 		ui.Column(c).Fill().Children(func() {
 			ui.Row(c).Height(52).AlignItems(ui.Center).Padding(0, 20).Children(func() {
 				ui.Text(c, "待播清单").FontSize(17).FontWeight(700)
 				ui.Spacer(c)
-				if b := iconButton(c.Key("queue-close"), iconX, 18, a.pal.Muted, "关闭"); b.Clicked() {
+				if b := iconButton(c.Key("queue-close"), iconX, 18, a.palette(c).Muted, "关闭"); b.Clicked() {
 					*open = false
 				}
 			})

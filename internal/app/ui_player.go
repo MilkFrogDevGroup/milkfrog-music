@@ -192,9 +192,9 @@ func (a *app) volumeButton(c *ui.Context, color ui.Color) {
 		a.volumeOpen = !a.volumeOpen
 	}
 	b.HandleInput(func(ev ui.InputEvent) bool { return a.scrollVolume(ev) })
-	pop := popoverColors(a.pal.Dark)
-	if a.milkTheme() {
-		pop = popover{fill: a.pal.Sidebar, edge: a.pal.Hairline, track: a.pal.Press, knob: a.pal.Text}
+	pop := popoverColors(a.palette(c).Dark)
+	if a.skinOf().PaintsSurfaces() {
+		pop = popover{fill: a.palette(c).Sidebar, edge: a.palette(c).Hairline, track: a.palette(c).Press, knob: a.palette(c).Text}
 	}
 	ui.PopoverBase(c.Key("volume-popover"), b, &a.volumeOpen, func(panel ui.Element) {
 		const arrow = 7
@@ -212,7 +212,7 @@ func (a *app) volumeButton(c *ui.Context, color ui.Color) {
 				QuadTo(cx, foot+arrow, cx+1.2, foot+arrow-1.2).LineTo(cx+arrow+1, foot)
 			p.StrokePath(edge, 0.5, pop.edge)
 		})
-		ui.Textf(c, "%d%%", int(a.volume*100+0.5)).FontSize(11).FontWeight(500).FontFeatures("tnum").TextColor(a.pal.Muted)
+		ui.Textf(c, "%d%%", int(a.volume*100+0.5)).FontSize(11).FontWeight(500).FontFeatures("tnum").TextColor(a.palette(c).Muted)
 		a.nativeVolumeSlider(c, pop)
 	})
 }
@@ -241,7 +241,7 @@ func (a *app) nativeVolumeSlider(c *ui.Context, pop popover) {
 	s.HandleInput(func(ev ui.InputEvent) bool { return a.scrollVolume(ev) })
 	pressed := s.Pressed()
 	v := float32(a.volume)
-	accent := a.pal.Accent
+	accent := a.palette(c).Accent
 	s.Draw(func(p *ui.Painter, r ui.Rect) {
 		top, foot := r.Y+knob/2, r.Y+r.H-knob/2
 		x := r.X + (r.W-track)/2

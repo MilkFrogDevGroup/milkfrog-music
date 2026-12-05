@@ -94,7 +94,7 @@ func phoneMiniParticleAt(track, serial int64, seconds float64) (phoneMiniParticl
 }
 
 func (a *app) phoneMiniCover(c *ui.Context, url string) ui.Element {
-	tok := a.pal
+	tok := a.palette(c)
 	art := a.art.get(netease.Sized(url, 120), false)
 	bmp := bitmap(art)
 	tint := phoneMiniParticleTint(art, tok)

@@ -303,7 +303,7 @@ func (a *app) artistPage(c *ui.Context) {
 			header = func(c *ui.Context) {
 				a.artistHeader(c, d)
 				ui.Column(c).Padding(40, 0).Gap(12).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, d.latestErr).TextColor(a.pal.Muted).FontSize(13)
+					ui.Text(c, d.latestErr).TextColor(a.palette(c).Muted).FontSize(13)
 					if ui.Button(c.Key("retry"), "重试").Clicked() {
 						a.loadLatest(d.profile.ID)
 					}
@@ -338,7 +338,7 @@ func (a *app) empty(c *ui.Context, msg string) {
 const artistPhotoSize = 212
 
 func (a *app) artistHeader(c *ui.Context, d *artistData) {
-	p := a.pal
+	p := a.palette(c)
 	ar := d.profile
 	// What the buttons play: the songs listed, or else the most popular.
 	songs := ar.Songs
@@ -412,7 +412,7 @@ var artistTabTitles = [...]string{"歌曲", "歌曲", "专辑", "动态"}
 
 // artistHeaderPhone keeps the live follow and playback actions in a compact header.
 func (a *app) artistHeaderPhone(c *ui.Context, ar *netease.ArtistProfile, songs []netease.Track) {
-	p := a.pal
+	p := a.palette(c)
 	photo := ar.Avatar
 	if photo == "" {
 		photo = ar.PicURL
@@ -461,7 +461,7 @@ func (a *app) artistHeaderPhone(c *ui.Context, ar *netease.ArtistProfile, songs 
 
 // Show a real album from the artist's catalog without another request on every artist visit.
 func (a *app) phoneArtistAlbums(c *ui.Context, d *artistData) {
-	p := a.pal
+	p := a.palette(c)
 	var album netease.Album
 	if len(d.albums) > 0 {
 		album = d.albums[0].Album

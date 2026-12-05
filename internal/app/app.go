@@ -56,7 +56,6 @@ type app struct {
 	art            *artCache
 	pl             *player.Player
 	lyricsResolver *lyricsource.Resolver
-	pal            skin.Tokens
 
 	islandFont islandFontState // the notch's lyrics font, if downloaded
 

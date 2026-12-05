@@ -64,6 +64,9 @@ type Skin struct {
 	KeepsMaterial bool
 	// Icon is the preview's picture; a nil Icon draws the accent's own mark.
 	Icon *ui.SVG
+	// Artwork is the skin's own figure where a page has nothing to show, such
+	// as a search with no results. A nil Artwork uses the app's own mark.
+	Artwork *ui.Bitmap
 	// Style is what the skin draws itself. Its nil parts are the classic
 	// style's, so a skin overrides only the controls it changes.
 	Style Style
@@ -73,6 +76,11 @@ type Skin struct {
 	Light Tokens
 	Dark  Tokens
 }
+
+// PaintsSurfaces reports whether the skin paints its own surfaces rather
+// than keeping the platform's material. A skin that does keeps its own
+// colours where the platform's translucent ones would show through.
+func (s Skin) PaintsSurfaces() bool { return !s.KeepsMaterial }
 
 // Tokens returns the skin's colours for an appearance.
 func (s Skin) Tokens(t *ui.Theme) Tokens {

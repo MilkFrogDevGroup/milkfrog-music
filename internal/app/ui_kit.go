@@ -104,7 +104,7 @@ func pillButton(c *ui.Context, icon *ui.SVG, label string, bg, fg ui.Color) ui.E
 
 // cover shows an artwork, or a placeholder of the same size while it loads.
 func (a *app) cover(c *ui.Context, url string, px int, size, radius float32) ui.Element {
-	p := a.pal
+	p := a.palette(c)
 	box := ui.Box(c).Size(size, size).Radius(radius).Center()
 	bmp := bitmap(a.art.get(netease.Sized(url, px), false))
 	in := artIn(box, bmp)
@@ -281,9 +281,9 @@ func (a *app) pageFoot(c *ui.Context, pg *paged, next func()) {
 	foot.Children(func() {
 		switch {
 		case pg.loading:
-			ui.Text(c, "正在加载…").FontSize(12.5).TextColor(a.pal.Muted)
+			ui.Text(c, "正在加载…").FontSize(12.5).TextColor(a.palette(c).Muted)
 		case pg.err != "":
-			ui.Text(c, pg.err).FontSize(12.5).TextColor(a.pal.Muted)
+			ui.Text(c, pg.err).FontSize(12.5).TextColor(a.palette(c).Muted)
 			if ui.Button(c.Key("retry"), "重试").Clicked() {
 				next()
 			}

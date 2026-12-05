@@ -5,7 +5,8 @@ import (
 
 	"milkfrog-music/internal/skin"
 	"milkfrog-music/internal/skin/classic"
-	"milkfrog-music/internal/skin/milk"
+	// The built-in skins register themselves as their packages load.
+	_ "milkfrog-music/internal/skin/milk"
 )
 
 // skinOf is the skin this platform shows: the desktop and the phone each
@@ -16,9 +17,6 @@ func (a *app) skinOf() skin.Skin {
 	}
 	return skin.Lookup(a.settings.DesktopTheme)
 }
-
-// milkTheme reports the MilkFrog skin, whose own views carry its artwork.
-func (a *app) milkTheme() bool { return a.skinOf().ID == milk.ID }
 
 // env is what a style draws with: this context, the chosen skin's colours,
 // the platform's layout and the few primitives only the app owns.
@@ -129,6 +127,10 @@ func (a *app) tokens(t *ui.Theme) skin.Tokens {
 	return tok
 }
 
+// palette is the chosen skin's tokens in c's appearance: what a view reads
+// instead of holding colors between frames.
+func (a *app) palette(c *ui.Context) skin.Tokens { return a.tokens(c.Theme()) }
+
 // paintTheme puts the chosen skin on t, every surface or only the accent,
 // and returns the tokens the views read.
 func (a *app) paintTheme(t *ui.Theme) skin.Tokens {
@@ -144,7 +146,7 @@ func (a *app) paintTheme(t *ui.Theme) skin.Tokens {
 
 // The yellow accent is a fill, not a legible text color on cream, so a row it
 // tints takes the skin's selected color instead.
-func (a *app) selectedText() ui.Color { return a.pal.Selected }
+func (a *app) selectedText(c *ui.Context) ui.Color { return a.palette(c).Selected }
 
 // themePicker offers the registered skins, each drawn in its own colors.
 // The choice persists separately for each layout.

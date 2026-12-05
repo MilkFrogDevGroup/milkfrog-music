@@ -18,8 +18,7 @@ const sidebarWidth = 232
 func (a *app) view(c *ui.Context) {
 	a.applyAppFont(c)
 	t := *c.Theme()
-	a.pal = a.paintTheme(&t)
-	p := a.pal
+	p := a.paintTheme(&t)
 	c.SetTheme(&t)
 
 	a.shortcuts(c)
@@ -34,7 +33,7 @@ func (a *app) view(c *ui.Context) {
 		// page rather than the theme's own gray.
 		// The cached phone player paints its own edge-to-edge backdrop.
 		// Keep the page beneath it stable while the whole player fades.
-		page := a.pal.BG
+		page := p.BG
 		if a.nowPlaying && !a.phoneNowLayout() {
 			// Now Playing is its song's color to the edges the window keeps
 			// for the system's bars, which paint the window's color: taken
@@ -66,7 +65,7 @@ func (a *app) view(c *ui.Context) {
 		return
 	}
 
-	if c.Vibrancy() && !a.milkTheme() {
+	if c.Vibrancy() && !a.skinOf().PaintsSurfaces() {
 		c.Root().Background(ui.Transparent)
 	} else {
 		c.Root().Background(p.BG)
@@ -94,7 +93,7 @@ func (a *app) view(c *ui.Context) {
 				return
 			}
 			side := ui.Column(c).Width(sidebarWidth)
-			if !c.Vibrancy() || a.milkTheme() {
+			if !c.Vibrancy() || a.skinOf().PaintsSurfaces() {
 				side.Background(p.Sidebar)
 			}
 			side.Children(func() { a.sidebar(c) })
@@ -280,7 +279,7 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 }
 
 func (a *app) sidebarNowPlaying(c *ui.Context, tr *netease.Track) {
-	p := a.pal
+	p := a.palette(c)
 	card := ui.ButtonBase(c.Key("np-card")).Gap(10).Padding(8).Radius(12).AlignItems(ui.Center).FocusRing(false).Label("正在播放")
 	bg := p.Hover
 	if card.Hovered() {
@@ -382,23 +381,23 @@ func edgeShown(el ui.Element, under bool) float32 {
 func (a *app) pageTop(c *ui.Context) {
 	top, _ := a.insets(c)
 	edge := ui.Box(c.Key("top-edge")).Absolute().Top(0).Left(0).Right(0).Height(top).DragWindow().
-		Material(glass.ScrollEdge{Hard: true, Background: a.pal.BG})
+		Material(glass.ScrollEdge{Hard: true, Background: a.palette(c).BG})
 	edge.Opacity(edgeShown(edge, a.underTop))
 	if len(a.history) > 0 || len(a.forward) > 0 {
 		ui.Row(c).Absolute().Top(0).Left(20).Height(topBar(c)).AlignItems(ui.Center).Children(func() {
-			back := iconButton(c.Key("back"), iconBack, 18, a.pal.Muted, "返回").Disabled(len(a.history) == 0)
+			back := iconButton(c.Key("back"), iconBack, 18, a.palette(c).Muted, "返回").Disabled(len(a.history) == 0)
 			if len(a.history) == 0 {
 				back.Opacity(0.35)
 			}
 			if back.Clicked() {
 				a.back()
 			}
-			if len(a.forward) > 0 && iconButton(c.Key("forward"), iconForward, 18, a.pal.Muted, "前进").Clicked() {
+			if len(a.forward) > 0 && iconButton(c.Key("forward"), iconForward, 18, a.palette(c).Muted, "前进").Clicked() {
 				a.goForward()
 			}
 		})
 	}
-	a.windowControls(c, a.pal.Muted)
+	a.windowControls(c, a.palette(c).Muted)
 }
 
 func (a *app) content(c *ui.Context) {
@@ -454,7 +453,7 @@ func (a *app) content(c *ui.Context) {
 func (a *app) centered(c *ui.Context, err string, retry func()) {
 	top, bottom := a.insets(c)
 	ui.Column(c).Grow(1).Padding(top, 0, bottom, 0).Center().Gap(12).Children(func() {
-		ui.Text(c, err).TextColor(a.pal.Muted).FontSize(13)
+		ui.Text(c, err).TextColor(a.palette(c).Muted).FontSize(13)
 		if retry != nil && ui.Button(c, "重试").Clicked() {
 			retry()
 		}

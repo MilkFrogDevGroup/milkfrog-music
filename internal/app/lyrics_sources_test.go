@@ -37,7 +37,7 @@ func TestLyricSourcesSettingsInteractions(t *testing.T) {
 	a.settings = defaultSettings()
 	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
 	a.settings.LyricsSources[0].Enabled = false
-	tt := ui.NewTester(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { a.lyricSourcesView(c, a.pal) }) }, 560, 400)
+	tt := ui.NewTester(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { a.lyricSourcesView(c, a.palette(c)) }) }, 560, 400)
 	check := func(first string) {
 		t.Helper()
 		if a.settings.LyricsSources[0].ID != first {
@@ -133,7 +133,7 @@ func TestLyricSourcesSettingsRefreshCurrent(t *testing.T) {
 	load, seek := a.pl.TimelineVersion()
 	pos := a.pl.Position()
 	track := a.pl.Current()
-	tt := ui.NewTester(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { a.lyricSourcesView(c, a.pal) }) }, 560, 400)
+	tt := ui.NewTester(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { a.lyricSourcesView(c, a.palette(c)) }) }, 560, 400)
 	if err := tt.Click("提高QQ 音乐优先级"); err != nil {
 		t.Fatal(err)
 	}

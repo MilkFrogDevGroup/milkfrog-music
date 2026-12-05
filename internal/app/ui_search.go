@@ -144,7 +144,7 @@ func (a *app) searchPage(c *ui.Context) {
 		if i < 0 || i >= len(d.res.Songs) {
 			return ui.Box(c)
 		}
-		return a.likeButton(c, &d.res.Songs[i], 15, a.pal.Muted)
+		return a.likeButton(c, &d.res.Songs[i], 15, a.palette(c).Muted)
 	}
 	e.TrackMenu = func(i int) func(*ui.Menu) {
 		if i < 0 || i >= len(d.res.Songs) {

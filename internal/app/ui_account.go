@@ -163,7 +163,7 @@ func (a *app) signOut() {
 
 // loginDialog shows the QR code to scan with the NetEase app on a phone.
 func (a *app) loginDialog(c *ui.Context) {
-	p := a.pal
+	p := a.palette(c)
 	l := &a.login
 	ui.DialogBase(c.Key("login"), &l.open, func(backdrop, panel ui.Element) {
 		backdrop.Background(ui.RGBA(0, 0, 0, 0.35))
@@ -249,7 +249,7 @@ func (a *app) profileName() string {
 // dropdown to open their page or the settings or sign out, or a way to
 // sign in.
 func (a *app) accountRow(c *ui.Context) {
-	p := a.pal
+	p := a.palette(c)
 	b := ui.ButtonBase(c.Key("account")).Height(40).PaddingX(8).Gap(10).Radius(10).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false)
 	if (!phone && b.Hovered()) || b.Pressed() || a.accountOpen && a.profile != nil {
 		b.Background(p.Hover)
@@ -283,7 +283,7 @@ func (a *app) accountRow(c *ui.Context) {
 // of the volume popover: the listener's own page and the settings, then
 // signing out.
 func (a *app) accountMenu(c *ui.Context, row ui.Element) {
-	pop := popoverColors(a.pal.Dark)
+	pop := popoverColors(a.palette(c).Dark)
 	ui.PopoverBase(c.Key("account-menu"), row, &a.accountOpen, func(panel ui.Element) {
 		panel.AttachTo(row, ui.AnchorTopStart, ui.AnchorBottomStart).Margin(0, 0, 6, 0).Padding(5).Gap(1).
 			Radius(12).Background(pop.fill).Border(0.5, pop.edge).Shadow(0, 8, 24, -4, ui.RGBA(0, 0, 0, 0.2)).
@@ -315,7 +315,7 @@ func (a *app) accountMenu(c *ui.Context, row ui.Element) {
 // menuItem is an item of a dropdown: an icon, its label, and the shortcut
 // that does the same, if any.
 func (a *app) menuItem(c *ui.Context, icon *ui.SVG, label, shortcut string) ui.Element {
-	p := a.pal
+	p := a.palette(c)
 	b := ui.ButtonBase(c.Key(label)).Role(ui.RoleMenuItem).Label(label).Height(30).PaddingX(8).Gap(9).Radius(7).
 		AlignItems(ui.Center).Justify(ui.Start).FocusRing(false)
 	if b.Hovered() || b.FocusVisible() {
@@ -338,7 +338,7 @@ func (a *app) myPlaylists(c *ui.Context, title string, lists []netease.Playlist,
 	if len(lists) == 0 {
 		return
 	}
-	p := a.pal
+	p := a.palette(c)
 	ui.Row(c.Key(title)).AlignItems(ui.Center).Margin(18, 4, 6, 6).Children(func() {
 		b := ui.ButtonBase(c.Key("toggle")).Grow(1).Height(26).PaddingX(4).Gap(6).Radius(6).
 			AlignItems(ui.Center).Justify(ui.Start).Role(ui.RoleDisclosure).Label(title)

@@ -181,16 +181,16 @@ func (a *app) phoneSectionTitle(c *ui.Context, title string) {
 }
 
 func (a *app) phoneRadioPage(c *ui.Context) {
-	p := a.pal
+	p := a.palette(c)
 	_, clearance := a.insets(c)
 	phoneElasticScroll(c, "radio-edges", &a.pageScroll, func() {
 		ui.Scroll(c.Key("radio-scroll")).TrackScroll(&a.pageScroll).Grow(1).Padding(12, 20, 12+clearance, 20).Gap(12).Children(func() {
 			ui.Text(c, "选个心情，跟着声音走").FontSize(13).TextColor(p.Muted)
 			for i, mode := range fmModes {
 				ui.ButtonBase(c.Key(mode.mode)).Label("收听" + mode.label).FillWidth().Height(72).PaddingX(10).Radius(17).Background(p.Hover).AlignItems(ui.Center).Gap(12).OnClick(func() { a.fmMode = i; a.open(route{page: pageFM}); a.playFM() }).Children(func() {
-					ui.Box(c).Size(48, 48).Radius(10).Background(p.Sidebar).Center().Children(func() { ui.Icon(c, phoneRadioIcon).Size(22, 22).TextColor(a.selectedText()) })
+					ui.Box(c).Size(48, 48).Radius(10).Background(p.Sidebar).Center().Children(func() { ui.Icon(c, phoneRadioIcon).Size(22, 22).TextColor(a.selectedText(c)) })
 					ui.Text(c, mode.label).FontSize(15).FontWeight(700).Grow(1)
-					ui.Icon(c, iconPlay).Size(17, 17).TextColor(a.selectedText())
+					ui.Icon(c, iconPlay).Size(17, 17).TextColor(a.selectedText(c))
 				})
 			}
 		})

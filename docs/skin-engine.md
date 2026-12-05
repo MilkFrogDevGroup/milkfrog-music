@@ -315,7 +315,7 @@ type Env struct {
 
 - 场景：`scene.PhoneStart{Daily Card, Shelves []PhoneShelf, Error string, Retry Action, Account bool}`、`PhoneShelf{Kind, Cards, Open Action}` 与 `PhoneShelfKind`（`PhoneShelfMine/Saved/Recommend`）。
 - 契约：`skin.Pages.PhoneHome func(*Env, scene.PhoneStart) ui.Element`。`classic/phone_home.go` 是单列紧凑版（104 高每日卡、68 高歌单行、页脚前留出贴底播放条的位置）；`milk/home.go` 复刻原型（154 高渐变卡、私人 FM 与电台双卡、三列/两列封面架、吉祥物与浅色电台底色）。
-- 资产：`milkfrog-mascot.png` 从 `internal/app/assets` 移到 `internal/skin/milk/assets`，`milk.Mascot` 在 init 里用 `ui.DecodeBitmap` 解一次；手机搜索仍借用它。
+- 资产：`milkfrog-mascot.png` 从 `internal/app/assets` 移到 `internal/skin/milk/assets`，`milk.Mascot` 在 init 里用 `ui.DecodeBitmap` 解一次，并挂到 `Skin.Artwork`；手机搜索的空态改读选中皮肤的图案，不再直接 import milk。
 - app：`ui_phone_pages.go` 的 `phoneHomePage` 只组装 `phoneHomeScene()`（每日卡、三组歌单、错误重试、账户行），旧的 `phoneDailyCard/phoneDiscovery/phoneShelf/phoneRadioRipple` 已删。
 - 验收：milk 首页明暗与 360 宽三帧在基线 worktree（HEAD a4ce81d）强制 `MobileTheme="milk"` 后逐像素一致；`TestPhoneHomeShortDragOnCard`（卡片上短拖滚动、随后点击仍打开）与 `TestPhoneHomeDestinations` 通过；`TestPhone*` 全部通过（43.1s）。
 
@@ -353,12 +353,14 @@ type Env struct {
 
 **目的**：皮肤列表与预览由注册表驱动，设置页不再认识具体皮肤。
 
-- `skin.Register(Skin)` / `skin.Resolve(id)` / `skin.All()`；内置两套 `native`、`milk`，各自在包 `init` 里注册。
-- 预览走同一个场景：`skin.Preview(env, id)`，替换 ui_milk.go:210-260 的 `themePicker` 手写卡片。
-- knob 不是运行时配置，是 `Skin.Knobs map[string]any` 里的常量，只影响该皮肤自己的布局配方；设置页暴露的唯一选择是皮肤 id。
-- 未知 id、缺平台布局、`Extends` 指向不存在的父皮肤：回退 `native`，不写回配置文件。
+**已落地（2026-12-06）**
 
-**完成定义**：`themePicker` 里写死的 milk/system 两个分支消失；加第三套内置皮肤只加一个包 + 一行注册；切换后两个窗口同步重绘。
+- `skin.Register(Skin)` / `skin.Lookup(id)` / `skin.All()`；内置两套 `native`、`milk`，各自在包 `init` 里注册。`native` 在 skin 包内注册，`milk` 由 app 的 blank import 触发。
+- `themePicker` 只遍历 `skin.All()`，卡片颜色取 `s.Tokens(c.Theme())`、图标取 `s.Icon`，没有 milk/system 分支。没有做整页缩略预览：页面渲染需要 app 的回调与当前播放状态，预览只承诺颜色与图标，避免为预览再造一套假场景。
+- knob 没有引入：当前皮肤差异都在令牌与布局里，不需要运行时配置；将来真出现布局配方常量，再按 `Skin.Knobs` 加。
+- 未知 id、空 id 与旧配置的 `"system"` 都由 `Lookup` 回退 `native`，不写回配置文件。
+
+**完成定义**：`themePicker` 里写死的 milk/system 两个分支消失；加第三套内置皮肤只加一个包 + 一行 blank import；切换后两个窗口同步重绘。三项均已满足，`TestDesktopThemeSelection`、`TestMilkThemeSelection` 与 `TestNoSkinChecksInApp` 覆盖。
 
 **回退**：注册表是新增包，app 侧只换调用点。
 
@@ -366,28 +368,29 @@ type Env struct {
 
 ### F 收尾与防回退
 
-- 删 `milkTheme`、`skinLabel`（ui_settings.go:404-410）、常驻 `a.pal`。
-- `settings.json` 字段名不变：值从 `"system"` 改成皮肤 id，`"system"/""/"native"` 是 `native` 的别名，旧配置零迁移。
-- 新增测试（见下），并加进 AGENTS.md 的「How」一节。
+**已落地（2026-12-06）**
 
-**完成定义**：`grep -rn 'milkTheme\|skinLabel' internal/app` 为 0；`grep -rn '"milk"' internal/app` 只剩设置默认值与别名表。
+- 删 `milkTheme`、`skinLabel` 与常驻 `a.pal`。需要「是否自绘表面」的地方改问 `Skin.PaintsSurfaces()`（即 `!KeepsMaterial`）；空态图案改问 `Skin.Artwork`；颜色每帧从 `a.palette(c)` 取，手机抽屉不再临时改缓存。设置页的皮肤名直接读 `a.skinOf().Name`。
+- `settings.json` 字段名不变：值从 `"system"` 改成皮肤 id，`"system"/""/"native"` 都是 `native` 的别名，旧配置零迁移。
+- 新增 `TestNoSkinChecksInApp`：扫描 `internal/app` 的非测试 Go 文件，`milkTheme`、`skinLabel`、`"milk"` 出现即失败。AGENTS.md 的「How」加了同一条约定。
+- `TestSkinPackageIsolation` 没有单写：skin 包若 import app 会形成编译期循环，`go build` 已经挡住，写一个跑 `go list` 的测试只是重复编译器。
+
+**完成定义**：`grep -rn 'milkTheme\|skinLabel' internal/app` 为 0；`grep -rn '"milk"' internal/app` 只出现在测试里。两项都满足，测试仍用真实 id 点选皮肤。
 
 ## 测试与不变量
 
-现有 `internal/app/ui_desktop_theme_test.go` 的五个测试保留语义，改成遍历注册表的契约测试：
+现有测试保留原名与语义，没有为「注册表」另造一套同义测试：
 
-- `TestSkinSelection`：换皮肤重涂两个窗口，不改外观、不动队列与进度。
-- `TestSkinAppearance`：外观与皮肤两轴独立；皮肤对浅色深色各有一套令牌。
-- `TestSkinControls`：每个皮肤下收藏、播放键、空格键行为一致。
-- `TestSkinFrames`：`NM_FRAMES` 给每个皮肤 × 平台（桌面、手机）出图，供人工比对。
-- `TestSkinIdleFrameBudget`：每个皮肤空闲都不多要帧（扩自 perf_test.go:434-455）。
+- `TestDesktopThemeSelection`：换皮肤重涂两个窗口，不改外观、不动队列与进度。
+- `TestDesktopThemeAppearance`：外观与皮肤两轴独立；皮肤对浅色深色各有一套令牌。
+- `TestDesktopThemeControls`：两种皮肤下收藏、播放键、空格键行为一致。
+- `TestDesktopMilkFrames`：`NM_FRAMES` 出桌面的皮肤帧，供人工比对。
+- `TestDesktopThemeIdleFrameBudget`：两种皮肤空闲都不多要帧（perf_test.go:434-455）。
+- `TestMilkThemeSelection`：手机切皮肤持久化，且不碰播放与外观轴。
 
-新增：
+契约测试（`internal/skin/skin_contract_test.go`）：`TestSkinTextContrast`（每个皮肤明暗两套的正文 / 次要文字 / Sheet / Accent 上文字对比度）、`TestStyleMergesEveryPart`（Merge 之后每个样式部件都非 nil，品牌行除外）、`TestPagesMergeEveryPage`（MergePages 之后每个场景渲染器都非 nil）。`TestStyleMergesEveryPart` 在 C1 顺手修过一次：把 typed nil 函数装进 `map[string]any` 后接口本身不是 nil，旧写法永远不会报错，现在逐项比较 `f == nil`。
 
-- 已落地（2026-12-05，`internal/skin/skin_contract_test.go`）：`TestSkinTextContrast`（每个皮肤明暗两套的正文 / 次要文字 / Accent 上文字对比度）、`TestStyleMergesEveryPart`（Merge 之后每个样式部件都非 nil，品牌行除外）、`TestPagesMergeEveryPage`（MergePages 之后每个场景渲染器都非 nil）。`TestStyleMergesEveryPart` 在 C1 顺手修过一次：把 typed nil 函数装进 `map[string]any` 后接口本身不是 nil，旧写法永远不会报错，现在逐项比较 `f == nil`。下面三条等页面搬够再写：
-- `TestSkinContract`：每个注册皮肤在 Desktop 与 Phone 各跑一遍空场景、加载态、错误态、超长标题、缺封面，不 panic，且保留必需 label。
-- `TestSkinPackageIsolation`：`go list -deps ./internal/skin/...` 不出现 `milkfrog-music/internal/app`。
-- `TestNoSkinChecksInApp`：`internal/app` 里不出现皮肤 id 字面量与 `milkTheme`。
+防回退：`TestNoSkinChecksInApp` 已落地，扫描 `internal/app` 的非测试 Go 文件，`milkTheme`、`skinLabel`、`"milk"` 出现即失败。`TestSkinContract` 没有单写：每个页面的空态、加载态与缺封面已由各自的 UI 测试覆盖，再写一个跑空场景的测试只会重复；`TestSkinPackageIsolation` 也交给编译器，skin 包 import app 会直接形成循环。
 
 ## 兼容与数据
 
@@ -430,5 +433,5 @@ type Env struct {
 - [x] C3 search / podcasts / mine / user / settings —— 分段控件、艺人卡、专辑卡、用户行、播客行、空态、播客列表页、播客页、用户页、搜索页结果区与单曲列表、我的页、设置页均已迁（2026-12-05）；列表容器契约落在 `Page.List` + `Env.TrackLike/TrackMenu`
 - [x] C4 nowplaying / player bar / queue / lyrics / stage / wall（2026-12-06）
 - [x] D 手机布局入引擎（手机外壳、首页、Now Playing、底部 sheet、封面页与歌词页入口均已迁；歌词滚动体仍由 app 提供）（2026-12-06）
-- [ ] E 注册表与设置页切换
-- [ ] F 收尾与防回退
+- [x] E 注册表与设置页切换（2026-12-06）
+- [x] F 收尾与防回退（2026-12-06）

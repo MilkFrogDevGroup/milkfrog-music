@@ -31,7 +31,7 @@ func (a *app) artistEvents(c *ui.Context, d *artistData) {
 // event is a post: who posted it, when, what it says, its pictures and
 // what it shares, which opens its page.
 func (a *app) event(c *ui.Context, e *netease.Event) {
-	p := a.pal
+	p := a.palette(c)
 	ui.Column(c).Gap(12).Padding(20, 0).BorderWidth(0, 0, 1, 0).BorderColor(p.Hairline).Children(func() {
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 			a.cover(c, e.User.AvatarURL, 120, 40, 20)
@@ -76,7 +76,7 @@ func (a *app) event(c *ui.Context, e *netease.Event) {
 // shared is what an event shares, as a card that opens its page, if it
 // has one.
 func (a *app) shared(c *ui.Context, name, sub, pic string, r route) {
-	p := a.pal
+	p := a.palette(c)
 	card := ui.ButtonBase(c.Key("shared")).Gap(12).Padding(8).Radius(10).AlignItems(ui.Center).Background(p.Hover).
 		FocusRing(false).Label(name).Disabled(r.id == 0).MaxWidth(480)
 	if card.Hovered() {

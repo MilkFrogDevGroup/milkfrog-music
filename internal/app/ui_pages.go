@@ -99,7 +99,7 @@ func (a *app) coverFill(c *ui.Context, url string, px int, radius ...float32) {
 	box := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(radius...)
 	in := artIn(box, bmp)
 	if in < 1 {
-		box.Background(a.pal.Hover)
+		box.Background(a.palette(c).Hover)
 	}
 	box.Children(func() { artImageCorners(c, bmp, in, radius...) })
 }
@@ -141,7 +141,7 @@ func (a *app) playlistHeader(c *ui.Context, pl *netease.Playlist) {
 	// of the songs just liked.
 	a.styleOf().Collection(a.env(c), skin.Collection{
 		Kind: kind, Title: pl.Name, Cover: skin.Cover{URL: pl.Cover(), PX: 600}, Bottom: 26,
-		Meta:        func(c *ui.Context) { ui.Text(c, strings.Join(meta, " · ")).FontSize(13).TextColor(a.pal.Muted) },
+		Meta:        func(c *ui.Context) { ui.Text(c, strings.Join(meta, " · ")).FontSize(13).TextColor(a.palette(c).Muted) },
 		Description: strings.TrimSpace(pl.Description),
 		Actions:     func(c *ui.Context) { a.playlistActions(c, pl) },
 	})
@@ -164,7 +164,7 @@ func (a *app) playlistHeaderPhone(c *ui.Context, pl *netease.Playlist) {
 	a.styleOf().Collection(a.env(c), skin.Collection{
 		Kind: kind, Title: pl.Name, Cover: skin.Cover{URL: pl.Cover(), PX: 240}, Compact: true,
 		Description: strings.TrimSpace(pl.Description), Expanded: a.collectionExpanded,
-		Meta:     func(c *ui.Context) { ui.Text(c, strings.Join(meta, " · ")).FontSize(11).TextColor(a.pal.Muted) },
+		Meta:     func(c *ui.Context) { ui.Text(c, strings.Join(meta, " · ")).FontSize(11).TextColor(a.palette(c).Muted) },
 		OnExpand: func() { a.collectionExpanded = !a.collectionExpanded },
 	})
 	a.phoneTrackHeading(c, "歌曲", pl.Tracks, func(m *ui.Menu) {
@@ -202,7 +202,7 @@ func (a *app) playlistHeaderPhone(c *ui.Context, pl *netease.Playlist) {
 }
 
 func (a *app) playlistActions(c *ui.Context, pl *netease.Playlist) {
-	p := a.pal
+	p := a.palette(c)
 	shuffle, heart := "随机播放", "心动模式"
 	if pillButton(c.Key("play"), iconPlay, "播放", p.Accent, p.OnAccent).Clicked() {
 		if a.pl.Shuffle() {
@@ -301,7 +301,7 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 		e := a.env(c.Key(i))
 		e.Do = a.do
 		e.Bars = func(c *ui.Context) { a.nowPlayingBars(c) }
-		e.Like = func(c *ui.Context) ui.Element { return a.likeButton(c, tr, 15, a.pal.Muted) }
+		e.Like = func(c *ui.Context) ui.Element { return a.likeButton(c, tr, 15, a.palette(c).Muted) }
 		row := a.styleOf().TrackRow(e, trackOf(tr, i+1, covers, wide, playing, a.canPlay(tr), a.liked[tr.ID]))
 		row.ContextMenu(a.songItems(tr, pid))
 		if row.Clicked() && a.canPlay(tr) {
@@ -315,7 +315,7 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 
 // nowPlayingBars dance in the row of the track playing.
 func (a *app) nowPlayingBars(c *ui.Context) {
-	color := a.selectedText()
+	color := a.selectedText(c)
 	ui.Box(c).Size(16, 14).Draw(func(p *ui.Painter, r ui.Rect) {
 		lv, live := a.pl.Levels()
 		a.rowBars.step(p.Now(), lv, live)

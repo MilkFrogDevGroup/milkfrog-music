@@ -320,7 +320,7 @@ func (a *app) settingsSummary(id int64) string {
 	s := &a.settings
 	switch id {
 	case settingsAppearance:
-		return a.skinLabel()
+		return a.skinOf().Name
 	case settingsFont:
 		if s.FontFamily != "" {
 			return s.FontFamily
@@ -354,11 +354,6 @@ func (a *app) settingsSummary(id int64) string {
 		return mygo.App.Version()
 	}
 	return ""
-}
-
-// skinLabel is the name of the skin the layout wears.
-func (a *app) skinLabel() string {
-	return a.skinOf().Name
 }
 
 // settingsGroup builds a group of rows: a card with a title above it, in

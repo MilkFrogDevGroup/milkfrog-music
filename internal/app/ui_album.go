@@ -64,7 +64,7 @@ func (a *app) albumHeader(c *ui.Context, al *netease.AlbumProfile) {
 		a.albumHeaderPhone(c, al)
 		return
 	}
-	p := a.pal
+	p := a.palette(c)
 	a.styleOf().Collection(a.env(c), skin.Collection{
 		Kind: "专辑", Title: al.Name, Cover: skin.Cover{URL: al.PicURL, PX: 600}, Bottom: 26,
 		Meta: func(c *ui.Context) {
@@ -96,7 +96,7 @@ func (a *app) albumHeader(c *ui.Context, al *netease.AlbumProfile) {
 
 // albumHeaderPhone preserves artist links and playback in the shared collection layout.
 func (a *app) albumHeaderPhone(c *ui.Context, al *netease.AlbumProfile) {
-	p := a.pal
+	p := a.palette(c)
 	a.styleOf().Collection(a.env(c), skin.Collection{
 		Kind: "ALBUM", Title: al.Name, Cover: skin.Cover{URL: al.PicURL, PX: 240}, Compact: true,
 		Description: strings.TrimSpace(al.Description), Expanded: a.collectionExpanded,

@@ -210,7 +210,7 @@ func (a *app) startHeartMode() {
 // fmPage is the personal FM: what it plays, large, over its cover's
 // colors, with the FM's own controls, and heart mode below.
 func (a *app) fmPage(c *ui.Context) {
-	p := a.pal
+	p := a.palette(c)
 	top, bottom := a.insets(c)
 	ui.Scroll(c.Key("fm")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, a.pad(), bottom+48, a.pad()).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
 		a.startMark(c)
@@ -281,7 +281,7 @@ func (a *app) fmCard(c *ui.Context) {
 			color = art.tint.Mix(ui.Hex("#232328"), 0.6)
 		}
 		card := ui.Box(c.Key("fm-card")).Radius(24).Background(color).TextColor(white).
-			Shadow(0, 18, 44, -16, a.pal.CardShade)
+			Shadow(0, 18, 44, -16, a.palette(c).CardShade)
 		card.Children(func() {
 			ui.Column(c).Padding(22, 20).Gap(16).AlignItems(ui.Center).Children(func() {
 				a.fmCovers(c, tr, 164)
@@ -291,7 +291,7 @@ func (a *app) fmCard(c *ui.Context) {
 		return
 	}
 	card := ui.Box(c.Key("fm-card")).Height(320).Radius(24).Background(ui.Hex("#232328")).TextColor(white).
-		Shadow(0, 18, 44, -16, a.pal.CardShade)
+		Shadow(0, 18, 44, -16, a.palette(c).CardShade)
 	in := artIn(card, backdrop(art))
 	card.Children(func() {
 		if in < 1 {

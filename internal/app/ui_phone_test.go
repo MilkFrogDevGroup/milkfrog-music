@@ -25,8 +25,10 @@ func TestMilkThemeSelection(t *testing.T) {
 	a.settings.Appearance = "light"
 	a.open(route{page: pageSettings, id: settingsAppearance})
 	current, pos := a.pl.Current().ID, a.pl.Position()
-	tt := phoneFrame(a)
-	tt.Frame()
+	var visible ui.Theme
+	tt := ui.NewTester(func(c *ui.Context) { a.view(c); visible = *c.Theme() }, 414, 896)
+	tt.SetInsets(59, 0, 34, 0)
+	tt.Advance(time.Second)
 	for _, choice := range []struct{ label, id string }{{"原生主题", "native"}, {"奶蛙主题", "milk"}} {
 		if err := tt.Click(choice.label); err != nil {
 			t.Fatal(err)
@@ -50,7 +52,7 @@ func TestMilkThemeSelection(t *testing.T) {
 			t.Fatal("theme selection changed playback")
 		}
 		want := a.tokens(ui.LightTheme())
-		if a.pal.BG != want.BG || a.pal.Text != want.Text {
+		if visible.Background != want.BG || visible.Text != want.Text {
 			t.Fatal("the visible palette did not follow the choice")
 		}
 	}

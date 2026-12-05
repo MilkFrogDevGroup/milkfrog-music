@@ -414,7 +414,7 @@ func (a *app) releasePrompt(c *ui.Context) {
 	if s.url == "" {
 		return
 	}
-	p := a.pal
+	p := a.palette(c)
 	ui.DialogBase(c.Key("update-prompt"), &d.open, func(backdrop, panel ui.Element) {
 		backdrop.Background(ui.RGBA(0, 0, 0, 0.35))
 		panel.Width(380).Padding(24).Radius(18).Gap(12).

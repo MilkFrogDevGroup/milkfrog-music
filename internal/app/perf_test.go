@@ -376,7 +376,7 @@ func TestPhoneMiniDiscFrameBudget(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		builds++
 		a.phoneMini.clock.tick(c.Now(), moving)
-		a.phoneMiniDisc(c, art, a.pal)
+		a.phoneMiniDisc(c, art, a.palette(c))
 	}, 60, 60)
 	tt.Advance(time.Second) // Let the artwork's entrance fade settle.
 	builds = 0

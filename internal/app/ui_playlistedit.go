@@ -345,7 +345,7 @@ func (a *app) playlistItems(m *ui.Menu, tr *netease.Track, pid int64) {
 // playlistNameDialog asks for the name of a playlist to make, or a new
 // name for one.
 func (a *app) playlistNameDialog(c *ui.Context) {
-	p := a.pal
+	p := a.palette(c)
 	d := &a.naming
 	ui.DialogBase(c.Key("playlist-name"), &d.open, func(backdrop, panel ui.Element) {
 		backdrop.Background(ui.RGBA(0, 0, 0, 0.35))
@@ -382,7 +382,7 @@ func (a *app) playlistNameDialog(c *ui.Context) {
 // deletePlaylistDialog asks whether to delete a playlist, which can't be
 // undone.
 func (a *app) deletePlaylistDialog(c *ui.Context) {
-	p := a.pal
+	p := a.palette(c)
 	d := &a.deleting
 	ui.DialogBase(c.Key("playlist-delete"), &d.open, func(backdrop, panel ui.Element) {
 		backdrop.Background(ui.RGBA(0, 0, 0, 0.35))

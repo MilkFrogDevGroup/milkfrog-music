@@ -7,7 +7,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"milkfrog-music/internal/netease"
-	"milkfrog-music/internal/skin/milk"
 )
 
 const (
@@ -38,10 +37,10 @@ func (a *app) changePhoneSearch(query string, kind netease.SearchType, remember 
 }
 
 func (a *app) phoneSearchPage(c *ui.Context) {
-	p := a.pal
+	p := a.palette(c)
 	ui.Column(c.Key("milk-search-header")).FillWidth().Padding(3, 20, 10, 20).Gap(12).Shrink(0).Children(func() {
 		ui.Row(c).FillWidth().Height(46).PaddingX(12).Radius(16).Background(p.Hover).AlignItems(ui.Center).Gap(7).Children(func() {
-			ui.Icon(c, iconSearch).Size(19, 19).TextColor(a.selectedText()).Shrink(0)
+			ui.Icon(c, iconSearch).Size(19, 19).TextColor(a.selectedText(c)).Shrink(0)
 			in := ui.TextInputBase(c.Key("query"), &a.query).Bind(&a.searchBox).Grow(1).MinWidth(0).Height(40).PaddingX(2).FontSize(14).Label("搜索关键词").Placeholder("歌曲、歌手、专辑或歌单").Keyboard(ui.KeyboardSearch).ReturnKey(ui.ReturnSearch).Capitalize(ui.CapitalizeNone)
 			if in.Submitted() {
 				a.changePhoneSearch(a.query, a.route.kind, true)
@@ -120,7 +119,7 @@ func (a *app) phoneSearchPage(c *ui.Context) {
 				}
 				ui.Row(c).Gap(8).Children(func() {
 					for _, tab := range searchKinds[searchOverviewCount:] {
-						ui.ButtonBase(c.Key(tab.kind)).Label("搜索" + tab.label).Padding(8).OnClick(func() { a.changePhoneSearch(r.query, tab.kind, true) }).Children(func() { ui.Text(c, "搜索"+tab.label+" ›").FontSize(11).TextColor(a.selectedText()) })
+						ui.ButtonBase(c.Key(tab.kind)).Label("搜索" + tab.label).Padding(8).OnClick(func() { a.changePhoneSearch(r.query, tab.kind, true) }).Children(func() { ui.Text(c, "搜索"+tab.label+" ›").FontSize(11).TextColor(a.selectedText(c)) })
 					}
 				})
 			})
@@ -129,7 +128,7 @@ func (a *app) phoneSearchPage(c *ui.Context) {
 }
 
 func (a *app) phoneSearchTab(c *ui.Context, label string, kind netease.SearchType) {
-	p := a.pal
+	p := a.palette(c)
 	bg, fg := p.Sidebar, p.Text
 	active := a.route.kind == kind
 	if active {
@@ -139,7 +138,7 @@ func (a *app) phoneSearchTab(c *ui.Context, label string, kind netease.SearchTyp
 }
 
 func (a *app) phoneSearchHistory(c *ui.Context) {
-	p := a.pal
+	p := a.palette(c)
 	ui.Column(c).FillWidth().Padding(16).Gap(8).Radius(18).Background(p.Sidebar).Children(func() {
 		ui.Text(c, "从一首喜欢的歌找起").FontSize(17).FontWeight(700)
 		if len(a.settings.SearchHistory) == 0 {
@@ -159,11 +158,11 @@ func (a *app) phoneSearchHistory(c *ui.Context) {
 }
 
 func (a *app) phoneSearchEmpty(c *ui.Context) {
-	p := a.pal
+	p := a.palette(c)
 	ui.Column(c).FillWidth().Padding(32, 12).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Box(c).Size(44, 52).Center().Children(func() {
-			if a.milkTheme() {
-				ui.Image(c, milk.Mascot).Size(44, 52).Fit(ui.Contain)
+			if s := a.skinOf(); s.Artwork != nil {
+				ui.Image(c, s.Artwork).Size(44, 52).Fit(ui.Contain)
 			} else {
 				ui.Icon(c, iconSearch).Size(32, 32).TextColor(p.Muted)
 			}
@@ -174,7 +173,7 @@ func (a *app) phoneSearchEmpty(c *ui.Context) {
 }
 
 func (a *app) phoneSearchGroup(c *ui.Context, r route, d *searchData, overview bool) bool {
-	p := a.pal
+	p := a.palette(c)
 	var n int
 	switch r.kind {
 	case netease.SearchSongs:
@@ -204,7 +203,7 @@ func (a *app) phoneSearchGroup(c *ui.Context, r route, d *searchData, overview b
 			}
 			ui.Spacer(c)
 			if overview && (n > 3 || d.page.more) {
-				ui.ButtonBase(c.Key("more")).Label("查看全部" + label).Height(34).PaddingX(7).OnClick(func() { a.changePhoneSearch(r.query, r.kind, true) }).Children(func() { ui.Text(c, "查看全部 ›").FontSize(11).TextColor(a.selectedText()) })
+				ui.ButtonBase(c.Key("more")).Label("查看全部" + label).Height(34).PaddingX(7).OnClick(func() { a.changePhoneSearch(r.query, r.kind, true) }).Children(func() { ui.Text(c, "查看全部 ›").FontSize(11).TextColor(a.selectedText(c)) })
 			}
 		})
 		if n > 0 {
@@ -226,7 +225,7 @@ func (a *app) phoneSearchGroup(c *ui.Context, r route, d *searchData, overview b
 }
 
 func (a *app) phoneSearchResult(c *ui.Context, res *netease.SearchResult, kind netease.SearchType, i int) {
-	p := a.pal
+	p := a.palette(c)
 	var title, sub, art, duration string
 	var open func()
 	radius := float32(8)
@@ -279,7 +278,7 @@ func (a *app) phoneSearchResult(c *ui.Context, res *netease.SearchResult, kind n
 		})
 		if kind == netease.SearchSongs {
 			ui.Text(c, duration).FontSize(10).TextColor(p.Muted).Shrink(0)
-			ui.Icon(c, iconPlay).Size(14, 14).TextColor(a.selectedText()).Shrink(0)
+			ui.Icon(c, iconPlay).Size(14, 14).TextColor(a.selectedText(c)).Shrink(0)
 		} else {
 			ui.Icon(c, iconForward).Size(17, 17).TextColor(p.Muted).Shrink(0)
 		}

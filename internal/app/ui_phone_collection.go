@@ -25,12 +25,12 @@ func (a *app) playCollection(tracks []netease.Track, shuffle bool) {
 
 // Use the same 43 DIP cover row on playlists, artists and albums.
 func (a *app) phoneCollectionSong(c *ui.Context, tracks []netease.Track, i int, pid int64, playing bool) {
-	p, tr := a.pal, &tracks[i]
+	p, tr := a.palette(c), &tracks[i]
 	bg := ui.Transparent
 	fg := p.Text
 	if playing {
 		bg = p.Accent.Alpha(.09)
-		fg = a.selectedText()
+		fg = a.selectedText(c)
 	}
 	menu := a.songItems(tr, pid)
 	ui.Row(c).FillWidth().Height(65).PaddingX(12).AlignItems(ui.Center).Gap(6).Background(bg).Children(func() {

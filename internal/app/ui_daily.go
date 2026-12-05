@@ -22,7 +22,7 @@ func (a *app) dailyArt(c *ui.Context, now time.Time, size float32) {
 	}
 	radius := size * 0.07
 	box := ui.Box(c).Size(size, size).Radius(radius).Background(ui.Hex("#3a3a40")).
-		Shadow(0, 18, 40, -10, a.pal.CardShade)
+		Shadow(0, 18, 40, -10, a.palette(c).CardShade)
 	in := artIn(box, backdrop(art))
 	box.Children(func() {
 		artImage(c, backdrop(art), radius, in)
@@ -67,7 +67,7 @@ func (a *app) dailyCard(c *ui.Context, now time.Time) {
 	deep, rich, glow = card.AnimateColor("deep", deep, fade), card.AnimateColor("rich", rich, fade), card.AnimateColor("glow", glow, fade)
 	card.Background(deep)
 	lift := card.AnimateTo("lift", b2f(hovered), ui.Snappy)
-	card.Shadow(0, 14+8*lift, 34+12*lift, -14, a.pal.CardShade)
+	card.Shadow(0, 14+8*lift, 34+12*lift, -14, a.palette(c).CardShade)
 	// A sheen sweeps across once as the pointer comes in.
 	sweep := float32(0)
 	if hovered && !still {
@@ -323,7 +323,7 @@ func (a *app) dailyPlayButton(c *ui.Context, songs []netease.Track, ours, playin
 	b.Label(label)
 	b.Children(func() {
 		if playing && !b.Hovered() {
-			accent := a.pal.Accent
+			accent := a.palette(c).Accent
 			ui.Box(c).Size(14, 13).Draw(func(p *ui.Painter, r ui.Rect) {
 				lv, live := a.pl.Levels()
 				a.dailyBars.step(p.Now(), lv, live)
@@ -486,7 +486,7 @@ func (a *app) dailyPage(c *ui.Context) {
 	songs := a.daily
 	s := a.pageShimmer(c)
 	header := func(c *ui.Context) {
-		p := a.pal
+		p := a.palette(c)
 		// A phone has less room beside the date than a desktop has; the
 		// style sizes the artwork, the name and the buttons to fit.
 		m := a.m()

@@ -102,7 +102,7 @@ func (a *app) searchField(c *ui.Context) {
 // searchInput is what the field holds: the suggestions, and, empty, the
 // searches before, in a popup anchored to the field around it.
 func (a *app) searchInput(c *ui.Context, field ui.Element) ui.Element {
-	p := a.pal
+	p := a.palette(c)
 	cb := ui.ComboboxBase(c.Key("search"), &a.query)
 	in := cb.Input.Bind(&a.searchBox).Grow(1).MinWidth(0).
 		Placeholder("搜索歌曲、歌手、播客").FontSize(13).Label("搜索")

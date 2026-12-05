@@ -172,7 +172,7 @@ func (a *app) nowPlayingView(c *ui.Context) {
 		tint = shown.tint
 	}
 	accent := tint.Mix(white, 0.45)
-	if a.milkTheme() {
+	if a.skinOf().PaintsSurfaces() {
 		// Like the phone player, keep the immersive artwork dark in either appearance.
 		accent = a.skinOf().Tokens(ui.DarkTheme()).Accent
 	}

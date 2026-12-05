@@ -196,7 +196,7 @@ func (a *app) podcastPage(c *ui.Context) {
 		for i := range d.programs {
 			if d.programs[i].ID == pid {
 				tr := d.programs[i].Track(d.podcast)
-				return a.likeButton(c.Key("like"), &tr, 15, a.pal.Muted)
+				return a.likeButton(c.Key("like"), &tr, 15, a.palette(c).Muted)
 			}
 		}
 		return ui.Element{}

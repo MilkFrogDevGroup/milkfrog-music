@@ -277,7 +277,7 @@ func (a *app) commentRow(c *ui.Context, cm *netease.Comment, now time.Time) {
 func (a *app) commentLike(c *ui.Context, cm *netease.Comment) {
 	label, fg := "赞", white.Alpha(0.42)
 	if cm.Liked {
-		label, fg = "取消赞", a.pal.Accent
+		label, fg = "取消赞", a.palette(c).Accent
 	}
 	b := ui.ButtonBase(c).Gap(4).Padding(3, 6).Margin(-3, -6).Radius(999).AlignItems(ui.Center).FocusRing(false).Label(label)
 	if b.Hovered() && !cm.Liked {

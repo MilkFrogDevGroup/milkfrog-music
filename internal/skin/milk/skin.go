@@ -53,13 +53,14 @@ func init() {
 		p.Faint, p.Hairline = p.Muted.Alpha(.72), p.Muted.Alpha(.18)
 	}
 	skin.Register(skin.Skin{
-		ID:    ID,
-		Name:  "奶蛙",
-		Hint:  "暖黄 · 奶油 · 苔绿",
-		Icon:  Mark,
-		Style: style(),
-		Pages: skin.Pages{Phone: phone, PhoneHome: phoneHome},
-		Light: light,
-		Dark:  dark,
+		ID:      ID,
+		Name:    "奶蛙",
+		Hint:    "暖黄 · 奶油 · 苔绿",
+		Icon:    Mark,
+		Artwork: Mascot,
+		Style:   style(),
+		Pages:   skin.Pages{Phone: phone, PhoneHome: phoneHome},
+		Light:   light,
+		Dark:    dark,
 	})
 }
