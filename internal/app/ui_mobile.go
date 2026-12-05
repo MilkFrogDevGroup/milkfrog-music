@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui/mobile"
 
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/skin"
 )
 
 // phone is where the window is a phone's: the view lays it out as one
@@ -46,7 +47,7 @@ var phoneTabs = []phoneTab{
 
 // phoneView is the whole of a phone's window: Now Playing covers it all.
 func (a *app) phoneView(c *ui.Context) {
-	a.milkPhoneView(c)
+	a.phonePages(c)
 }
 
 // phoneTop is the bar along the top of the phone: where the page goes back
@@ -62,14 +63,14 @@ func (a *app) phoneTop(c *ui.Context) {
 			return
 		}
 		if a.canBack() {
-			if iconButton(c.Key("back"), iconBack, 20, p.text, "返回").Clicked() {
+			if iconButton(c.Key("back"), iconBack, 20, p.Text, "返回").Clicked() {
 				a.back()
 			}
 		} else {
 			ui.Box(c).Size(30, 30)
 		}
 		ui.Text(c, a.pageTitle()).FontSize(17).FontWeight(700).Grow(1).MinWidth(0).SingleLine()
-		if iconButton(c.Key("search"), iconSearch, 19, p.text, "搜索").Clicked() {
+		if iconButton(c.Key("search"), iconSearch, 19, p.Text, "搜索").Clicked() {
 			a.phoneSearch, a.phoneFocus = true, true
 		}
 	})
@@ -78,12 +79,12 @@ func (a *app) phoneTop(c *ui.Context) {
 // phoneBars keeps the icons of the system's bars legible on the page's
 // color, once, as the palette it reads from settles.
 func (a *app) phoneBars(c *ui.Context) {
-	if a.barsFor == a.pal.dark {
+	if a.barsFor == a.pal.Dark {
 		return
 	}
-	a.barsFor = a.pal.dark
+	a.barsFor = a.pal.Dark
 	style := mygo.BarStyleDark
-	if a.pal.dark {
+	if a.pal.Dark {
 		style = mygo.BarStyleLight
 	}
 	mygo.SystemBars.SetStyle(style)
@@ -94,9 +95,9 @@ func (a *app) phoneBars(c *ui.Context) {
 func (a *app) phoneSearchBar(c *ui.Context) {
 	p := a.pal
 	field := ui.Row(c).Grow(1).Height(34).PaddingX(10).Gap(8).Radius(10).AlignItems(ui.Center).
-		Background(p.hover).Border(1, p.hairline)
+		Background(p.Hover).Border(1, p.Hairline)
 	field.Children(func() {
-		ui.Icon(c, iconSearch).Size(14, 14).TextColor(p.muted)
+		ui.Icon(c, iconSearch).Size(14, 14).TextColor(p.Muted)
 		cb := ui.ComboboxBase(c.Key("search"), &a.query)
 		in := cb.Input.Bind(&a.searchBox).Grow(1).MinWidth(0).
 			Placeholder("搜索歌曲、歌手、播客").FontSize(14).Label("搜索").ReturnKey(ui.ReturnSearch)
@@ -110,7 +111,7 @@ func (a *app) phoneSearchBar(c *ui.Context) {
 			a.search(strings.TrimSpace(a.query))
 		}
 	})
-	if iconButton(c.Key("cancel"), iconX, 17, p.muted, "取消搜索").Clicked() {
+	if iconButton(c.Key("cancel"), iconX, 17, p.Muted, "取消搜索").Clicked() {
 		a.phoneSearch, a.query = false, ""
 	}
 }
@@ -127,7 +128,7 @@ func (a *app) phoneSearchBody(c *ui.Context) {
 	ui.Column(c).Padding(0, a.pad(), 0, a.pad()).Children(func() {
 		ui.Row(c).Height(34).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "最近搜索").FontSize(15).FontWeight(700).Grow(1)
-			if iconButton(c.Key("clear-history"), iconTrash, 15, p.muted, "清空最近搜索").Clicked() {
+			if iconButton(c.Key("clear-history"), iconTrash, 15, p.Muted, "清空最近搜索").Clicked() {
 				a.clearSearchHistory()
 			}
 		})
@@ -135,10 +136,10 @@ func (a *app) phoneSearchBody(c *ui.Context) {
 			q := q
 			row := ui.ButtonBase(c.Key("h:" + q)).Height(44).PaddingX(2).Gap(10).AlignItems(ui.Center).FocusRing(false).Label(q)
 			if row.Hovered() {
-				row.Background(p.hover)
+				row.Background(p.Hover)
 			}
 			row.Children(func() {
-				ui.Icon(c, iconSearch).Size(14, 14).TextColor(p.faint)
+				ui.Icon(c, iconSearch).Size(14, 14).TextColor(p.Faint)
 				ui.Text(c, q).FontSize(14).Grow(1).Shrink(1).MinWidth(0).SingleLine()
 			})
 			if row.Clicked() {
@@ -156,14 +157,14 @@ func (a *app) phoneBar(c *ui.Context) {
 	pl := a.pl
 	tr := pl.Current()
 	a.tickTimes(c)
-	col := ui.Column(c).Shrink(0).Background(p.bg).BorderWidth(1, 0, 0, 0).BorderColor(p.hairline)
+	col := ui.Column(c).Shrink(0).Background(p.BG).BorderWidth(1, 0, 0, 0).BorderColor(p.Hairline)
 	col.Children(func() {
 		// How far it is, a hairline over what plays.
 		if tr != nil && pl.Duration() > 0 {
 			w, _ := c.Size()
 			frac := clamp01(float32(pl.Position().Seconds() / pl.Duration().Seconds()))
-			ui.Box(c).FillWidth().Height(2).Background(p.hover).Children(func() {
-				ui.Box(c).Width(w * frac).Height(2).Background(p.accent)
+			ui.Box(c).FillWidth().Height(2).Background(p.Hover).Children(func() {
+				ui.Box(c).Width(w * frac).Height(2).Background(p.Accent)
 			})
 		}
 		ui.Row(c).FillWidth().Height(phoneBarHeight).PaddingX(12).Gap(4).AlignItems(ui.Center).Children(func() {
@@ -171,26 +172,26 @@ func (a *app) phoneBar(c *ui.Context) {
 				Justify(ui.Start).FocusRing(false).Label("打开正在播放")
 			info.Children(func() {
 				if tr == nil {
-					ui.Box(c).Size(44, 44).Radius(8).Background(p.hover).Center().Children(func() {
-						ui.Icon(c, iconNote).Size(18, 18).TextColor(p.faint)
+					ui.Box(c).Size(44, 44).Radius(8).Background(p.Hover).Center().Children(func() {
+						ui.Icon(c, iconNote).Size(18, 18).TextColor(p.Faint)
 					})
-					ui.Text(c, "未在播放").FontSize(13).TextColor(p.muted)
+					ui.Text(c, "未在播放").FontSize(13).TextColor(p.Muted)
 					return
 				}
 				a.cover(c, tr.Album.PicURL, 120, 44, 8).Shrink(0)
 				ui.Column(c).Shrink(1).MinWidth(0).Gap(2).Children(func() {
 					// What it waits on shows in place of the artists.
 					var sub string
-					color := p.muted
+					color := p.Muted
 					switch {
 					case pl.Loading():
 						sub = pl.LoadingStatus()
 					case pl.Err() != "":
-						sub, color = pl.Err(), p.accent
+						sub, color = pl.Err(), p.Accent
 					}
 					ui.Text(c, tr.Name).FontSize(13.5).FontWeight(600).SingleLine()
 					if sub == "" {
-						a.artistLinks(c, tr, p.muted, p.text).FontSize(12).SingleLine()
+						a.artistLinks(c, tr, p.Muted, p.Text).FontSize(12).SingleLine()
 					} else {
 						ui.Text(c, sub).FontSize(12).TextColor(color).SingleLine()
 					}
@@ -205,7 +206,7 @@ func (a *app) phoneBar(c *ui.Context) {
 			if a.phonePlayButton(c.Key("play"), pl.Playing()).Clicked() {
 				pl.TogglePlay()
 			}
-			if iconButton(c.Key("next"), iconNext, 19, p.text, "下一首").Clicked() {
+			if iconButton(c.Key("next"), iconNext, 19, p.Text, "下一首").Clicked() {
 				pl.Next()
 			}
 		})
@@ -220,11 +221,11 @@ func (a *app) phoneTabsBar(c *ui.Context) {
 	_, _, bottom, left := c.SafeArea()
 	bar := ui.Row(c).FillWidth().Shrink(0).Height(phoneTabsHeight+bottom).
 		Padding(0, 6+left, bottom, 6+left).Gap(2).AlignItems(ui.Center).
-		Background(p.bg).BorderWidth(1, 0, 0, 0).BorderColor(p.hairline)
+		Background(p.BG).BorderWidth(1, 0, 0, 0).BorderColor(p.Hairline)
 	bar.Children(func() {
 		for i, t := range phoneTabs {
 			on := i == sel
-			color := p.muted
+			color := p.Muted
 			if on {
 				color = a.selectedText()
 			}
@@ -402,16 +403,16 @@ func (a *app) mineRow(c *ui.Context, icon *ui.SVG, label, sub string) ui.Element
 	p := a.pal
 	b := ui.ButtonBase(c).Height(48).PaddingX(4).Gap(12).Radius(10).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(label)
 	if b.Pressed() {
-		b.Background(p.hover)
+		b.Background(p.Hover)
 	}
 	b.Children(func() {
-		ui.Box(c).Size(34, 34).Radius(8).Background(p.hover).Center().Children(func() {
-			ui.Icon(c, icon).Size(18, 18).TextColor(p.text)
+		ui.Box(c).Size(34, 34).Radius(8).Background(p.Hover).Center().Children(func() {
+			ui.Icon(c, icon).Size(18, 18).TextColor(p.Text)
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 			ui.Text(c, label).FontSize(14.5).FontWeight(500).SingleLine()
 			if sub != "" {
-				ui.Text(c, sub).FontSize(12).TextColor(p.muted).SingleLine()
+				ui.Text(c, sub).FontSize(12).TextColor(p.Muted).SingleLine()
 			}
 		})
 	})
@@ -424,7 +425,7 @@ func (a *app) playlistRow(c *ui.Context, pl *netease.Playlist) ui.Element {
 	p := a.pal
 	b := ui.ButtonBase(c).Height(60).PaddingX(4).Gap(12).Radius(10).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(pl.Name)
 	if b.Pressed() {
-		b.Background(p.hover)
+		b.Background(p.Hover)
 	}
 	b.Children(func() {
 		a.cover(c, pl.Cover(), 120, 48, 8)
@@ -434,7 +435,7 @@ func (a *app) playlistRow(c *ui.Context, pl *netease.Playlist) ui.Element {
 			if sub == "" {
 				sub = count(int(pl.TrackCount)) + "首"
 			}
-			ui.Text(c, sub).FontSize(12).TextColor(p.muted).SingleLine()
+			ui.Text(c, sub).FontSize(12).TextColor(p.Muted).SingleLine()
 		})
 	})
 	return b
@@ -448,7 +449,7 @@ func (a *app) playlistRow(c *ui.Context, pl *netease.Playlist) ui.Element {
 // window shows behind the system's bars while it is open: the top of its
 // backdrop, so that the bar and the page are one.
 func (a *app) npBase() ui.Color {
-	milk := a.milkNowLayout()
+	milk := a.phoneNowLayout()
 	tint := ui.RGB(120, 120, 130)
 	switch tr := a.pl.Current(); {
 	case tr == nil:
@@ -464,8 +465,8 @@ func (a *app) npBase() ui.Color {
 		}
 	}
 	if milk {
-		base, _ := milkGlowPalette(tint)
-		if !a.milkNow.lyrics {
+		base, _ := phoneGlowPalette(tint)
+		if !a.phoneNow.lyrics {
 			base = ui.RGB(0, 0, 0).Alpha(.32).Over(base)
 		}
 		return base
@@ -583,13 +584,13 @@ func (a *app) npSheets(c *ui.Context, tr *netease.Track) {
 	t := *ui.DarkTheme()
 	c.SetTheme(&t)
 	saved := a.pal
-	a.pal = paletteFor(&t)
+	a.pal = skin.Lookup(skin.Native).Tokens(&t)
 	defer func() { a.pal = saved }()
 	a.phoneQueueSheet(c, &a.queueSheet)
 	if phone && tr.ProgramID == 0 {
-		a.milkPlaylistSheet(c, bottom)
+		a.phonePlaylistSheet(c, bottom)
 	}
-	bg := a.pal.bg
+	bg := a.pal.BG
 	mobile.Sheet(c, &a.commentsSheet, mobile.SheetOptions{
 		Detents:    []float32{0.6, 0.92},
 		Background: &bg,
@@ -599,7 +600,7 @@ func (a *app) npSheets(c *ui.Context, tr *netease.Track) {
 			ui.Row(c).Height(52).AlignItems(ui.Center).Padding(0, 20).Children(func() {
 				ui.Text(c, "评论").FontSize(17).FontWeight(700)
 				ui.Spacer(c)
-				if b := iconButton(c.Key("comments-close"), iconX, 18, a.pal.muted, "关闭"); b.Clicked() {
+				if b := iconButton(c.Key("comments-close"), iconX, 18, a.pal.Muted, "关闭"); b.Clicked() {
 					a.commentsSheet = false
 				}
 			})
@@ -617,12 +618,12 @@ type phoneQueueMotion struct {
 }
 
 func (a *app) phoneQueueSheet(c *ui.Context, open *bool) {
-	a.phonePlaybackSheet(c, open, "待播清单", .5, a.pal.bg, func() {
+	a.phonePlaybackSheet(c, open, "待播清单", .5, a.pal.BG, func() {
 		ui.Column(c).Fill().Children(func() {
 			ui.Row(c).Height(52).AlignItems(ui.Center).Padding(0, 20).Children(func() {
 				ui.Text(c, "待播清单").FontSize(17).FontWeight(700)
 				ui.Spacer(c)
-				if b := iconButton(c.Key("queue-close"), iconX, 18, a.pal.muted, "关闭"); b.Clicked() {
+				if b := iconButton(c.Key("queue-close"), iconX, 18, a.pal.Muted, "关闭"); b.Clicked() {
 					*open = false
 				}
 			})

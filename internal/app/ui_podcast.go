@@ -209,7 +209,7 @@ func (a *app) podcastHeader(c *ui.Context, d *podcastData) {
 		return
 	}
 	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 8, 0).Children(func() {
-		ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
+		ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.CardShade).Children(func() {
 			a.coverFill(c, pod.PicURL, 600, 14)
 		})
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
@@ -219,25 +219,25 @@ func (a *app) podcastHeader(c *ui.Context, d *podcastData) {
 			}
 			ui.Text(c, kind).FontSize(12).FontWeight(600).TextColor(a.selectedText())
 			ui.Text(c, pod.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
-			ui.RichText(c).FontSize(13).TextColor(p.muted).Children(func() {
+			ui.RichText(c).FontSize(13).TextColor(p.Muted).Children(func() {
 				if pod.DJ.UserID != 0 {
-					a.link(c.Key("dj"), pod.DJ.Nickname, p.muted, p.text, route{page: pageUser, id: pod.DJ.UserID})
+					a.link(c.Key("dj"), pod.DJ.Nickname, p.Muted, p.Text, route{page: pageUser, id: pod.DJ.UserID})
 					ui.Text(c, " · ")
 				}
 				ui.Text(c, fmt.Sprintf("%d 期 · %s 人订阅", pod.ProgramCount, count(int(pod.SubCount))))
 			})
 			if desc := strings.TrimSpace(pod.Description); desc != "" {
-				ui.Text(c, strings.ReplaceAll(desc, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
+				ui.Text(c, strings.ReplaceAll(desc, "\n", " ")).FontSize(12.5).TextColor(p.Muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
 			}
 			ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
-				if pillButton(c.Key("play"), iconPlay, "播放", p.accent, p.onAccent).Clicked() {
+				if pillButton(c.Key("play"), iconPlay, "播放", p.Accent, p.OnAccent).Clicked() {
 					a.playProgram(d, 0)
 				}
 				icon, label := iconPlus, "订阅"
 				if pod.Subed {
 					icon, label = iconCheck, "已订阅"
 				}
-				if pillButton(c.Key("subscribe"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
+				if pillButton(c.Key("subscribe"), icon, label, p.Hover.Over(p.BG), p.Text).Clicked() {
 					a.toggleSubscribe(d)
 				}
 			})
@@ -251,7 +251,7 @@ func (a *app) podcastHeaderPhone(c *ui.Context, d *podcastData) {
 	pod := d.podcast
 	const size = 150
 	ui.Column(c).AlignItems(ui.Center).Gap(6).Padding(4, 0, 14, 0).Children(func() {
-		ui.Box(c).Size(size, size).Radius(12).Shadow(0, 12, 28, -8, p.cardShade).Children(func() {
+		ui.Box(c).Size(size, size).Radius(12).Shadow(0, 12, 28, -8, p.CardShade).Children(func() {
 			a.coverFill(c, pod.PicURL, 400, 12)
 		})
 		kind := "播客"
@@ -260,25 +260,25 @@ func (a *app) podcastHeaderPhone(c *ui.Context, d *podcastData) {
 		}
 		ui.Text(c, kind).FontSize(11).FontWeight(600).TextColor(a.selectedText()).Margin(6, 0, 0, 0)
 		ui.Text(c, pod.Name).FontSize(22).FontWeight(800).LetterSpacing(-0.5).MaxLines(2).LineHeight(1.2).TextAlign(ui.Center)
-		ui.RichText(c).FontSize(12.5).TextColor(p.muted).TextAlign(ui.Center).Children(func() {
+		ui.RichText(c).FontSize(12.5).TextColor(p.Muted).TextAlign(ui.Center).Children(func() {
 			if pod.DJ.UserID != 0 {
-				a.link(c.Key("dj"), pod.DJ.Nickname, p.muted, p.text, route{page: pageUser, id: pod.DJ.UserID})
+				a.link(c.Key("dj"), pod.DJ.Nickname, p.Muted, p.Text, route{page: pageUser, id: pod.DJ.UserID})
 				ui.Text(c, " · ")
 			}
 			ui.Text(c, fmt.Sprintf("%d 期 · %s 人订阅", pod.ProgramCount, count(int(pod.SubCount))))
 		})
 		if desc := strings.TrimSpace(pod.Description); desc != "" {
-			ui.Text(c, strings.ReplaceAll(desc, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(3).LineHeight(1.45).TextAlign(ui.Center)
+			ui.Text(c, strings.ReplaceAll(desc, "\n", " ")).FontSize(12.5).TextColor(p.Muted).MaxLines(3).LineHeight(1.45).TextAlign(ui.Center)
 		}
 		ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
-			if pillButton(c.Key("play"), iconPlay, "播放", p.accent, p.onAccent).Clicked() {
+			if pillButton(c.Key("play"), iconPlay, "播放", p.Accent, p.OnAccent).Clicked() {
 				a.playProgram(d, 0)
 			}
 			icon, label := iconPlus, "订阅"
 			if pod.Subed {
 				icon, label = iconCheck, "已订阅"
 			}
-			if pillButton(c.Key("subscribe"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
+			if pillButton(c.Key("subscribe"), icon, label, p.Hover.Over(p.BG), p.Text).Clicked() {
 				a.toggleSubscribe(d)
 			}
 		})
@@ -294,9 +294,9 @@ func (a *app) programRow(c *ui.Context, d *podcastData, i int, cur *netease.Trac
 		Label(pr.Name).Disabled(pr.MainSong.ID == 0)
 	switch {
 	case playing:
-		row.Background(p.accent.Alpha(0.08))
+		row.Background(p.Accent.Alpha(0.08))
 	case row.Hovered():
-		row.Background(p.hover)
+		row.Background(p.Hover)
 	}
 	row.Children(func() {
 		cover := pr.CoverURL
@@ -309,7 +309,7 @@ func (a *app) programRow(c *ui.Context, d *podcastData, i int, cur *netease.Trac
 			if playing {
 				title.TextColor(a.selectedText())
 			}
-			ui.Text(c, time.UnixMilli(pr.CreateTime).Format("2006-01-02")).FontSize(12).TextColor(p.muted)
+			ui.Text(c, time.UnixMilli(pr.CreateTime).Format("2006-01-02")).FontSize(12).TextColor(p.Muted)
 		})
 		if playing {
 			a.nowPlayingBars(c)
@@ -318,10 +318,10 @@ func (a *app) programRow(c *ui.Context, d *podcastData, i int, cur *netease.Trac
 		ui.Box(c).Size(32, 32).Center().Children(func() {
 			if phone || a.likedPrograms[pr.ID] || row.Hovered() {
 				tr := pr.Track(d.podcast)
-				a.likeButton(c.Key("like"), &tr, 15, p.muted)
+				a.likeButton(c.Key("like"), &tr, 15, p.Muted)
 			}
 		})
-		ui.Text(c, clock(time.Duration(pr.Duration)*time.Millisecond)).FontSize(12).FontFeatures("tnum").TextColor(p.muted)
+		ui.Text(c, clock(time.Duration(pr.Duration)*time.Millisecond)).FontSize(12).FontFeatures("tnum").TextColor(p.Muted)
 	})
 	if row.Clicked() {
 		a.playProgram(d, i)
@@ -333,7 +333,7 @@ func (a *app) podcastRow(c *ui.Context, pod *netease.Podcast) {
 	p := a.pal
 	row := ui.ButtonBase(c).Padding(10, 12).Gap(14).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(pod.Name)
 	if row.Hovered() {
-		row.Background(p.hover)
+		row.Background(p.Hover)
 	}
 	row.Children(func() {
 		a.cover(c, pod.PicURL, 160, 64, 8)
@@ -343,9 +343,9 @@ func (a *app) podcastRow(c *ui.Context, pod *netease.Podcast) {
 			if pod.DJ.Nickname != "" {
 				meta = append([]string{pod.DJ.Nickname}, meta...)
 			}
-			ui.Text(c, strings.Join(meta, " · ")).FontSize(12.5).TextColor(p.muted).SingleLine()
+			ui.Text(c, strings.Join(meta, " · ")).FontSize(12.5).TextColor(p.Muted).SingleLine()
 			if pod.Description != "" {
-				ui.Text(c, pod.Description).FontSize(12.5).TextColor(p.muted).SingleLine()
+				ui.Text(c, pod.Description).FontSize(12.5).TextColor(p.Muted).SingleLine()
 			}
 		})
 	})

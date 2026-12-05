@@ -17,14 +17,8 @@ const sidebarWidth = 232
 func (a *app) view(c *ui.Context) {
 	a.applyAppFont(c)
 	t := *c.Theme()
-	a.pal = a.appPalette(&t)
+	a.pal = a.paintTheme(&t)
 	p := a.pal
-	if phone || a.milkTheme() {
-		applyPalette(&t, p)
-	} else {
-		t.Accent, t.AccentText = p.accent, p.onAccent
-		t.Selection = p.accent.Alpha(0.3)
-	}
 	c.SetTheme(&t)
 
 	a.shortcuts(c)
@@ -33,14 +27,14 @@ func (a *app) view(c *ui.Context) {
 		// One screen: the page between the bar along the top and what plays
 		// and the tabs along the foot, with Now Playing over all of it.
 		npOpen, npSettled := a.npState(c)
-		a.tickMilkMini(c, !npOpen && !a.nowPlaying)
+		a.tickPhoneMini(c, !npOpen && !a.nowPlaying)
 		// The window's root paints the page's color, which the window keeps
 		// showing behind the system's bars, so that they are one with the
 		// page rather than the theme's own gray.
 		// The cached phone player paints its own edge-to-edge backdrop.
 		// Keep the page beneath it stable while the whole player fades.
-		page := a.pal.bg
-		if a.nowPlaying && !a.milkNowLayout() {
+		page := a.pal.BG
+		if a.nowPlaying && !a.phoneNowLayout() {
 			// Now Playing is its song's color to the edges the window keeps
 			// for the system's bars, which paint the window's color: taken
 			// from the top of its backdrop, the bar meets the page without
@@ -53,7 +47,7 @@ func (a *app) view(c *ui.Context) {
 		// against the whole window, and what must keep clear of the bars
 		// pads itself with the room they take.
 		ui.Overlay(c, func() {
-			if !a.milkNowLayout() || !npOpen || !npSettled {
+			if !a.phoneNowLayout() || !npOpen || !npSettled {
 				a.phoneView(c)
 			}
 			a.nowPlayingLayer(c, npOpen, npSettled)
@@ -74,7 +68,7 @@ func (a *app) view(c *ui.Context) {
 	if c.Vibrancy() && !a.milkTheme() {
 		c.Root().Background(ui.Transparent)
 	} else {
-		c.Root().Background(p.bg)
+		c.Root().Background(p.BG)
 	}
 	root := ui.Box(c).Fill()
 	if !c.Focused(a.searchBox) {
@@ -100,12 +94,12 @@ func (a *app) view(c *ui.Context) {
 			}
 			side := ui.Column(c).Width(sidebarWidth)
 			if !c.Vibrancy() || a.milkTheme() {
-				side.Background(p.sidebar)
+				side.Background(p.Sidebar)
 			}
 			side.Children(func() { a.sidebar(c) })
 			// Keyed, so that a popover of the sidebar opening or closing
 			// keeps what the page and its bars hold, their edges' fades.
-			ui.Box(c.Key("main")).Grow(1).Background(p.bg).BorderWidth(0, 0, 0, 1).BorderColor(p.hairline).Children(func() {
+			ui.Box(c.Key("main")).Grow(1).Background(p.BG).BorderWidth(0, 0, 0, 1).BorderColor(p.Hairline).Children(func() {
 				a.content(c)
 				// The bars float over the page, which scrolls under them:
 				// positioned, they paint over it.
@@ -212,8 +206,8 @@ func (a *app) load(r route) {
 // back goes to the page before, as the back button of a mouse does, or
 // closes Now Playing, which covers the pages.
 func (a *app) back() {
-	if a.nowPlaying && a.milkNowLayout() {
-		for _, sheet := range []*bool{&a.milkNow.playlists, &a.commentsSheet, &a.queueSheet} {
+	if a.nowPlaying && a.phoneNowLayout() {
+		for _, sheet := range []*bool{&a.phoneNow.playlists, &a.commentsSheet, &a.queueSheet} {
 			if *sheet {
 				*sheet = false
 				return
@@ -253,7 +247,7 @@ func (a *app) sidebar(c *ui.Context) {
 		if a.milkTheme() {
 			ui.Row(c.Key("milk-brand")).Height(40).PaddingX(8).Gap(9).AlignItems(ui.Center).Margin(0, 0, 8, 0).Children(func() {
 				ui.Image(c, resources.AppIcon()).Size(32, 32).Fit(ui.Contain).Shrink(0)
-				ui.Text(c, "MilkFrog Music").FontSize(15).FontWeight(700).TextColor(a.pal.text)
+				ui.Text(c, "MilkFrog Music").FontSize(15).FontWeight(700).TextColor(a.pal.Text)
 			})
 		}
 		a.searchField(c)
@@ -286,18 +280,18 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	bg := ui.Transparent
 	switch {
 	case selected:
-		bg = p.press
+		bg = p.Press
 	case b.Hovered():
-		bg = p.hover
+		bg = p.Hover
 	}
 	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
-	color := p.text
+	color := p.Text
 	if selected {
 		color = a.selectedText()
 	}
 	b.Children(func() {
 		ui.Icon(c, icon).Size(17, 17).TextColor(color)
-		ui.Text(c, label).FontSize(13.5).FontWeight(500).TextColor(p.text)
+		ui.Text(c, label).FontSize(13.5).FontWeight(500).TextColor(p.Text)
 	})
 	if b.Clicked() {
 		a.open(r)
@@ -307,16 +301,16 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 func (a *app) sidebarNowPlaying(c *ui.Context, tr *netease.Track) {
 	p := a.pal
 	card := ui.ButtonBase(c.Key("np-card")).Gap(10).Padding(8).Radius(12).AlignItems(ui.Center).FocusRing(false).Label("正在播放")
-	bg := p.hover
+	bg := p.Hover
 	if card.Hovered() {
-		bg = p.press
+		bg = p.Press
 	}
 	card.Background(card.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
 	card.Children(func() {
-		a.cover(c, tr.Album.PicURL, 96, 40, 6).Shadow(0, 2, 6, 0, p.cardShade)
+		a.cover(c, tr.Album.PicURL, 96, 40, 6).Shadow(0, 2, 6, 0, p.CardShade)
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
 			ui.Text(c, tr.Name).FontSize(12.5).FontWeight(600).SingleLine()
-			a.artistLinks(c, tr, p.muted, p.text).FontSize(11.5).SingleLine()
+			a.artistLinks(c, tr, p.Muted, p.Text).FontSize(11.5).SingleLine()
 		})
 	})
 	if card.Clicked() {
@@ -337,7 +331,7 @@ func (a *app) insets(c *ui.Context) (top, bottom float32) {
 		if _, _, bottom, _ := c.SafeArea(); bottom >= keyboardTakes {
 			return 0, 0
 		}
-		return 0, milkMiniClearance
+		return 0, phoneMiniClearance
 	}
 	top = topBar(c)
 	if runtime.GOOS == "darwin" {
@@ -407,23 +401,23 @@ func edgeShown(el ui.Element, under bool) float32 {
 func (a *app) pageTop(c *ui.Context) {
 	top, _ := a.insets(c)
 	edge := ui.Box(c.Key("top-edge")).Absolute().Top(0).Left(0).Right(0).Height(top).DragWindow().
-		Material(glass.ScrollEdge{Hard: true, Background: a.pal.bg})
+		Material(glass.ScrollEdge{Hard: true, Background: a.pal.BG})
 	edge.Opacity(edgeShown(edge, a.underTop))
 	if len(a.history) > 0 || len(a.forward) > 0 {
 		ui.Row(c).Absolute().Top(0).Left(20).Height(topBar(c)).AlignItems(ui.Center).Children(func() {
-			back := iconButton(c.Key("back"), iconBack, 18, a.pal.muted, "返回").Disabled(len(a.history) == 0)
+			back := iconButton(c.Key("back"), iconBack, 18, a.pal.Muted, "返回").Disabled(len(a.history) == 0)
 			if len(a.history) == 0 {
 				back.Opacity(0.35)
 			}
 			if back.Clicked() {
 				a.back()
 			}
-			if len(a.forward) > 0 && iconButton(c.Key("forward"), iconForward, 18, a.pal.muted, "前进").Clicked() {
+			if len(a.forward) > 0 && iconButton(c.Key("forward"), iconForward, 18, a.pal.Muted, "前进").Clicked() {
 				a.goForward()
 			}
 		})
 	}
-	a.windowControls(c, a.pal.muted)
+	a.windowControls(c, a.pal.Muted)
 }
 
 func (a *app) content(c *ui.Context) {
@@ -437,7 +431,7 @@ func (a *app) content(c *ui.Context) {
 	switch a.route.page {
 	case pageHome:
 		if phone {
-			a.milkHome(c)
+			a.phoneHomePage(c)
 		} else {
 			a.homePage(c)
 		}
@@ -449,14 +443,14 @@ func (a *app) content(c *ui.Context) {
 		a.playlistPage(c)
 	case pageSearch:
 		if phone || a.route.kind == 0 {
-			a.milkSearch(c)
+			a.phoneSearchPage(c)
 		} else {
 			a.searchPage(c)
 		}
 	case pageFM:
 		a.fmPage(c)
 	case pagePhoneRadio:
-		a.milkRadioPage(c)
+		a.phoneRadioPage(c)
 	case pageArtist:
 		a.artistPage(c)
 	case pageAlbum:
@@ -479,7 +473,7 @@ func (a *app) content(c *ui.Context) {
 func (a *app) centered(c *ui.Context, err string, retry func()) {
 	top, bottom := a.insets(c)
 	ui.Column(c).Grow(1).Padding(top, 0, bottom, 0).Center().Gap(12).Children(func() {
-		ui.Text(c, err).TextColor(a.pal.muted).FontSize(13)
+		ui.Text(c, err).TextColor(a.pal.Muted).FontSize(13)
 		if retry != nil && ui.Button(c, "重试").Clicked() {
 			retry()
 		}

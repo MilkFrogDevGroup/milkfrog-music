@@ -1,0 +1,91 @@
+package app
+
+import (
+	"github.com/egoist/mygo/ui"
+
+	"milkfrog-music/internal/skin"
+)
+
+// skinOf is the skin this platform shows: the desktop and the phone each
+// keep their own choice.
+func (a *app) skinOf() skin.Skin {
+	if phone {
+		return skin.Lookup(a.settings.MobileTheme)
+	}
+	return skin.Lookup(a.settings.DesktopTheme)
+}
+
+// tokens is what the chosen skin looks like in t's appearance.
+func (a *app) tokens(t *ui.Theme) skin.Tokens {
+	s := a.skinOf()
+	tok := s.Tokens(t)
+	if phone && s.KeepsMaterial {
+		// The phone paints its own surfaces, so a skin that keeps the
+		// platform's shows the platform's accent rather than the desktop's.
+		tok.Accent, tok.OnAccent, tok.Selected = t.Accent, t.AccentText, t.Accent
+	}
+	return tok
+}
+
+// paintTheme puts the chosen skin on t, every surface or only the accent,
+// and returns the tokens the views read.
+func (a *app) paintTheme(t *ui.Theme) skin.Tokens {
+	s := a.skinOf()
+	tok := a.tokens(t)
+	if phone || !s.KeepsMaterial {
+		tok.Apply(t)
+	} else {
+		tok.Tint(t)
+	}
+	return tok
+}
+
+// The yellow accent is a fill, not a legible text color on cream, so a row it
+// tints takes the skin's selected color instead.
+func (a *app) selectedText() ui.Color { return a.pal.Selected }
+
+// themePicker offers the registered skins, each drawn in its own colors.
+// The choice persists separately for each layout.
+func (a *app) themePicker(c *ui.Context) {
+	// The settings window draws itself before the main one in tests, and it
+	// must not inherit a stale palette: derive the tokens from its own theme.
+	p := a.tokens(c.Theme())
+	ui.Row(c).FillWidth().Padding(6, 12, 12, 12).Gap(10).Children(func() {
+		for _, s := range skin.All() {
+			on := s.ID == a.skinOf().ID
+			bg, border := p.BG, p.Hairline
+			if on {
+				border = p.Accent
+			}
+			preview := s.Tokens(c.Theme())
+			ui.ButtonBase(c.Key(s.ID)).Label(s.Name+"主题").Checked(on).Column().Grow(1).Basis(0).MinWidth(0).Padding(12).Gap(10).Radius(17).Background(bg).Border(1, border).OnClick(func() {
+				if phone {
+					a.settings.MobileTheme = s.ID
+				} else {
+					a.settings.DesktopTheme = s.ID
+				}
+				a.themeChanged()
+			}).Children(func() {
+				ui.Row(c).FillWidth().Height(52).Radius(12).Background(preview.BG).PaddingX(10).AlignItems(ui.Center).Gap(5).Children(func() {
+					if s.Icon != nil {
+						ui.Image(c, s.Icon).Size(38, 26).Shrink(0)
+					} else {
+						ui.Box(c).Size(34, 34).Shrink(0).Radius(17).Background(preview.Accent).Center().Children(func() { ui.Icon(c, iconNote).Size(20, 20).TextColor(preview.OnAccent) })
+					}
+					ui.Column(c).Grow(1).Gap(5).Children(func() {
+						ui.Box(c).FillWidth().Height(6).Radius(3).Background(preview.Text.Alpha(.55))
+						ui.Box(c).Width(24).Height(5).Radius(3).Background(preview.Selected.Alpha(.65))
+					})
+				})
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+					ui.Text(c, s.Name).FontSize(14).FontWeight(700)
+					ui.Spacer(c)
+					if on {
+						ui.Icon(c, iconCheck).Size(17, 17).TextColor(p.Selected)
+					}
+				})
+				ui.Text(c, s.Hint).FontSize(10).SingleLine().TextColor(p.Muted)
+			})
+		}
+	})
+}

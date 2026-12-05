@@ -12,9 +12,9 @@ import (
 	"milkfrog-music/internal/netease"
 )
 
-func (a *app) milkLyricsPage(c *ui.Context, tr *netease.Track, art *artwork, moving, visible bool) {
+func (a *app) phoneLyricsPage(c *ui.Context, tr *netease.Track, art *artwork, moving, visible bool) {
 	ui.Row(c).FillWidth().Height(66).Shrink(0).AlignItems(ui.Center).Gap(14).Children(func() {
-		milkPlayerArt(c, art, 49, 6)
+		phonePlayerArt(c, art, 49, 6)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
 			ui.Text(c, tr.Name).FontSize(16).FontWeight(600).SingleLine()
 			a.artistLinks(c, tr, white.Alpha(.60), white).FontSize(12).SingleLine()
@@ -24,27 +24,27 @@ func (a *app) milkLyricsPage(c *ui.Context, tr *netease.Track, art *artwork, mov
 		if liked {
 			icon, color = iconHeartFill, ui.RGB(234, 89, 91)
 		}
-		milkNPIcon(c.Key("like"), icon, "喜欢歌曲", 22, color, func() { a.toggleLike(tr) }).Checked(liked)
+		phoneNPIcon(c.Key("like"), icon, "喜欢歌曲", 22, color, func() { a.toggleLike(tr) }).Checked(liked)
 	})
 	ui.Box(c).Height(18).Shrink(0)
-	a.milkLyrics(c, moving, visible)
+	a.phoneLyrics(c, moving, visible)
 	ui.Column(c).FillWidth().Shrink(0).Gap(10).Children(func() {
-		a.milkProgress(c.Key("progress"), moving)
+		a.phoneProgress(c.Key("progress"), moving)
 		ui.Row(c).FillWidth().Height(58).AlignItems(ui.Center).Children(func() {
 			ui.Row(c).Height(54).PaddingX(5).Radius(28).Background(white.Alpha(.12)).AlignItems(ui.Center).Children(func() {
-				milkNPIcon(c.Key("prev"), milkNPPrev, "上一首", 22, white, a.pl.Prev)
-				milkNPIcon(c.Key("play"), a.milkPlayIcon(), "播放/暂停", 27, white, a.pl.TogglePlay)
-				milkNPIcon(c.Key("next"), milkNPNext, "下一首", 22, white, a.pl.Next)
+				phoneNPIcon(c.Key("prev"), phoneNPPrev, "上一首", 22, white, a.pl.Prev)
+				phoneNPIcon(c.Key("play"), a.phonePlayIcon(), "播放/暂停", 27, white, a.pl.TogglePlay)
+				phoneNPIcon(c.Key("next"), phoneNPNext, "下一首", 22, white, a.pl.Next)
 			})
 			ui.Box(c).Grow(1).MinWidth(4)
-			a.milkMode(c.Key("mode"))
-			a.milkTranslation(c.Key("translation"))
+			a.phoneMode(c.Key("mode"))
+			a.phoneTranslation(c.Key("translation"))
 		})
 	})
 }
 
-func (a *app) milkTranslation(c *ui.Context) {
-	on := !a.milkNow.hideTranslation
+func (a *app) phoneTranslation(c *ui.Context) {
+	on := !a.phoneNow.hideTranslation
 	col, bg := white.Alpha(.45), white.Alpha(.05)
 	if on {
 		col, bg = white.Alpha(.95), white.Alpha(.15)
@@ -55,16 +55,16 @@ func (a *app) milkTranslation(c *ui.Context) {
 			ui.Box(c).Absolute().Top(6).Right(6).Size(3, 3).Radius(2).Background(white.Alpha(.9))
 		}
 	}).OnClick(func() {
-		a.milkNow.hideTranslation = on
-		a.milkNow.follow = -2
+		a.phoneNow.hideTranslation = on
+		a.phoneNow.follow = -2
 	})
 }
 
-const milkLyricsBrowseDelay = 2 * time.Second
+const phoneLyricsBrowseDelay = 2 * time.Second
 
-func (a *app) milkLyrics(c *ui.Context, moving, visible bool) {
+func (a *app) phoneLyrics(c *ui.Context, moving, visible bool) {
 	lines, loaded := a.pl.Lyrics()
-	s := &a.milkNow
+	s := &a.phoneNow
 	if len(lines) == 0 {
 		if s.first != nil {
 			s.resetLyrics(nil)
@@ -95,7 +95,7 @@ func (a *app) milkLyrics(c *ui.Context, moving, visible bool) {
 		s.scroll.ScrollTo(s.scroll.X, s.scroll.Y, ui.Animation{})
 	}
 	var list, current ui.Element
-	over := milkElasticScroll(c, "lyrics-edges", &s.scroll, func() {
+	over := phoneElasticScroll(c, "lyrics-edges", &s.scroll, func() {
 		list = ui.List(c.Key("lyrics"), &s.lines, len(lines)).TrackScroll(&s.scroll).
 			Grow(1).FillWidth().MinHeight(0).Scrollbars(false).Gap(24).Padding(70, 0, 300, 0).
 			MaskLinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
@@ -109,7 +109,7 @@ func (a *app) milkLyrics(c *ui.Context, moving, visible bool) {
 			if phone && ev.Precise && (ev.DY != 0 || ev.DX == 0) {
 				s.browseHeld = true
 			} else if ev.DY != 0 {
-				s.browseUntil = ev.Time.Add(milkLyricsBrowseDelay)
+				s.browseUntil = ev.Time.Add(phoneLyricsBrowseDelay)
 			} else {
 				return false
 			}
@@ -131,7 +131,7 @@ func (a *app) milkLyrics(c *ui.Context, moving, visible bool) {
 				})
 			button.Children(func() {
 				if i == active && l.Timed && len(l.Words) != 0 {
-					a.milkTimedText(c.Key("sweep"), l, width, moving)
+					a.phoneTimedText(c.Key("sweep"), l, width, moving)
 				} else {
 					ui.Text(c, l.Text).FillWidth().FontSize(24).FontWeight(750).LineHeight(1.22).TextColor(color)
 				}
@@ -163,7 +163,7 @@ func (a *app) milkLyrics(c *ui.Context, moving, visible bool) {
 			return
 		}
 		s.browseHeld = false
-		s.browseUntil = c.Now().Add(milkLyricsBrowseDelay)
+		s.browseUntil = c.Now().Add(phoneLyricsBrowseDelay)
 	}
 	if !s.browseUntil.IsZero() {
 		if !moving {
@@ -208,36 +208,36 @@ func (a *app) milkLyrics(c *ui.Context, moving, visible bool) {
 
 // Match the Demo's in-glyph reveal. Only the active, genuinely word-timed
 // line needs its glyph ranges shaped and only an in-flight word needs a mask.
-var milkWordSweep = shader.MustCompile(`package main
+var phoneWordSweep = shader.MustCompile(`package main
 var Axis float
 var Feather float
 func Fragment(dst vec4, pos vec2) vec4 {
  v := 1-smoothstep(Axis-Feather, Axis+Feather, pos.x)
  return vec4(v,v,v,v)
 }`)
-var milkSweepAxis = milkWordSweep.Uniform("Axis")
-var milkSweepFeather = milkWordSweep.Uniform("Feather")
+var phoneSweepAxis = phoneWordSweep.Uniform("Axis")
+var phoneSweepFeather = phoneWordSweep.Uniform("Feather")
 
-type milkLyricWord struct {
+type phoneLyricWord struct {
 	timing lyrics.Word
 	rects  []ui.Rect
 	width  float32
 }
 
-type milkLyricLayout struct {
+type phoneLyricLayout struct {
 	line   *lyrics.Line
 	font   string
 	width  float32
 	height float32
 	text   *ui.TextLayout
-	words  []milkLyricWord
+	words  []phoneLyricWord
 	values *shader.Values
 }
 
-func shapeMilkLyric(line *lyrics.Line, family string, width float32) milkLyricLayout {
+func shapePhoneLyric(line *lyrics.Line, family string, width float32) phoneLyricLayout {
 	layout := ui.ShapeText(line.Text, ui.Font{Family: family, Size: 24, Weight: 750, LineHeight: 1.22}, width)
 	_, h := layout.Size()
-	result := milkLyricLayout{line: line, width: width, font: family, height: h, text: layout, values: milkWordSweep.NewValues()}
+	result := phoneLyricLayout{line: line, width: width, font: family, height: h, text: layout, values: phoneWordSweep.NewValues()}
 	offset, units := 0, 0
 	for _, word := range line.Words {
 		text := strings.TrimSpace(word.Text)
@@ -251,7 +251,7 @@ func shapeMilkLyric(line *lyrics.Line, family string, width float32) milkLyricLa
 		start := offset + i
 		from := units + len(utf16.Encode([]rune(line.Text[offset:start])))
 		to := from + len(utf16.Encode([]rune(text)))
-		w := milkLyricWord{timing: word, rects: layout.SelectionRects(ui.TextInputRange{Start: from, End: to})}
+		w := phoneLyricWord{timing: word, rects: layout.SelectionRects(ui.TextInputRange{Start: from, End: to})}
 		for _, rect := range w.rects {
 			w.width += rect.W
 		}
@@ -261,12 +261,12 @@ func shapeMilkLyric(line *lyrics.Line, family string, width float32) milkLyricLa
 	return result
 }
 
-func (a *app) milkTimedText(c *ui.Context, line *lyrics.Line, width float32, moving bool) {
+func (a *app) phoneTimedText(c *ui.Context, line *lyrics.Line, width float32, moving bool) {
 	box := ui.Box(c).FillWidth()
-	layout := ui.Local(box, "word-layout", func() milkLyricLayout { return milkLyricLayout{} })
+	layout := ui.Local(box, "word-layout", func() phoneLyricLayout { return phoneLyricLayout{} })
 	font := c.Theme().Font
 	if layout.line != line || layout.font != font || layout.width != width {
-		*layout = shapeMilkLyric(line, font, width)
+		*layout = shapePhoneLyric(line, font, width)
 	}
 	box.Height(layout.height).Draw(func(p *ui.Painter, r ui.Rect) {
 		if len(layout.words) == 0 {
@@ -301,8 +301,8 @@ func (a *app) milkTimedText(c *ui.Context, line *lyrics.Line, width float32, mov
 						p.TextLayout(layout.text, r.X, r.Y, white)
 						return
 					}
-					values := layout.values.Float(milkSweepAxis, axis-sel.X).Float(milkSweepFeather, feather)
-					milkWordSweep.Fill(p, clip, shader.Options{Values: values}, func() { p.TextLayout(layout.text, r.X, r.Y, white) })
+					values := layout.values.Float(phoneSweepAxis, axis-sel.X).Float(phoneSweepFeather, feather)
+					phoneWordSweep.Fill(p, clip, shader.Options{Values: values}, func() { p.TextLayout(layout.text, r.X, r.Y, white) })
 				})
 			}
 		}
@@ -312,7 +312,7 @@ func (a *app) milkTimedText(c *ui.Context, line *lyrics.Line, width float32, mov
 	})
 }
 
-func (a *app) milkProgress(c *ui.Context, moving bool) {
+func (a *app) phoneProgress(c *ui.Context, moving bool) {
 	pl, st := a.pl, &a.npScrub
 	dur := pl.Duration().Seconds()
 	bar := a.seekSlider(c, st, dur, 24).FillWidth()

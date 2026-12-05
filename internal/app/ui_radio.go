@@ -7,6 +7,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"milkfrog-music/internal/skin"
+
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
 )
@@ -279,7 +281,7 @@ func (a *app) fmCard(c *ui.Context) {
 			color = art.tint.Mix(ui.Hex("#232328"), 0.6)
 		}
 		card := ui.Box(c.Key("fm-card")).Radius(24).Background(color).TextColor(white).
-			Shadow(0, 18, 44, -16, a.pal.cardShade)
+			Shadow(0, 18, 44, -16, a.pal.CardShade)
 		card.Children(func() {
 			ui.Column(c).Padding(22, 20).Gap(16).AlignItems(ui.Center).Children(func() {
 				a.fmCovers(c, tr, 164)
@@ -289,7 +291,7 @@ func (a *app) fmCard(c *ui.Context) {
 		return
 	}
 	card := ui.Box(c.Key("fm-card")).Height(320).Radius(24).Background(ui.Hex("#232328")).TextColor(white).
-		Shadow(0, 18, 44, -16, a.pal.cardShade)
+		Shadow(0, 18, 44, -16, a.pal.CardShade)
 	in := artIn(card, backdrop(art))
 	card.Children(func() {
 		if in < 1 {
@@ -413,7 +415,7 @@ func (a *app) fmCovers(c *ui.Context, tr *netease.Track, size float32) {
 }
 
 // heartCard starts heart mode: songs like those the listener likes.
-func (a *app) heartCard(c *ui.Context, p palette) {
+func (a *app) heartCard(c *ui.Context, p skin.Tokens) {
 	on := a.pl.Radio() == heartRadio
 	icon := func(c *ui.Context, size float32) {
 		ui.Box(c).Size(size, size).Radius(16).Center().Shrink(0).
@@ -423,12 +425,12 @@ func (a *app) heartCard(c *ui.Context, p palette) {
 	words := func(c *ui.Context) {
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
 			ui.Text(c, "从你喜欢的音乐出发").FontSize(15).FontWeight(700)
-			ui.Text(c, "根据你红心过的歌曲，智能推荐风格相似的音乐，与你的喜欢穿插播放").FontSize(12.5).TextColor(p.muted)
+			ui.Text(c, "根据你红心过的歌曲，智能推荐风格相似的音乐，与你的喜欢穿插播放").FontSize(12.5).TextColor(p.Muted)
 		})
 	}
 	buttons := func(c *ui.Context) {
 		if on {
-			if pillButton(c.Key("exit-heart"), iconX, "退出心动模式", p.press.Over(p.bg), p.text).Clicked() {
+			if pillButton(c.Key("exit-heart"), iconX, "退出心动模式", p.Press.Over(p.BG), p.Text).Clicked() {
 				a.exitRadio()
 			}
 		}
@@ -441,13 +443,13 @@ func (a *app) heartCard(c *ui.Context, p palette) {
 		case a.radioStarting == heartRadio:
 			label = "正在开启…"
 		}
-		if pillButton(c.Key("heart"), iconHeartFill, label, p.accent, p.onAccent).Clicked() {
+		if pillButton(c.Key("heart"), iconHeartFill, label, p.Accent, p.OnAccent).Clicked() {
 			a.startHeartMode()
 		}
 	}
 	if phone {
 		// A phone stacks the buttons under what the card says.
-		ui.Column(c).Padding(18, 18).Gap(14).Radius(18).Background(p.hover).Children(func() {
+		ui.Column(c).Padding(18, 18).Gap(14).Radius(18).Background(p.Hover).Children(func() {
 			ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
 				icon(c, 48)
 				words(c)
@@ -456,7 +458,7 @@ func (a *app) heartCard(c *ui.Context, p palette) {
 		})
 		return
 	}
-	ui.Row(c).Padding(22, 26).Gap(20).Radius(18).AlignItems(ui.Center).Background(p.hover).Children(func() {
+	ui.Row(c).Padding(22, 26).Gap(20).Radius(18).AlignItems(ui.Center).Background(p.Hover).Children(func() {
 		icon(c, 56)
 		words(c)
 		buttons(c)

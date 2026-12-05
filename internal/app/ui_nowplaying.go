@@ -20,16 +20,16 @@ var npSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 450 * time.Millis
 const npSettle = 600 * time.Millisecond
 
 const (
-	milkNPOpen  = 330 * time.Millisecond
-	milkNPClose = 270 * time.Millisecond
+	phoneNPOpen  = 330 * time.Millisecond
+	phoneNPClose = 270 * time.Millisecond
 )
 
 var (
-	milkNPIn  = ui.Animation{Duration: milkNPOpen, Ease: ui.CubicBezier(.25, .05, .22, 1)}
-	milkNPOut = ui.Animation{Duration: milkNPClose, Ease: ui.CubicBezier(.42, 0, .77, .70)}
+	phoneNPIn  = ui.Animation{Duration: phoneNPOpen, Ease: ui.CubicBezier(.25, .05, .22, 1)}
+	phoneNPOut = ui.Animation{Duration: phoneNPClose, Ease: ui.CubicBezier(.42, 0, .77, .70)}
 )
 
-func (a *app) milkNowLayout() bool {
+func (a *app) phoneNowLayout() bool {
 	return phone && a.pl.Current() != nil && a.pl.Current().ProgramID == 0
 }
 
@@ -40,10 +40,10 @@ func (a *app) npState(c *ui.Context) (open, settled bool) {
 	open = a.nowPlaying && a.pl.Current() != nil
 	now := c.Now()
 	settle := npSettle
-	if a.milkNowLayout() {
-		settle = milkNPClose
+	if a.phoneNowLayout() {
+		settle = phoneNPClose
 		if open {
-			settle = milkNPOpen
+			settle = phoneNPOpen
 		}
 		if c.Preferences().ReduceMotion {
 			settle = 0
@@ -55,7 +55,7 @@ func (a *app) npState(c *ui.Context) (open, settled bool) {
 		if open && phone {
 			a.npPage.Page, a.npPane = 0, paneQueue
 			a.queueSheet, a.commentsSheet = false, false
-			a.milkNow.open()
+			a.phoneNow.open()
 		}
 		// A build once it is at rest: to stop painting what it covers, or
 		// itself once gone.
@@ -99,15 +99,15 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 func (a *app) nowPlayingLayerIn(c *ui.Context, open, settled bool) {
 	layer := ui.Box(c.Key("now-playing-layer")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
 	pose, motion := ui.Pose{Y: 60, Fade: 1}, npSpring
-	milk := a.milkNowLayout()
+	milk := a.phoneNowLayout()
 	if milk {
 		// Fade the whole cached page, not just its decorations. Both the cover
 		// and lyrics share this layer and the page underneath stays visible.
 		_, h := c.Size()
 		pose = ui.Pose{Y: h, Fade: 1}
-		motion = milkNPOut
+		motion = phoneNPOut
 		if open {
-			motion = milkNPIn
+			motion = phoneNPIn
 		}
 	}
 	if open {
@@ -115,7 +115,7 @@ func (a *app) nowPlayingLayerIn(c *ui.Context, open, settled bool) {
 	}
 	layer.AnimatePose(pose, motion)
 	if !open {
-		a.milkNow.glow.tick(c.Now(), false)
+		a.phoneNow.glow.tick(c.Now(), false)
 		// A phone that swiped it away starts fresh next time.
 		a.npDrag = ui.Point{}
 	}
@@ -139,7 +139,7 @@ func (a *app) nowPlayingLayerIn(c *ui.Context, open, settled bool) {
 	layer.Children(func() {
 		if phone {
 			if milk {
-				a.milkNowPlaying(c, open, settled)
+				a.phoneNowStage(c, open, settled)
 				return
 			}
 			a.phoneNowPlaying(c)
@@ -170,7 +170,7 @@ func (a *app) nowPlayingView(c *ui.Context) {
 	accent := tint.Mix(white, 0.45)
 	if a.milkTheme() {
 		// Like the phone player, keep the immersive artwork dark in either appearance.
-		accent = milkPalette(ui.DarkTheme()).accent
+		accent = a.skinOf().Tokens(ui.DarkTheme()).Accent
 	}
 	light := stageLight(shown, accent)
 

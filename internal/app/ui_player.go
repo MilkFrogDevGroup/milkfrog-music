@@ -190,9 +190,9 @@ func (a *app) volumeButton(c *ui.Context, color ui.Color) {
 		a.volumeOpen = !a.volumeOpen
 	}
 	b.HandleInput(func(ev ui.InputEvent) bool { return a.scrollVolume(ev) })
-	pop := popoverColors(a.pal.dark)
+	pop := popoverColors(a.pal.Dark)
 	if a.milkTheme() {
-		pop = popover{fill: a.pal.sidebar, edge: a.pal.hairline, track: a.pal.press, knob: a.pal.text}
+		pop = popover{fill: a.pal.Sidebar, edge: a.pal.Hairline, track: a.pal.Press, knob: a.pal.Text}
 	}
 	ui.PopoverBase(c.Key("volume-popover"), b, &a.volumeOpen, func(panel ui.Element) {
 		const arrow = 7
@@ -210,7 +210,7 @@ func (a *app) volumeButton(c *ui.Context, color ui.Color) {
 				QuadTo(cx, foot+arrow, cx+1.2, foot+arrow-1.2).LineTo(cx+arrow+1, foot)
 			p.StrokePath(edge, 0.5, pop.edge)
 		})
-		ui.Textf(c, "%d%%", int(a.volume*100+0.5)).FontSize(11).FontWeight(500).FontFeatures("tnum").TextColor(a.pal.muted)
+		ui.Textf(c, "%d%%", int(a.volume*100+0.5)).FontSize(11).FontWeight(500).FontFeatures("tnum").TextColor(a.pal.Muted)
 		a.nativeVolumeSlider(c, pop)
 	})
 }
@@ -239,7 +239,7 @@ func (a *app) nativeVolumeSlider(c *ui.Context, pop popover) {
 	s.HandleInput(func(ev ui.InputEvent) bool { return a.scrollVolume(ev) })
 	pressed := s.Pressed()
 	v := float32(a.volume)
-	accent := a.pal.accent
+	accent := a.pal.Accent
 	s.Draw(func(p *ui.Painter, r ui.Rect) {
 		top, foot := r.Y+knob/2, r.Y+r.H-knob/2
 		x := r.X + (r.W-track)/2
@@ -376,7 +376,7 @@ func (a *app) playerBar(c *ui.Context) {
 	// Over the foot of the page: while content is under it, its edge frosts
 	// it, with a hairline along the top.
 	edge := ui.Box(c.Key("bottom-edge")).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).
-		Material(glass.ScrollEdge{Hard: true, Bottom: true, Background: p.bg})
+		Material(glass.ScrollEdge{Hard: true, Bottom: true, Background: p.BG})
 	edge.Opacity(edgeShown(edge, a.underBottom))
 	// The controls keep the middle, between sides that share what is left:
 	// narrower, the middle gives up to 140 DIPs, and what plays keeps room
@@ -387,10 +387,10 @@ func (a *app) playerBar(c *ui.Context) {
 		ui.Row(c).Grow(1).Basis(0).MinWidth(150).Children(func() {
 			if tr == nil {
 				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(48, 48).Radius(8).Background(p.hover).Center().Children(func() {
-						ui.Icon(c, iconNote).Size(18, 18).TextColor(p.faint)
+					ui.Box(c).Size(48, 48).Radius(8).Background(p.Hover).Center().Children(func() {
+						ui.Icon(c, iconNote).Size(18, 18).TextColor(p.Faint)
 					})
-					ui.Text(c, "未在播放").FontSize(13).TextColor(p.muted)
+					ui.Text(c, "未在播放").FontSize(13).TextColor(p.Muted)
 				})
 				return
 			}
@@ -398,7 +398,7 @@ func (a *app) playerBar(c *ui.Context) {
 			hovered := info.Hovered()
 			info.Children(func() {
 				ui.Box(c).Size(48, 48).Shrink(0).Children(func() {
-					a.cover(c, tr.Album.PicURL, 120, 48, 8).Shadow(0, 2, 8, 0, p.cardShade)
+					a.cover(c, tr.Album.PicURL, 120, 48, 8).Shadow(0, 2, 8, 0, p.CardShade)
 					if hovered {
 						ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(8).Center().
 							Background(ui.RGBA(0, 0, 0, 0.35)).TextColor(ui.RGB(255, 255, 255)).Children(func() {
@@ -410,7 +410,7 @@ func (a *app) playerBar(c *ui.Context) {
 					ui.Text(c, tr.Name).FontSize(13.5).FontWeight(600).SingleLine()
 					// What it is waiting on shows in place of the artists.
 					var sub string
-					color := p.muted
+					color := p.Muted
 					switch {
 					case a.picked.id == tr.ID:
 						sub = a.picked.heard
@@ -420,7 +420,7 @@ func (a *app) playerBar(c *ui.Context) {
 						sub, color = pl.Err(), c.Theme().Danger
 					}
 					if sub == "" {
-						a.artistLinks(c, tr, p.muted, p.text).FontSize(12).SingleLine()
+						a.artistLinks(c, tr, p.Muted, p.Text).FontSize(12).SingleLine()
 					} else {
 						ui.Text(c, sub).FontSize(12).TextColor(color).SingleLine()
 					}
@@ -430,16 +430,16 @@ func (a *app) playerBar(c *ui.Context) {
 				// The cover and what plays are the way to the lyrics.
 				a.nowPlaying, a.npPane = true, a.lyricsPaneChosen()
 			}
-			a.likeButton(c.Key("like"), tr, 16, p.muted).Margin(0, 0, 0, 4).Shrink(0)
+			a.likeButton(c.Key("like"), tr, 16, p.Muted).Margin(0, 0, 0, 4).Shrink(0)
 		})
 
 		// Controls over the progress.
 		ui.Column(c).Width(440).Shrink(1).MinWidth(300).Gap(0).AlignItems(ui.Stretch).Children(func() {
-			a.transport(c, p.text, p.muted, a.selectedText(), 18)
+			a.transport(c, p.Text, p.Muted, a.selectedText(), 18)
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(-4, 0, 0, 0).Children(func() {
-				ui.Text(c, clock(pl.Position())).FontSize(10.5).FontFeatures("tnum").TextColor(p.faint).Width(34).TextAlign(ui.End)
-				a.scrubber(c.Key("bar-scrub"), &a.barScrub, p.press, p.text.Alpha(0.75), 14, p.accent).Grow(1)
-				ui.Text(c, clock(pl.Duration())).FontSize(10.5).FontFeatures("tnum").TextColor(p.faint).Width(34)
+				ui.Text(c, clock(pl.Position())).FontSize(10.5).FontFeatures("tnum").TextColor(p.Faint).Width(34).TextAlign(ui.End)
+				a.scrubber(c.Key("bar-scrub"), &a.barScrub, p.Press, p.Text.Alpha(0.75), 14, p.Accent).Grow(1)
+				ui.Text(c, clock(pl.Duration())).FontSize(10.5).FontFeatures("tnum").TextColor(p.Faint).Width(34)
 			})
 		})
 
@@ -447,17 +447,17 @@ func (a *app) playerBar(c *ui.Context) {
 		// song's comments, which is what it opens, and the lyrics keep the
 		// cover beside it and the menu for their way in.
 		ui.Row(c).Grow(1).Basis(0).MinWidth(controls).Justify(ui.End).AlignItems(ui.Center).Gap(4).Children(func() {
-			heard := p.muted
+			heard := p.Muted
 			if a.nowPlaying && a.npPane == paneComments {
 				heard = a.selectedText()
 			}
 			if iconButton(c.Key("comments"), iconComment, 16, heard, "评论").Clicked() && tr != nil {
 				a.nowPlaying, a.npPane = true, paneComments
 			}
-			if iconButton(c.Key("queue"), iconQueue, 16, p.muted, "播放队列").Clicked() && tr != nil {
+			if iconButton(c.Key("queue"), iconQueue, 16, p.Muted, "播放队列").Clicked() && tr != nil {
 				a.nowPlaying, a.npPane = true, paneQueue
 			}
-			a.volumeButton(c, p.text.Alpha(0.75))
+			a.volumeButton(c, p.Text.Alpha(0.75))
 		})
 	})
 }

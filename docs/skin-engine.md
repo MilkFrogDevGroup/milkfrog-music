@@ -1,0 +1,231 @@
+# 皮肤引擎（开发路线）
+
+把皮肤从「一个布尔值 + 一块色板」改成「令牌 + 样式集 + 布局」，让布局、组件样式、颜色都归皮肤；应用退出一切皮肤判断。本文是执行路线，不是提案：顺序、验收、回退都写死，按阶段落 commit。
+
+## 目标
+
+- 新增一套皮肤只写皮肤包，`internal/app` 一行不改。
+- 布局由皮肤决定：侧栏还是顶栏、网格还是货架、播放器贴底还是悬浮。
+- 手机布局与桌面布局同属一套皮肤机制，各平台一份，缺了才回退。
+- 皮肤由开发者随包提供、编译进二进制；设置页在已注册皮肤之间切换，切换即时生效并持久化。
+
+## 非目标
+
+- 不做 Go plugin、WASM 或任何运行时加载的第三方代码。皮肤是编译进二进制的 Go 包，不是外部可执行物。
+- 本期不做用户侧数据皮肤：不读外部 `skin.json`，不做导入导出。目前只允许使用开发者给的皮肤。
+- 皮肤不联网、不碰播放器、不碰导航栈。行为只走 `scene.Action`。
+- 不重写 MyGo 组件库：皮肤仍然产出 `ui.Element`。
+- 本期不做皮肤市场、在线安装、评分。
+
+## 基线（2026-12，未改造）
+
+| 指标 | 值 | 位置 |
+|---|---|---|
+| 皮肤判定 | `milkTheme() bool`，19 处调用 | internal/app/ui_milk.go:32-37 |
+| 色板引用 | `a.pal` 117 处（非测试） | internal/app/ui_kit.go:14-59 |
+| 硬编码颜色 | 49 行 `ui.Hex(`，散在 13 个文件 | 见「硬编码清理」 |
+| 手机 UI | 1903 行（非测试）在 app 包 | internal/app/ui_milk_*.go |
+| 页面分支 | 13 页 switch | internal/app/ui_main.go:429-475 |
+| 元素构造点 | 非测试 1876 处 `ui.`；Text 284 / Box 160 / Row 148 / Column 140 / ButtonBase 73 / Icon 65 | internal/app |
+
+## 目标结构
+
+```
+internal/skin/
+├── skin.go      注册表、Resolve、Extends 合并、Platform
+├── theme.go     令牌、Light/Dark、派生色、WindowBackground
+├── style.go     Style 函数字段 + classic 默认实现
+├── env.go       Env、Assets、State 句柄、Cover
+├── preview.go   设置页缩略预览（同一份场景现画）
+├── scene/       纯数据：Scene / Block / Action（禁止 import internal/app）
+├── classic/     桌面骨架：侧栏、13 页、播放条、Now Playing；手机单列骨架
+└── milk/        令牌覆盖 + 4 个 Style 覆盖 + 现有手机布局
+```
+
+依赖方向单向：`internal/app` → `internal/skin` → `github.com/egoist/mygo/ui`。`internal/skin/scene` 不依赖 app，也不依赖 ui。
+
+## 契约
+
+```go
+type Skin struct {
+	ID, Name, Author string
+	Extends          string              // 先并父皮肤，再盖自己的
+	Theme            Theme               // Light 与 Dark 各一份令牌
+	Style            func(*Style)        // nil 表示完全沿用父皮肤
+	Layout           map[Platform]Layout // Desktop / Phone
+}
+
+type Layout interface{ Build(env *Env, sc scene.Scene) ui.Element }
+
+type Style struct {
+	Section func(*Env, scene.Section) ui.Element
+	Card    func(*Env, scene.Cover) ui.Element
+	Row     func(*Env, scene.TrackRow) ui.Element
+	Nav     func(*Env, scene.Nav) ui.Element
+	Player  func(*Env, scene.Player) ui.Element
+}
+
+type Env struct {
+	*ui.Context
+	Theme  Theme
+	Assets Assets
+	Do     func(scene.Action)
+	State  func(key string) any
+	Cover  func(scene.Cover, float32) ui.Element
+}
+```
+
+`Style` 用函数字段而不是接口：皮肤只覆盖想改的方法，其余落回 `classic.Style()`。`Theme` 只放数据，可序列化：内置皮肤与将来的数据皮肤共用同一套解析，本期只加内置皮肤。
+
+## 阶段
+
+### A 令牌化 —— 已完成（2026-12-05）
+
+**目的**：把颜色收进一个可合并的结构，删掉三套色板函数。
+
+实际落地与草案的差异记在这里，免得照旧计划找文件：
+
+- `palette` → `skin.Tokens`，字段导出：`Dark, BG, Sidebar, Text, Muted, Faint, Hairline, Hover, Press, Accent, OnAccent, CardShade, Selected`。`Apply(*ui.Theme)` 重涂全部表面，`Tint(*ui.Theme)` 只染色强调色。
+- 令牌从「一份」变「每皮肤明暗各一份」：`Skin{ID, Name, Hint, KeepsMaterial, Icon, Light, Dark}`，`Skin.Tokens(*ui.Theme)` 按外观挑。
+- `KeepsMaterial` 取代原先零散的材质判断：true 表示保留系统材质、只染色（原生桌面），false 表示整套重涂（奶蛙；两套皮肤在手机上都重涂，因为手机自己画表面）。
+- 删 `paletteFor`、`milkPalette`、`appPalette`、`applyPalette`、`selectedTextFor`。app 侧只剩四个入口：`skinOf()`（本平台选中的皮肤）、`tokens(*ui.Theme)`（给视图读的令牌）、`paintTheme(*ui.Theme)`（涂到主题并返回令牌）、`selectedText()`。
+- `internal/app/ui_milk.go` 拆成三个文件：`ui_skin.go`（皮肤管线 + `themePicker`）、`ui_milk_art.go`（蛙肚播放键、眼睛、章节图标这些美术件）、`ui_phone_collection.go`（手机歌单/专辑/歌手头部与行）。原来 `ui_milk_*` 那批手机布局文件已改名 `ui_phone_*`，`milk` 前缀只留给奶蛙皮肤自己的东西。
+- `themePicker` 遍历 `skin.All()`，每张卡用该皮肤自己的令牌画预览，图标取 `Skin.Icon`。
+
+**碰**：internal/skin/{skin.go,native.go,milk/skin.go}（新建）；internal/app/{app.go,ui_kit.go,ui_skin.go,ui_milk_art.go,ui_phone_collection.go,ui_main.go,ui_settings.go,ui_nowplaying.go,ui_mobile.go,ui_phone_mini.go}。
+
+**没做**（留到 B/C）：19 处 `milkTheme()` 分支、49 处 `ui.Hex(` 都还在。A 期只把颜色收进令牌，没搬组件形状。
+
+**完成证据**：`go build ./...`、`go vet ./internal/app` 干净；`go test ./internal/skin/...` 与主题/手机测试全绿；旧色板函数名 grep 为 0。
+
+**兼容**：`settings.json` 字段名不变；点原生皮肤现在写 `"native"`，`"system"` 与空串仍解析为原生，旧配置不用迁移。
+
+**回退**：单 commit，可整体 revert；令牌是纯数据，不涉及交互。
+
+### B 样式集
+
+**目的**：把「组件长什么样」从调用点挪进 `classic.Style`。
+
+- 抽 `section`（ui_pages.go:51）、`playlistCard`/`coverCard`/`chartCard`（ui_pages.go:174-270）、`heading`（ui_pages.go:29）、`navItem`（ui_main.go:282）、`trackRows` 的行（ui_pages.go:450）、`pillButton`/`iconButton`/`playButton`（ui_kit.go:76-150）、`searchField`（ui_suggest.go:94）。
+- `milk` 只覆盖 4 个：区块标题胶囊、蛙肚播放键（ui_milk.go:96-108）、品牌行（ui_main.go:253-259）、迷你条阴影（ui_milk_phone.go:94-101）。
+- 未覆盖的一律落回 `classic.Style()`。
+
+**完成定义**：两皮肤视觉不变；行为测试全绿；元素 label 与现状一致（测试按 label 找元素）。
+
+**回退**：样式函数是纯渲染，revert 只损失新皮肤能力。
+
+### C 场景化
+
+**目的**：`content()` 从渲染器降级为场景构造器，13 页渲染搬进 `skin/classic`。
+
+按页拆四个 commit，每页独立验收：
+
+| 批次 | 页面 | 场景字段 |
+|---|---|---|
+| C1 | home | Hero、Shelf、ChartList、Loading |
+| C2 | playlist、album、artist、daily、charts | Header、TrackList、Tabs、Skeleton |
+| C3 | search、podcasts、podcast、mine、user、settings | Header、List、Empty、Toast |
+| C4 | nowplaying、player bar、queue、lyrics | Player、Queue、Lyrics、Pane |
+
+- `content()` 只 `switch a.route.page` 造 `scene.Scene`，不再调用 `ui.*`。
+- 滚动与列表状态从 `a.pageScroll`/`a.trackList` 挪进引擎的 keyed store，key 沿用 `a.route`，切皮肤不丢位置。
+- 行为通过 `scene.Action`：Open、Play、Seek、Like、Menu、Back、Forward、Shuffle、Volume。
+
+**完成定义**：`internal/app` 非测试代码里 `ui.Text/ui.Row/ui.Column/ui.Box/ui.ButtonBase/ui.Icon` 调用只剩窗口骨架（`<= 40` 处并列入白名单）；每页交互测试绿；`NM_FRAMES` 出图与改造前对比一致。
+
+**回退**：按页 revert；场景与渲染分属两个包，互不牵连。
+
+### D 手机布局入引擎
+
+**目的**：手机 UI 不再留在 app 包；两套皮肤各有自己的手机布局。
+
+- 1903 行手机 UI 迁进 `skin/milk/phone*.go`：`ui_milk_phone.go`、`ui_milk_search.go`、`ui_milk_mini.go`、`ui_milk_player.go`、`ui_milk_lyrics.go`、`ui_milk_glow.go`、`ui_milk_scroll.go` 全部迁走，app 包不再有 `milk` 前缀文件。
+- 新写 `classic/phone.go` 单列骨架：顶栏、列表、贴底播放条，复用 `Style` 与 `Block` 的默认实现，只在容器层不同（预计 250-350 行）。
+- 手机底部 sheet 的强制深色（ui_mobile.go:582-590）改成 `Theme.Tokens.Sheet`，由布局自选，不再是硬编码。
+- 两套手机布局共享 `scene.Scene` 与 `Env`，差异只在容器与导航呈现；`stackNav`（internal/app/nav.go:18-30）不动。
+
+**完成定义**：`native` 与 `milk` 在手机上各走各的布局，各出一组截图；手机 UI 测试 `-count=5` 稳定；切皮肤不丢返回栈；`internal/app/ui_milk*` 文件为 0。
+
+**代价**：多一套手机布局要维护。压在「共享 `Style` + `Block` 默认实现 + 同一份场景」上 —— `classic/phone` 只写容器，卡片、行、播放条都调 `Style`，不重写。
+
+### E 注册表与设置页切换
+
+**目的**：皮肤列表与预览由注册表驱动，设置页不再认识具体皮肤。
+
+- `skin.Register(Skin)` / `skin.Resolve(id)` / `skin.All()`；内置两套 `native`、`milk`，各自在包 `init` 里注册。
+- 预览走同一个场景：`skin.Preview(env, id)`，替换 ui_milk.go:210-260 的 `themePicker` 手写卡片。
+- knob 不是运行时配置，是 `Skin.Knobs map[string]any` 里的常量，只影响该皮肤自己的布局配方；设置页暴露的唯一选择是皮肤 id。
+- 未知 id、缺平台布局、`Extends` 指向不存在的父皮肤：回退 `native`，不写回配置文件。
+
+**完成定义**：`themePicker` 里写死的 milk/system 两个分支消失；加第三套内置皮肤只加一个包 + 一行注册；切换后两个窗口同步重绘。
+
+**回退**：注册表是新增包，app 侧只换调用点。
+
+**将来**：外部 `skins/<id>/skin.json`、资源校验、`apiVersion`、导入导出留到引擎稳定后单独立项；本期不做，避免一上来就背兼容包袱。
+
+### F 收尾与防回退
+
+- 删 `milkTheme`、`skinLabel`（ui_settings.go:404-410）、常驻 `a.pal`。
+- `settings.json` 字段名不变：值从 `"system"` 改成皮肤 id，`"system"/""/"native"` 是 `native` 的别名，旧配置零迁移。
+- 新增测试（见下），并加进 AGENTS.md 的「How」一节。
+
+**完成定义**：`grep -rn 'milkTheme\|skinLabel' internal/app` 为 0；`grep -rn '"milk"' internal/app` 只剩设置默认值与别名表。
+
+## 测试与不变量
+
+现有 `internal/app/ui_desktop_theme_test.go` 的五个测试保留语义，改成遍历注册表的契约测试：
+
+- `TestSkinSelection`：换皮肤重涂两个窗口，不改外观、不动队列与进度。
+- `TestSkinAppearance`：外观与皮肤两轴独立；皮肤对浅色深色各有一套令牌。
+- `TestSkinControls`：每个皮肤下收藏、播放键、空格键行为一致。
+- `TestSkinFrames`：`NM_FRAMES` 给每个皮肤 × 平台（桌面、手机）出图，供人工比对。
+- `TestSkinIdleFrameBudget`：每个皮肤空闲都不多要帧（扩自 perf_test.go:434-455）。
+
+新增：
+
+- `TestSkinContract`：每个注册皮肤在 Desktop 与 Phone 各跑一遍空场景、加载态、错误态、超长标题、缺封面，不 panic，且保留必需 label。
+- `TestSkinPackageIsolation`：`go list -deps ./internal/skin/...` 不出现 `milkfrog-music/internal/app`。
+- `TestNoSkinChecksInApp`：`internal/app` 里不出现皮肤 id 字面量与 `milkTheme`。
+
+## 兼容与数据
+
+- `desktopTheme` / `mobileTheme` 两个 JSON 字段保留，语义从「milk 或 system」放宽成「皮肤 id」。
+- `appearance`（system/light/dark）不动，仍是独立一轴。
+- 皮肤 id 的合法值 = 注册表里的 id；未知 id 回退 `native`，不回写配置，不弹横幅。
+- 灵动岛（internal/island/render.go:18-21）先接 `Theme.Island` 取色，不动窗口结构。
+- 窗口底色（app.go:319、ui_settings.go:38）改成 `Theme.WindowBackground()`，让奶蛙皮肤的窗边不再露白。
+
+## 风险与对策
+
+| 风险 | 对策 |
+|---|---|
+| 场景化后行为漂移 | 行为只走 Action；每批页面跑原有交互测试 |
+| 皮肤删掉 label，测试找不到元素 | 契约测试断言必需 label；AGENTS.md 已要求按 label 找元素 |
+| 布局自由度换来各自造轮子 | `classic` 提供全部默认实现，皮肤覆盖而非重写 |
+| 每帧合并令牌拖慢 | 按（id、明暗、平台、knob 哈希）缓存，帧内只拷贝 |
+| 迁完仍有硬编码色 | A 期的 grep 测试常驻，白名单只留窗口骨架 |
+| 两套手机布局分叉 | `classic/phone` 只写容器，卡片与行调 `Style`；契约测试对两套手机布局都跑 |
+
+## 决策记录（2026-12-05）
+
+| 议题 | 结论 | 影响 |
+|---|---|---|
+| 手机上的「原生」 | 补一套 `classic.Phone`，不借用 milk 布局 | D 期多 250-350 行；手机上有两套真布局 |
+| 场景化节奏 | 按页拆四个 commit，C1-C4 各自验收回退 | C 期按批次落 commit |
+| 用户数据皮肤 | 本期不做，只用开发者随包提供的皮肤 | E 期收窄成注册表与切换；外部 skin.json 留待将来 |
+
+`classic.Phone` 的理由：手机是主入口。如果「原生」在手机上借用 milk 布局，切到原生还在看蛙形播放键和问候语 —— 那皮肤系统在手机上就是假的。多一套布局的维护成本用共享 `Style` 与 `Block` 默认实现压住，容器层各写各的。
+
+数据皮肤暂缓的理由：文案与资源归属还没定；先让内置皮肤的契约稳定，`apiVersion` 与资源校验等引擎成型后再立项。
+
+## 进度
+
+- [x] A 令牌化 —— skin 包 + 令牌落地（2026-12-05）
+- [ ] B 样式集
+- [ ] C1 home
+- [ ] C2 playlist / album / artist / daily / charts
+- [ ] C3 search / podcasts / mine / user / settings
+- [ ] C4 nowplaying / player / queue / lyrics
+- [ ] D 手机布局入引擎（milk/phone 迁入 + 新写 classic/phone）
+- [ ] E 注册表与设置页切换
+- [ ] F 收尾与防回退

@@ -8,12 +8,14 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
 	"milkfrog-music/internal/artcolor"
+	"milkfrog-music/internal/skin"
 )
 
 // Pausing freezes rotation, while resume and track changes preserve the independent animation phase.
-func TestMilkMiniClock(t *testing.T) {
-	var state milkMiniState
+func TestPhoneMiniClock(t *testing.T) {
+	var state phoneMiniState
 	start := time.Unix(100, 0)
 	state.tick(start, 7, true)
 	state.tick(start.Add(time.Second), 7, false)
@@ -31,14 +33,14 @@ func TestMilkMiniClock(t *testing.T) {
 }
 
 // Emitted particles keep their direction, travel only a short distance, and fade before expiring.
-func TestMilkMiniParticles(t *testing.T) {
+func TestPhoneMiniParticles(t *testing.T) {
 	for serial := int64(0); serial < 100; serial++ {
-		born := float64(serial) * milkMiniEmission
-		early, ok := milkMiniParticleAt(7, serial, born+.1)
+		born := float64(serial) * phoneMiniEmission
+		early, ok := phoneMiniParticleAt(7, serial, born+.1)
 		if !ok {
 			t.Fatal("particle missing after emission")
 		}
-		later, ok := milkMiniParticleAt(7, serial, born+.5)
+		later, ok := phoneMiniParticleAt(7, serial, born+.5)
 		if !ok || later.alpha >= early.alpha {
 			t.Fatal("particle failed to fade")
 		}
@@ -48,30 +50,30 @@ func TestMilkMiniParticles(t *testing.T) {
 		if radius := math.Hypot(float64(later.x), float64(later.y)); radius <= 22 || radius > 32 {
 			t.Fatalf("particle drifted beyond the cover: %v", radius)
 		}
-		if _, ok := milkMiniParticleAt(7, serial, born+1); ok {
+		if _, ok := phoneMiniParticleAt(7, serial, born+1); ok {
 			t.Fatal("expired particle remained visible")
 		}
-		if _, ok := milkMiniParticleAt(7, serial, born-.01); ok {
+		if _, ok := phoneMiniParticleAt(7, serial, born-.01); ok {
 			t.Fatal("particle emitted before its birth")
 		}
-		repainted, _ := milkMiniParticleAt(7, serial, born+.1)
+		repainted, _ := phoneMiniParticleAt(7, serial, born+.1)
 		if early != repainted {
 			t.Fatal("repainting rerolled a particle")
 		}
 	}
-	one, _ := milkMiniParticleAt(7, 0, .1)
-	two, _ := milkMiniParticleAt(7, 1, milkMiniEmission+.1)
+	one, _ := phoneMiniParticleAt(7, 0, .1)
+	two, _ := phoneMiniParticleAt(7, 1, phoneMiniEmission+.1)
 	if one.x == two.x && one.y == two.y {
 		t.Fatal("successive particles have the same direction")
 	}
 }
 
 // Tapping the rotating cover opens Now Playing without particles swallowing the tap or changing playback.
-func TestMilkMiniCoverOpensPlayer(t *testing.T) {
+func TestPhoneMiniCoverOpensPlayer(t *testing.T) {
 	asPhone(t)
 	for _, theme := range []string{"milk", "system"} {
 		t.Run(theme, func(t *testing.T) {
-			a := milkPhoneArtwork()
+			a := phoneArtwork()
 			a.settings.MobileTheme = theme
 			track, position := a.pl.Current().ID, a.pl.Position()
 			tt := phoneFrame(a)
@@ -85,14 +87,14 @@ func TestMilkMiniCoverOpensPlayer(t *testing.T) {
 			tt.ClickAt(r.X+29, r.Y+r.H/2)
 			tt.Frame()
 			tt.Advance(time.Second)
-			if !a.nowPlaying || a.milkMini.clock.moving {
+			if !a.nowPlaying || a.phoneMini.clock.moving {
 				t.Fatal("cover tap did not open the player and suspend the hidden cover")
 			}
 			tt.Key(0, ui.KeyBack)
 			tt.Frame()
 			tt.Advance(time.Second)
 			tt.Frame()
-			if a.nowPlaying || !a.milkMini.clock.moving {
+			if a.nowPlaying || !a.phoneMini.clock.moving {
 				t.Fatal("returning from the player did not resume the mini cover")
 			}
 			if a.pl.Current().ID != track || a.pl.Position() != position {
@@ -103,17 +105,17 @@ func TestMilkMiniCoverOpensPlayer(t *testing.T) {
 }
 
 // Mini particles follow replacement artwork and theme instead of always using the app accent.
-func TestMilkMiniParticleTint(t *testing.T) {
+func TestPhoneMiniParticleTint(t *testing.T) {
 	for _, dark := range []bool{false, true} {
-		p := paletteFor(ui.LightTheme())
+		p := skin.Lookup(skin.Native).Tokens(ui.LightTheme())
 		low, high := 0.0, .58
 		if dark {
-			p = paletteFor(ui.DarkTheme())
+			p = skin.Lookup(skin.Native).Tokens(ui.DarkTheme())
 			low, high = .72, 1
 		}
-		fallback := artcolor.ClampLightness(p.accent, low, high)
+		fallback := artcolor.ClampLightness(p.Accent, low, high)
 		for _, missing := range []*artwork{nil, {}, {failed: true}} {
-			if milkMiniParticleTint(missing, p) != fallback {
+			if phoneMiniParticleTint(missing, p) != fallback {
 				t.Fatal("unavailable artwork did not use theme-corrected fallback")
 			}
 		}
@@ -127,7 +129,7 @@ func TestMilkMiniParticleTint(t *testing.T) {
 			}
 			art := &artwork{bmp: ui.NewBitmap(img), tint: dominantColor(img)}
 			original := art.tint
-			got := milkMiniParticleTint(art, p)
+			got := phoneMiniParticleTint(art, p)
 			if got != artcolor.ClampLightness(original, low, high) {
 				t.Fatalf("dark=%v: particle tint did not use cover color: %v", dark, got)
 			}

@@ -13,6 +13,7 @@ import (
 	"milkfrog-music/internal/lyricsource"
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
+	"milkfrog-music/internal/skin"
 )
 
 type pageKind int
@@ -55,7 +56,7 @@ type app struct {
 	art            *artCache
 	pl             *player.Player
 	lyricsResolver *lyricsource.Resolver
-	pal            palette
+	pal            skin.Tokens
 
 	islandFont islandFontState // the notch's lyrics font, if downloaded
 
@@ -168,8 +169,8 @@ type app struct {
 	phoneFocus         bool             // its field comes up focused, its keyboard with it
 	npDrag             ui.Point         // how far a swipe pulls Now Playing down
 	npPage             mobile.PageState // original phone layout: cover or lyrics
-	milkNow            milkNowState
-	milkMini           milkMiniState
+	phoneNow           phoneNowState
+	phoneMini          phoneMiniState
 	miniQueueSheet     bool // the queue over the phone browser
 	queueSheet         bool // the queue, up over Now Playing on a phone
 	commentsSheet      bool // the comments, up over it too

@@ -302,7 +302,7 @@ func (a *app) artistPage(c *ui.Context) {
 			header = func(c *ui.Context) {
 				a.artistHeader(c, d)
 				ui.Column(c).Padding(40, 0).Gap(12).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, d.latestErr).TextColor(a.pal.muted).FontSize(13)
+					ui.Text(c, d.latestErr).TextColor(a.pal.Muted).FontSize(13)
 					if ui.Button(c.Key("retry"), "重试").Clicked() {
 						a.loadLatest(d.profile.ID)
 					}
@@ -311,7 +311,7 @@ func (a *app) artistPage(c *ui.Context) {
 		}
 	}
 	if phone && a.artistTab == artistHot {
-		a.trackRows(c, songs, true, header, func(c *ui.Context) { a.milkArtistAlbums(c, d) })
+		a.trackRows(c, songs, true, header, func(c *ui.Context) { a.phoneArtistAlbums(c, d) })
 		return
 	}
 	a.trackRows(c, songs, true, header)
@@ -330,7 +330,7 @@ func (a *app) scrollPage(c *ui.Context, content func()) {
 
 // empty says a list has nothing in it.
 func (a *app) empty(c *ui.Context, msg string) {
-	ui.Text(c, msg).FontSize(13).TextColor(a.pal.muted).Padding(40, 0).AlignSelf(ui.Center)
+	ui.Text(c, msg).FontSize(13).TextColor(a.pal.Muted).Padding(40, 0).AlignSelf(ui.Center)
 }
 
 // artistPhotoSize is the width of an artist's round photo on their page.
@@ -353,7 +353,7 @@ func (a *app) artistHeader(c *ui.Context, d *artistData) {
 		if photo == "" {
 			photo = ar.PicURL
 		}
-		ui.Box(c).Size(artistPhotoSize, artistPhotoSize).Radius(artistPhotoSize/2).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
+		ui.Box(c).Size(artistPhotoSize, artistPhotoSize).Radius(artistPhotoSize/2).Shadow(0, 18, 40, -10, p.CardShade).Children(func() {
 			a.coverFill(c, photo, 600, artistPhotoSize/2)
 		})
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
@@ -369,18 +369,18 @@ func (a *app) artistHeader(c *ui.Context, d *artistData) {
 			if ar.AlbumSize > 0 {
 				meta = append(meta, fmt.Sprintf("%d 张专辑", ar.AlbumSize))
 			}
-			ui.Text(c, strings.Join(meta, " · ")).FontSize(13).TextColor(p.muted)
+			ui.Text(c, strings.Join(meta, " · ")).FontSize(13).TextColor(p.Muted)
 			if d := strings.TrimSpace(ar.BriefDesc); d != "" {
-				ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
+				ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.Muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
 			}
 			ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
-				if pillButton(c.Key("play"), iconPlay, "播放", p.accent, p.onAccent).Clicked() {
+				if pillButton(c.Key("play"), iconPlay, "播放", p.Accent, p.OnAccent).Clicked() {
 					if a.pl.Shuffle() {
 						a.pl.ToggleShuffle()
 					}
 					a.playQueue(songs)
 				}
-				if pillButton(c.Key("shuffle"), iconShuffle, "随机播放", p.hover.Over(p.bg), p.text).Clicked() {
+				if pillButton(c.Key("shuffle"), iconShuffle, "随机播放", p.Hover.Over(p.BG), p.Text).Clicked() {
 					if !a.pl.Shuffle() {
 						a.pl.ToggleShuffle()
 					}
@@ -390,7 +390,7 @@ func (a *app) artistHeader(c *ui.Context, d *artistData) {
 				if ar.Followed {
 					icon, label = iconCheck, "已关注"
 				}
-				if pillButton(c.Key("follow"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
+				if pillButton(c.Key("follow"), icon, label, p.Hover.Over(p.BG), p.Text).Clicked() {
 					a.toggleFollow(ar.ID)
 				}
 			})
@@ -428,18 +428,18 @@ func (a *app) artistHeaderPhone(c *ui.Context, ar *netease.ArtistProfile, songs 
 		kind: "ARTIST", title: ar.Name, cover: photo, artist: true, description: strings.TrimSpace(ar.BriefDesc),
 		metadata: func(c *ui.Context) {
 			ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-				ui.Textf(c, "%d 首歌曲", max(ar.MusicSize, len(ar.Songs))).FontSize(11).TextColor(p.muted)
+				ui.Textf(c, "%d 首歌曲", max(ar.MusicSize, len(ar.Songs))).FontSize(11).TextColor(p.Muted)
 				label := "+ 关注"
 				if ar.Followed {
 					label = "已关注"
 				}
-				ui.ButtonBase(c.Key("follow")).Label("关注歌手").Checked(ar.Followed).Padding(5, 10).Radius(12).Background(p.text.Alpha(.08)).OnClick(func() { a.toggleFollow(ar.ID) }).Children(func() { ui.Text(c, label).FontSize(11) })
+				ui.ButtonBase(c.Key("follow")).Label("关注歌手").Checked(ar.Followed).Padding(5, 10).Radius(12).Background(p.Text.Alpha(.08)).OnClick(func() { a.toggleFollow(ar.ID) }).Children(func() { ui.Text(c, label).FontSize(11) })
 			})
 			meta := fmt.Sprintf("%d 张专辑", ar.AlbumSize)
 			if aka := distinct(append([]string{ar.Trans}, ar.Alias...)); len(aka) > 0 {
 				meta = strings.Join(aka, " / ") + " · " + meta
 			}
-			ui.Text(c, meta).FontSize(11).TextColor(p.muted)
+			ui.Text(c, meta).FontSize(11).TextColor(p.Muted)
 		},
 	})
 	if a.artistTab == artistAlbums || a.artistTab == artistEvents {
@@ -450,7 +450,7 @@ func (a *app) artistHeaderPhone(c *ui.Context, ar *netease.ArtistProfile, songs 
 	if a.artistTab == artistLatest {
 		title = "最新歌曲"
 	}
-	a.milkTrackHeading(c, title, songs, func(m *ui.Menu) {
+	a.phoneTrackHeading(c, title, songs, func(m *ui.Menu) {
 		if len(songs) > 0 && m.Item("随机播放").Chosen() {
 			a.playCollection(songs, true)
 		}
@@ -465,7 +465,7 @@ func (a *app) artistHeaderPhone(c *ui.Context, ar *netease.ArtistProfile, songs 
 }
 
 // Show a real album from the artist's catalog without another request on every artist visit.
-func (a *app) milkArtistAlbums(c *ui.Context, d *artistData) {
+func (a *app) phoneArtistAlbums(c *ui.Context, d *artistData) {
 	p := a.pal
 	var album netease.Album
 	if len(d.albums) > 0 {
@@ -484,9 +484,9 @@ func (a *app) milkArtistAlbums(c *ui.Context, d *artistData) {
 	}
 	ui.Column(c).FillWidth().Padding(22, 16, 8, 16).Gap(14).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-			a.milkSectionTitle(c, "专辑精选")
+			a.phoneSectionTitle(c, "专辑精选")
 			ui.Spacer(c)
-			ui.ButtonBase(c.Key("all-albums")).Label("全部专辑").Padding(8, 0).OnClick(func() { a.artistTab = artistAlbums; a.trackList = ui.ListState{}; a.loadArtist(d.profile.ID) }).Children(func() { ui.Text(c, "查看全部  ›").FontSize(11).TextColor(p.muted) })
+			ui.ButtonBase(c.Key("all-albums")).Label("全部专辑").Padding(8, 0).OnClick(func() { a.artistTab = artistAlbums; a.trackList = ui.ListState{}; a.loadArtist(d.profile.ID) }).Children(func() { ui.Text(c, "查看全部  ›").FontSize(11).TextColor(p.Muted) })
 		})
 		if album.ID == 0 {
 			return
@@ -495,7 +495,7 @@ func (a *app) milkArtistAlbums(c *ui.Context, d *artistData) {
 			a.cover(c, album.PicURL, 200, 72, 7).Shrink(0)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(7).Children(func() {
 				ui.Text(c, album.Name).FontSize(15).FontWeight(650).SingleLine()
-				ui.Text(c, d.profile.Name+" · 专辑").FontSize(11).TextColor(p.muted).SingleLine()
+				ui.Text(c, d.profile.Name+" · 专辑").FontSize(11).TextColor(p.Muted).SingleLine()
 			})
 		})
 	})
@@ -504,7 +504,7 @@ func (a *app) milkArtistAlbums(c *ui.Context, d *artistData) {
 func (a *app) artistHeaderSkeleton(c *ui.Context, s shimmer) {
 	if phone {
 		a.collectionHeaderSkeleton(c, s, true)
-		milkTrackHeadingSkeleton(c, s)
+		phoneTrackHeadingSkeleton(c, s)
 		return
 	}
 	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 8, 0).Children(func() {

@@ -207,7 +207,7 @@ func TestNowPlayingTabsStayPut(t *testing.T) {
 }
 
 // Closing during entry and reopening during exit must not leave a cached player blocking taps or change playback.
-func TestMilkPlayerInterruptedTransitions(t *testing.T) {
+func TestPhonePlayerInterruptedTransitions(t *testing.T) {
 	asPhone(t)
 	for _, theme := range []string{"milk", "system"} {
 		t.Run(theme, func(t *testing.T) {
@@ -237,12 +237,12 @@ func TestMilkPlayerInterruptedTransitions(t *testing.T) {
 			tapLabel(t, tt, "打开正在播放")
 			tt.Advance(time.Second)
 			tt.Frame()
-			if !a.nowPlaying || a.milkNow.lyrics {
+			if !a.nowPlaying || a.phoneNow.lyrics {
 				t.Fatal("reopening during lyrics exit did not restore the cover")
 			}
 			tapLabel(t, tt, "切换到歌词")
 			tt.Advance(time.Second)
-			if !a.milkNow.lyrics {
+			if !a.phoneNow.lyrics {
 				t.Fatal("reopened player no longer accepts tab input")
 			}
 			tapLabel(t, tt, "关闭歌词")

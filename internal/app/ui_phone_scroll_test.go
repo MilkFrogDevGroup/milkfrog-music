@@ -8,7 +8,7 @@ import (
 )
 
 // A pull at either end should move the content, then settle back instead of snapping on release.
-func TestMilkElasticScrollEdges(t *testing.T) {
+func TestPhoneElasticScrollEdges(t *testing.T) {
 	for _, bottom := range []bool{false, true} {
 		name, dir := "top", float32(1)
 		if bottom {
@@ -21,7 +21,7 @@ func TestMilkElasticScrollEdges(t *testing.T) {
 			}
 			var cy float32
 			tt := ui.NewTester(func(c *ui.Context) {
-				milkElasticScroll(c, "test-scroll", &scroll, func() {
+				phoneElasticScroll(c, "test-scroll", &scroll, func() {
 					ui.Scroll(c).Fill().TrackScroll(&scroll).Children(func() {
 						cy = ui.Box(c).Height(1000).Shrink(0).Bounds().Y
 					})

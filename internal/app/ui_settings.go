@@ -7,6 +7,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+
+	"milkfrog-music/internal/skin"
 )
 
 // openSettings shows the settings window, opening it the first time.
@@ -99,14 +101,9 @@ func moveLyricSource(s []lyricSourceSetting, from, to int) {
 func (a *app) settingsView(c *ui.Context) {
 	a.applyAppFont(c)
 	t := *c.Theme()
-	p := a.appPalette(&t)
-	if phone || a.milkTheme() {
-		applyPalette(&t, p)
-	} else {
-		t.Accent, t.AccentText = p.accent, p.onAccent
-	}
+	p := a.paintTheme(&t)
 	c.SetTheme(&t)
-	c.Root().Background(p.bg)
+	c.Root().Background(p.BG)
 	c.OnShortcut(ui.Cmd, ui.KeyW, func() {
 		if a.settingsWin != nil {
 			a.settingsWin.Close()
@@ -202,9 +199,9 @@ func (a *app) settingsSectionKey() int64 {
 
 // settingsLayout is the window: the sections along the left, the one chosen
 // filling the rest.
-func (a *app) settingsLayout(c *ui.Context, p palette) {
+func (a *app) settingsLayout(c *ui.Context, p skin.Tokens) {
 	ui.Row(c).FillWidth().FillHeight().Children(func() {
-		nav := ui.Scroll(c.Key("settings-nav")).Width(180).FillHeight().Background(p.sidebar).Padding(10, 10, 12, 10)
+		nav := ui.Scroll(c.Key("settings-nav")).Width(180).FillHeight().Background(p.Sidebar).Padding(10, 10, 12, 10)
 		nav.Scrollbars(false)
 		nav.Children(func() {
 			a.settingsNav(c, p)
@@ -228,7 +225,7 @@ func (a *app) settingsLayout(c *ui.Context, p palette) {
 
 // settingsNav lists the sections in the window's sidebar, grouped as the
 // settings of the system are.
-func (a *app) settingsNav(c *ui.Context, p palette) {
+func (a *app) settingsNav(c *ui.Context, p skin.Tokens) {
 	chosen := a.settingsSectionKey()
 	last := ""
 	for _, s := range a.settingsSections() {
@@ -237,23 +234,23 @@ func (a *app) settingsNav(c *ui.Context, p palette) {
 			if last == "" {
 				top = 4
 			}
-			ui.Text(c, s.group).FontSize(11).FontWeight(600).TextColor(p.muted).Margin(top, 8, 5, 8)
+			ui.Text(c, s.group).FontSize(11).FontWeight(600).TextColor(p.Muted).Margin(top, 8, 5, 8)
 			last = s.group
 		}
 		on := s.id == chosen
 		item := ui.ButtonBase(c.Key("section-" + strconv.FormatInt(s.id, 10))).Height(32).PaddingX(9).Radius(7).Gap(9).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(s.title)
 		bg := ui.Transparent
 		if on {
-			bg = p.press
+			bg = p.Press
 		} else if item.Hovered() {
-			bg = p.hover
+			bg = p.Hover
 		}
 		item.Background(bg)
 		weight := 400
-		color := p.text
+		color := p.Text
 		if on {
 			weight = 500
-			color = a.selectedTextFor(p)
+			color = p.Selected
 		}
 		item.Children(func() {
 			icon := color
@@ -274,12 +271,12 @@ func (a *app) settingsNav(c *ui.Context, p palette) {
 
 // settingsPane shows the section chosen, titled and scrolled on its own so
 // that each keeps the place it was left at.
-func (a *app) settingsPane(c *ui.Context, p palette) {
+func (a *app) settingsPane(c *ui.Context, p skin.Tokens) {
 	id := a.settingsSectionKey()
 	info := a.settingsSectionFor(id)
 	ui.Scroll(c.Key("pane-"+strconv.FormatInt(id, 10))).Fill().Padding(26, 26, 44, 26).Children(func() {
 		ui.Text(c, info.title).FontSize(19).FontWeight(600)
-		ui.Text(c, info.lead).FontSize(12.5).TextColor(p.muted).Margin(5, 0, 0, 0)
+		ui.Text(c, info.lead).FontSize(12.5).TextColor(p.Muted).Margin(5, 0, 0, 0)
 		a.settingsSectionBody(c, p, id, a.settingsGroupTitled(c, p, false, info.title), a.settingsRow(c, p, false))
 	})
 }
@@ -287,7 +284,7 @@ func (a *app) settingsPane(c *ui.Context, p palette) {
 // settingsPage shows the settings as a page of the phone: the sections as a
 // list, or the one opened as a page of its own.
 func (a *app) settingsPage(c *ui.Context) {
-	p := a.appPalette(c.Theme())
+	p := a.tokens(c.Theme())
 	// A page slides in over the one before, and back the way it came, as a
 	// list pushed and popped rather than swapped.
 	from := float32(20)
@@ -311,7 +308,7 @@ func (a *app) settingsPage(c *ui.Context) {
 
 // settingsList is the phone's settings: the sections as rows of a list, the
 // one picked opening over it.
-func (a *app) settingsList(c *ui.Context, p palette) {
+func (a *app) settingsList(c *ui.Context, p skin.Tokens) {
 	if a.cacheUsed < 0 {
 		a.measureCache()
 	}
@@ -327,8 +324,8 @@ func (a *app) settingsList(c *ui.Context, p palette) {
 			}
 			rows := group
 			ui.Column(c).Margin(0, 0, 22, 0).Gap(6).Children(func() {
-				ui.Text(c, last).FontSize(12.5).TextColor(p.muted).PaddingX(4)
-				ui.Column(c).FillWidth().Radius(12).Background(p.sidebar).Dividers(1, p.hairline).Children(func() {
+				ui.Text(c, last).FontSize(12.5).TextColor(p.Muted).PaddingX(4)
+				ui.Column(c).FillWidth().Radius(12).Background(p.Sidebar).Dividers(1, p.Hairline).Children(func() {
 					for _, s := range rows {
 						a.settingsLink(c, p, s)
 					}
@@ -348,14 +345,14 @@ func (a *app) settingsList(c *ui.Context, p palette) {
 }
 
 // settingsLink is a section in the phone's list, with what it holds now.
-func (a *app) settingsLink(c *ui.Context, p palette, s settingsSectionInfo) {
+func (a *app) settingsLink(c *ui.Context, p skin.Tokens, s settingsSectionInfo) {
 	b := ui.ButtonBase(c.Key("link-" + strconv.FormatInt(s.id, 10))).FillWidth().Height(47).PaddingX(14).Gap(8).AlignItems(ui.Center).Label(s.title)
 	b.Children(func() {
 		ui.Text(c, s.title).FontSize(15).Grow(1)
 		if value := a.settingsSummary(s.id); value != "" {
-			ui.Text(c, value).FontSize(14).TextColor(p.muted)
+			ui.Text(c, value).FontSize(14).TextColor(p.Muted)
 		}
-		ui.Icon(c, iconForward).Size(15, 15).TextColor(p.faint)
+		ui.Icon(c, iconForward).Size(15, 15).TextColor(p.Faint)
 	})
 	if b.Clicked() {
 		a.open(route{page: pageSettings, id: s.id})
@@ -405,15 +402,12 @@ func (a *app) settingsSummary(id int64) string {
 
 // skinLabel is the name of the skin the layout wears.
 func (a *app) skinLabel() string {
-	if a.milkTheme() {
-		return "MilkFrog 奶白"
-	}
-	return "原生"
+	return a.skinOf().Name
 }
 
 // settingsDetail is one section of the phone's settings, opened over the
 // list.
-func (a *app) settingsDetail(c *ui.Context, p palette, id int64) {
+func (a *app) settingsDetail(c *ui.Context, p skin.Tokens, id int64) {
 	_, clearance := a.insets(c)
 	scroll := ui.Scroll(c).TrackScroll(&a.pageScroll).Fill().Padding(6, 14, 28+clearance, 14)
 	scroll.Scrollbars(false)
@@ -424,30 +418,30 @@ func (a *app) settingsDetail(c *ui.Context, p palette, id int64) {
 
 // settingsGroup builds a group of rows: a card with a title above it, in
 // the window; rounded rows with a label above them, on the phone.
-func (a *app) settingsGroup(c *ui.Context, p palette, mobile bool) func(string, func()) {
+func (a *app) settingsGroup(c *ui.Context, p skin.Tokens, mobile bool) func(string, func()) {
 	return func(title string, rows func()) {
 		if mobile {
 			ui.Column(c).FillWidth().Gap(6).Margin(0, 0, 16, 0).Children(func() {
 				if title != "" {
-					ui.Text(c, title).FontSize(12.5).TextColor(p.muted).PaddingX(4)
+					ui.Text(c, title).FontSize(12.5).TextColor(p.Muted).PaddingX(4)
 				}
-				ui.Column(c).FillWidth().Radius(12).Background(p.sidebar).Dividers(1, p.hairline).Children(rows)
+				ui.Column(c).FillWidth().Radius(12).Background(p.Sidebar).Dividers(1, p.Hairline).Children(rows)
 			})
 			return
 		}
 		top := float32(22)
 		if title != "" {
-			ui.Text(c, title).FontSize(12).FontWeight(600).TextColor(p.muted).Margin(top, 2, 7, 2)
-			ui.Column(c).Radius(12).Background(p.bg).Border(1, p.hairline).Dividers(1, p.hairline).Children(rows)
+			ui.Text(c, title).FontSize(12).FontWeight(600).TextColor(p.Muted).Margin(top, 2, 7, 2)
+			ui.Column(c).Radius(12).Background(p.BG).Border(1, p.Hairline).Dividers(1, p.Hairline).Children(rows)
 			return
 		}
-		ui.Column(c).Margin(top, 0, 0, 0).Radius(12).Background(p.bg).Border(1, p.hairline).Dividers(1, p.hairline).Children(rows)
+		ui.Column(c).Margin(top, 0, 0, 0).Radius(12).Background(p.BG).Border(1, p.Hairline).Dividers(1, p.Hairline).Children(rows)
 	}
 }
 
 // settingsGroupTitled is settingsGroup without the label when the section's
 // own title is the group's: the pane above already says it.
-func (a *app) settingsGroupTitled(c *ui.Context, p palette, mobile bool, title string) func(string, func()) {
+func (a *app) settingsGroupTitled(c *ui.Context, p skin.Tokens, mobile bool, title string) func(string, func()) {
 	group := a.settingsGroup(c, p, mobile)
 	return func(label string, rows func()) {
 		if label == title {
@@ -459,7 +453,7 @@ func (a *app) settingsGroupTitled(c *ui.Context, p palette, mobile bool, title s
 
 // settingsRow is a setting: what it is, what it does, and the control that
 // changes it.
-func (a *app) settingsRow(c *ui.Context, p palette, mobile bool) func(string, string, func()) {
+func (a *app) settingsRow(c *ui.Context, p skin.Tokens, mobile bool) func(string, string, func()) {
 	return func(label, desc string, control func()) {
 		height := float32(48)
 		size := float32(13.5)
@@ -473,7 +467,7 @@ func (a *app) settingsRow(c *ui.Context, p palette, mobile bool) func(string, st
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
 				ui.Text(c, label).FontSize(size).FontWeight(500)
 				if desc != "" {
-					ui.Text(c, desc).FontSize(descSize).TextColor(p.muted).LineHeight(1.4)
+					ui.Text(c, desc).FontSize(descSize).TextColor(p.Muted).LineHeight(1.4)
 				}
 			})
 			if control != nil {
@@ -484,7 +478,7 @@ func (a *app) settingsRow(c *ui.Context, p palette, mobile bool) func(string, st
 }
 
 // settingsSectionBody is the rows of one section.
-func (a *app) settingsSectionBody(c *ui.Context, p palette, id int64, group func(string, func()), row func(string, string, func())) {
+func (a *app) settingsSectionBody(c *ui.Context, p skin.Tokens, id int64, group func(string, func()), row func(string, string, func())) {
 	s := &a.settings
 	appearanceRow := func() {
 		row("颜色模式", "随系统切换浅色和深色。", func() {
@@ -722,10 +716,10 @@ func (a *app) settingsSectionBody(c *ui.Context, p palette, id int64, group func
 			}
 			prof := a.profile
 			ui.Row(c).Padding(12, 16).Gap(12).AlignItems(ui.Center).Children(func() {
-				a.avatar(c, prof.AvatarURL, 36, p.press)
+				a.avatar(c, prof.AvatarURL, 36, p.Press)
 				ui.Column(c).Grow(1).Gap(2).Children(func() {
 					ui.Text(c, prof.Nickname).FontSize(13.5).FontWeight(600)
-					ui.Text(c, "已登录网易云音乐").FontSize(12).TextColor(p.muted)
+					ui.Text(c, "已登录网易云音乐").FontSize(12).TextColor(p.Muted)
 				})
 				if ui.Button(c.Key("logout"), "退出登录").Clicked() {
 					a.signOut()
@@ -803,9 +797,9 @@ func (a *app) settingsSectionBody(c *ui.Context, p palette, id int64, group func
 
 // lyricSourcesView uses stable provider IDs for rows and drag payloads. Mutations
 // commit after rendering so moving one row cannot duplicate the other row's key.
-func (a *app) lyricSourcesView(c *ui.Context, p palette) {
+func (a *app) lyricSourcesView(c *ui.Context, p skin.Tokens) {
 	ui.Box(c).Padding(12, 16, 8, 16).Children(func() {
-		ui.Text(c, "按顺序使用第一个可用词源；不会自动优先选择逐字歌词").FontSize(12).TextColor(p.muted)
+		ui.Text(c, "按顺序使用第一个可用词源；不会自动优先选择逐字歌词").FontSize(12).TextColor(p.Muted)
 	})
 	var commit func()
 	indexOf := func(id string) int {
@@ -825,10 +819,10 @@ func (a *app) lyricSourcesView(c *ui.Context, p palette) {
 		after := y >= row.LayoutBounds().H/2
 		row.Children(func() {
 			handle := ui.ButtonBase(c.Key("lyric-drag-"+src.ID)).Size(30, 32).Radius(7).FocusRing(false).Label("拖动调整" + name + "优先级").Drag(lyricSourceDrag{id: src.ID})
-			handle.Children(func() { ui.Text(c, "⠿").FontSize(16).TextColor(p.muted) })
+			handle.Children(func() { ui.Text(c, "⠿").FontSize(16).TextColor(p.Muted) })
 			ui.Column(c).Grow(1).Gap(3).Children(func() {
 				ui.Text(c, name).FontSize(13.5).FontWeight(500)
-				ui.Text(c, "优先级 "+strconv.Itoa(i+1)).FontSize(12).TextColor(p.muted)
+				ui.Text(c, "优先级 "+strconv.Itoa(i+1)).FontSize(12).TextColor(p.Muted)
 			})
 			enabled := src.Enabled
 			if ui.Switch(c.Key("lyric-source-"+src.ID), &enabled).Label("启用" + name + "歌词").Changed() {
@@ -845,7 +839,7 @@ func (a *app) lyricSourcesView(c *ui.Context, p palette) {
 				commit = func() { moveLyricSource(a.settings.LyricsSources, i, i+1) }
 			}
 			if over && drag.id != src.ID {
-				marker := ui.Box(c).Absolute().Left(12).Right(12).Height(2).Background(p.accent)
+				marker := ui.Box(c).Absolute().Left(12).Right(12).Height(2).Background(p.Accent)
 				if after {
 					marker.Bottom(0)
 				} else {

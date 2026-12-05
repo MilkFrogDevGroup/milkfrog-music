@@ -26,7 +26,7 @@ const (
 // pageShimmer is the shimmer of the pages, on their background.
 func (a *app) pageShimmer(c *ui.Context) shimmer {
 	s := shimmer{base: ui.RGBA(0, 0, 0, 0.06), sheen: ui.RGBA(0, 0, 0, 0.022)}
-	if a.pal.dark {
+	if a.pal.Dark {
 		s.base, s.sheen = white.Alpha(0.07), white.Alpha(0.13)
 	}
 	return s.in(c)
@@ -111,7 +111,7 @@ func (a *app) chartCardsSkeleton(c *ui.Context, s shimmer) {
 	cols := min(4, max(2, a.columns(c, 260)))
 	ui.Grid(c).Columns(cols).Gap(20).Children(func() {
 		for i := range 4 {
-			ui.Row(c.Key(i)).Gap(14).Padding(12).Radius(14).AlignItems(ui.Center).Background(a.pal.hover).Children(func() {
+			ui.Row(c.Key(i)).Gap(14).Padding(12).Radius(14).AlignItems(ui.Center).Background(a.pal.Hover).Children(func() {
 				s.bone(c, 9).Size(84, 84)
 				ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(5).Children(func() {
 					s.text(c, 14, 1.3).WidthPercent(46)
@@ -163,7 +163,7 @@ func (a *app) trackSkeleton(c *ui.Context, s shimmer, covers bool, header func(c
 		header(c)
 		for i := range rows {
 			if compact {
-				milkCollectionSongSkeleton(c, s, i)
+				phoneCollectionSongSkeleton(c, s, i)
 				continue
 			}
 			if a.route.page == pagePodcast {
@@ -191,9 +191,9 @@ func (a *app) trackSkeleton(c *ui.Context, s shimmer, covers bool, header func(c
 	})
 }
 
-// milkCollectionSongSkeleton is milkCollectionSong while the tracks load:
+// phoneCollectionSongSkeleton is phoneCollectionSong while the tracks load:
 // its 43 DIP cover, name and artist, then the time and the menu.
-func milkCollectionSongSkeleton(c *ui.Context, s shimmer, i int) {
+func phoneCollectionSongSkeleton(c *ui.Context, s shimmer, i int) {
 	ui.Row(c.Key(i)).FillWidth().Height(65).Shrink(0).PaddingX(12).Gap(6).AlignItems(ui.Center).Children(func() {
 		s.bone(c, 5).Size(43, 43).Margin(0, 5, 0, 0)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
@@ -242,8 +242,8 @@ func (a *app) collectionHeaderSkeleton(c *ui.Context, s shimmer, artist bool) {
 	})
 }
 
-// milkTrackHeadingSkeleton is milkTrackHeading while its list loads.
-func milkTrackHeadingSkeleton(c *ui.Context, s shimmer) {
+// phoneTrackHeadingSkeleton is phoneTrackHeading while its list loads.
+func phoneTrackHeadingSkeleton(c *ui.Context, s shimmer) {
 	ui.Row(c).FillWidth().Padding(8, 16, 13, 16).Gap(7).AlignItems(ui.Center).Children(func() {
 		s.text(c, 19, 1.3).Width(46)
 		s.text(c, 12, 1.3).Width(14)
@@ -258,7 +258,7 @@ func milkTrackHeadingSkeleton(c *ui.Context, s shimmer) {
 func (a *app) playlistHeaderSkeleton(c *ui.Context, s shimmer) {
 	if phone {
 		a.collectionHeaderSkeleton(c, s, false)
-		milkTrackHeadingSkeleton(c, s)
+		phoneTrackHeadingSkeleton(c, s)
 		return
 	}
 	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {

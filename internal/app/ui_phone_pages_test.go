@@ -10,7 +10,7 @@ import (
 )
 
 // The cover preloads the current verse; switching tabs must not reset a manually browsed lyric position.
-func TestMilkPagesKeepLyrics(t *testing.T) {
+func TestPhonePagesKeepLyrics(t *testing.T) {
 	asPhone(t)
 	a := phoneApp()
 	lines := make([]lyrics.Line, 80)
@@ -19,10 +19,10 @@ func TestMilkPagesKeepLyrics(t *testing.T) {
 	}
 	a.pl.SetLyrics(lines)
 	a.pl.Hold(lines[40].At)
-	tt := milkPagesFrame(a)
+	tt := phonePagesFrame(a)
 	tt.Advance(time.Second)
-	if a.milkNow.follow != 40 || a.milkNow.scroll.Y <= 0 {
-		t.Fatalf("cover did not preload current verse: follow=%d, scroll=%g", a.milkNow.follow, a.milkNow.scroll.Y)
+	if a.phoneNow.follow != 40 || a.phoneNow.scroll.Y <= 0 {
+		t.Fatalf("cover did not preload current verse: follow=%d, scroll=%g", a.phoneNow.follow, a.phoneNow.scroll.Y)
 	}
 	if err := tt.Click("切换到歌词"); err != nil {
 		t.Fatal(err)
@@ -32,8 +32,8 @@ func TestMilkPagesKeepLyrics(t *testing.T) {
 	tt.Move(180, 400)
 	tt.Wheel(180, 400, 0, 160)
 	tt.Advance(time.Second)
-	browsed := a.milkNow.scroll.Y
-	if a.milkNow.browseUntil.IsZero() {
+	browsed := a.phoneNow.scroll.Y
+	if a.phoneNow.browseUntil.IsZero() {
 		t.Fatal("scroll did not enter manual lyric browsing")
 	}
 	for _, label := range []string{"切换到封面", "切换到歌词"} {
@@ -42,8 +42,8 @@ func TestMilkPagesKeepLyrics(t *testing.T) {
 		}
 		tt.Advance(time.Second)
 	}
-	if a.milkNow.scroll.Y != browsed {
-		t.Fatalf("tab switch reset browsed position: %g -> %g", browsed, a.milkNow.scroll.Y)
+	if a.phoneNow.scroll.Y != browsed {
+		t.Fatalf("tab switch reset browsed position: %g -> %g", browsed, a.phoneNow.scroll.Y)
 	}
 	if a.pl.Position() != lines[40].At {
 		t.Fatal("changing tabs sought the song")
@@ -51,11 +51,11 @@ func TestMilkPagesKeepLyrics(t *testing.T) {
 }
 
 // Swiping the cover changes pages without seeking, and swiping back must still work over the lyric scroller.
-func TestMilkPagesSwipe(t *testing.T) {
+func TestPhonePagesSwipe(t *testing.T) {
 	asPhone(t)
 	a := phoneApp()
 	a.pl.Hold(time.Second)
-	tt := milkPagesFrame(a)
+	tt := phonePagesFrame(a)
 	tt.Advance(time.Second)
 	for _, step := range []struct {
 		from, to float32
@@ -68,8 +68,8 @@ func TestMilkPagesSwipe(t *testing.T) {
 		}
 		tt.FingerUp(step.to, 350)
 		tt.Advance(time.Second)
-		if a.milkNow.lyrics != step.lyrics {
-			t.Fatalf("swipe to lyrics=%v left page=%v offset=%v", step.lyrics, a.milkNow.lyrics, a.milkNow.tabOffset)
+		if a.phoneNow.lyrics != step.lyrics {
+			t.Fatalf("swipe to lyrics=%v left page=%v offset=%v", step.lyrics, a.phoneNow.lyrics, a.phoneNow.tabOffset)
 		}
 		if a.pl.Position() != time.Second {
 			t.Fatal("page swipe clicked a lyric or player control")
@@ -78,7 +78,7 @@ func TestMilkPagesSwipe(t *testing.T) {
 }
 
 // An empty preload animation used to spring-scroll the incoming verse even after the tab slide finished.
-func TestMilkPagesPreloadIncomingVerse(t *testing.T) {
+func TestPhonePagesPreloadIncomingVerse(t *testing.T) {
 	asPhone(t)
 	a := phoneApp()
 	lines := make([]lyrics.Line, 80)
@@ -87,7 +87,7 @@ func TestMilkPagesPreloadIncomingVerse(t *testing.T) {
 	}
 	a.pl.SetLyrics(lines)
 	a.pl.Hold(time.Second)
-	tt := milkPagesFrame(a)
+	tt := phonePagesFrame(a)
 	tt.Advance(time.Second)
 	// The player can publish a new position in the same input frame as the tab switch.
 	a.pl.Hold(lines[60].At)
@@ -95,24 +95,24 @@ func TestMilkPagesPreloadIncomingVerse(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(80 * time.Millisecond)
-	if a.milkNow.follow != 60 {
-		t.Fatalf("incoming lyrics are not prepared during the slide: follow=%d", a.milkNow.follow)
+	if a.phoneNow.follow != 60 {
+		t.Fatalf("incoming lyrics are not prepared during the slide: follow=%d", a.phoneNow.follow)
 	}
-	warm := a.milkNow.scroll.Y
+	warm := a.phoneNow.scroll.Y
 	tt.Advance(time.Second)
-	if a.milkNow.scroll.Y != warm || a.milkNow.scroll.Scrolling() {
-		t.Fatalf("lyrics jump after entering: %g -> %g", warm, a.milkNow.scroll.Y)
+	if a.phoneNow.scroll.Y != warm || a.phoneNow.scroll.Scrolling() {
+		t.Fatalf("lyrics jump after entering: %g -> %g", warm, a.phoneNow.scroll.Y)
 	}
 }
 
 // The first lyric tap after a quiet tab animation must seek, without an extra tap to reactivate the retained page.
-func TestMilkPagesSeekAfterSlide(t *testing.T) {
+func TestPhonePagesSeekAfterSlide(t *testing.T) {
 	asPhone(t)
 	a := phoneApp()
 	lines := []lyrics.Line{{Text: "First verse", At: time.Second}, {Text: "Next verse", At: 4 * time.Second}}
 	a.pl.SetLyrics(lines)
 	a.pl.Hold(time.Second)
-	tt := milkPagesFrame(a)
+	tt := phonePagesFrame(a)
 	tt.Advance(time.Second)
 	if err := tt.Click("切换到歌词"); err != nil {
 		t.Fatal(err)
@@ -127,11 +127,11 @@ func TestMilkPagesSeekAfterSlide(t *testing.T) {
 }
 
 // Render both pages without playback timers that could mask a missing wake-up after a tab animation.
-func milkPagesFrame(a *app) *ui.Tester {
+func phonePagesFrame(a *app) *ui.Tester {
 	return ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Fill().Children(func() {
-			a.milkPlayerNav(c)
-			a.milkPlayerPages(c, a.pl.Current(), nil, true, false)
+			a.phonePlayerNav(c)
+			a.phonePlayerPages(c, a.pl.Current(), nil, true, false)
 		})
 	}, 414, 896)
 }

@@ -27,7 +27,7 @@ func TestMilkThemeSelection(t *testing.T) {
 	current, pos := a.pl.Current().ID, a.pl.Position()
 	tt := phoneFrame(a)
 	tt.Frame()
-	for _, choice := range []struct{ label, id string }{{"原生主题", "system"}, {"奶蛙主题", "milk"}} {
+	for _, choice := range []struct{ label, id string }{{"原生主题", "native"}, {"奶蛙主题", "milk"}} {
 		if err := tt.Click(choice.label); err != nil {
 			t.Fatal(err)
 		}
@@ -49,15 +49,15 @@ func TestMilkThemeSelection(t *testing.T) {
 		if a.pl.Current().ID != current || a.pl.Position() != pos {
 			t.Fatal("theme selection changed playback")
 		}
-		want := a.appPalette(ui.LightTheme())
-		if a.pal.bg != want.bg || a.pal.text != want.text {
+		want := a.tokens(ui.LightTheme())
+		if a.pal.BG != want.BG || a.pal.Text != want.Text {
 			t.Fatal("the visible palette did not follow the choice")
 		}
 	}
 }
 
 // Expanding a collection is reversible and must not expand a different collection after navigation.
-func TestMilkCollectionExpansion(t *testing.T) {
+func TestPhoneCollectionExpansion(t *testing.T) {
 	asPhone(t)
 	for _, theme := range []string{"milk", "system"} {
 		t.Run(theme, func(t *testing.T) {
@@ -100,7 +100,7 @@ func TestMilkCollectionExpansion(t *testing.T) {
 }
 
 // Home shortcuts open the account's actual favorite playlist and daily songs without starting another queue.
-func TestMilkHomeDestinations(t *testing.T) {
+func TestPhoneHomeDestinations(t *testing.T) {
 	asPhone(t)
 	for _, theme := range []string{"milk", "system"} {
 		t.Run(theme, func(t *testing.T) {
@@ -135,7 +135,7 @@ func TestMilkHomeDestinations(t *testing.T) {
 }
 
 // The compact album metadata still opens the credited artist rather than starting a song.
-func TestMilkAlbumArtistLink(t *testing.T) {
+func TestPhoneAlbumArtistLink(t *testing.T) {
 	asPhone(t)
 	for _, theme := range []string{"milk", "system"} {
 		t.Run(theme, func(t *testing.T) {
@@ -161,7 +161,7 @@ func TestMilkAlbumArtistLink(t *testing.T) {
 }
 
 // Scroll beside the player, then open and dismiss its real queue without leaving the page.
-func TestMilkFloatingQueue(t *testing.T) {
+func TestPhoneFloatingQueue(t *testing.T) {
 	asPhone(t)
 	a := phoneApp()
 	tt := phoneFrame(a)
@@ -191,10 +191,10 @@ func TestMilkFloatingQueue(t *testing.T) {
 }
 
 // A category selection from the combined search keeps the keyword, and back from a result restores the same category.
-func TestMilkSearchResultBack(t *testing.T) {
+func TestPhoneSearchResultBack(t *testing.T) {
 	asPhone(t)
 	a := phoneApp()
-	r := milkSearchFixture(a)
+	r := phoneSearchFixture(a)
 	a.settings.SearchHistory = []string{r.query}
 	tt := phoneFrame(a)
 	tt.Frame()
@@ -218,7 +218,7 @@ func TestMilkSearchResultBack(t *testing.T) {
 }
 
 // Publishing automatic results while editing the middle of a keyword must not move its caret or restart the debounce early.
-func TestMilkSearchDebouncesWithoutMovingCaret(t *testing.T) {
+func TestPhoneSearchDebouncesWithoutMovingCaret(t *testing.T) {
 	asPhone(t)
 	fakeSearch(t)
 	a := phoneApp()
@@ -258,7 +258,7 @@ func TestMilkSearchDebouncesWithoutMovingCaret(t *testing.T) {
 }
 
 // The Demo-style lyric tab seeks to the original line timestamp, and toggling translation leaves playback alone.
-func TestMilkNowLyricsSeek(t *testing.T) {
+func TestPhoneNowLyricsSeek(t *testing.T) {
 	asPhone(t)
 	for _, theme := range []string{"milk", "system"} {
 		t.Run(theme, func(t *testing.T) {
@@ -280,8 +280,8 @@ func TestMilkNowLyricsSeek(t *testing.T) {
 					tt.Frame()
 				}
 			}
-			if !a.milkNow.hideTranslation || a.pl.Position() != lines[1].At {
-				t.Fatalf("translation hidden=%v, position=%v", a.milkNow.hideTranslation, a.pl.Position())
+			if !a.phoneNow.hideTranslation || a.pl.Position() != lines[1].At {
+				t.Fatalf("translation hidden=%v, position=%v", a.phoneNow.hideTranslation, a.pl.Position())
 			}
 
 		})
@@ -289,7 +289,7 @@ func TestMilkNowLyricsSeek(t *testing.T) {
 }
 
 // Back dismisses the real queue sheet first without collapsing the current lyrics screen.
-func TestMilkNowQueueBack(t *testing.T) {
+func TestPhoneNowQueueBack(t *testing.T) {
 	asPhone(t)
 	a := phoneApp()
 	a.nowPlaying = true
@@ -298,19 +298,19 @@ func TestMilkNowQueueBack(t *testing.T) {
 	tt.Advance(time.Second)
 	tapLabel(t, tt, "查看歌词")
 	tapLabel(t, tt, "打开播放队列")
-	if !a.queueSheet || !a.nowPlaying || !a.milkNow.lyrics {
+	if !a.queueSheet || !a.nowPlaying || !a.phoneNow.lyrics {
 		t.Fatal("queue replaced the lyrics tab")
 	}
 	// Android offers Back to the modal as Escape before dispatching KeyBack.
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if a.queueSheet || !a.nowPlaying || !a.milkNow.lyrics {
+	if a.queueSheet || !a.nowPlaying || !a.phoneNow.lyrics {
 		t.Fatal("back did not dismiss only the queue")
 	}
 }
 
 // A short flick in the lyrics browses with momentum; a new sung line must not yank it back mid-gesture.
-func TestMilkLyricsFlickAndFollow(t *testing.T) {
+func TestPhoneLyricsFlickAndFollow(t *testing.T) {
 	asPhone(t)
 	a := phoneApp()
 	var lines []lyrics.Line
@@ -326,25 +326,25 @@ func TestMilkLyricsFlickAndFollow(t *testing.T) {
 	tt.Advance(time.Second)
 	tapLabel(t, tt, "查看歌词")
 	tt.Advance(time.Second)
-	start := a.milkNow.scroll.Y
+	start := a.phoneNow.scroll.Y
 	tt.FingerDown(150, 470)
 	tt.Advance(12 * time.Millisecond)
 	tt.FingerMove(150, 460)
 	tt.Advance(12 * time.Millisecond)
 	tt.FingerMove(150, 453)
-	if a.milkNow.scroll.Y <= start {
-		t.Fatalf("short drag didn't move lyrics: %g -> %g", start, a.milkNow.scroll.Y)
+	if a.phoneNow.scroll.Y <= start {
+		t.Fatalf("short drag didn't move lyrics: %g -> %g", start, a.phoneNow.scroll.Y)
 	}
 	tt.Advance(12 * time.Millisecond)
-	atRelease := a.milkNow.scroll.Y
+	atRelease := a.phoneNow.scroll.Y
 	tt.FingerUp(150, 450)
 	tt.Advance(80 * time.Millisecond)
-	if a.milkNow.scroll.Y <= atRelease {
-		t.Fatalf("lyrics stopped on release: %g -> %g", atRelease, a.milkNow.scroll.Y)
+	if a.phoneNow.scroll.Y <= atRelease {
+		t.Fatalf("lyrics stopped on release: %g -> %g", atRelease, a.phoneNow.scroll.Y)
 	}
 	a.pl.Hold(2 * time.Second)
 	tt.Frame()
-	if a.milkNow.scroll.Scrolling() {
+	if a.phoneNow.scroll.Scrolling() {
 		t.Fatal("line change started auto-follow during manual browsing")
 	}
 	// Seek to a line well outside the built rows; after browsing expires,
@@ -355,12 +355,12 @@ func TestMilkLyricsFlickAndFollow(t *testing.T) {
 	}
 	r, ok := tt.Find(lines[60].Text)
 	if !ok || r.Y < 150 || r.Y+r.H > 800 {
-		t.Fatalf("follow did not reveal the new position: %v %v, %g", r, ok, a.milkNow.scroll.Y)
+		t.Fatalf("follow did not reveal the new position: %v %v, %g", r, ok, a.phoneNow.scroll.Y)
 	}
 }
 
 // Lyric follow must wait for the finger to lift, then for two seconds and playback.
-func TestMilkLyricsFollowWaitsForReleaseAndPlayback(t *testing.T) {
+func TestPhoneLyricsFollowWaitsForReleaseAndPlayback(t *testing.T) {
 	asPhone(t)
 	for _, paused := range []bool{false, true} {
 		t.Run(fmt.Sprintf("paused=%t", paused), func(t *testing.T) {
@@ -374,16 +374,16 @@ func TestMilkLyricsFollowWaitsForReleaseAndPlayback(t *testing.T) {
 			a.pl.Hold(time.Second)
 			moving := true
 			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Children(func() { a.milkLyrics(c, moving, true) })
+				ui.Column(c).Fill().Children(func() { a.phoneLyrics(c, moving, true) })
 			}, 414, 600)
 			tt.Frame()
 			tt.Advance(400 * time.Millisecond)
 
-			start := a.milkNow.scroll.Y
+			start := a.phoneNow.scroll.Y
 			tt.FingerDown(150, 280)
 			tt.FingerMove(150, 260)
 			tt.FingerMove(150, 170)
-			browsed := a.milkNow.scroll.Y
+			browsed := a.phoneNow.scroll.Y
 			if browsed <= start {
 				t.Fatalf("gesture did not scroll lyrics: %g -> %g", start, browsed)
 			}
@@ -393,7 +393,7 @@ func TestMilkLyricsFollowWaitsForReleaseAndPlayback(t *testing.T) {
 			tt.Advance(5 * time.Second)
 			assertPosition := func(when string) {
 				t.Helper()
-				if got := a.milkNow.scroll.Y; got != browsed || a.milkNow.scroll.Scrolling() {
+				if got := a.phoneNow.scroll.Y; got != browsed || a.phoneNow.scroll.Scrolling() {
 					t.Fatalf("lyrics moved while %s: offset %g, want %g", when, got, browsed)
 				}
 			}
@@ -410,14 +410,14 @@ func TestMilkLyricsFollowWaitsForReleaseAndPlayback(t *testing.T) {
 				tt.Frame()
 			}
 			tt.Advance(600 * time.Millisecond)
-			if r, ok := tt.Find(lines[60].Text); !ok || r.Y < 0 || r.Y+r.H > 600 || a.milkNow.scroll.Y <= browsed {
-				t.Fatalf("follow did not return to the sung line: %v %v, offset %g", r, ok, a.milkNow.scroll.Y)
+			if r, ok := tt.Find(lines[60].Text); !ok || r.Y < 0 || r.Y+r.H > 600 || a.phoneNow.scroll.Y <= browsed {
+				t.Fatalf("follow did not return to the sung line: %v %v, offset %g", r, ok, a.phoneNow.scroll.Y)
 			}
 		})
 	}
 }
 
-func milkSearchFixture(a *app) route {
+func phoneSearchFixture(a *app) route {
 	r := route{page: pageSearch, query: "夜晚"}
 
 	for i, res := range []netease.SearchResult{
@@ -434,7 +434,7 @@ func milkSearchFixture(a *app) route {
 }
 
 // Render the production pages with local cover fixtures for light, dark, original and narrow visual review.
-func TestMilkPhoneFrames(t *testing.T) {
+func TestPhonePageFrames(t *testing.T) {
 	dir := os.Getenv("NM_FRAMES")
 	if dir == "" {
 		t.Skip("set NM_FRAMES for visual review")
@@ -461,12 +461,12 @@ func TestMilkPhoneFrames(t *testing.T) {
 		{"playlist-original", pagePlaylist, 30, false, true, 414},
 		{"playlist-narrow", pagePlaylist, 30, false, false, 360},
 	} {
-		a := milkPhoneArtwork()
+		a := phoneArtwork()
 		if scene.original {
 			a.settings.MobileTheme = "system"
 		}
 		if scene.page == pageSearch {
-			a.open(milkSearchFixture(a))
+			a.open(phoneSearchFixture(a))
 		} else if scene.page != pageHome {
 			a.open(route{page: scene.page, id: scene.id})
 		}
@@ -492,7 +492,7 @@ func TestMilkPhoneFrames(t *testing.T) {
 	}
 }
 
-func milkPhoneArtwork() *app {
+func phoneArtwork() *app {
 	a := phoneApp()
 	img := image.NewRGBA(image.Rect(0, 0, 240, 240))
 	for y := range 240 {
@@ -548,14 +548,14 @@ func milkPhoneArtwork() *app {
 }
 
 // Renders both full-screen player tabs, including an in-progress word, for comparison with the Demo.
-func TestMilkNowFrames(t *testing.T) {
+func TestPhoneNowFrames(t *testing.T) {
 	dir := os.Getenv("NM_FRAMES")
 	if dir == "" {
 		t.Skip("set NM_FRAMES for visual review")
 	}
 	asPhone(t)
 	for _, size := range []struct{ width, height int }{{414, 896}, {360, 780}} {
-		a := milkPhoneArtwork()
+		a := phoneArtwork()
 		a.pl.SetLyrics([]lyrics.Line{
 			{Text: "まっすぐに 歩いてきた", At: 36 * time.Second, Translation: "一路向前走过来"},
 			{Text: "The summer we remember", At: 40 * time.Second, End: 45 * time.Second, Timed: true, Translation: "我们记得的那个夏天", Words: []lyrics.Word{
@@ -591,13 +591,13 @@ func TestMilkNowFrames(t *testing.T) {
 }
 
 // Render the warmed player's opening, tab switch and dismissal for visual fade review.
-func TestMilkPlayerTransitionFrames(t *testing.T) {
+func TestPhonePlayerTransitionFrames(t *testing.T) {
 	dir := os.Getenv("NM_FRAMES")
 	if dir == "" {
 		t.Skip("set NM_FRAMES for visual review")
 	}
 	asPhone(t)
-	a := milkPhoneArtwork()
+	a := phoneArtwork()
 	tt := phoneFrame(a)
 	save := func(name string, elapsed time.Duration) {
 		t.Helper()
@@ -626,7 +626,7 @@ func TestMilkPlayerTransitionFrames(t *testing.T) {
 }
 
 // A second tap on the queue's emerging panel must not turn its opening motion into a dismissal.
-func TestMilkLyricsQueueStaysOpen(t *testing.T) {
+func TestPhoneLyricsQueueStaysOpen(t *testing.T) {
 	asPhone(t)
 	a := phoneApp()
 	a.nowPlaying = true
@@ -671,7 +671,7 @@ func TestMilkLyricsQueueStaysOpen(t *testing.T) {
 }
 
 // A short drag starting on a home card scrolls without opening it, and the next tap still opens it.
-func TestMilkHomeShortDragOnCard(t *testing.T) {
+func TestPhoneHomeShortDragOnCard(t *testing.T) {
 	asPhone(t)
 	for _, card := range []struct {
 		label string
@@ -717,7 +717,7 @@ func TestMilkHomeShortDragOnCard(t *testing.T) {
 }
 
 // A tap catching the rising playlist drawer must not snap it back to the closed detent.
-func TestMilkPlaylistStaysOpen(t *testing.T) {
+func TestPhonePlaylistStaysOpen(t *testing.T) {
 	asPhone(t)
 	for _, theme := range []string{"milk", "system"} {
 		t.Run(theme, func(t *testing.T) {
@@ -731,7 +731,7 @@ func TestMilkPlaylistStaysOpen(t *testing.T) {
 			tt.Advance(60 * time.Millisecond)
 			panel, ok := tt.Find("选择要添加的歌单")
 			if !ok || panel.Y+10 >= 896 {
-				t.Fatalf("drawer not rising: %+v playlists=%v now=%v lyrics=%v", panel, a.milkNow.playlists, a.nowPlaying, a.milkNow.lyrics)
+				t.Fatalf("drawer not rising: %+v playlists=%v now=%v lyrics=%v", panel, a.phoneNow.playlists, a.nowPlaying, a.phoneNow.lyrics)
 			}
 			x, y := panel.X+panel.W/2, panel.Y+10
 			tt.FingerDown(x, y)
@@ -739,8 +739,8 @@ func TestMilkPlaylistStaysOpen(t *testing.T) {
 			tt.FingerUp(x, y)
 			tt.Advance(time.Second)
 			panel, ok = tt.Find("选择要添加的歌单")
-			if !a.milkNow.playlists || !ok || panel.Y > 896*.55 {
-				t.Fatalf("drawer dismissed while opening: open=%v panel=%+v", a.milkNow.playlists, panel)
+			if !a.phoneNow.playlists || !ok || panel.Y > 896*.55 {
+				t.Fatalf("drawer dismissed while opening: open=%v panel=%+v", a.phoneNow.playlists, panel)
 			}
 			x, y = panel.X+panel.W/2, panel.Y+10
 			tt.FingerDown(x, y)
@@ -750,12 +750,12 @@ func TestMilkPlaylistStaysOpen(t *testing.T) {
 			tt.FingerMove(x, y+320)
 			tt.FingerUp(x, y+320)
 			tt.Advance(time.Second)
-			if a.milkNow.playlists {
+			if a.phoneNow.playlists {
 				t.Fatal("settled drawer cannot be dismissed")
 			}
 			tapLabel(t, tt, "添加到歌单")
 			tt.Advance(time.Second)
-			if !a.milkNow.playlists {
+			if !a.phoneNow.playlists {
 				t.Fatal("drawer cannot reopen")
 			}
 

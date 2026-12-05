@@ -7,21 +7,21 @@ import (
 )
 
 var (
-	milkEdgeFollow = ui.Animation{Duration: 16 * time.Millisecond, Ease: ui.Linear}
-	milkEdgeReturn = ui.Animation{Duration: 320 * time.Millisecond, Ease: ui.CubicBezier(.16, .30, .26, 1)}
+	phoneEdgeFollow = ui.Animation{Duration: 16 * time.Millisecond, Ease: ui.Linear}
+	phoneEdgeReturn = ui.Animation{Duration: 320 * time.Millisecond, Ease: ui.CubicBezier(.16, .30, .26, 1)}
 )
 
-type milkEdgePull struct {
+type phoneEdgePull struct {
 	raw              float32 // distance beyond the scroll boundary, before resistance
 	stopOutwardFling float32
 }
 
-// milkElasticScroll leaves normal panning and fling to MyGo. Only the part
+// phoneElasticScroll leaves normal panning and fling to MyGo. Only the part
 // of a live finger's drag beyond an edge uses our small, clipped rubber band.
 // The result reports whether the pointer is still over the fixed viewport.
-func milkElasticScroll(c *ui.Context, key any, scroll *ui.ScrollState, content func()) bool {
+func phoneElasticScroll(c *ui.Context, key any, scroll *ui.ScrollState, content func()) bool {
 	viewport := ui.Box(c.Key(key)).FillWidth().Grow(1).MinHeight(0).Clip()
-	pull := ui.Local(viewport, "edge-pull", func() milkEdgePull { return milkEdgePull{} })
+	pull := ui.Local(viewport, "edge-pull", func() phoneEdgePull { return phoneEdgePull{} })
 	// The mobile surface sends precise pan deltas and sends PointerLeave
 	// on lift or cancellation. It doesn't expose raw contacts to Touches.
 	_, _, over := viewport.PointerPosition()
@@ -53,9 +53,9 @@ func milkElasticScroll(c *ui.Context, key any, scroll *ui.ScrollState, content f
 		pull.stopOutwardFling = pull.raw
 		return true
 	})
-	motion := milkEdgeReturn
+	motion := phoneEdgeReturn
 	if pull.raw != 0 {
-		motion = milkEdgeFollow
+		motion = phoneEdgeFollow
 	}
 	viewport.Children(func() {
 		// Moving one clipped layer avoids scaling its text.
