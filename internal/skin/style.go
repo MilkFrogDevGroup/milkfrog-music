@@ -486,6 +486,18 @@ type Heading struct {
 	Compact bool
 }
 
+// PhoneSheet is a drawer over Now Playing on a phone: its open state, the
+// surface, and what it holds. The style draws the panel, its handle and its
+// drag; the app says what rises in it.
+type PhoneSheet struct {
+	Key        string
+	Open       *bool
+	Label      string
+	Detent     float32
+	Background ui.Color
+	Content    func(*ui.Context)
+}
+
 // Style is a skin's drawing of a view's parts. A nil part falls back to the
 // classic one, so a skin overrides only what it changes.
 type Style struct {
@@ -520,6 +532,9 @@ type Style struct {
 	Stage         func(*Env, scene.Stage) ui.Element
 	Wall          func(*Env, scene.Wall) ui.Element
 	Empty         func(*Env, string) ui.Element
+	// PhoneSheet draws over the window rather than in the flow, so it
+	// returns nothing.
+	PhoneSheet func(*Env, PhoneSheet)
 }
 
 // Merge fills the parts over leaves nil from base.
@@ -616,6 +631,9 @@ func Merge(base, over Style) Style {
 	}
 	if over.Empty != nil {
 		base.Empty = over.Empty
+	}
+	if over.PhoneSheet != nil {
+		base.PhoneSheet = over.PhoneSheet
 	}
 	return base
 }

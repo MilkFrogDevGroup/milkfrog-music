@@ -12,6 +12,7 @@ var native = Skin{
 	Light: Tokens{
 		BG:        ui.Hex("#ffffff"),
 		Sidebar:   ui.Hex("#f4f4f6"),
+		Sheet:     ui.Hex("#f4f4f6"),
 		Text:      ui.Hex("#1d1d1f"),
 		Muted:     ui.RGBA(60, 60, 67, 0.62),
 		Faint:     ui.RGBA(60, 60, 67, 0.32),
@@ -26,6 +27,7 @@ var native = Skin{
 		Dark:      true,
 		BG:        ui.Hex("#141416"),
 		Sidebar:   ui.Hex("#1c1c1f"),
+		Sheet:     ui.Hex("#1c1c1f"),
 		Text:      ui.Hex("#f5f5f7"),
 		Muted:     ui.RGBA(235, 235, 245, 0.56),
 		Faint:     ui.RGBA(235, 235, 245, 0.3),

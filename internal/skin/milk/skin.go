@@ -22,6 +22,7 @@ var (
 	light = skin.Tokens{
 		BG:        ui.Hex("#faf6e9"),
 		Sidebar:   ui.Hex("#fffcf3"),
+		Sheet:     ui.Hex("#fffcf3"),
 		Text:      ui.Hex("#423520"),
 		Muted:     ui.Hex("#817254"),
 		Hover:     ui.Hex("#f4ebd0"),
@@ -35,6 +36,7 @@ var (
 		Dark:      true,
 		BG:        ui.Hex("#1f1c13"),
 		Sidebar:   ui.Hex("#2b271c"),
+		Sheet:     ui.Hex("#2b271c"),
 		Text:      ui.Hex("#f5ecd7"),
 		Muted:     ui.Hex("#c2b699"),
 		Hover:     ui.Hex("#393222"),

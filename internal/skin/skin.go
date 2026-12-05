@@ -12,9 +12,12 @@ import (
 // Tokens is one look, resolved: every colour the app asks for, with nothing
 // derived at the call site.
 type Tokens struct {
-	Dark      bool
-	BG        ui.Color // the content's background
-	Sidebar   ui.Color // under the sidebar where no material shows
+	Dark    bool
+	BG      ui.Color // the content's background
+	Sidebar ui.Color // under the sidebar where no material shows
+	// Sheet is the surface a drawer rises on over a dark page: its own
+	// surface, one step above the page it covers.
+	Sheet     ui.Color
 	Text      ui.Color
 	Muted     ui.Color
 	Faint     ui.Color

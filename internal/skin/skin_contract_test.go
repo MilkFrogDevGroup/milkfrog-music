@@ -26,6 +26,12 @@ func TestSkinTextContrast(t *testing.T) {
 			if r := contrast(c.tok.Muted, c.tok.BG); r < 3 {
 				t.Errorf("%s %s: muted text is %.1f:1, want at least 3", s.ID, c.name, r)
 			}
+			if r := contrast(c.tok.Text, c.tok.Sheet); r < 4.5 {
+				t.Errorf("%s %s: text on a sheet is %.1f:1, want at least 4.5", s.ID, c.name, r)
+			}
+			if r := contrast(c.tok.Muted, c.tok.Sheet); r < 3 {
+				t.Errorf("%s %s: muted text on a sheet is %.1f:1, want at least 3", s.ID, c.name, r)
+			}
 			if r := contrast(c.tok.OnAccent, c.tok.Accent); r < 3 {
 				t.Errorf("%s %s: text on the accent is %.1f:1, want at least 3", s.ID, c.name, r)
 			}
@@ -58,6 +64,7 @@ func TestStyleMergesEveryPart(t *testing.T) {
 			{"SettingsLink", m.SettingsLink == nil}, {"PlayerBar", m.PlayerBar == nil},
 			{"NowPlaying", m.NowPlaying == nil}, {"Queue", m.Queue == nil},
 			{"Lyrics", m.Lyrics == nil}, {"Stage", m.Stage == nil}, {"Wall", m.Wall == nil},
+			{"PhoneSheet", m.PhoneSheet == nil},
 		}
 		for _, p := range parts {
 			if p.missing {

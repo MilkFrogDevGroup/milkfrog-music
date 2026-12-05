@@ -269,19 +269,25 @@ func (a *app) phoneMode(c *ui.Context) {
 
 func (a *app) phonePlaylistSheet(c *ui.Context, bottom float32) {
 	tr := a.phoneNow.playlistTrack
-	bg := ui.Hex("#282631")
-	a.phonePlaybackSheet(c.Key("milk-playlists"), &a.phoneNow.playlists, "选择要添加的歌单", .53, bg, func() {
-		ui.Column(c).Fill().Padding(12, 20, 10, 20).TextColor(white).Children(func() {
-			ui.Text(c, "添加到歌单").FontSize(20).Bold().Margin(8, 0, 12, 0)
-			ui.Scroll(c).Grow(1).Children(func() {
-				ui.Button(c.Key("new"), "新建歌单…").OnClick(func() { a.phoneNow.playlists = false; a.newPlaylist(&tr) })
-				for i := range a.mine {
-					p := &a.mine[i]
-					if p.SpecialType != 5 {
-						a.playlistRow(c.Key(p.ID), p).OnClick(func() { a.phoneNow.playlists = false; a.addTo(p.ID, &tr) })
-					}
-				}
+	dark := a.skinOf().Dark
+	a.phoneSheet(c, skin.PhoneSheet{
+		Key: "milk-playlists", Open: &a.phoneNow.playlists, Label: "选择要添加的歌单", Detent: .53,
+		Background: dark.Sheet,
+		Content: func(c *ui.Context) {
+			a.onDarkSheet(c, func() {
+				ui.Column(c).Fill().Padding(12, 20, 10, 20).TextColor(dark.Text).Children(func() {
+					ui.Text(c, "添加到歌单").FontSize(20).Bold().Margin(8, 0, 12, 0)
+					ui.Scroll(c).Grow(1).Children(func() {
+						ui.Button(c.Key("new"), "新建歌单…").OnClick(func() { a.phoneNow.playlists = false; a.newPlaylist(&tr) })
+						for i := range a.mine {
+							p := &a.mine[i]
+							if p.SpecialType != 5 {
+								a.playlistRow(c.Key(p.ID), p).OnClick(func() { a.phoneNow.playlists = false; a.addTo(p.ID, &tr) })
+							}
+						}
+					})
+				})
 			})
-		})
+		},
 	})
 }

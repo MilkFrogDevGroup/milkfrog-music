@@ -25,7 +25,7 @@ func (a *app) phonePages(c *ui.Context) {
 		return ui.Column(c).Grow(1).MinHeight(0).Children(func() { a.content(c) })
 	}
 	a.pages().Phone(env, skin.PhonePage{Scene: a.phoneScene(c), Body: body})
-	a.phoneQueueSheet(c, &a.miniQueueSheet)
+	a.phoneMiniQueueSheet(c, &a.miniQueueSheet)
 }
 
 // phoneScene is what a phone's frame says: its bar, its words and the

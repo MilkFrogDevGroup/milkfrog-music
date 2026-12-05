@@ -557,49 +557,61 @@ func (a *app) npIcon(c *ui.Context, icon *ui.SVG, label string, run func()) {
 }
 
 // npSheets are the queue and the comments, which come up over Now Playing
-// rather than taking a page of it.
+// rather than taking a page of it. They are part of a screen that is always
+// dark, so each sheet sets the chosen skin's dark tokens on its own content.
 func (a *app) npSheets(c *ui.Context, tr *netease.Track) {
 	_, _, bottom, _ := c.SafeArea()
-	// Over a screen that is always dark, whatever the app's theme: the
-	// sheets are part of it, and dark text on a dark page would not read.
-	t := *ui.DarkTheme()
-	c.SetTheme(&t)
-	saved := a.pal
-	a.pal = skin.Lookup(skin.Native).Tokens(&t)
-	defer func() { a.pal = saved }()
 	a.phoneQueueSheet(c, &a.queueSheet)
 	if phone && tr.ProgramID == 0 {
 		a.phonePlaylistSheet(c, bottom)
 	}
-	bg := a.pal.BG
+	bg := a.skinOf().Dark.Sheet
 	mobile.Sheet(c, &a.commentsSheet, mobile.SheetOptions{
 		Detents:    []float32{0.6, 0.92},
 		Background: &bg,
 		Label:      "评论",
 	}, func() {
-		ui.Column(c).Fill().Padding(0, 0, bottom, 0).Children(func() {
-			ui.Row(c).Height(52).AlignItems(ui.Center).Padding(0, 20).Children(func() {
-				ui.Text(c, "评论").FontSize(17).FontWeight(700)
-				ui.Spacer(c)
-				if b := iconButton(c.Key("comments-close"), iconX, 18, a.pal.Muted, "关闭"); b.Clicked() {
-					a.commentsSheet = false
-				}
+		a.onDarkSheet(c, func() {
+			ui.Column(c).Fill().Padding(0, 0, bottom, 0).Children(func() {
+				ui.Row(c).Height(52).AlignItems(ui.Center).Padding(0, 20).Children(func() {
+					ui.Text(c, "评论").FontSize(17).FontWeight(700).TextColor(a.pal.Text)
+					ui.Spacer(c)
+					if b := iconButton(c.Key("comments-close"), iconX, 18, a.pal.Muted, "关闭"); b.Clicked() {
+						a.commentsSheet = false
+					}
+				})
+				ui.Box(c).Grow(1).Children(func() { a.commentsPane(c, tr) })
 			})
-			ui.Box(c).Grow(1).Children(func() { a.commentsPane(c, tr) })
 		})
 	})
 }
 
-type phoneQueueOverlayKey struct{ open *bool }
-
-type phoneQueueMotion struct {
-	offset                 ui.Point
-	height                 float32
-	shown, wanted, opening bool
+// onDarkSheet draws content that belongs to the always-dark Now Playing,
+// including inside a sheet whose context is built after the page returns.
+func (a *app) onDarkSheet(c *ui.Context, draw func()) {
+	dark := a.skinOf().Dark
+	t := *ui.DarkTheme()
+	dark.Apply(&t)
+	c.SetTheme(&t)
+	saved := a.pal
+	a.pal = dark
+	defer func() { a.pal = saved }()
+	draw()
 }
 
 func (a *app) phoneQueueSheet(c *ui.Context, open *bool) {
-	a.phonePlaybackSheet(c, open, "待播清单", .5, a.pal.BG, func() {
+	a.queueDrawer(c, open, "queue", true)
+}
+
+// phoneMiniQueueSheet is the same queue over the mini player, kept apart from
+// the one over Now Playing: each has its own drawer and its own open state.
+func (a *app) phoneMiniQueueSheet(c *ui.Context, open *bool) {
+	a.queueDrawer(c, open, "mini-queue", false)
+}
+
+func (a *app) queueDrawer(c *ui.Context, open *bool, key string, dark bool) {
+	bg := a.pal.Sheet
+	draw := func(c *ui.Context) {
 		ui.Column(c).Fill().Children(func() {
 			ui.Row(c).Height(52).AlignItems(ui.Center).Padding(0, 20).Children(func() {
 				ui.Text(c, "待播清单").FontSize(17).FontWeight(700)
@@ -610,76 +622,23 @@ func (a *app) phoneQueueSheet(c *ui.Context, open *bool) {
 			})
 			ui.Box(c).Grow(1).Children(func() { a.queuePane(c) })
 		})
+	}
+	if dark {
+		bg = a.skinOf().Dark.Sheet
+		inner := draw
+		draw = func(c *ui.Context) { a.onDarkSheet(c, func() { inner(c) }) }
+	}
+	a.phoneSheet(c, skin.PhoneSheet{
+		Key: key, Open: open, Label: "待播清单", Detent: .5, Background: bg,
+		Content: draw,
 	})
 }
 
-// phonePlaybackSheet excludes the closed snap point until the opening settles.
-// A finger catching a rising drawer must not dismiss it on release.
-func (a *app) phonePlaybackSheet(c *ui.Context, open *bool, label string, detent float32, bg ui.Color, content func()) {
-	key := phoneQueueOverlayKey{open}
-	s := ui.Local(c.Root(), key, func() phoneQueueMotion { return phoneQueueMotion{} })
-	if !*open && !s.shown {
-		return
-	}
-	_, h := c.Size()
-	height := h * .92
-	closed, middle := ui.Point{Y: height}, ui.Point{Y: height - h*detent}
-	born := !s.shown
-	if born {
-		*s = phoneQueueMotion{offset: closed, height: height, shown: true}
-		c.AnimationFrame()
-	} else {
-		if height != s.height && s.height > 0 {
-			s.offset.Y *= height / s.height
-		}
-		s.height = height
-		if s.wanted != *open {
-			s.wanted, s.opening = *open, *open
-			s.offset = closed
-			if *open {
-				s.offset = middle
-			}
-		}
-	}
-	_, _, bottom, _ := c.SafeArea()
-	ui.Overlay(c, func() {
-		back := ui.Box(c.Key(key)).Absolute().Left(0).Top(0).Right(0).Bottom(0).Modal()
-		if back.Clicked() || back.OverlayShortcut(0, ui.KeyEscape) {
-			*open = false
-			c.AnimationFrame()
-		}
-		var panel ui.Element
-		back.Children(func() {
-			panel = ui.Column(c.Key("queue-panel")).Absolute().Left(0).Right(0).Bottom(0).Height(height).
-				Background(bg).Radius(24, 24, 0, 0).Shadow(0, -2, 16, 0, ui.RGBA(0, 0, 0, .18)).
-				Role(ui.RoleDialog).Label(label)
-			panel.Clicked() // Presses inside the panel stay there.
-			// A press can catch the rising panel. Until it arrives, releasing
-			// that press must not snap it back to the nearby closed stop.
-			snap := ui.Nearest(ui.Point{}, middle, closed)
-			if s.opening {
-				snap = ui.Nearest(ui.Point{}, middle)
-			} else if !s.wanted {
-				snap = ui.Nearest(closed)
-			}
-			panel.Draggable(&s.offset, ui.DraggableOptions{Axis: ui.Vertical, Bounds: &ui.Rect{H: height}, Snap: snap})
-			panel.Children(func() {
-				ui.Box(c).Width(36).Height(5).Radius(2.5).Background(c.Theme().TextMuted.Alpha(.35)).AlignSelf(ui.Center).Margin(8, 0, 4, 0)
-				ui.Column(c).Fill().Padding(0, 0, bottom, 0).Children(content)
-			})
-		})
-		y := panel.DragOffset().Y
-		back.Background(ui.RGBA(0, 0, 0, .36*max(0, min(1, 1-y/max(height, 1)))))
-		if s.opening && y <= middle.Y+.5 && !panel.Dragging() {
-			s.opening = false
-		} else if s.wanted && !s.opening && s.offset == closed && !panel.Dragging() {
-			s.wanted, *open = false, false
-		}
-		if !born && !*open && y >= height-.5 {
-			s.shown = false
-			c.AnimationFrame()
-		}
-	})
+// phoneSheet draws a drawer over Now Playing through the chosen skin, which
+// owns its panel, its drag and its closed stop.
+func (a *app) phoneSheet(c *ui.Context, p skin.PhoneSheet) {
+	e := a.env(c)
+	a.styleOf().PhoneSheet(e, p)
 }
 
 // npControls is the scrubber, the two times and the transport, on a phone.

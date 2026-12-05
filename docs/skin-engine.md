@@ -326,6 +326,14 @@ type Env struct {
 - 布局：`classic/phone_now.go` 复刻原来的 44 高顶栏、34 高胶囊分段与 44 圆钮；所有皮肤共用这套沉浸式正在播放，只有背景钩子按当前歌曲取色。旧的 `phonePlayerNav` 已删，app 只留 `phoneNowShell` 组装环境与场景。
 - 验收：`TestPhoneNowFrames` 四张与 `TestPhonePlayerTransitionFrames` 七张和基线（HEAD 590d8f6）逐字节一致；`TestPhonePages`、`TestPhoneNowPlayingSheets`、`TestPhonePlayer` 通过。
 
+**D 第四批 —— 手机抽屉与 Sheet 令牌（2026-12-06）**
+
+- 令牌：`skin.Tokens` 增加 `Sheet`，原生浅/深为 `#f4f4f6/#1c1c1f`，奶蛙为 `#fffcf3/#2b271c`；契约测试同时检查 `Text on Sheet` 与 `Muted on Sheet` 的对比度。手机底部抽屉不再写死原生深色，也不再把整页临时切成原生主题。
+- 契约：`skin.Style.PhoneSheet func(*Env, PhoneSheet)`，`PhoneSheet{Key, Open, Label, Detent, Background, Content}`。抽屉的遮罩、面板、拖拽、吸附与关闭都在这个函数里；app 只给打开状态、底色和内容。
+- 布局：`classic/phone_sheet.go` 承接原来的 `phonePlaybackSheet`（底边升起、上沿圆角、拖到下沿关闭）。队列、评论、添加到歌单三个抽屉都用它。
+- app：`npSheets` 只把内容包进 `onDarkSheet`（当前皮肤 Dark 令牌 + 深色 `ui.Theme`），因为 sheet 的内容闭包会在页面返回后才建，早先在外层切主题会被恢复掉；评论标题显式取 `a.pal.Text`。队列抽屉的 mini 与 Now Playing 用不同的 key，避免共享同一个 `ui.Local` 状态互相顶掉。
+- 验收：`TestPhoneFrames` 23 张里只有 `phone-np-queue` 与 `phone-np-comments` 变化（原生深色面板由 #141416 提到 #1c1c1f，评论标题由不可读变为可读）；奶蛙队列/评论/歌单抽屉人工看过，面板为 #2b271c、文字为暗色令牌；`TestPhoneQueueFlickAndGrip`、`TestPhonePlaylistStaysOpen`、`TestPhoneNowPlayingSheets` 与 `TestPhone*` `-count=5` 通过。
+
 ### E 注册表与设置页切换
 
 **目的**：皮肤列表与预览由注册表驱动，设置页不再认识具体皮肤。
