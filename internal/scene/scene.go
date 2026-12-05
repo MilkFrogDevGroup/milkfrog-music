@@ -104,3 +104,13 @@ type Home struct {
 	Daily  bool
 	Blocks []Block
 }
+
+// Charts is the charts page: the top of the charts, then the rest of them,
+// which a page lists under its own heading.
+type Charts struct {
+	Loading  bool
+	Error    string
+	Retry    Action
+	Official []Chart
+	Rest     []Card
+}

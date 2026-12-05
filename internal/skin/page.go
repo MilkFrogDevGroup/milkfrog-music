@@ -27,13 +27,17 @@ type Page struct {
 // Pages is a skin's composition of the pages it draws. A nil page falls
 // back to the classic one, so a skin overrides only the pages it changes.
 type Pages struct {
-	Home func(*Env, scene.Home) ui.Element
+	Home   func(*Env, scene.Home) ui.Element
+	Charts func(*Env, scene.Charts) ui.Element
 }
 
 // MergePages fills the pages over leaves nil from base.
 func MergePages(base, over Pages) Pages {
 	if over.Home != nil {
 		base.Home = over.Home
+	}
+	if over.Charts != nil {
+		base.Charts = over.Charts
 	}
 	return base
 }

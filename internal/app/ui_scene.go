@@ -31,7 +31,6 @@ func (a *app) pageEnv(c *ui.Context) *skin.Env {
 	}
 	e.Do = a.do
 	e.DailyCard = func(c *ui.Context) { a.dailyCard(c, c.Now()) }
-	e.Skeleton = func(c *ui.Context) { a.homeSkeleton(c, a.pageShimmer(c)) }
 	return e
 }
 
@@ -64,6 +63,21 @@ func (a *app) homeScene(c *ui.Context) scene.Home {
 	h.Blocks = append(h.Blocks, scene.Block{Title: "官方榜单", Charts: chartCards(official)})
 	h.Blocks = append(h.Blocks, scene.Block{Title: "推荐歌单", Cards: playlistCards(a.featured)})
 	return h
+}
+
+// chartsScene describes the charts page: the top of the charts, then the
+// rest of them.
+func (a *app) chartsScene() scene.Charts {
+	loading := len(a.charts) == 0 && a.homeLoading
+	d := scene.Charts{Loading: loading, Error: a.homeErr, Retry: scene.Action{Kind: scene.Retry}}
+	if loading || len(a.charts) == 0 {
+		return d
+	}
+	d.Official = chartCards(a.charts[:min(4, len(a.charts))])
+	if len(a.charts) > 4 {
+		d.Rest = playlistCards(a.charts[4:])
+	}
+	return d
 }
 
 // playlistCards describes playlists as the cards that open and play them.

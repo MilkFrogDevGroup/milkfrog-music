@@ -211,11 +211,13 @@ func TestDesktopMilkFrames(t *testing.T) {
 		if dark {
 			mode = "dark"
 		}
-		for _, scene := range []string{"home", "playlist", "settings", "volume", "nowplaying", "native"} {
+		for _, scene := range []string{"home", "charts", "playlist", "settings", "volume", "nowplaying", "native"} {
 			a := phoneArtwork()
 			a.settings.DesktopTheme = "milk"
 			view, width, height := a.view, 1200, 800
 			switch scene {
+			case "charts":
+				a.open(route{page: pageCharts})
 			case "playlist":
 				a.playlists[30].SpecialType = 5
 				a.open(route{page: pagePlaylist, id: 30})

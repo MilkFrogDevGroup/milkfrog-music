@@ -165,6 +165,15 @@ type Env struct {
 
 **回退**：按页 revert；场景与渲染分属两个包，互不牵连。
 
+**C2 —— 排行榜已迁（2026-12-05，第一批）**
+
+- `scene.Charts{Loading, Error, Retry, Official, Rest}`；`skin.Pages` 加 `Charts`，`MergePages` 同步补齐。
+- `classic/home.go` 里能共用的件改成中性名：`pageGap`、`pageBottom`、`pageRetry(e, msg, retry)`、`pageCard`、`pageChart`；新文件 `classic/charts.go` 直接复用，`DefaultPages()` 返回 `{Home, Charts}`。
+- 渲染器：`Heading("排行榜", "每日更新")` → 加载时 `Env.Skeleton` → 失败时 `pageRetry` → 榜单卡按 `min(4, max(2, Columns(260)))`（手机 1 列）排，余下的进「全部榜单」段、`Columns(150)` 网格；空场景（无榜单也无错误）同样落到重试。
+- app 侧：`chartsScene()` 造场景（`Loading = len(charts)==0 && homeLoading`，`Official` 取前 4，`Rest` 取余下）；`chartsPage` 只剩两行，原加载分支抽成 `chartsSkeleton` 挂到 `Env.Skeleton`；`pageEnv` 不再默认装首页骨架，`homePage` 与 `chartsPage` 各自设置。顺手删掉不再被调用的 `chartCols`、`chartCard`。
+- 集合页（playlist、album、artist、daily）都压在 `trackRows` 上，要先有 `scene.Track` + `skin.TrackList` 契约（行的视觉本就令牌驱动，交互全在 app），作为 C2 第二批。
+- 验收：`TestDesktopMilkFrames` 新增 charts 场景，14 张桌面帧与改造前逐像素一致；23 张手机帧同样一致；`internal/app` 106.5s、`internal/skin` 1.9s 全绿。
+
 ### D 手机布局入引擎
 
 **目的**：手机 UI 不再留在 app 包；两套皮肤各有自己的手机布局。
@@ -255,7 +264,7 @@ type Env struct {
 - [x] B 样式集 —— Section、PlayButton、PlaylistCard、ChartCard、Brand、Search、Nav、Heading 已迁；TrackRow 与按钮族有意留下，等 C 期场景需要（2026-12-05）
 - [x] 皮肤契约测试 —— 对比度与 Merge 完整性（2026-12-05，提前于 F 期）
 - [x] C1 home —— 桌面首页（scene.Home + classic/home.go + ui_scene.go）；手机首页留 D，daily 卡与骨架留 C2（2026-12-05）
-- [ ] C2 playlist / album / artist / daily / charts
+- [ ] C2 playlist / album / artist / daily / charts —— charts 已迁（2026-12-05），集合页与 track-list 契约待做
 - [ ] C3 search / podcasts / mine / user / settings
 - [ ] C4 nowplaying / player / queue / lyrics
 - [ ] D 手机布局入引擎（milk/phone 迁入 + 新写 classic/phone）

@@ -7,16 +7,16 @@ import (
 	"milkfrog-music/internal/skin"
 )
 
-// The home page's own room: over its first band, and under its last, which
-// the player's bar sits over.
+// A page's own room: over its first band, and under its last, which the
+// player's bar sits over.
 const (
-	homeGap    = 12
-	homeBottom = 48
+	pageGap    = 12
+	pageBottom = 48
 )
 
 // DefaultPages is the classic composition of the pages.
 func DefaultPages() skin.Pages {
-	return skin.Pages{Home: home}
+	return skin.Pages{Home: home, Charts: charts}
 }
 
 // home greets, leads with the day's songs, then shows the bands of what to
@@ -28,10 +28,10 @@ func home(e *skin.Env, h scene.Home) ui.Element {
 	}
 	p := e.Page
 	if !h.Loading && len(h.Blocks) == 0 {
-		return homeRetry(e, h)
+		return pageRetry(e, h.Error, h.Retry)
 	}
 	scroll := ui.Scroll(e.Key("home")).TrackScroll(p.Scroll).Grow(1).
-		Padding(p.Top+homeGap, p.Pad, p.Bottom+homeBottom, p.Pad).
+		Padding(p.Top+pageGap, p.Pad, p.Bottom+pageBottom, p.Pad).
 		ScrollbarInsets(p.Top, 0, p.Bottom, 0)
 	scroll.Children(func() {
 		if p.MarkStart != nil {
@@ -57,7 +57,7 @@ func home(e *skin.Env, h scene.Home) ui.Element {
 			if len(b.Charts) > 0 {
 				ui.Grid(e.Context).Columns(min(4, max(2, e.Columns(260)))).Gap(20).Children(func() {
 					for _, d := range b.Charts {
-						homeChart(e, s, d)
+						pageChart(e, s, d)
 					}
 				})
 				continue
@@ -65,7 +65,7 @@ func home(e *skin.Env, h scene.Home) ui.Element {
 			cols := e.Columns(168)
 			ui.Grid(e.Context).Columns(cols).GapX(20).GapY(28).Children(func() {
 				for _, d := range b.Cards {
-					homeCard(e, s, d)
+					pageCard(e, s, d)
 				}
 			})
 		}
@@ -73,23 +73,23 @@ func home(e *skin.Env, h scene.Home) ui.Element {
 	return scroll
 }
 
-// homeRetry is what the page shows instead of its bands when they failed:
+// pageRetry is what a page shows instead of its bands when they failed:
 // what went wrong, and the button that loads them again.
-func homeRetry(e *skin.Env, h scene.Home) ui.Element {
+func pageRetry(e *skin.Env, msg string, retry scene.Action) ui.Element {
 	p := e.Page
 	col := ui.Column(e.Context).Grow(1).Padding(p.Top, 0, p.Bottom, 0).Center().Gap(12)
 	col.Children(func() {
-		ui.Text(e.Context, h.Error).TextColor(e.Tokens.Muted).FontSize(13)
-		if h.Retry.Valid() && ui.Button(e.Context, "重试").Clicked() {
-			do(e, h.Retry)
+		ui.Text(e.Context, msg).TextColor(e.Tokens.Muted).FontSize(13)
+		if retry.Valid() && ui.Button(e.Context, "重试").Clicked() {
+			do(e, retry)
 		}
 	})
 	return col
 }
 
-// homeCard is one of the page's playlists, its play button and its click
-// run as the scene asks.
-func homeCard(e *skin.Env, s skin.Style, d scene.Card) {
+// pageCard is one of a page's playlists, its play button and its click run
+// as the scene asks.
+func pageCard(e *skin.Env, s skin.Style, d scene.Card) {
 	e.Key(d.Key)
 	var play func()
 	if d.Play.Valid() {
@@ -107,8 +107,8 @@ func homeCard(e *skin.Env, s skin.Style, d scene.Card) {
 	}
 }
 
-// homeChart is one of the page's charts.
-func homeChart(e *skin.Env, s skin.Style, d scene.Chart) {
+// pageChart is one of a page's charts.
+func pageChart(e *skin.Env, s skin.Style, d scene.Chart) {
 	e.Key(d.Key)
 	lines := make([]skin.ChartLine, len(d.Lines))
 	for i, line := range d.Lines {

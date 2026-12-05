@@ -46,17 +46,10 @@ func (a *app) section(c *ui.Context, title string) ui.Element {
 	return a.styleOf().Section(a.env(c), skin.Section{Title: title, Size: m.section}).Margin(m.sectionTop, 0, 14, 0)
 }
 
-// chartCols fits the chart cards across the page; a phone stacks them so
-// each card keeps room for the songs it lists.
-func (a *app) chartCols(c *ui.Context) int {
-	if phone {
-		return 1
-	}
-	return min(4, max(2, a.columns(c, 260)))
-}
-
 func (a *app) homePage(c *ui.Context) {
-	a.pages().Home(a.pageEnv(c), a.homeScene(c))
+	e := a.pageEnv(c)
+	e.Skeleton = func(c *ui.Context) { a.homeSkeleton(c, a.pageShimmer(c)) }
+	a.pages().Home(e, a.homeScene(c))
 }
 
 func weekday(t time.Time) string {
@@ -64,39 +57,18 @@ func weekday(t time.Time) string {
 }
 
 func (a *app) chartsPage(c *ui.Context) {
-	loading := len(a.charts) == 0
-	if loading && !a.homeLoading {
-		a.centered(c, a.homeErr, a.loadHome)
-		return
-	}
-	top, bottom := a.insets(c)
-	ui.Scroll(c.Key("charts")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, a.pad(), bottom+48, a.pad()).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
-		a.startMark(c)
-		defer a.endMark(c)
-		a.heading(c, "排行榜", "每日更新")
-		if loading {
-			s := a.pageShimmer(c)
-			a.chartCardsSkeleton(c, s)
-			a.section(c, "全部榜单")
-			a.playlistCardsSkeleton(c, s, a.columns(c, 150)*2, 150, true)
-			return
-		}
-		official := a.charts[:min(4, len(a.charts))]
-		ui.Grid(c).Columns(a.chartCols(c)).Gap(20).Children(func() {
-			for i := range official {
-				a.chartCard(c.Key(official[i].ID), &official[i])
-			}
-		})
-		if len(a.charts) > 4 {
-			a.section(c, "全部榜单")
-			rest := a.charts[4:]
-			ui.Grid(c).Columns(a.columns(c, 150)).GapX(20).GapY(28).Children(func() {
-				for i := range rest {
-					a.playlistCard(c.Key(rest[i].ID), &rest[i])
-				}
-			})
-		}
-	})
+	e := a.pageEnv(c)
+	e.Skeleton = func(c *ui.Context) { a.chartsSkeleton(c) }
+	a.pages().Charts(e, a.chartsScene())
+}
+
+// chartsSkeleton stands in for the charts while they load: the cards of the
+// top, then the bands of the rest of them.
+func (a *app) chartsSkeleton(c *ui.Context) {
+	s := a.pageShimmer(c)
+	a.chartCardsSkeleton(c, s)
+	a.section(c, "全部榜单")
+	a.playlistCardsSkeleton(c, s, a.columns(c, 150)*2, 150, true)
 }
 
 // playlistCard is a square cover with the playlist's name below: it lifts
@@ -130,18 +102,6 @@ func (a *app) coverFill(c *ui.Context, url string, px int, radius ...float32) {
 		box.Background(a.pal.Hover)
 	}
 	box.Children(func() { artImageCorners(c, bmp, in, radius...) })
-}
-
-// chartCard shows a chart with its top three songs beside its cover.
-func (a *app) chartCard(c *ui.Context, pl *netease.Playlist) {
-	lines := make([]skin.ChartLine, len(pl.Preview))
-	for i, line := range pl.Preview {
-		lines[i] = skin.ChartLine{First: line.First, Second: line.Second}
-	}
-	d := skin.Chart{Name: pl.Name, Freq: pl.UpdateFreq, Cover: skin.Cover{URL: pl.Cover(), PX: 200}, Lines: lines}
-	if a.styleOf().ChartCard(a.env(c), d).Clicked() {
-		a.open(route{page: pagePlaylist, id: pl.ID})
-	}
 }
 
 func (a *app) playlistPage(c *ui.Context) {
