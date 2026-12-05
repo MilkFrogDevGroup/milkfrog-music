@@ -10,6 +10,9 @@ import (
 	"milkfrog-music/internal/lyrics"
 	"milkfrog-music/internal/lyricsource"
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/player"
+	"milkfrog-music/internal/scene"
+	"milkfrog-music/internal/skin"
 )
 
 var white = ui.RGB(255, 255, 255)
@@ -174,16 +177,154 @@ func (a *app) nowPlayingView(c *ui.Context) {
 	}
 	light := stageLight(shown, accent)
 
-	root := ui.Box(c.Key("now-playing")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
-		Background(ui.Hex("#0b0b0d")).TextColor(white)
-	// The pointer is over the view whenever it is in the window.
-	pointerIn := root.Hovered()
-	root.Children(func() {
-		a.backdrop(c, shown, tint)
-		// Over the backdrop, which is positioned too: positioned elements
-		// paint over those in the flow.
-		ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Children(func() { a.nowPlayingBody(c, tr, art, accent, light, w, h, pointerIn) })
-	})
+	a.commentsFor(tr)
+	a.settleNPPane(tr)
+	if a.npPane == paneStage || a.npPane == paneWall {
+		root := ui.Box(c.Key("now-playing")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+			Background(ui.Hex("#0b0b0d")).TextColor(white)
+		// The pointer is over the view whenever it is in the window.
+		pointerIn := root.Hovered()
+		root.Children(func() {
+			a.backdrop(c, shown, tint)
+			// Over the backdrop, which is positioned too: positioned elements
+			// paint over those in the flow.
+			ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Children(func() { a.nowPlayingBody(c, tr, art, accent, light, w, h, pointerIn) })
+		})
+		return
+	}
+
+	e := a.env(c)
+	e.Do = a.do
+	e.NowPlayingAccent = accent
+	e.NowPlayingBackdrop = func(c *ui.Context) { a.backdrop(c, shown, tint) }
+	e.NowPlayingCover = func(c *ui.Context, size float32) { a.npCover(c, tr, art, size) }
+	e.NowPlayingPane = func(c *ui.Context) { a.nowPlayingPane(c, tr, h) }
+	e.NowPlayingPaneTop = func(b ui.Rect, coverTop float32) float32 {
+		if b.H > 0 && coverTop > 0 {
+			if top := max(coverTop-b.Y, npTabsHeight+8); top != a.npPaneTop {
+				a.npPaneTop = top
+				c.AnimationFrame()
+			}
+		} else {
+			c.AnimationFrame() // not laid out yet: the next frame places it
+		}
+		return a.npPaneTop
+	}
+	e.NowPlayingCount = func(c *ui.Context, n int, text string, fg ui.Color) {
+		rollCount(c, &a.tabCount, n, text, fg)
+	}
+	e.NowPlayingRadio = func(c *ui.Context) {
+		if r := a.pl.Radio(); r != "" {
+			a.radioChip(c, r)
+		}
+	}
+	e.NowPlayingLike = func(c *ui.Context, size float32, color ui.Color) ui.Element {
+		return a.likeButton(c.Key("like"), tr, size, color)
+	}
+	e.NowPlayingMenu = func(c *ui.Context, size float32, color ui.Color) ui.Element {
+		return a.songMenu(c.Key("more"), tr, size, color)
+	}
+	e.NowPlayingScrubber = func(c *ui.Context, s skin.Scrubber) ui.Element {
+		return a.scrubber(c.Key(s.Key), &a.npScrub, s.Track, s.Fill, s.Height, s.Smoke)
+	}
+	e.NowPlayingVolume = func(c *ui.Context, color ui.Color) ui.Element {
+		box := ui.Box(c)
+		box.Children(func() { a.volumeSlider(c, color, white.Alpha(0.18), 180) })
+		return box
+	}
+	e.NowPlayingWindowControls = func(c *ui.Context, color ui.Color) {
+		if a.drawsWindowControls() && !a.fullscreen {
+			a.windowControlButtons(c, color)
+		}
+	}
+	e.Style.NowPlaying(e, a.nowPlayingScene(c, tr))
+}
+
+// settleNPPane puts the pane on what plays: an episode has what it is about
+// and its captions in place of lyrics; a song, lyrics in place of those.
+func (a *app) settleNPPane(tr *netease.Track) {
+	switch program := tr.ProgramID != 0; {
+	case program && a.npPane == paneWall:
+		a.npPane = paneQueue
+	case program && (a.npPane == paneLyrics || a.npPane == paneStage):
+		a.npPane = paneProgram
+		if a.captionsOn() {
+			a.npPane = paneCaptions
+		}
+	case program && a.npPane == paneCaptions && !a.captionsShown():
+		a.npPane = paneProgram
+	case !program && (a.npPane == paneProgram || a.npPane == paneCaptions):
+		a.npPane = a.lyricsPaneChosen()
+	}
+	if a.npPane != paneQueue {
+		a.queueAt = -1
+	}
+	if a.npPane != paneWall {
+		a.wallState.track = 0
+	}
+}
+
+// nowPlayingScene is what Now Playing shows of tr.
+func (a *app) nowPlayingScene(c *ui.Context, tr *netease.Track) scene.NowPlaying {
+	p := scene.NowPlaying{
+		Top:        topBar(c),
+		Fullscreen: a.fullscreen,
+		Title:      tr.Name,
+		Artists:    sceneLinks(tr, tr.Artists),
+		Album:      sceneAlbum(tr),
+		Liked:      a.isLiked(tr),
+		Position:   clock(a.pl.Position()),
+		Playing:    a.pl.Playing(),
+		Loading:    a.pl.Loading(),
+		Shuffle:    a.pl.Shuffle(),
+		Active:     a.npPane,
+	}
+	if tr.ProgramID == 0 {
+		p.Source = a.lyricSourceLabel()
+	}
+	p.Remaining = "-" + clock(a.pl.Duration()-a.pl.Position())
+	if st := a.pl.Stream(); st != nil && st.Type == "flac" {
+		p.Quality = "无损"
+		if st.Level == "hires" {
+			p.Quality = "Hi-Res"
+		}
+	}
+	switch a.pl.Repeat() {
+	case player.RepeatAll:
+		p.Repeat = scene.RepeatAll
+	case player.RepeatOne:
+		p.Repeat = scene.RepeatOne
+	}
+	for _, t := range a.npTabs() {
+		tab := scene.Tab{
+			Label: t.label,
+			Open:  scene.Action{Kind: scene.ShowPane, Target: scene.Target{Index: t.pane}},
+		}
+		if t.pane == paneComments {
+			tab.Count = a.commentCount()
+			if tab.Count > 0 {
+				tab.CountText = " " + count(tab.Count)
+			}
+		}
+		p.Tabs = append(p.Tabs, tab)
+	}
+	return p
+}
+
+// nowPlayingPane draws the pane beside the cover.
+func (a *app) nowPlayingPane(c *ui.Context, tr *netease.Track, h float32) {
+	switch a.npPane {
+	case paneLyrics:
+		a.lyricsPane(c, tr, h)
+	case paneComments:
+		a.commentsPane(c, tr)
+	case paneProgram:
+		a.programPane(c, tr)
+	case paneCaptions:
+		a.captionsPane(c, tr, h)
+	default:
+		a.queuePane(c)
+	}
 }
 
 func (a *app) nowPlayingBody(c *ui.Context, tr *netease.Track, art *artwork, accent, light ui.Color, w, h float32, pointerIn bool) {

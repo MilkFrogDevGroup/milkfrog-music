@@ -65,6 +65,12 @@ const (
 	// OpenComments and OpenQueue show Now Playing on their pane.
 	OpenComments
 	OpenQueue
+	// ShowPane shows the pane of Now Playing at Target's Index.
+	ShowPane
+	// CloseNowPlaying hides Now Playing, leaving the screen it covered.
+	CloseNowPlaying
+	// ToggleFullscreen turns the whole screen on or off.
+	ToggleFullscreen
 )
 
 // Action is something the reader does to the scene.
@@ -317,7 +323,37 @@ type Track struct {
 // Tab is one kind a search may look for, and what choosing it asks.
 type Tab struct {
 	Label string
-	Open  Action
+	// Count and CountText are the number the tab shows beside its label,
+	// and that number as it reads; a zero Count shows nothing.
+	Count     int
+	CountText string
+	Open      Action
+}
+
+// NowPlaying is the view over the window of what plays: its cover and what
+// the song is, the controls under it, and the panes beside it. Parts that
+// hold state only the app has, such as the cover's flick and the lyrics,
+// are drawn through Env.
+type NowPlaying struct {
+	// Top is the height of the strip along the top, where the view closes.
+	Top        float32
+	Fullscreen bool
+	Title      string
+	Artists    []Link
+	Album      Link
+	Liked      bool
+	// Source is where the lyrics came from, empty for an episode.
+	Source    string
+	Position  string
+	Remaining string
+	// Quality is the stream's badge, empty when it has none.
+	Quality string
+	Loading bool
+	Playing bool
+	Shuffle bool
+	Repeat  Repeat
+	Tabs    []Tab
+	Active  int
 }
 
 // Results is a page of search results: what was looked for, the kinds it may

@@ -100,6 +100,10 @@ func appIcon(i skin.Icon) *ui.SVG {
 		return iconComment
 	case skin.IconQueue:
 		return iconQueue
+	case skin.IconExpand:
+		return iconExpand
+	case skin.IconCollapse:
+		return iconCollapse
 	}
 	return nil
 }

@@ -42,6 +42,8 @@ const (
 	IconDown
 	IconComment
 	IconQueue
+	IconExpand
+	IconCollapse
 )
 
 // Env is what a style draws with: where it draws, in whose colours, and the
@@ -99,6 +101,22 @@ type Env struct {
 	PlayerLike     func(*ui.Context, float32, ui.Color) ui.Element
 	PlayerVolume   func(*ui.Context, ui.Color) ui.Element
 	PlayerScrubber func(*ui.Context, Scrubber) ui.Element
+	// NowPlayingAccent is the colour of Now Playing's accent; the rest of
+	// its parts hold state only the app has, and are drawn here.
+	NowPlayingAccent   ui.Color
+	NowPlayingBackdrop func(*ui.Context)
+	NowPlayingCover    func(*ui.Context, float32)
+	NowPlayingPane     func(*ui.Context)
+	// NowPlayingPaneTop is how far down the pane starts, level with the
+	// cover, which the app remembers from one frame to the next.
+	NowPlayingPaneTop        func(b ui.Rect, coverTop float32) float32
+	NowPlayingCount          func(*ui.Context, int, string, ui.Color)
+	NowPlayingRadio          func(*ui.Context)
+	NowPlayingLike           func(*ui.Context, float32, ui.Color) ui.Element
+	NowPlayingMenu           func(*ui.Context, float32, ui.Color) ui.Element
+	NowPlayingScrubber       func(*ui.Context, Scrubber) ui.Element
+	NowPlayingVolume         func(*ui.Context, ui.Color) ui.Element
+	NowPlayingWindowControls func(*ui.Context, ui.Color)
 }
 
 // Scrubber is a progress bar the app owns: where to keep its state, how
@@ -398,6 +416,7 @@ type Style struct {
 	SettingsRow   func(*Env, SettingsRow) ui.Element
 	SettingsLink  func(*Env, SettingsLink) ui.Element
 	PlayerBar     func(*Env, scene.Player) ui.Element
+	NowPlaying    func(*Env, scene.NowPlaying) ui.Element
 	Empty         func(*Env, string) ui.Element
 }
 
@@ -477,6 +496,9 @@ func Merge(base, over Style) Style {
 	}
 	if over.PlayerBar != nil {
 		base.PlayerBar = over.PlayerBar
+	}
+	if over.NowPlaying != nil {
+		base.NowPlaying = over.NowPlaying
 	}
 	if over.Empty != nil {
 		base.Empty = over.Empty

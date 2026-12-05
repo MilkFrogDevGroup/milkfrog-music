@@ -272,6 +272,15 @@ func (a *app) do(act scene.Action) {
 		a.nowPlaying, a.npPane = true, paneComments
 	case scene.OpenQueue:
 		a.nowPlaying, a.npPane = true, paneQueue
+	case scene.ShowPane:
+		a.choosePane(act.Target.Index)
+	case scene.CloseNowPlaying:
+		a.nowPlaying = false
+		a.exitFullscreen()
+	case scene.ToggleFullscreen:
+		if a.pl.Current() != nil {
+			a.toggleFullscreen()
+		}
 	case scene.Open:
 		page, ok := pageOf(act.Target.Page)
 		if !ok {

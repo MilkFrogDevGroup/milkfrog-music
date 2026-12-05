@@ -253,6 +253,14 @@ type Env struct {
 - app：`playerBar` 只留 `tickTimes`、picked 清理、三个钩子与 `scene.Player`，动作交给 `do` 的新 case（`TogglePlay/Previous/Next/CycleRepeat/ToggleShuffle/OpenNowPlaying/OpenComments/OpenQueue`）；`playerScene` 组数据。`env` 不装 `Do`，播放条自己补上，否则动作踩空。
 - 验收：桌面 20 张明暗帧与基线 worktree（HEAD 301b972）逐像素一致，手机 23 张只剩 `phone-np-comments` 的时钟差异；`TestPlayerBar*` 全过。
 
+**C4 —— 正在播放外壳已迁（2026-12-06，第二批）**
+
+- 场景：`scene.NowPlaying{Top, Fullscreen, Title, Artists []Link, Album Link, Liked, Source, Position, Remaining, Quality, Loading, Playing, Shuffle, Repeat, Tabs, Active}`；`scene.Tab` 加 `Count` 与 `CountText`，评论标签的滚动计数由 app 通过 `Env.NowPlayingCount` 提供。`ShowPane`、`CloseNowPlaying`、`ToggleFullscreen` 是新的动作。
+- 样式：`Style.NowPlaying` 承接整个标准外壳（底色、顶栏、封面信息、进度、控制、标签与右栏容器）；右栏内容仍由 app 通过 `Env.NowPlayingPane` 填，舞台与律动墙暂时走旧路径。`Env` 另有 `NowPlayingBackdrop/Cover/Radio/Like/Menu/Scrubber/Volume/WindowControls/PaneTop/Accent` 钩子，`Icon` 补展开与收起。
+- `classic/nowplaying.go`：整页 1:1 复刻；右栏高度由 `Env.NowPlayingPaneTop` 用封面顶边与标签底边算出 `max(coverTop-y, npTabsHeight+8)`，所以标签换行或隐藏时列高仍跟旧版一致。评论数用 `rollCount` 保持数字滚动。
+- app：`nowPlayingView` 先 `commentsFor` 再 `settleNPPane`，然后按 pane 分叉；`nowPlayingScene` 组数据，`do` 加三个新 case。`TestEpisodeComments` 与 `TestCommentCountHoldsWhileLoading` 恢复通过。
+- 验收：桌面 20 张帧与基线 worktree（HEAD 1652f08）逐像素一致，含 nowplaying 明暗两张；修复过艺人行漏专辑参数与 `15/SingleLine` 导致的整列上移 4px。
+
 ### D 手机布局入引擎
 
 **目的**：手机 UI 不再留在 app 包；两套皮肤各有自己的手机布局。
@@ -345,7 +353,7 @@ type Env struct {
 - [x] C1 home —— 桌面首页（scene.Home + classic/home.go + ui_scene.go）；手机首页留 D，daily 卡与骨架留 C2（2026-12-05）
 - [x] C2 playlist / album / artist / daily / charts —— charts、TrackRow、集合页页头与手机列表标题已迁（2026-12-05）；列表容器与骨架仍留 app
 - [x] C3 search / podcasts / mine / user / settings —— 分段控件、艺人卡、专辑卡、用户行、播客行、空态、播客列表页、播客页、用户页、搜索页结果区与单曲列表、我的页、设置页均已迁（2026-12-05）；列表容器契约落在 `Page.List` + `Env.TrackLike/TrackMenu`
-- [ ] C4 nowplaying / queue / lyrics（播放条已迁，2026-12-06）
+- [ ] C4 nowplaying / queue / lyrics（播放条与正在播放外壳已迁，2026-12-06；队列、歌词、舞台待做）
 - [ ] D 手机布局入引擎（milk/phone 迁入 + 新写 classic/phone）
 - [ ] E 注册表与设置页切换
 - [ ] F 收尾与防回退

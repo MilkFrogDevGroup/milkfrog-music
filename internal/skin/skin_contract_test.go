@@ -55,7 +55,8 @@ func TestStyleMergesEveryPart(t *testing.T) {
 			{"UserHeader", m.UserHeader == nil}, {"MineRow", m.MineRow == nil},
 			{"PlaylistRow", m.PlaylistRow == nil},
 			{"SettingsGroup", m.SettingsGroup == nil}, {"SettingsRow", m.SettingsRow == nil},
-			{"SettingsLink", m.SettingsLink == nil},
+			{"SettingsLink", m.SettingsLink == nil}, {"PlayerBar", m.PlayerBar == nil},
+			{"NowPlaying", m.NowPlaying == nil},
 		}
 		for _, p := range parts {
 			if p.missing {
