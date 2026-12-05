@@ -56,6 +56,32 @@ func TestMilkThemeSelection(t *testing.T) {
 	}
 }
 
+// A section picked from the phone's settings opens, and back returns to the list it came from.
+func TestPhoneSettingsNavigation(t *testing.T) {
+	asPhone(t)
+	a := phoneApp()
+	tt := phoneFrame(a)
+	a.open(route{page: pageSettings})
+	tt.Frame()
+	if err := tt.Click("缓存"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.route != (route{page: pageSettings, id: settingsCache}) {
+		t.Fatalf("opened %+v", a.route)
+	}
+	if err := tt.Click("返回"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.route != (route{page: pageSettings}) {
+		t.Fatalf("back went to %+v", a.route)
+	}
+	if !a.settingsBack {
+		t.Fatal("back did not mark the slide as a return")
+	}
+}
+
 // Expanding a collection is reversible and must not expand a different collection after navigation.
 func TestPhoneCollectionExpansion(t *testing.T) {
 	asPhone(t)

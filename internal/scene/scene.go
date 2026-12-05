@@ -281,3 +281,27 @@ type Mine struct {
 	Created []PlaylistRow
 	Saved   []PlaylistRow
 }
+
+// SettingsLink is one place in the settings, as the phone lists it: what it
+// is, what it holds now, and where it opens.
+type SettingsLink struct {
+	ID    int64
+	Title string
+	Value string
+	Open  Action
+}
+
+// SettingsGroup is a run of settings under one name.
+type SettingsGroup struct {
+	Title string
+	Links []SettingsLink
+}
+
+// Settings is the phone's settings: the places they may go, or the one open,
+// whose rows the app draws inside the page.
+type Settings struct {
+	Section int64
+	// Back says the section was left, so the page slides the other way.
+	Back   bool
+	Groups []SettingsGroup
+}

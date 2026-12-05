@@ -54,6 +54,8 @@ func TestStyleMergesEveryPart(t *testing.T) {
 			{"PodcastHeader", m.PodcastHeader == nil}, {"Program", m.Program == nil},
 			{"UserHeader", m.UserHeader == nil}, {"MineRow", m.MineRow == nil},
 			{"PlaylistRow", m.PlaylistRow == nil},
+			{"SettingsGroup", m.SettingsGroup == nil}, {"SettingsRow", m.SettingsRow == nil},
+			{"SettingsLink", m.SettingsLink == nil},
 		}
 		for _, p := range parts {
 			if p.missing {
@@ -80,6 +82,7 @@ func TestPagesMergeEveryPage(t *testing.T) {
 			{"User", m.User == nil},
 			{"Results", m.Results == nil},
 			{"Mine", m.Mine == nil},
+			{"Settings", m.Settings == nil},
 		}
 		for _, p := range pages {
 			if p.missing {

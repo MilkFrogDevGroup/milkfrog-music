@@ -33,6 +33,7 @@ const (
 	IconRadio
 	IconCharts
 	IconSettings
+	IconForward
 )
 
 // Env is what a style draws with: where it draws, in whose colours, and the
@@ -76,6 +77,9 @@ type Env struct {
 	// Account draws who is signed in, under the listener's own page; nil
 	// leaves it out.
 	Account func(*ui.Context)
+	// SettingsBody draws the rows of the settings section with id, which the
+	// app owns because they change its state; nil leaves the page empty.
+	SettingsBody func(*ui.Context, int64)
 }
 
 // Section is a run of a page, named above what it holds.
@@ -302,6 +306,32 @@ type PlaylistRow struct {
 	Cover Cover
 }
 
+// SettingsGroup is a card of settings rows under one name: a titled card in
+// the window, a rounded run under a label on a phone. Rows draws the rows
+// inside it.
+type SettingsGroup struct {
+	Title  string
+	Mobile bool
+	Rows   func(*ui.Context)
+}
+
+// SettingsRow is one setting: what it is, what it does, and the control that
+// changes it, which Control draws at the row's end.
+type SettingsRow struct {
+	Label  string
+	Desc   string
+	Mobile bool
+	// Control draws the control, inside the row; nil leaves it out.
+	Control func(*ui.Context)
+}
+
+// SettingsLink is one place in the phone's settings: its name, what it holds
+// now, and the arrow on to it.
+type SettingsLink struct {
+	Title string
+	Value string
+}
+
 // Heading is a page's name, with the line above it that says what it holds.
 type Heading struct {
 	Title, Sub string
@@ -335,6 +365,9 @@ type Style struct {
 	UserHeader    func(*Env, UserHeader) ui.Element
 	MineRow       func(*Env, MineRow) ui.Element
 	PlaylistRow   func(*Env, PlaylistRow) ui.Element
+	SettingsGroup func(*Env, SettingsGroup) ui.Element
+	SettingsRow   func(*Env, SettingsRow) ui.Element
+	SettingsLink  func(*Env, SettingsLink) ui.Element
 	Empty         func(*Env, string) ui.Element
 }
 
@@ -402,6 +435,15 @@ func Merge(base, over Style) Style {
 	}
 	if over.PlaylistRow != nil {
 		base.PlaylistRow = over.PlaylistRow
+	}
+	if over.SettingsGroup != nil {
+		base.SettingsGroup = over.SettingsGroup
+	}
+	if over.SettingsRow != nil {
+		base.SettingsRow = over.SettingsRow
+	}
+	if over.SettingsLink != nil {
+		base.SettingsLink = over.SettingsLink
 	}
 	if over.Empty != nil {
 		base.Empty = over.Empty

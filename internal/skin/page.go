@@ -38,6 +38,7 @@ type Pages struct {
 	User     func(*Env, scene.User) ui.Element
 	Results  func(*Env, scene.Results) ui.Element
 	Mine     func(*Env, scene.Mine) ui.Element
+	Settings func(*Env, scene.Settings) ui.Element
 }
 
 // MergePages fills the pages over leaves nil from base.
@@ -62,6 +63,9 @@ func MergePages(base, over Pages) Pages {
 	}
 	if over.Mine != nil {
 		base.Mine = over.Mine
+	}
+	if over.Settings != nil {
+		base.Settings = over.Settings
 	}
 	return base
 }

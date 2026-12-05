@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
 )
 
@@ -277,86 +278,41 @@ func (a *app) settingsPane(c *ui.Context, p skin.Tokens) {
 	ui.Scroll(c.Key("pane-"+strconv.FormatInt(id, 10))).Fill().Padding(26, 26, 44, 26).Children(func() {
 		ui.Text(c, info.title).FontSize(19).FontWeight(600)
 		ui.Text(c, info.lead).FontSize(12.5).TextColor(p.Muted).Margin(5, 0, 0, 0)
-		a.settingsSectionBody(c, p, id, a.settingsGroupTitled(c, p, false, info.title), a.settingsRow(c, p, false))
+		a.settingsSectionBody(c, p, id, a.settingsGroupTitled(c, false, info.title), a.settingsRow(c, false))
 	})
 }
 
 // settingsPage shows the settings as a page of the phone: the sections as a
 // list, or the one opened as a page of its own.
 func (a *app) settingsPage(c *ui.Context) {
-	p := a.tokens(c.Theme())
-	// A page slides in over the one before, and back the way it came, as a
-	// list pushed and popped rather than swapped.
-	from := float32(20)
-	if a.settingsBack {
-		from = -from
-	}
-	ui.Box(c.Key("settings-page-" + strconv.FormatInt(a.route.id, 10))).Fill().
-		Transition(ui.ElementTransition{
-			Duration: 240 * time.Millisecond,
-			Enter:    &ui.Motion{X: from, Opacity: 0},
-			Exit:     &ui.Motion{X: -from, Opacity: 0},
-		}).
-		Children(func() {
-			if a.route.id == 0 {
-				a.settingsList(c, p)
-				return
-			}
-			a.settingsDetail(c, p, a.route.id)
-		})
-}
-
-// settingsList is the phone's settings: the sections as rows of a list, the
-// one picked opening over it.
-func (a *app) settingsList(c *ui.Context, p skin.Tokens) {
-	if a.cacheUsed < 0 {
+	if a.route.id == 0 && a.cacheUsed < 0 {
 		a.measureCache()
 	}
-	_, clearance := a.insets(c)
-	scroll := ui.Scroll(c).TrackScroll(&a.pageScroll).Fill().Padding(6, 14, 30+clearance, 14)
-	scroll.Scrollbars(false)
-	scroll.Children(func() {
-		last := ""
-		var group []settingsSectionInfo
-		flush := func() {
-			if len(group) == 0 {
-				return
-			}
-			rows := group
-			ui.Column(c).Margin(0, 0, 22, 0).Gap(6).Children(func() {
-				ui.Text(c, last).FontSize(12.5).TextColor(p.Muted).PaddingX(4)
-				ui.Column(c).FillWidth().Radius(12).Background(p.Sidebar).Dividers(1, p.Hairline).Children(func() {
-					for _, s := range rows {
-						a.settingsLink(c, p, s)
-					}
-				})
-			})
-			group = nil
-		}
-		for _, s := range a.settingsSections() {
-			if s.group != last {
-				flush()
-				last = s.group
-			}
-			group = append(group, s)
-		}
-		flush()
-	})
+	e := a.pageEnv(c)
+	e.SettingsBody = func(c *ui.Context, id int64) {
+		a.settingsSectionBody(c, a.tokens(c.Theme()), id, a.settingsGroupTitled(c, true, a.settingsSectionFor(id).title), a.settingsRow(c, true))
+	}
+	a.pages().Settings(e, a.settingsScene())
 }
 
-// settingsLink is a section in the phone's list, with what it holds now.
-func (a *app) settingsLink(c *ui.Context, p skin.Tokens, s settingsSectionInfo) {
-	b := ui.ButtonBase(c.Key("link-" + strconv.FormatInt(s.id, 10))).FillWidth().Height(47).PaddingX(14).Gap(8).AlignItems(ui.Center).Label(s.title)
-	b.Children(func() {
-		ui.Text(c, s.title).FontSize(15).Grow(1)
-		if value := a.settingsSummary(s.id); value != "" {
-			ui.Text(c, value).FontSize(14).TextColor(p.Muted)
-		}
-		ui.Icon(c, iconForward).Size(15, 15).TextColor(p.Faint)
-	})
-	if b.Clicked() {
-		a.open(route{page: pageSettings, id: s.id})
+// settingsScene describes the settings page: the sections grouped as the
+// window groups them, with what each holds now.
+func (a *app) settingsScene() scene.Settings {
+	d := scene.Settings{Section: a.route.id, Back: a.settingsBack}
+	if d.Section != 0 {
+		return d
 	}
+	for _, sec := range a.settingsSections() {
+		if len(d.Groups) == 0 || d.Groups[len(d.Groups)-1].Title != sec.group {
+			d.Groups = append(d.Groups, scene.SettingsGroup{Title: sec.group})
+		}
+		g := &d.Groups[len(d.Groups)-1]
+		g.Links = append(g.Links, scene.SettingsLink{
+			ID: sec.id, Title: sec.title, Value: a.settingsSummary(sec.id),
+			Open: scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PageSettings, ID: sec.id}},
+		})
+	}
+	return d
 }
 
 // settingsSummary is the value the phone's list shows beside a section.
@@ -405,44 +361,18 @@ func (a *app) skinLabel() string {
 	return a.skinOf().Name
 }
 
-// settingsDetail is one section of the phone's settings, opened over the
-// list.
-func (a *app) settingsDetail(c *ui.Context, p skin.Tokens, id int64) {
-	_, clearance := a.insets(c)
-	scroll := ui.Scroll(c).TrackScroll(&a.pageScroll).Fill().Padding(6, 14, 28+clearance, 14)
-	scroll.Scrollbars(false)
-	scroll.Children(func() {
-		a.settingsSectionBody(c, p, id, a.settingsGroupTitled(c, p, true, a.settingsSectionFor(id).title), a.settingsRow(c, p, true))
-	})
-}
-
 // settingsGroup builds a group of rows: a card with a title above it, in
 // the window; rounded rows with a label above them, on the phone.
-func (a *app) settingsGroup(c *ui.Context, p skin.Tokens, mobile bool) func(string, func()) {
+func (a *app) settingsGroup(c *ui.Context, mobile bool) func(string, func()) {
 	return func(title string, rows func()) {
-		if mobile {
-			ui.Column(c).FillWidth().Gap(6).Margin(0, 0, 16, 0).Children(func() {
-				if title != "" {
-					ui.Text(c, title).FontSize(12.5).TextColor(p.Muted).PaddingX(4)
-				}
-				ui.Column(c).FillWidth().Radius(12).Background(p.Sidebar).Dividers(1, p.Hairline).Children(rows)
-			})
-			return
-		}
-		top := float32(22)
-		if title != "" {
-			ui.Text(c, title).FontSize(12).FontWeight(600).TextColor(p.Muted).Margin(top, 2, 7, 2)
-			ui.Column(c).Radius(12).Background(p.BG).Border(1, p.Hairline).Dividers(1, p.Hairline).Children(rows)
-			return
-		}
-		ui.Column(c).Margin(top, 0, 0, 0).Radius(12).Background(p.BG).Border(1, p.Hairline).Dividers(1, p.Hairline).Children(rows)
+		a.styleOf().SettingsGroup(a.env(c), skin.SettingsGroup{Title: title, Mobile: mobile, Rows: func(*ui.Context) { rows() }})
 	}
 }
 
 // settingsGroupTitled is settingsGroup without the label when the section's
 // own title is the group's: the pane above already says it.
-func (a *app) settingsGroupTitled(c *ui.Context, p skin.Tokens, mobile bool, title string) func(string, func()) {
-	group := a.settingsGroup(c, p, mobile)
+func (a *app) settingsGroupTitled(c *ui.Context, mobile bool, title string) func(string, func()) {
+	group := a.settingsGroup(c, mobile)
 	return func(label string, rows func()) {
 		if label == title {
 			label = ""
@@ -453,27 +383,13 @@ func (a *app) settingsGroupTitled(c *ui.Context, p skin.Tokens, mobile bool, tit
 
 // settingsRow is a setting: what it is, what it does, and the control that
 // changes it.
-func (a *app) settingsRow(c *ui.Context, p skin.Tokens, mobile bool) func(string, string, func()) {
+func (a *app) settingsRow(c *ui.Context, mobile bool) func(string, string, func()) {
 	return func(label, desc string, control func()) {
-		height := float32(48)
-		size := float32(13.5)
-		descSize := float32(12)
-		if mobile {
-			height = 50
-			size = 15
-			descSize = 12.5
+		d := skin.SettingsRow{Label: label, Desc: desc, Mobile: mobile}
+		if control != nil {
+			d.Control = func(*ui.Context) { control() }
 		}
-		ui.Row(c).Padding(12, 15).Gap(12).AlignItems(ui.Center).MinHeight(height).Children(func() {
-			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
-				ui.Text(c, label).FontSize(size).FontWeight(500)
-				if desc != "" {
-					ui.Text(c, desc).FontSize(descSize).TextColor(p.Muted).LineHeight(1.4)
-				}
-			})
-			if control != nil {
-				control()
-			}
-		})
+		a.styleOf().SettingsRow(a.env(c), d)
 	}
 }
 

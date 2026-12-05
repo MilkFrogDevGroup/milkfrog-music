@@ -15,7 +15,8 @@ func Default() skin.Style {
 	return skin.Style{SearchField: searchField, NavItem: navItem, Heading: heading, Section: section, PlayButton: playButton, PlaylistCard: card, ChartCard: chartCard, TrackRow: trackRow, Collection: collection, TrackHeading: trackHeading,
 		Segmented: segmented, ArtistCard: artistCard, AlbumCard: albumCard,
 		UserRow: userRow, PodcastRow: podcastRow, PodcastHeader: podcastHead, Program: programRow, UserHeader: userHead,
-		MineRow: mineRow, PlaylistRow: playlistRow, Empty: empty}
+		MineRow: mineRow, PlaylistRow: playlistRow,
+		SettingsGroup: settingsGroup, SettingsRow: settingsRow, SettingsLink: settingsLink, Empty: empty}
 }
 
 // section names a run of a page: plain type on the desktop, a note in a

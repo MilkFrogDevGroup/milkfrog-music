@@ -224,6 +224,13 @@ type Env struct {
 - 单曲仍走 app 的 `trackRows`：列表容器（虚拟滚动、随滚动的页头、`underTop/underBottom` 标记）还在 app 里，等列表契约后再迁；单曲页的页头也仍由 `searchHeader` 画。
 - 验收：`TestCatalogFrames` 24 张（含 search-artists/albums/users/podcasts 明暗两套）与 HEAD 逐字节一致；新增 `TestSearchKindFromResults` 验证在结果页点「用户」换段，`-count=5` 通过；全量 `./internal/...` 全绿（app 102.0s）。
 
+**C3 —— 设置页已迁（2026-12-05，第七批）**
+
+- 场景：`scene.Settings{Section, Back, Groups}`，新类型 `scene.SettingsGroup{Title, Links}` 与 `scene.SettingsLink{ID, Title, Value, Open}`。列表与某一节共用一份页面描述；`Back` 只决定滑入方向，回去时反向滑。
+- 样式：`Style` 加 `SettingsGroup`（一张带标题的卡，手机上是一段圆角行）、`SettingsRow`（名称、说明、行尾控件）与 `SettingsLink`（设置列表里的一行，带当前值与箭头）；`skin.Icon` 补 `IconForward`。`Pages` 加 `Settings`；`classic/settings.go` 按原像素复刻：240ms 滑动、列表分组、节的滚动区。
+- 设置控件仍是 app 的：各节的行由 `settingsSectionBody` 生成，渲染器通过 `Env.SettingsBody(Context, id)` 把节的滚动区交给 app 填；列表的摘要仍由 `settingsSummary` 算。窗口里的设置页（侧栏 + pane）这轮没动，只换了它用的分组与行部件。
+- 验收：设置相关的桌面与手机帧（含 phone-settings、settings 明暗、segmented）与 HEAD 逐像素一致；`phone-np-comments` 两次运行彼此也不同（评论滚动条随真实时钟淡出），与本次改动无关。新增 `TestPhoneSettingsNavigation`（点「缓存」进节、返回列表并标记反向滑）`-count=5` 通过；契约测试补 `SettingsGroup`、`SettingsRow`、`SettingsLink` 与 `Settings` 页。
+
 **C3 —— 我的页已迁（2026-12-05，第六批）**
 
 - 场景：`scene.Mine{Hello, Entries, Created, Saved}`，新类型 `scene.MineEntry{Label, Open}` 与 `scene.PlaylistRow{Key, Name, Sub, Picture, Open}`。入口仍只是四个去向；制作人是空是歌单曲目数的取舍留在 app 组数据时做。
@@ -322,7 +329,7 @@ type Env struct {
 - [x] 皮肤契约测试 —— 对比度与 Merge 完整性（2026-12-05，提前于 F 期）
 - [x] C1 home —— 桌面首页（scene.Home + classic/home.go + ui_scene.go）；手机首页留 D，daily 卡与骨架留 C2（2026-12-05）
 - [x] C2 playlist / album / artist / daily / charts —— charts、TrackRow、集合页页头与手机列表标题已迁（2026-12-05）；列表容器与骨架仍留 app
-- [ ] C3 search / podcasts / mine / user / settings —— 分段控件、艺人卡、专辑卡、用户行、播客行、空态、播客列表页、播客页与用户页已迁，搜索页结果区（单曲除外）与我的页已迁（2026-12-05）；单曲列表、设置页待做
+- [ ] C3 search / podcasts / mine / user / settings —— 分段控件、艺人卡、专辑卡、用户行、播客行、空态、播客列表页、播客页与用户页已迁，搜索页结果区（单曲除外）、我的页与设置页已迁（2026-12-05）；单曲列表待列表容器契约
 - [ ] C4 nowplaying / player / queue / lyrics
 - [ ] D 手机布局入引擎（milk/phone 迁入 + 新写 classic/phone）
 - [ ] E 注册表与设置页切换

@@ -82,6 +82,8 @@ func appIcon(i skin.Icon) *ui.SVG {
 		return iconCharts
 	case skin.IconSettings:
 		return iconSettings
+	case skin.IconForward:
+		return iconForward
 	}
 	return nil
 }
