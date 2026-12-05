@@ -4,10 +4,11 @@ import (
 	"math"
 	"time"
 
-	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 
+	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
+	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
 )
 
@@ -361,99 +362,62 @@ func (a *app) transport(c *ui.Context, color, dim, on ui.Color, size float32) {
 // playerBar runs along the foot of the content: what plays, its controls
 // and its progress, and the volume.
 func (a *app) playerBar(c *ui.Context) {
-	p := a.pal
-	pl := a.pl
-	tr := pl.Current()
+	tr := a.pl.Current()
 	a.tickTimes(c)
-	if a.picked.id != 0 && (tr == nil || tr.ID != a.picked.id || pl.Playing()) {
+	if a.picked.id != 0 && (tr == nil || tr.ID != a.picked.id || a.pl.Playing()) {
 		// Played, or gone: it says what it is again.
 		a.picked = pickedUp{}
 	}
-	// Over the foot of the page: while content is under it, its edge frosts
-	// it, with a hairline along the top.
-	edge := ui.Box(c.Key("bottom-edge")).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).
-		Material(glass.ScrollEdge{Hard: true, Bottom: true, Background: p.BG})
-	edge.Opacity(edgeShown(edge, a.underBottom))
-	// The controls keep the middle, between sides that share what is left:
-	// narrower, the middle gives up to 140 DIPs, and what plays keeps room
-	// for its cover, some of its title and its heart.
-	const controls = 3*32 + 2*4 // the comments, the queue and the speaker
-	ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).PaddingX(20).Gap(20).AlignItems(ui.Center).Children(func() {
-		// What plays.
-		ui.Row(c).Grow(1).Basis(0).MinWidth(150).Children(func() {
-			if tr == nil {
-				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(48, 48).Radius(8).Background(p.Hover).Center().Children(func() {
-						ui.Icon(c, iconNote).Size(18, 18).TextColor(p.Faint)
-					})
-					ui.Text(c, "未在播放").FontSize(13).TextColor(p.Muted)
-				})
-				return
-			}
-			info := ui.ButtonBase(c.Key("info")).Gap(12).AlignItems(ui.Center).FocusRing(false).Shrink(1).MinWidth(0).Label("打开正在播放")
-			hovered := info.Hovered()
-			info.Children(func() {
-				ui.Box(c).Size(48, 48).Shrink(0).Children(func() {
-					a.cover(c, tr.Album.PicURL, 120, 48, 8).Shadow(0, 2, 8, 0, p.CardShade)
-					if hovered {
-						ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(8).Center().
-							Background(ui.RGBA(0, 0, 0, 0.35)).TextColor(ui.RGB(255, 255, 255)).Children(func() {
-							ui.Icon(c, iconDown).Size(18, 18).Rotate(180)
-						})
-					}
-				})
-				ui.Column(c).Shrink(1).MinWidth(0).Gap(3).Children(func() {
-					ui.Text(c, tr.Name).FontSize(13.5).FontWeight(600).SingleLine()
-					// What it is waiting on shows in place of the artists.
-					var sub string
-					color := p.Muted
-					switch {
-					case a.picked.id == tr.ID:
-						sub = a.picked.heard
-					case pl.Loading():
-						sub = "正在缓冲…"
-					case pl.Err() != "":
-						sub, color = pl.Err(), c.Theme().Danger
-					}
-					if sub == "" {
-						a.artistLinks(c, tr, p.Muted, p.Text).FontSize(12).SingleLine()
-					} else {
-						ui.Text(c, sub).FontSize(12).TextColor(color).SingleLine()
-					}
-				})
-			})
-			if info.Clicked() {
-				// The cover and what plays are the way to the lyrics.
-				a.nowPlaying, a.npPane = true, a.lyricsPaneChosen()
-			}
-			a.likeButton(c.Key("like"), tr, 16, p.Muted).Margin(0, 0, 0, 4).Shrink(0)
-		})
+	e := a.env(c)
+	e.Do = a.do
+	e.PlayerVolume = func(c *ui.Context, color ui.Color) ui.Element {
+		box := ui.Box(c)
+		box.Children(func() { a.volumeButton(c, color) })
+		return box
+	}
+	e.PlayerScrubber = func(c *ui.Context, s skin.Scrubber) ui.Element {
+		return a.scrubber(c, &a.barScrub, s.Track, s.Fill, s.Height, s.Smoke)
+	}
+	if tr != nil {
+		e.PlayerLike = func(c *ui.Context, size float32, color ui.Color) ui.Element {
+			return a.likeButton(c, tr, size, color)
+		}
+	}
+	a.styleOf().PlayerBar(e, a.playerScene(tr))
+}
 
-		// Controls over the progress.
-		ui.Column(c).Width(440).Shrink(1).MinWidth(300).Gap(0).AlignItems(ui.Stretch).Children(func() {
-			a.transport(c, p.Text, p.Muted, a.selectedText(), 18)
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(-4, 0, 0, 0).Children(func() {
-				ui.Text(c, clock(pl.Position())).FontSize(10.5).FontFeatures("tnum").TextColor(p.Faint).Width(34).TextAlign(ui.End)
-				a.scrubber(c.Key("bar-scrub"), &a.barScrub, p.Press, p.Text.Alpha(0.75), 14, p.Accent).Grow(1)
-				ui.Text(c, clock(pl.Duration())).FontSize(10.5).FontFeatures("tnum").TextColor(p.Faint).Width(34)
-			})
-		})
-
-		// The comments, the queue and the volume. The bubble reads as the
-		// song's comments, which is what it opens, and the lyrics keep the
-		// cover beside it and the menu for their way in.
-		ui.Row(c).Grow(1).Basis(0).MinWidth(controls).Justify(ui.End).AlignItems(ui.Center).Gap(4).Children(func() {
-			heard := p.Muted
-			if a.nowPlaying && a.npPane == paneComments {
-				heard = a.selectedText()
-			}
-			if iconButton(c.Key("comments"), iconComment, 16, heard, "评论").Clicked() && tr != nil {
-				a.nowPlaying, a.npPane = true, paneComments
-			}
-			if iconButton(c.Key("queue"), iconQueue, 16, p.Muted, "播放队列").Clicked() && tr != nil {
-				a.nowPlaying, a.npPane = true, paneQueue
-			}
-			a.volumeButton(c, p.Text.Alpha(0.75))
-		})
-	})
+// playerScene describes the bar: what plays, how far it is, and what the
+// controls ask for.
+func (a *app) playerScene(tr *netease.Track) scene.Player {
+	p := scene.Player{
+		Playing:        a.pl.Playing(),
+		Loading:        a.pl.Loading(),
+		Under:          a.underBottom,
+		Shuffle:        a.pl.Shuffle(),
+		CommentsActive: a.nowPlaying && a.npPane == paneComments,
+		Open:           scene.Action{Kind: scene.OpenNowPlaying},
+		Comments:       scene.Action{Kind: scene.OpenComments},
+		Queue:          scene.Action{Kind: scene.OpenQueue},
+	}
+	if tr == nil {
+		return p
+	}
+	p.HasTrack = true
+	p.Title = tr.Name
+	p.Artists = sceneLinks(tr, tr.Artists)
+	p.Picture = scene.Picture{URL: tr.Album.PicURL, PX: 120}
+	p.Liked = a.isLiked(tr)
+	p.Position = clock(a.pl.Position())
+	p.Duration = clock(a.pl.Duration())
+	p.Error = a.pl.Err()
+	if a.picked.id == tr.ID {
+		p.Picked = a.picked.heard
+	}
+	switch a.pl.Repeat() {
+	case player.RepeatAll:
+		p.Repeat = scene.RepeatAll
+	case player.RepeatOne:
+		p.Repeat = scene.RepeatOne
+	}
+	return p
 }

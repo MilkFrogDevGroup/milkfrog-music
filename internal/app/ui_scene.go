@@ -256,6 +256,22 @@ func (a *app) do(act scene.Action) {
 		if d := a.podcasts[act.Target.ID]; d != nil {
 			a.toggleSubscribe(d)
 		}
+	case scene.TogglePlay:
+		a.pl.TogglePlay()
+	case scene.Previous:
+		a.pl.Prev()
+	case scene.Next:
+		a.pl.Next()
+	case scene.CycleRepeat:
+		a.pl.CycleRepeat()
+	case scene.ToggleShuffle:
+		a.pl.ToggleShuffle()
+	case scene.OpenNowPlaying:
+		a.nowPlaying, a.npPane = true, a.lyricsPaneChosen()
+	case scene.OpenComments:
+		a.nowPlaying, a.npPane = true, paneComments
+	case scene.OpenQueue:
+		a.nowPlaying, a.npPane = true, paneQueue
 	case scene.Open:
 		page, ok := pageOf(act.Target.Page)
 		if !ok {

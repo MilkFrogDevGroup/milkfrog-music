@@ -34,6 +34,14 @@ const (
 	IconCharts
 	IconSettings
 	IconForward
+	IconPrev
+	IconNext
+	IconShuffle
+	IconRepeat
+	IconRepeatOne
+	IconDown
+	IconComment
+	IconQueue
 )
 
 // Env is what a style draws with: where it draws, in whose colours, and the
@@ -85,6 +93,22 @@ type Env struct {
 	// SettingsBody draws the rows of the settings section with id, which the
 	// app owns because they change its state; nil leaves the page empty.
 	SettingsBody func(*ui.Context, int64)
+	// PlayerLike, PlayerVolume and PlayerScrubber draw the parts of the
+	// player bar that hold the app's own state: the heart, the volume
+	// popover, and the progress bar.
+	PlayerLike     func(*ui.Context, float32, ui.Color) ui.Element
+	PlayerVolume   func(*ui.Context, ui.Color) ui.Element
+	PlayerScrubber func(*ui.Context, Scrubber) ui.Element
+}
+
+// Scrubber is a progress bar the app owns: where to keep its state, how
+// tall it is, and the colours of its track, its played part and its smoke.
+type Scrubber struct {
+	Key    string
+	Height float32
+	Track  ui.Color
+	Fill   ui.Color
+	Smoke  ui.Color
 }
 
 // Section is a run of a page, named above what it holds.
@@ -373,6 +397,7 @@ type Style struct {
 	SettingsGroup func(*Env, SettingsGroup) ui.Element
 	SettingsRow   func(*Env, SettingsRow) ui.Element
 	SettingsLink  func(*Env, SettingsLink) ui.Element
+	PlayerBar     func(*Env, scene.Player) ui.Element
 	Empty         func(*Env, string) ui.Element
 }
 
@@ -449,6 +474,9 @@ func Merge(base, over Style) Style {
 	}
 	if over.SettingsLink != nil {
 		base.SettingsLink = over.SettingsLink
+	}
+	if over.PlayerBar != nil {
+		base.PlayerBar = over.PlayerBar
 	}
 	if over.Empty != nil {
 		base.Empty = over.Empty

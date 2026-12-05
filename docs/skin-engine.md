@@ -245,6 +245,14 @@ type Env struct {
 - 页头复用 `resultsHeader`：普通结果页与单曲列表画同一份标题和分段控件，换段仍走 `scene.PickTab`。加载中的骨架仍由 app 的 `trackSkeleton` 画，它需要页头，所以保留 `searchHeader` 仅给骨架用。
 - 验收：`TestCatalogFrames` 24 张与基线 worktree（HEAD 9f5d285）逐像素一致；新增 `TestSearchSongPlays`（点搜索结果里的「迷星叫」从该首播放）`-count=5` 通过；`TestSearchKindFromSongs`、`TestSearchKindFromResults` 仍通过；全量 `./internal/...` 全绿（app 102.3s、skin 0.38s）。
 
+**C4 —— 播放条已迁（2026-12-05，第一批）**
+
+- 场景：`scene.Player{HasTrack, Title, Artists []Link, Picture, Liked, Playing, Loading, Position, Duration, Picked, Error, Under, Shuffle, Repeat, CommentsActive, Open, Comments, Queue}`；`scene.Repeat` 三值（Off/All/One）。播放、上一首、下一首、随机、循环、打开正在播放、评论、队列都是 `scene.Kind`，`Action.Valid()` 相应放宽为「有目标页或不是零值 Open」。
+- 样式：`Style.PlayerBar` 承接整条播放条（底边、封面信息、控制键、进度、评论/队列/音量）；`Env` 加 `PlayerLike`、`PlayerVolume`、`PlayerScrubber` 三个钩子，红心、音量弹层与拖动进度仍由 app 画。`Scrubber` 带轨道、填充与烟雾三色。`Icon` 补上一首/下一首/随机/循环/单曲循环/下箭头/评论/队列。
+- `classic/player.go`：绝对贴底的 84 高条，三段布局与旧 `playerBar` 1:1；封面用 `Env.Thumb`（阴影挂在封面上，不能挂在包住封面的方块上，否则圆角外会露出白底）；状态副行依次让给`Picked`、缓冲、错误。
+- app：`playerBar` 只留 `tickTimes`、picked 清理、三个钩子与 `scene.Player`，动作交给 `do` 的新 case（`TogglePlay/Previous/Next/CycleRepeat/ToggleShuffle/OpenNowPlaying/OpenComments/OpenQueue`）；`playerScene` 组数据。`env` 不装 `Do`，播放条自己补上，否则动作踩空。
+- 验收：桌面 20 张明暗帧与基线 worktree（HEAD 301b972）逐像素一致，手机 23 张只剩 `phone-np-comments` 的时钟差异；`TestPlayerBar*` 全过。
+
 ### D 手机布局入引擎
 
 **目的**：手机 UI 不再留在 app 包；两套皮肤各有自己的手机布局。
@@ -337,7 +345,7 @@ type Env struct {
 - [x] C1 home —— 桌面首页（scene.Home + classic/home.go + ui_scene.go）；手机首页留 D，daily 卡与骨架留 C2（2026-12-05）
 - [x] C2 playlist / album / artist / daily / charts —— charts、TrackRow、集合页页头与手机列表标题已迁（2026-12-05）；列表容器与骨架仍留 app
 - [x] C3 search / podcasts / mine / user / settings —— 分段控件、艺人卡、专辑卡、用户行、播客行、空态、播客列表页、播客页、用户页、搜索页结果区与单曲列表、我的页、设置页均已迁（2026-12-05）；列表容器契约落在 `Page.List` + `Env.TrackLike/TrackMenu`
-- [ ] C4 nowplaying / player / queue / lyrics
+- [ ] C4 nowplaying / queue / lyrics（播放条已迁，2026-12-06）
 - [ ] D 手机布局入引擎（milk/phone 迁入 + 新写 classic/phone）
 - [ ] E 注册表与设置页切换
 - [ ] F 收尾与防回退

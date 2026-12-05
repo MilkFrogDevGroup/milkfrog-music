@@ -51,6 +51,20 @@ const (
 	PickTab
 	// PlayTrack starts the songs of Target's search at Target's Index.
 	PlayTrack
+	// TogglePlay starts or pauses what plays.
+	TogglePlay
+	// Previous and Next move through the queue.
+	Previous
+	Next
+	// CycleRepeat turns the repeat mode: off, all, one.
+	CycleRepeat
+	// ToggleShuffle turns shuffling on or off.
+	ToggleShuffle
+	// OpenNowPlaying shows Now Playing over the window.
+	OpenNowPlaying
+	// OpenComments and OpenQueue show Now Playing on their pane.
+	OpenComments
+	OpenQueue
 )
 
 // Action is something the reader does to the scene.
@@ -60,7 +74,45 @@ type Action struct {
 }
 
 // Valid reports whether a is set: the zero Action asks for nothing.
-func (a Action) Valid() bool { return a.Target.Page != "" || a.Kind == Retry }
+func (a Action) Valid() bool { return a.Target.Page != "" || a.Kind != Open }
+
+// Repeat is how the player goes on after a song: no further, through the
+// queue, or the same song again.
+type Repeat uint8
+
+const (
+	RepeatOff Repeat = iota
+	RepeatAll
+	RepeatOne
+)
+
+// Player is the bar along the foot of the window: what plays, how far it
+// has come, and the controls around it. With no track it says so and keeps
+// its controls empty.
+type Player struct {
+	HasTrack bool
+	Title    string
+	Artists  []Link
+	Picture  Picture
+	Liked    bool
+	Playing  bool
+	Loading  bool
+	Position string
+	Duration string
+	// Picked is what the app says over the artists just after a song is
+	// picked up; Error what went wrong loading it.
+	Picked string
+	Error  string
+	// Under is set while a page scrolls under the bar, which then frosts
+	// its edge.
+	Under          bool
+	Shuffle        bool
+	Repeat         Repeat
+	CommentsActive bool
+	Open           Action // the cover and what plays
+	Comments       Action
+	Queue          Action
+}
 
 // Picture is artwork, with the width the app should fetch it at.
 type Picture struct {

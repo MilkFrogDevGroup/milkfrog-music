@@ -84,6 +84,22 @@ func appIcon(i skin.Icon) *ui.SVG {
 		return iconSettings
 	case skin.IconForward:
 		return iconForward
+	case skin.IconPrev:
+		return iconPrev
+	case skin.IconNext:
+		return iconNext
+	case skin.IconShuffle:
+		return iconShuffle
+	case skin.IconRepeat:
+		return iconRepeat
+	case skin.IconRepeatOne:
+		return iconRepeat1
+	case skin.IconDown:
+		return iconDown
+	case skin.IconComment:
+		return iconComment
+	case skin.IconQueue:
+		return iconQueue
 	}
 	return nil
 }
