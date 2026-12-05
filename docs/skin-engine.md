@@ -304,6 +304,13 @@ type Env struct {
 
 **代价**：多一套手机布局要维护。压在「共享 `Style` + `Block` 默认实现 + 同一份场景」上 —— `classic/phone` 只写容器，卡片、行、播放条都调 `Style`，不重写。
 
+**D 第一批 —— 手机外壳已迁（2026-12-06）**
+
+- 场景：`scene.Phone{Page, Home, Greet, Title, Back, ToHome, Search, Settings, Caption, Mini}`；`scene.PhoneMini{HasTrack, Title, Sub, Picture, Playing}`；`Page` 加 `PageRadio`，动作加 `Back`、`PhoneHome`、`OpenMiniQueue`。
+- 契约：`skin.Pages.Phone func(*Env, PhonePage) ui.Element`，`PhonePage{Scene scene.Phone, Body func(*ui.Context) ui.Element}`。外壳画顶栏、问候、背景与贴底播放条，页面 body 仍由 app 经 `Body` 提供，导航栈不动。`Env` 加 `PhoneMiniCover`，`Icon` 加 `IconBack`。
+- 布局：`classic/phone.go` 单列骨架（52/58 高顶栏、38 圆钮、贴底 Sidebar 播放条）；`milk/phone.go` 复刻原手机外壳（62 高问候、25/750 字号、滑杆设置图标、悬浮胶囊播放条与旋转封面）。`ui_phone_pages.go` 只组装 `phoneScene`，旧 `phoneMiniPlayer` 与 `phoneSettingsIcon` 已删。
+- 验收：milk 皮肤 36 张帧中 33 张与基线（HEAD 7b3343c）逐字节一致；`phone-np-comments` 只差骨骼屏动画相位，`milk-source-*-original` 两张改为新 classic 布局。`TestPhone*` 通过。
+
 ### E 注册表与设置页切换
 
 **目的**：皮肤列表与预览由注册表驱动，设置页不再认识具体皮肤。
@@ -384,6 +391,6 @@ type Env struct {
 - [x] C2 playlist / album / artist / daily / charts —— charts、TrackRow、集合页页头与手机列表标题已迁（2026-12-05）；列表容器与骨架仍留 app
 - [x] C3 search / podcasts / mine / user / settings —— 分段控件、艺人卡、专辑卡、用户行、播客行、空态、播客列表页、播客页、用户页、搜索页结果区与单曲列表、我的页、设置页均已迁（2026-12-05）；列表容器契约落在 `Page.List` + `Env.TrackLike/TrackMenu`
 - [x] C4 nowplaying / player bar / queue / lyrics / stage / wall（2026-12-06）
-- [ ] D 手机布局入引擎（milk/phone 迁入 + 新写 classic/phone）
+- [ ] D 手机布局入引擎（手机外壳已迁：classic/phone + milk/phone；手机首页、Now Playing 与底部 sheet 仍留 app）
 - [ ] E 注册表与设置页切换
 - [ ] F 收尾与防回退

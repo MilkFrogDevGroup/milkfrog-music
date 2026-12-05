@@ -56,6 +56,7 @@ func init() {
 		Hint:  "暖黄 · 奶油 · 苔绿",
 		Icon:  Mark,
 		Style: style(),
+		Pages: skin.Pages{Phone: phone},
 		Light: light,
 		Dark:  dark,
 	})

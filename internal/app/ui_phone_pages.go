@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
 )
 
@@ -22,105 +23,103 @@ const (
 var milkMascotPNG []byte
 var milkMascot, _, _ = decodeArt(milkMascotPNG)
 
-var phoneSettingsIcon = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path d="M4 7h16M4 17h16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="9" cy="7" r="3" fill="currentColor"/><circle cx="15" cy="17" r="3" fill="currentColor"/></svg>`))
-
 var phoneRadioRipple = ui.MustParseSVG([]byte(`<svg viewBox="0 0 76 66"><g fill="none" stroke="currentColor" stroke-width="1.35"><circle cx="57" cy="33" r="17"/><circle cx="57" cy="33" r="26"/><circle cx="57" cy="33" r="35"/></g><circle cx="57" cy="33" r="4" fill="currentColor"/></svg>`))
 var phoneRadioIcon = strokeIcon(`<path d="M9 15a4 4 0 0 1 0-6m6 0a4 4 0 0 1 0 6M6 18a8.5 8.5 0 0 1 0-12m12 0a8.5 8.5 0 0 1 0 12"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/>`)
 
 func (a *app) phonePages(c *ui.Context) {
-	top, right, bottom, left := c.SafeArea()
-	ui.Box(c).Fill().Background(a.pal.BG).Children(func() {
-		ui.Column(c).Fill().Padding(top+4, right, bottom, left).Children(func() {
-			if a.route.page == pageHome {
-				ui.Row(c).FillWidth().Height(62).PaddingX(20).AlignItems(ui.Center).Shrink(0).Children(func() {
-					h := greeting(c.Now())
-					if c.Now().Hour() == 13 {
-						h = "中午好"
-					}
-					ui.Text(c, h).Grow(1).FontSize(25).FontWeight(750)
-					iconButton(c.Key("search"), iconSearch, 22, a.pal.Text, "打开搜索").OnClick(func() { a.open(route{page: pageSearch}) })
-					iconButton(c.Key("settings"), phoneSettingsIcon, 23, a.pal.Text, "打开设置").OnClick(a.openSettings)
-				})
-			} else {
-				height := float32(53)
-				if a.route.page == pagePlaylist || a.route.page == pageArtist || a.route.page == pageAlbum || a.route.page == pageSettings {
-					height = 48
-				}
-				ui.Row(c).FillWidth().Height(height).PaddingX(8).AlignItems(ui.Center).Shrink(0).Children(func() {
-					if a.route.page == pageMine {
-						iconButton(c.Key("home"), iconBack, 22, a.pal.Text, "返回首页").OnClick(a.phoneHome)
-					} else if a.canBack() {
-						iconButton(c.Key("back"), iconBack, 22, a.pal.Text, "返回").OnClick(a.back)
-					}
-					title := a.pageTitle()
-					switch a.route.page {
-					case pageSearch:
-						title = "搜索"
-					case pageArtist:
-						title = "歌手"
-					case pageAlbum:
-						title = "专辑"
-					case pagePlaylist:
-						title = "歌单"
-					}
-					size := float32(23)
-					switch a.route.page {
-					case pagePlaylist, pageArtist, pageAlbum:
-						size = 19
-					case pageSettings:
-						size = 21
-					}
-					ui.Text(c, title).FontSize(size).FontWeight(750).SingleLine()
-					ui.Spacer(c)
-					switch a.route.page {
-					case pagePlaylist, pageArtist, pageAlbum:
-						iconButton(c.Key("settings"), phoneSettingsIcon, 22, a.pal.Text, "打开设置").OnClick(a.openSettings)
-					case pageSettings:
-						ui.Text(c, "MILKFROGE").FontSize(10).FontWeight(700).TextColor(a.pal.Muted).PaddingX(12)
-					}
-				})
-			}
-			ui.Column(c).Grow(1).MinHeight(0).Children(func() { a.content(c) })
-		})
-		if bottom < keyboardTakes {
-			a.phoneMiniPlayer(c.Key("milk-mini"), right, bottom, left)
-		}
-	})
+	env := a.env(c)
+	env.Do = a.do
+	body := func(c *ui.Context) ui.Element {
+		return ui.Column(c).Grow(1).MinHeight(0).Children(func() { a.content(c) })
+	}
+	a.pages().Phone(env, skin.PhonePage{Scene: a.phoneScene(c), Body: body})
 	a.phoneQueueSheet(c, &a.miniQueueSheet)
 }
 
-func (a *app) phoneMiniPlayer(c *ui.Context, right, bottom, left float32) {
-	p, pl := a.pal, a.pl
-	background := p.Hover
-	if !a.milkTheme() {
-		background = p.Sidebar
+// phoneScene is what a phone's frame says: its bar, its words and the
+// player over its foot.
+func (a *app) phoneScene(c *ui.Context) scene.Phone {
+	s := scene.Phone{Page: phoneScenePage(a.route.page)}
+	if _, bottom := a.insets(c); bottom >= keyboardTakes {
+		s.HideMini = true
 	}
-	tr := pl.Current()
-	ui.Row(c).Absolute().Left(left+10).Right(right+10).Bottom(bottom+phoneMiniGap).
-		Height(phoneMiniHeight).Radius(30).Background(background.Alpha(.90)).TextColor(p.Text).
-		Shadow(0, 3, 12, 0, ui.Hex("#211a0e").Alpha(.17)).PaddingX(9).AlignItems(ui.Center).Gap(5).Children(func() {
-		ui.ButtonBase(c.Key("np-open")).Label("打开正在播放").Grow(1).MinWidth(0).Gap(10).AlignItems(ui.Center).OnClick(func() { a.nowPlaying = true }).Children(func() {
-			cover, title, sub := "", "未在播放", ""
-			if tr != nil {
-				cover, title, sub = tr.Album.PicURL, tr.Name, tr.ArtistNames()
-				if pl.Loading() {
-					sub = pl.LoadingStatus()
-				} else if pl.Err() != "" {
-					sub = pl.Err()
-				}
-			}
-			a.phoneMiniCover(c.Key("disc"), cover)
-			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-				ui.Text(c, title).FontSize(12).FontWeight(650).SingleLine()
-				if sub != "" {
-					ui.Text(c, sub).FontSize(10).TextColor(p.Muted).SingleLine()
-				}
-			})
-		})
-		iconButton(c.Key("queue"), iconQueue, 22, p.Text.Alpha(.8), "打开播放队列").OnClick(func() { a.miniQueueSheet = true })
-		play := skin.PlayButton{Box: 48, Icon: 46, Playing: pl.Playing(), Color: a.pal.Text}
-		a.styleOf().PlayButton(a.env(c.Key("play")), play).Disabled(tr == nil).OnClick(pl.TogglePlay)
-	})
+	if a.route.page == pageHome {
+		s.Home, s.Greet = true, greeting(c.Now())
+		if c.Now().Hour() == 13 {
+			s.Greet = "中午好"
+		}
+		s.Search, s.Settings = true, true
+	} else {
+		s.Title = a.pageTitle()
+		switch a.route.page {
+		case pageSearch:
+			s.Title = "搜索"
+		case pageArtist:
+			s.Title = "歌手"
+		case pageAlbum:
+			s.Title = "专辑"
+		case pagePlaylist:
+			s.Title = "歌单"
+		}
+		s.ToHome = a.route.page == pageMine
+		s.Back = !s.ToHome && a.canBack()
+		switch a.route.page {
+		case pagePlaylist, pageArtist, pageAlbum:
+			s.Settings = true
+		case pageSettings:
+			s.Caption = "MILKFROGE"
+		}
+	}
+	if tr := a.pl.Current(); tr != nil {
+		sub := tr.ArtistNames()
+		if a.pl.Loading() {
+			sub = a.pl.LoadingStatus()
+		} else if a.pl.Err() != "" {
+			sub = a.pl.Err()
+		}
+		s.Mini = scene.PhoneMini{
+			HasTrack: true,
+			Title:    tr.Name,
+			Sub:      sub,
+			Picture:  scene.Picture{URL: tr.Album.PicURL, PX: 120},
+			Playing:  a.pl.Playing(),
+		}
+	}
+	return s
+}
+
+func phoneScenePage(k pageKind) scene.Page {
+	switch k {
+	case pageHome:
+		return scene.PageHome
+	case pageDaily:
+		return scene.PageDaily
+	case pageCharts:
+		return scene.PageCharts
+	case pagePlaylist:
+		return scene.PagePlaylist
+	case pageSearch:
+		return scene.PageSearch
+	case pageFM:
+		return scene.PageFM
+	case pagePhoneRadio:
+		return scene.PageRadio
+	case pageArtist:
+		return scene.PageArtist
+	case pageAlbum:
+		return scene.PageAlbum
+	case pageUser:
+		return scene.PageUser
+	case pagePodcast:
+		return scene.PagePodcast
+	case pagePodcasts:
+		return scene.PagePodcasts
+	case pageMine:
+		return scene.PageMine
+	case pageSettings:
+		return scene.PageSettings
+	}
+	return ""
 }
 
 func (a *app) phoneHomePage(c *ui.Context) {

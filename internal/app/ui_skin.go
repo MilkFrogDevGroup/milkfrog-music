@@ -39,6 +39,9 @@ func (a *app) env(c *ui.Context) *skin.Env {
 			return a.cover(c, cov.URL, cov.PX, size, radius)
 		},
 		Account: a.accountRow,
+		PhoneMiniCover: func(c *ui.Context, cov skin.Cover) ui.Element {
+			return a.phoneMiniCover(c, cov.URL)
+		},
 	}
 }
 
@@ -108,6 +111,8 @@ func appIcon(i skin.Icon) *ui.SVG {
 		return iconTrash
 	case skin.IconGrip:
 		return iconGrip
+	case skin.IconBack:
+		return iconBack
 	}
 	return nil
 }

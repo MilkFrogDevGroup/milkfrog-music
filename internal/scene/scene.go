@@ -22,6 +22,7 @@ const (
 	PagePodcasts Page = "podcasts"
 	PageMine     Page = "mine"
 	PageSettings Page = "settings"
+	PageRadio    Page = "radio"
 )
 
 // Target is the page an action opens, and what that page shows.
@@ -81,6 +82,12 @@ const (
 	QueueMove
 	// Seek goes to At in what plays.
 	Seek
+	// Back goes to the page before, on a phone's stack.
+	Back
+	// PhoneHome returns to the phone's home, clearing its stack.
+	PhoneHome
+	// OpenMiniQueue shows the queue over the mini player.
+	OpenMiniQueue
 )
 
 // Action is something the reader does to the scene.
@@ -138,6 +145,33 @@ type Player struct {
 	Open           Action // the cover and what plays
 	Comments       Action
 	Queue          Action
+}
+
+// Phone is the frame a phone's page sits in: the bar along its top, the
+// content under it, and the mini player over its foot. The content itself
+// stays the app's, drawn into the frame.
+type Phone struct {
+	Page     Page
+	Home     bool // the page greets instead of naming itself
+	Greet    string
+	Title    string
+	Back     bool // a back arrow, popping the stack
+	ToHome   bool // a home arrow, clearing the stack
+	Search   bool
+	Settings bool
+	Caption  string // a word at the end of the bar
+	HideMini bool   // the keyboard covers where the player would sit
+	Mini     PhoneMini
+}
+
+// PhoneMini is the player over a phone's foot: what plays, and the controls
+// that open it, its queue, and start or stop it.
+type PhoneMini struct {
+	HasTrack bool
+	Title    string
+	Sub      string
+	Picture  Picture
+	Playing  bool
 }
 
 // Picture is artwork, with the width the app should fetch it at.

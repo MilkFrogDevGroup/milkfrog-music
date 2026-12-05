@@ -268,6 +268,12 @@ func (a *app) do(act scene.Action) {
 		a.pl.ToggleShuffle()
 	case scene.OpenNowPlaying:
 		a.nowPlaying, a.npPane = true, a.lyricsPaneChosen()
+	case scene.Back:
+		a.back()
+	case scene.PhoneHome:
+		a.phoneHome()
+	case scene.OpenMiniQueue:
+		a.miniQueueSheet = true
 	case scene.OpenComments:
 		a.nowPlaying, a.npPane = true, paneComments
 	case scene.OpenQueue:
@@ -299,6 +305,10 @@ func (a *app) do(act scene.Action) {
 	case scene.Seek:
 		a.pl.Seek(act.At)
 	case scene.Open:
+		if phone && act.Target.Page == scene.PageSettings && act.Target.ID == 0 {
+			a.openSettings()
+			return
+		}
 		page, ok := pageOf(act.Target.Page)
 		if !ok {
 			return
@@ -307,8 +317,8 @@ func (a *app) do(act scene.Action) {
 	}
 }
 
-// pageOf names the route a scene's page means. The phone's radio has no
-// scene name: nothing in a scene opens it.
+// pageOf names the route a scene's page means. The phone's radio is only
+// named on the way out: nothing in a scene opens it.
 func pageOf(p scene.Page) (pageKind, bool) {
 	switch p {
 	case scene.PageHome:

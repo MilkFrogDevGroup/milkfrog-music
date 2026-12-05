@@ -46,6 +46,7 @@ const (
 	IconCollapse
 	IconTrash
 	IconGrip
+	IconBack
 )
 
 // Env is what a style draws with: where it draws, in whose colours, and the
@@ -153,6 +154,8 @@ type Env struct {
 	// WallCover draws the artwork of the song over the wall, as the app has
 	// it, at size.
 	WallCover func(*ui.Context, float32) ui.Element
+	// PhoneMiniCover draws the mini player's disc, as the app has it.
+	PhoneMiniCover func(*ui.Context, Cover) ui.Element
 }
 
 // WallState is the wall as the pointer and the trackpad move it.

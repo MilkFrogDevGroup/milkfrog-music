@@ -43,6 +43,16 @@ type Pages struct {
 	Results  func(*Env, scene.Results) ui.Element
 	Mine     func(*Env, scene.Mine) ui.Element
 	Settings func(*Env, scene.Settings) ui.Element
+	// Phone is how the skin lays out a phone: its bar, the page under it,
+	// and the player over its foot.
+	Phone func(*Env, PhonePage) ui.Element
+}
+
+// PhonePage is a phone page as a skin lays it out: the frame's words and the
+// page's body, which the app still draws until the page moves too.
+type PhonePage struct {
+	Scene scene.Phone
+	Body  func(*ui.Context) ui.Element
 }
 
 // MergePages fills the pages over leaves nil from base.
@@ -70,6 +80,9 @@ func MergePages(base, over Pages) Pages {
 	}
 	if over.Settings != nil {
 		base.Settings = over.Settings
+	}
+	if over.Phone != nil {
+		base.Phone = over.Phone
 	}
 	return base
 }

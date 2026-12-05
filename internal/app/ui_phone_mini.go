@@ -93,7 +93,7 @@ func phoneMiniParticleAt(track, serial int64, seconds float64) (phoneMiniParticl
 	}, true
 }
 
-func (a *app) phoneMiniCover(c *ui.Context, url string) {
+func (a *app) phoneMiniCover(c *ui.Context, url string) ui.Element {
 	tok := a.pal
 	art := a.art.get(netease.Sized(url, 120), false)
 	bmp := bitmap(art)
@@ -102,7 +102,8 @@ func (a *app) phoneMiniCover(c *ui.Context, url string) {
 	// Capture a scalar snapshot, not an Element or a mutable simulation. Paint
 	// can run repeatedly without spawning particles or advancing their state.
 	clock, track := a.phoneMini.clock, a.phoneMini.track
-	ui.Box(c).Size(58, 58).Shrink(0).Center().Children(func() {
+	b := ui.Box(c).Size(58, 58).Shrink(0).Center()
+	b.Children(func() {
 		a.phoneMiniDisc(c.Key("cover"), bmp, tok)
 		ui.Box(c.Key("particles")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
 			if !clock.moving {
@@ -125,6 +126,7 @@ func (a *app) phoneMiniCover(c *ui.Context, url string) {
 			p.AnimationFrameRate(30)
 		})
 	})
+	return b
 }
 
 // The disc requests its own paint frames. A sibling's particle timer cannot
