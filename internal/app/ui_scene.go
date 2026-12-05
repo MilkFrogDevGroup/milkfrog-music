@@ -296,6 +296,8 @@ func (a *app) do(act scene.Action) {
 		if a.pl.QueueRevision() == act.Revision {
 			a.pl.MoveQueueEntry(act.Entry, act.Target.Index, act.Revision)
 		}
+	case scene.Seek:
+		a.pl.Seek(act.At)
 	case scene.Open:
 		page, ok := pageOf(act.Target.Page)
 		if !ok {

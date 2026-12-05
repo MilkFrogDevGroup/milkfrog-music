@@ -123,6 +123,18 @@ type Env struct {
 	// frame to the next; QueueMenu builds the menu of an entry.
 	QueueView *QueueState
 	QueueMenu func(entry, revision uint64) func(*ui.Menu)
+	// LyricsScroll is where the lyrics pane keeps its scroll, LyricsLag how
+	// far the lines are held back while it glides to the line sung.
+	LyricsScroll *ui.ScrollState
+	LyricsLag    float32
+	// LyricsQuiet animates the hot comment into el, the lyrics, and reports
+	// how far in it is and whether it shows; LyricsCard draws it, and
+	// LyricsReveal scrolls the line sung into view, given that line and the
+	// pane's box. LyricsSkeleton stands in while the words load.
+	LyricsQuiet    func(c *ui.Context, el ui.Element) (float32, bool)
+	LyricsCard     func(*ui.Context, float32)
+	LyricsReveal   func(active ui.Element, box ui.Rect)
+	LyricsSkeleton func(*ui.Context)
 }
 
 // QueueState is where the queue pane keeps its scroll and the rows it
@@ -474,6 +486,7 @@ type Style struct {
 	PlayerBar     func(*Env, scene.Player) ui.Element
 	NowPlaying    func(*Env, scene.NowPlaying) ui.Element
 	Queue         func(*Env, scene.Queue) ui.Element
+	Lyrics        func(*Env, scene.Lyrics) ui.Element
 	Empty         func(*Env, string) ui.Element
 }
 
@@ -559,6 +572,9 @@ func Merge(base, over Style) Style {
 	}
 	if over.Queue != nil {
 		base.Queue = over.Queue
+	}
+	if over.Lyrics != nil {
+		base.Lyrics = over.Lyrics
 	}
 	if over.Empty != nil {
 		base.Empty = over.Empty

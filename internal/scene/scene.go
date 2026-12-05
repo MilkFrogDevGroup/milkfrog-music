@@ -3,6 +3,8 @@
 // network; a skin draws it.
 package scene
 
+import "time"
+
 // Page names a page an action can open.
 type Page string
 
@@ -77,6 +79,8 @@ const (
 	QueueRemove
 	// QueueMove moves the entry to Target's Index.
 	QueueMove
+	// Seek goes to At in what plays.
+	Seek
 )
 
 // Action is something the reader does to the scene.
@@ -88,6 +92,8 @@ type Action struct {
 	// since changed is dropped.
 	Entry    uint64
 	Revision uint64
+	// At is where an action seeks to, for Seek.
+	At time.Duration
 }
 
 // Valid reports whether a is set: the zero Action asks for nothing.
@@ -365,6 +371,36 @@ type NowPlaying struct {
 	Repeat  Repeat
 	Tabs    []Tab
 	Active  int
+}
+
+// Lyrics are the words of what plays, timed: the line at Active lights as
+// it is sung, its words lighting one by one when the source times them.
+type Lyrics struct {
+	Lines    []LyricLine
+	Loaded   bool
+	Position time.Duration
+	Playing  bool
+	Active   int
+	// Size is the type of a line, Center whether the lines sit centered,
+	// Height the room the pane has.
+	Size   float32
+	Center bool
+	Height float32
+}
+
+// LyricLine is a line of lyrics, its translation if it has one, and when it
+// starts.
+type LyricLine struct {
+	Text        string
+	Translation string
+	At          time.Duration
+	Words       []LyricWord
+}
+
+// LyricWord is a word of a line that times it, from Start to End.
+type LyricWord struct {
+	Text       string
+	Start, End time.Duration
 }
 
 // Queue is the list of what plays next, in order. Current is the row

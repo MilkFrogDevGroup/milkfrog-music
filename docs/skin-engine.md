@@ -269,6 +269,14 @@ type Env struct {
 - app：`queueScene` 按播放顺序组行，`do` 处理三个队列动作；`ui_queue.go` 从 200 行降到约 95 行。
 - 验收：`TestQueue*` 与 `TestPhoneQueueFlickAndGrip` `-count=5` 通过；`queue-rest/drag/dropped` 三张帧与桌面 20 张明暗帧和基线（HEAD 0bd02aa）逐像素一致。
 
+**C4 —— 歌词已迁（2026-12-06，第四批）**
+
+- 场景：`scene.Lyrics{Lines, Loaded, Position, Playing, Active, Size, Center, Height}`、`LyricLine{Text, Translation, At, Words}`、`LyricWord{Text, Start, End}`；`Seek` 动作带 `At`。`Height` 是窗格给的高度，行少时据此把歌词放在中间。
+- 样式：`Style.Lyrics` 承接滚动、行、逐字点亮、悬停、翻译与点击跳转；`Env` 加 `LyricsScroll`、`LyricsLag`（滑动的滞后）、`LyricsQuiet`、`LyricsCard`、`LyricsReveal`、`LyricsSkeleton`。热评压住歌词的渐隐与卡片仍在 app。
+- `classic/lyrics.go`：行距、字号、缩放与淡入 1:1 复刻旧的 `timedLines`；当前行按 `(Position-Start)/(End-Start)` 把每个字从 38% 提到白，播放时每 40ms 要一帧。点击行发 `Seek`。
+- app：`lyricsPaneStyled` 只留状态（换歌重置滚动、滑到当前行的目标）与场景；空歌词骨架和纯音乐路径未动；`timedLines` 仍留给字幕页。
+- 验收：`TestLyrics*`、`TestLyric*`、`TestNowPlaying*` 通过；`TestDesktopMilkFrames|TestQueueFrames` 23 张与基线（HEAD 92a7e44）逐像素一致。
+
 ### D 手机布局入引擎
 
 **目的**：手机 UI 不再留在 app 包；两套皮肤各有自己的手机布局。
@@ -361,7 +369,7 @@ type Env struct {
 - [x] C1 home —— 桌面首页（scene.Home + classic/home.go + ui_scene.go）；手机首页留 D，daily 卡与骨架留 C2（2026-12-05）
 - [x] C2 playlist / album / artist / daily / charts —— charts、TrackRow、集合页页头与手机列表标题已迁（2026-12-05）；列表容器与骨架仍留 app
 - [x] C3 search / podcasts / mine / user / settings —— 分段控件、艺人卡、专辑卡、用户行、播客行、空态、播客列表页、播客页、用户页、搜索页结果区与单曲列表、我的页、设置页均已迁（2026-12-05）；列表容器契约落在 `Page.List` + `Env.TrackLike/TrackMenu`
-- [ ] C4 nowplaying / queue / lyrics（播放条、正在播放外壳与待播清单已迁，2026-12-06；歌词、舞台待做）
+- [ ] C4 nowplaying / queue / lyrics（播放条、外壳、待播清单与歌词已迁，2026-12-06；舞台与律动墙待做）
 - [ ] D 手机布局入引擎（milk/phone 迁入 + 新写 classic/phone）
 - [ ] E 注册表与设置页切换
 - [ ] F 收尾与防回退

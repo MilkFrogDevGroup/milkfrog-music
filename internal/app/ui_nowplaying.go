@@ -732,21 +732,45 @@ func (a *app) lyricsPaneStyled(c *ui.Context, tr *netease.Track, h, size float32
 	}
 	lag := a.lyricGlide.step(c, &a.lyricScroll)
 
-	// A song with few lines leaves the page half empty: they sit in the
-	// middle of it rather than at its top, as a screen of them would.
-	top := float32(0)
-	if est := float32(len(lines)) * (size*1.25 + 26); est < h {
-		top = (h - est) * 0.58
+	e := a.env(c)
+	e.Do = a.do
+	e.LyricsScroll = &a.lyricScroll
+	e.LyricsLag = lag
+	e.LyricsQuiet = func(c *ui.Context, el ui.Element) (float32, bool) {
+		return a.quietShown(c, el, tr, lines, loaded)
 	}
-	scroll := ui.Scroll(c.Key("lyrics")).Grow(1).TrackScroll(&a.lyricScroll).Padding(top, 8, h*0.5, 0)
-	dim, quiet := a.quietShown(c, scroll, tr, lines, loaded)
-	if dim > 0.98 {
-		// Under the hot comment, gone, not drawn faint.
-		scroll.Invisible()
+	e.LyricsCard = func(c *ui.Context, dim float32) { a.quietCard(c, dim, h*0.18) }
+	e.LyricsReveal = func(active ui.Element, box ui.Rect) {
+		if cur == a.lyricAt {
+			return
+		}
+		target := float32(0)
+		if active.Valid() {
+			// Where the glide is going, without where it still is.
+			if lb := active.LayoutBounds(); lb.H > 0 && box.H > 0 {
+				target = lb.Y - box.Y + a.lyricScroll.Y - box.H*0.3
+			} else {
+				return // not laid out yet: the next frame scrolls
+			}
+		}
+		a.lyricAt = cur
+		a.lyricGlide.to(c, &a.lyricScroll, min(max(0, target), a.lyricScroll.MaxY))
 	}
-	defer a.quietCard(c, dim, h*0.18)
-	st := linesStyle{size: size, weight: 800, lineHeight: 1.25, quiet: quiet, center: center}
-	a.timedLines(c, scroll, lines, pos, cur, lag, st, nil)
+	a.styleOf().Lyrics(e, lyricsScene(lines, pos, cur, size, center, h))
+}
+
+// lyricsScene converts the words of a song into what a skin draws.
+func lyricsScene(lines []lyrics.Line, pos time.Duration, cur int, size float32, center bool, h float32) scene.Lyrics {
+	l := scene.Lyrics{Loaded: true, Position: pos, Active: cur, Size: size, Center: center, Height: h}
+	l.Lines = make([]scene.LyricLine, 0, len(lines))
+	for _, line := range lines {
+		row := scene.LyricLine{Text: line.Text, Translation: line.Translation, At: line.At}
+		for _, w := range line.Words {
+			row.Words = append(row.Words, scene.LyricWord{Text: w.Text, Start: w.Start, End: w.End})
+		}
+		l.Lines = append(l.Lines, row)
+	}
+	return l
 }
 
 // linesStyle is how timedLines sets its lines: the size, weight and
