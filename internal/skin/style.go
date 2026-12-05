@@ -135,6 +135,14 @@ type Env struct {
 	LyricsCard     func(*ui.Context, float32)
 	LyricsReveal   func(active ui.Element, box ui.Rect)
 	LyricsSkeleton func(*ui.Context)
+	// StageLight is the color the stage lights its words, sparks and guides
+	// with; StageQuiet animates the quiet card into the stage and reports how
+	// far in it is and whether it shows; StageCard draws it; StageSkeleton
+	// stands in while the words load.
+	StageLight    ui.Color
+	StageQuiet    func(c *ui.Context, el ui.Element) (float32, bool)
+	StageCard     func(*ui.Context, float32, float32, float32)
+	StageSkeleton func(*ui.Context, float32, float32)
 }
 
 // QueueState is where the queue pane keeps its scroll and the rows it
@@ -487,6 +495,7 @@ type Style struct {
 	NowPlaying    func(*Env, scene.NowPlaying) ui.Element
 	Queue         func(*Env, scene.Queue) ui.Element
 	Lyrics        func(*Env, scene.Lyrics) ui.Element
+	Stage         func(*Env, scene.Stage) ui.Element
 	Empty         func(*Env, string) ui.Element
 }
 
@@ -575,6 +584,9 @@ func Merge(base, over Style) Style {
 	}
 	if over.Lyrics != nil {
 		base.Lyrics = over.Lyrics
+	}
+	if over.Stage != nil {
+		base.Stage = over.Stage
 	}
 	if over.Empty != nil {
 		base.Empty = over.Empty

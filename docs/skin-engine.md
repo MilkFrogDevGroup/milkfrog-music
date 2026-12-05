@@ -277,6 +277,13 @@ type Env struct {
 - app：`lyricsPaneStyled` 只留状态（换歌重置滚动、滑到当前行的目标）与场景；空歌词骨架和纯音乐路径未动；`timedLines` 仍留给字幕页。
 - 验收：`TestLyrics*`、`TestLyric*`、`TestNowPlaying*` 通过；`TestDesktopMilkFrames|TestQueueFrames` 23 张与基线（HEAD 92a7e44）逐像素一致。
 
+**C4 —— 舞台已迁（2026-12-06，第五批）**
+
+- 场景：`scene.Stage{Lines, Loaded, Position, Active, Size, Style, Sparks, Player}`；`LyricLine` 加 `End` 与 `Duration()`（长间奏与歌词页共用）。
+- 样式：`Style.Stage` 承接整块舞台与脚下的控制条；`Env` 加 `StageLight`（封面提亮的主色）、`StageQuiet`/`StageCard`（热评压住舞台的渐隐与卡片）、`StageSkeleton`。三种律动风格（流光、云阶、倾诉）与火花、逐字弹簧、间奏呼吸点、翻译与下一句都在 `classic/stage.go` 与 `classic/stage_styles.go`。
+- app：`ui_stage.go` 只留 `stageLight`、`stagePane` 与 `stageScene`；风格菜单和设置仍在 app；旧舞台绘制与 `ui_stage_styles.go` 的 400 余行搬到 classic。
+- 验收：`TestStage*`、`TestTilt*` 与歌词/正在播放测试通过；`TestStageFrames` 三张风格网格与 `TestDesktopMilkFrames` 20 张和基线（HEAD 68a59c7）一致（间奏呼吸点随真实时钟，差异只在三点上，重跑同样波动）。
+
 ### D 手机布局入引擎
 
 **目的**：手机 UI 不再留在 app 包；两套皮肤各有自己的手机布局。
@@ -369,7 +376,7 @@ type Env struct {
 - [x] C1 home —— 桌面首页（scene.Home + classic/home.go + ui_scene.go）；手机首页留 D，daily 卡与骨架留 C2（2026-12-05）
 - [x] C2 playlist / album / artist / daily / charts —— charts、TrackRow、集合页页头与手机列表标题已迁（2026-12-05）；列表容器与骨架仍留 app
 - [x] C3 search / podcasts / mine / user / settings —— 分段控件、艺人卡、专辑卡、用户行、播客行、空态、播客列表页、播客页、用户页、搜索页结果区与单曲列表、我的页、设置页均已迁（2026-12-05）；列表容器契约落在 `Page.List` + `Env.TrackLike/TrackMenu`
-- [ ] C4 nowplaying / queue / lyrics（播放条、外壳、待播清单与歌词已迁，2026-12-06；舞台与律动墙待做）
+- [ ] C4 nowplaying / queue / lyrics（播放条、外壳、待播清单、歌词与舞台已迁，2026-12-06；律动墙待做）
 - [ ] D 手机布局入引擎（milk/phone 迁入 + 新写 classic/phone）
 - [ ] E 注册表与设置页切换
 - [ ] F 收尾与防回退

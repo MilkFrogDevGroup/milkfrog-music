@@ -389,12 +389,35 @@ type Lyrics struct {
 }
 
 // LyricLine is a line of lyrics, its translation if it has one, and when it
-// starts.
+// starts and ends.
 type LyricLine struct {
 	Text        string
 	Translation string
 	At          time.Duration
+	End         time.Duration
 	Words       []LyricWord
+}
+
+// Duration is how long the line is sung for.
+func (l LyricLine) Duration() time.Duration {
+	if l.End > l.At {
+		return l.End - l.At
+	}
+	return 0
+}
+
+// Stage is the words of what plays over the whole of the window, and the
+// bar under them: unsettled words, one line at a time. Style names how the
+// line is set out, and Sparks whether a word throws sparks as it lands.
+type Stage struct {
+	Lines    []LyricLine
+	Loaded   bool
+	Position time.Duration
+	Active   int
+	Size     float32
+	Style    string
+	Sparks   bool
+	Player   Player
 }
 
 // LyricWord is a word of a line that times it, from Start to End.
