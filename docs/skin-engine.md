@@ -341,6 +341,14 @@ type Env struct {
 - app：`ui_phone_player.go` 的 `phoneCoverPage` 只组装 `phoneCoverScene`；`phonePlayerArtwork` 保留封面缓存与占位音符，`phoneCoverLinks` / `phoneCoverAlbumLink` 负责把歌曲、播客与专辑翻成 `skin.Link`；`phoneMode` 改为返回图标元素。
 - 验收：`TestPhoneNowFrames` 四张与 `TestPhonePlayerTransitionFrames` 七张和基线（HEAD 1604e81）逐字节一致；`TestPhoneFrames` 23 张里只有已知的 `phone-np-comments` 骨架动画相位不同；`TestPhoneNowPlaying`、`TestPhonePlayer`、`TestPhonePages` 通过。
 
+**D 第六批 —— 手机歌词页已迁（2026-12-06）**
+
+- 契约：`skin.Pages.PhoneLyrics func(*Env, PhoneLyrics)`。歌词本身仍留 app：它握着虚拟列表的 `ui.ScrollState`、跟随滚动、手动浏览延迟、边缘回弹和逐字 shader，换布局不能重写这些时序；`Lyrics` 作为回调嵌进页面中段。
+- 场景：`PhoneLyrics{Title, Artists, Playing, Moving, Artwork, Like, Lyrics, Progress, Mode, Translation, Icons, TogglePlay, Previous, Next}`。封面、红心、进度条、播放模式与翻译按钮由 app 带状态画，皮肤只排版。
+- 布局：`classic/phone_lyrics.go` 复刻 66 高歌曲行、49 圆封面、16/12 字号、18 间距、58 高控制行与 54 高胶囊；控件 key 仍是 `like`、`prev`、`play`、`next`、`mode`、`translation`、`progress`。
+- app：`phoneLyricsPage` 只组装 `phoneLyricsScene`；`phoneLike` 单独返回红心元素，`phoneTranslation` 改为返回元素。
+- 验收：`TestPhoneNowFrames` 四张与 `TestPhonePlayerTransitionFrames` 七张和基线（HEAD 677f4e0）逐字节一致；`TestPhoneFrames` 23 张仍只有已知的 `phone-np-comments` 不同；`TestPhoneNowPlaying`、`TestPhonePlayer`、`TestPhonePages` 通过。
+
 ### E 注册表与设置页切换
 
 **目的**：皮肤列表与预览由注册表驱动，设置页不再认识具体皮肤。
@@ -421,6 +429,6 @@ type Env struct {
 - [x] C2 playlist / album / artist / daily / charts —— charts、TrackRow、集合页页头与手机列表标题已迁（2026-12-05）；列表容器与骨架仍留 app
 - [x] C3 search / podcasts / mine / user / settings —— 分段控件、艺人卡、专辑卡、用户行、播客行、空态、播客列表页、播客页、用户页、搜索页结果区与单曲列表、我的页、设置页均已迁（2026-12-05）；列表容器契约落在 `Page.List` + `Env.TrackLike/TrackMenu`
 - [x] C4 nowplaying / player bar / queue / lyrics / stage / wall（2026-12-06）
-- [ ] D 手机布局入引擎（手机外壳、首页、Now Playing、底部 sheet 与封面页已迁；剩歌词页内部）
+- [x] D 手机布局入引擎（手机外壳、首页、Now Playing、底部 sheet、封面页与歌词页入口均已迁；歌词滚动体仍由 app 提供）（2026-12-06）
 - [ ] E 注册表与设置页切换
 - [ ] F 收尾与防回退

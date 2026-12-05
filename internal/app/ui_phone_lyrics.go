@@ -10,46 +10,57 @@ import (
 
 	"milkfrog-music/internal/lyrics"
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/scene"
+	"milkfrog-music/internal/skin"
 )
 
 func (a *app) phoneLyricsPage(c *ui.Context, tr *netease.Track, art *artwork, moving, visible bool) {
-	ui.Row(c).FillWidth().Height(66).Shrink(0).AlignItems(ui.Center).Gap(14).Children(func() {
-		phonePlayerArt(c, art, 49, 6)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
-			ui.Text(c, tr.Name).FontSize(16).FontWeight(600).SingleLine()
-			a.artistLinks(c, tr, white.Alpha(.60), white).FontSize(12).SingleLine()
-		})
-		liked := a.isLiked(tr)
-		icon, color := iconHeart, white.Alpha(.65)
-		if liked {
-			icon, color = iconHeartFill, ui.RGB(234, 89, 91)
-		}
-		phoneNPIcon(c.Key("like"), icon, "喜欢歌曲", 22, color, func() { a.toggleLike(tr) }).Checked(liked)
-	})
-	ui.Box(c).Height(18).Shrink(0)
-	a.phoneLyrics(c, moving, visible)
-	ui.Column(c).FillWidth().Shrink(0).Gap(10).Children(func() {
-		a.phoneProgress(c.Key("progress"), moving)
-		ui.Row(c).FillWidth().Height(58).AlignItems(ui.Center).Children(func() {
-			ui.Row(c).Height(54).PaddingX(5).Radius(28).Background(white.Alpha(.12)).AlignItems(ui.Center).Children(func() {
-				phoneNPIcon(c.Key("prev"), phoneNPPrev, "上一首", 22, white, a.pl.Prev)
-				phoneNPIcon(c.Key("play"), a.phonePlayIcon(), "播放/暂停", 27, white, a.pl.TogglePlay)
-				phoneNPIcon(c.Key("next"), phoneNPNext, "下一首", 22, white, a.pl.Next)
-			})
-			ui.Box(c).Grow(1).MinWidth(4)
-			a.phoneMode(c.Key("mode"))
-			a.phoneTranslation(c.Key("translation"))
-		})
-	})
+	e := a.env(c)
+	e.Do = a.do
+	a.pages().PhoneLyrics(e, a.phoneLyricsScene(tr, art, moving, visible))
 }
 
-func (a *app) phoneTranslation(c *ui.Context) {
+// phoneLyricsScene is the lyrics page of a phone's Now Playing: the song
+// above the lyrics, and the controls under them. The lyrics themselves stay
+// here because they hold the list's scroll, its follow and its word sweep.
+func (a *app) phoneLyricsScene(tr *netease.Track, art *artwork, moving, visible bool) skin.PhoneLyrics {
+	return skin.PhoneLyrics{
+		Title:   tr.Name,
+		Artists: phoneCoverLinks(tr),
+		Playing: a.pl.Playing(),
+		Moving:  moving,
+		Artwork: func(c *ui.Context, size, radius float32) ui.Element {
+			return phonePlayerArtwork(c, art, size, radius)
+		},
+		Like:        func(c *ui.Context) ui.Element { return a.phoneLike(c, tr) },
+		Lyrics:      func(c *ui.Context) { a.phoneLyrics(c, moving, visible) },
+		Progress:    func(c *ui.Context, moving bool) { a.phoneProgress(c.Key("progress"), moving) },
+		Mode:        func(c *ui.Context) ui.Element { return a.phoneMode(c.Key("mode")) },
+		Translation: func(c *ui.Context) ui.Element { return a.phoneTranslation(c.Key("translation")) },
+		Icons:       skin.PhoneCoverIcons{Play: phoneNPPlay, Pause: phoneNPPause, Prev: phoneNPPrev, Next: phoneNPNext},
+		TogglePlay:  scene.Action{Kind: scene.TogglePlay},
+		Previous:    scene.Action{Kind: scene.Previous},
+		Next:        scene.Action{Kind: scene.Next},
+	}
+}
+
+// phoneLike draws the heart beside the song on the lyrics page.
+func (a *app) phoneLike(c *ui.Context, tr *netease.Track) ui.Element {
+	liked := a.isLiked(tr)
+	icon, color := iconHeart, white.Alpha(.65)
+	if liked {
+		icon, color = iconHeartFill, ui.RGB(234, 89, 91)
+	}
+	return phoneNPIcon(c.Key("like"), icon, "喜欢歌曲", 22, color, func() { a.toggleLike(tr) }).Checked(liked)
+}
+
+func (a *app) phoneTranslation(c *ui.Context) ui.Element {
 	on := !a.phoneNow.hideTranslation
 	col, bg := white.Alpha(.45), white.Alpha(.05)
 	if on {
 		col, bg = white.Alpha(.95), white.Alpha(.15)
 	}
-	ui.ButtonBase(c).Size(44, 44).Radius(14).Label("翻译").Checked(on).Background(bg).TextColor(col).Center().Children(func() {
+	return ui.ButtonBase(c).Size(44, 44).Radius(14).Label("翻译").Checked(on).Background(bg).TextColor(col).Center().Children(func() {
 		ui.Text(c, "译").FontSize(17).FontWeight(550)
 		if on {
 			ui.Box(c).Absolute().Top(6).Right(6).Size(3, 3).Radius(2).Background(white.Alpha(.9))

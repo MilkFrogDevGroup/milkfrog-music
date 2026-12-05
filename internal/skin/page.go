@@ -53,6 +53,9 @@ type Pages struct {
 	PhoneNowPlaying func(*Env, PhoneNow) ui.Element
 	// PhoneCover is the cover page of a phone's Now Playing, under that bar.
 	PhoneCover func(*Env, PhoneCover) ui.Element
+	// PhoneLyrics is the lyrics page of a phone's Now Playing: the song it
+	// belongs to, the lyrics, and what plays them.
+	PhoneLyrics func(*Env, PhoneLyrics) ui.Element
 }
 
 // PhoneNow is a phone's Now Playing as a skin lays it out. Background draws
@@ -100,6 +103,26 @@ type PhoneCoverIcons struct {
 	Play, Pause, Prev, Next *ui.SVG
 }
 
+// PhoneLyrics is the lyrics page of a phone's Now Playing. The lyrics
+// themselves keep the app's scroll, follow and word sweep, so the skin draws
+// the song above them and the controls below, around that body.
+type PhoneLyrics struct {
+	Title       string
+	Artists     []Link
+	Playing     bool
+	Moving      bool
+	Artwork     func(*ui.Context, float32, float32) ui.Element
+	Like        func(*ui.Context) ui.Element
+	Lyrics      func(*ui.Context)
+	Progress    func(*ui.Context, bool)
+	Mode        func(*ui.Context) ui.Element
+	Translation func(*ui.Context) ui.Element
+	Icons       PhoneCoverIcons
+	TogglePlay  scene.Action
+	Previous    scene.Action
+	Next        scene.Action
+}
+
 // PhonePage is a phone page as a skin lays it out: the frame's words and the
 // page's body, which the app still draws until the page moves too.
 type PhonePage struct {
@@ -144,6 +167,9 @@ func MergePages(base, over Pages) Pages {
 	}
 	if over.PhoneCover != nil {
 		base.PhoneCover = over.PhoneCover
+	}
+	if over.PhoneLyrics != nil {
+		base.PhoneLyrics = over.PhoneLyrics
 	}
 	return base
 }
