@@ -62,9 +62,11 @@ type Env struct {
 	// colours. Its nil leaves the cell empty.
 	LikeProgram func(*ui.Context, int64) ui.Element
 	// DailyCard and Skeleton draw the parts of a page the app still owns,
-	// until their own page moves with them.
-	DailyCard func(*ui.Context)
-	Skeleton  func(*ui.Context)
+	// until their own page moves with them. SkeletonCards stands in for a
+	// grid of cards that is still coming, under a header already drawn.
+	DailyCard     func(*ui.Context)
+	Skeleton      func(*ui.Context)
+	SkeletonCards func(*ui.Context)
 	// Foot draws the end of a page that loads more as it comes into view.
 	Foot func(*ui.Context)
 }
@@ -158,6 +160,16 @@ type Track struct {
 	Liked    bool
 	Reason   string // why NetEase offered it, when it says
 	Wide     bool   // room for the album column
+}
+
+// UserHeader is the head of a user's page: their photo over the name on a
+// phone, beside it on the desktop.
+type UserHeader struct {
+	Kind  string
+	Title string
+	Cover Cover
+	Meta  string
+	Desc  string
 }
 
 // PodcastHeader is the head of a podcast's page: its cover beside what it
@@ -297,6 +309,7 @@ type Style struct {
 	PodcastRow    func(*Env, PodcastRow) ui.Element
 	PodcastHeader func(*Env, PodcastHeader) ui.Element
 	Program       func(*Env, Program) ui.Element
+	UserHeader    func(*Env, UserHeader) ui.Element
 	Empty         func(*Env, string) ui.Element
 }
 
@@ -355,6 +368,9 @@ func Merge(base, over Style) Style {
 	}
 	if over.Program != nil {
 		base.Program = over.Program
+	}
+	if over.UserHeader != nil {
+		base.UserHeader = over.UserHeader
 	}
 	if over.Empty != nil {
 		base.Empty = over.Empty

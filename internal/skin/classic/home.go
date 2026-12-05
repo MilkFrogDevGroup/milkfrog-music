@@ -16,7 +16,7 @@ const (
 
 // DefaultPages is the classic composition of the pages.
 func DefaultPages() skin.Pages {
-	return skin.Pages{Home: home, Charts: charts, Podcasts: podcasts, Podcast: podcastPage}
+	return skin.Pages{Home: home, Charts: charts, Podcasts: podcasts, Podcast: podcastPage, User: userPage}
 }
 
 // home greets, leads with the day's songs, then shows the bands of what to

@@ -208,6 +208,14 @@ type Env struct {
 - `Page` 加 `Inset`：播客页的版心与集合页一样按 `pageInset()` 缩进，和按 `pad()` 缩进的首页/列表页不同。首轮误用 `Pad`，整页内容比基线左移 14px，加了字段才归位。
 - 验收：`TestCatalogFrames` 24 张（含 podcast 明暗两帧）与 HEAD 逐像素一致；手机 23 张里 podcast 一致，其余差异仍只来自问候语、日期与评论动画；`internal/app` 132.0s、`internal/skin` 2.1s 全绿，播客交互测试 `-count=5` 通过；契约测试补 `PodcastHeader`、`Program` 与 `Podcast` 页。
 
+**C3 —— 用户页已迁（2026-12-05，第四批）**
+
+- 场景：`scene.UserHeader{Kind, Title, Picture, Meta, Desc}`、`scene.PodcastRow{Key, Name, Meta, Desc, Picture, Open}`、`scene.ArtistCard{Key, Name, Picture, Open}`、`scene.User{Header, PlaylistsLoading, Playlists, PodcastsShown, Podcasts, ArtistsShown, Artists}`。
+- 样式：`Style` 加 `UserHeader`（桌面圆头像在左、手机圆头像在上），`Pages` 加 `User`；`classic/user.go` 复刻三段——创建的歌单（`PlaylistCard` + `Empty`）、订阅的播客（`PodcastRow`，`Columns(340)`、`Margin(0, -12)`）、关注的歌手（`ArtistCard`）。
+- 歌单还在路上时页头已经画出来，骨架不能整页替换，所以 `Env` 加 `SkeletonCards`：app 只在用户页挂上「一格格歌单卡」的 shimmer，渲染器在 `PlaylistsLoading` 时调它。
+- 只有本人页面才请求并展示订阅与关注：`userScene` 沿用 `profile.UserID == id` 的判断，非本人时两个 `Shown` 保持 false。
+- 验收：`TestOwnPageFrames` 的 1200×1200 本人页明暗两帧与 HEAD 逐像素一致；目录 24 张全一致；手机 23 张里 user 一致，其余仍是问候语、日期与评论动画；本人页交互测试 `-count=5` 通过；`internal/app` 123.1s、`internal/skin` 0.6s 全绿；契约测试补 `UserHeader` 与 `User` 页。
+
 ### D 手机布局入引擎
 
 **目的**：手机 UI 不再留在 app 包；两套皮肤各有自己的手机布局。
@@ -299,7 +307,7 @@ type Env struct {
 - [x] 皮肤契约测试 —— 对比度与 Merge 完整性（2026-12-05，提前于 F 期）
 - [x] C1 home —— 桌面首页（scene.Home + classic/home.go + ui_scene.go）；手机首页留 D，daily 卡与骨架留 C2（2026-12-05）
 - [x] C2 playlist / album / artist / daily / charts —— charts、TrackRow、集合页页头与手机列表标题已迁（2026-12-05）；列表容器与骨架仍留 app
-- [ ] C3 search / podcasts / mine / user / settings —— 分段控件、艺人卡、专辑卡、用户行、播客行、空态、播客列表页与播客页已迁（2026-12-05）；搜索页结果区、我的、用户页、设置页待做
+- [ ] C3 search / podcasts / mine / user / settings —— 分段控件、艺人卡、专辑卡、用户行、播客行、空态、播客列表页、播客页与用户页已迁（2026-12-05）；搜索页结果区、我的、设置页待做
 - [ ] C4 nowplaying / player / queue / lyrics
 - [ ] D 手机布局入引擎（milk/phone 迁入 + 新写 classic/phone）
 - [ ] E 注册表与设置页切换

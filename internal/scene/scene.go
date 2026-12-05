@@ -167,3 +167,45 @@ type Podcast struct {
 	Loaded   bool // the first page of episodes has come
 	Programs []Program
 }
+
+// UserHeader is who a user's page shows: their photo, their name, how many
+// they follow and how many follow them, and what they say about themselves.
+type UserHeader struct {
+	Kind    string
+	Title   string
+	Picture Picture
+	Meta    string
+	Desc    string
+}
+
+// PodcastRow is a podcast in a list of subscriptions: its cover, its name,
+// its host and how many episodes it has.
+type PodcastRow struct {
+	Key     int64
+	Name    string
+	Meta    string
+	Desc    string
+	Picture Picture
+	Open    Action
+}
+
+// ArtistCard is an artist in a list of the listener's follows.
+type ArtistCard struct {
+	Key     int64
+	Name    string
+	Picture Picture
+	Open    Action
+}
+
+// User is a user's page: who they are, and the playlists they made that
+// anyone may see. On the listener's own page it also has the podcasts they
+// subscribe to and the artists they follow.
+type User struct {
+	Header           UserHeader
+	PlaylistsLoading bool
+	Playlists        []Card
+	PodcastsShown    bool
+	Podcasts         []PodcastRow
+	ArtistsShown     bool
+	Artists          []ArtistCard
+}
