@@ -203,6 +203,7 @@ type Env struct {
 
 新增：
 
+- 已落地（2026-12-05，`internal/skin/skin_contract_test.go`）：`TestSkinTextContrast`（每个皮肤明暗两套的正文 / 次要文字 / Accent 上文字对比度）与 `TestStyleMergesEveryPart`（Merge 之后每个样式部件都非 nil，品牌行除外）。场景层尚未存在，下面三条等 C 期：
 - `TestSkinContract`：每个注册皮肤在 Desktop 与 Phone 各跑一遍空场景、加载态、错误态、超长标题、缺封面，不 panic，且保留必需 label。
 - `TestSkinPackageIsolation`：`go list -deps ./internal/skin/...` 不出现 `milkfrog-music/internal/app`。
 - `TestNoSkinChecksInApp`：`internal/app` 里不出现皮肤 id 字面量与 `milkTheme`。
@@ -241,7 +242,8 @@ type Env struct {
 ## 进度
 
 - [x] A 令牌化 —— skin 包 + 令牌落地（2026-12-05）
-- [ ] B 样式集 —— Section、PlayButton、PlaylistCard、ChartCard、Brand、Search、Nav、Heading 已迁；TrackRow 与按钮族有意留下，等 C 期场景需要（2026-12-05）
+- [x] B 样式集 —— Section、PlayButton、PlaylistCard、ChartCard、Brand、Search、Nav、Heading 已迁；TrackRow 与按钮族有意留下，等 C 期场景需要（2026-12-05）
+- [x] 皮肤契约测试 —— 对比度与 Merge 完整性（2026-12-05，提前于 F 期）
 - [ ] C1 home
 - [ ] C2 playlist / album / artist / daily / charts
 - [ ] C3 search / podcasts / mine / user / settings
