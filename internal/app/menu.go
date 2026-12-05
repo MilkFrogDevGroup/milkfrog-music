@@ -69,6 +69,7 @@ func (a *app) setMenu() {
 				a.showMain()
 				a.nowPlaying = !a.nowPlaying && a.pl.Current() != nil
 			})},
+			{Label: "全屏播放", Accelerator: fullscreenKey(), Click: run(a.toggleFullscreen)},
 		}},
 		{Label: "窗口", Submenu: []*mygo.MenuItem{
 			{Role: mygo.RoleMinimize, Label: "最小化"},
@@ -79,4 +80,14 @@ func (a *app) setMenu() {
 			{Role: mygo.RoleFront, Label: "前置全部窗口"},
 		}},
 	}))
+}
+
+// fullscreenKey is the key full screen answers to on the platform: the
+// system's own, the one the green button's menu item takes, with ⌘⇧F in the
+// app for every platform.
+func fullscreenKey() string {
+	if runtime.GOOS == "darwin" {
+		return "Ctrl+Cmd+F"
+	}
+	return "F11"
 }

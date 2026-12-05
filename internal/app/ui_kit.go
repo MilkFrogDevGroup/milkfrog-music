@@ -66,6 +66,14 @@ func iconButton(c *ui.Context, icon *ui.SVG, size float32, color ui.Color, label
 	return b
 }
 
+// iconButtonIn is iconButton in a box of a set size: the icon varies, the
+// box does not.
+func iconButtonIn(c *ui.Context, icon *ui.SVG, size, box float32, color ui.Color, label string) ui.Element {
+	b := roundButtonIn(c, box, color, label)
+	b.Children(func() { ui.Icon(c, icon).Size(size, size) })
+	return b
+}
+
 // playButton is the icon button that plays and pauses, its icon turning
 // from one into the other.
 func playButton(c *ui.Context, playing bool, size float32, color ui.Color) ui.Element {
@@ -99,7 +107,13 @@ func playPause(c *ui.Context, b ui.Element, playing bool, size float32) {
 
 // roundButton is the button of iconButton, without its icon.
 func roundButton(c *ui.Context, size float32, color ui.Color, label string) ui.Element {
-	b := ui.ButtonBase(c).Size(size+16, size+16).Center().Radius(999).Label(label).TextColor(color)
+	return roundButtonIn(c, size+16, color, label)
+}
+
+// roundButtonIn is roundButton in a box of a set size, whatever sits in it,
+// so that a row of buttons keeps its gaps the same.
+func roundButtonIn(c *ui.Context, box float32, color ui.Color, label string) ui.Element {
+	b := ui.ButtonBase(c).Size(box, box).Center().Radius(999).Label(label).TextColor(color)
 	bg := ui.Transparent
 	if b.Hovered() {
 		bg = ui.RGBA(128, 128, 128, 0.14)

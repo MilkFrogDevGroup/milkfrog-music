@@ -96,3 +96,52 @@ func TestQuietCard(t *testing.T) {
 		}
 	}
 }
+
+// From every pane, the comments tab of Now Playing shows the comments.
+func TestCommentsTabOpensTheComments(t *testing.T) {
+	for _, from := range []int{paneLyrics, paneStage, paneQueue, paneWall} {
+		a, _, _ := quietApp(22 * time.Second)
+		a.npPane = from
+		tt := ui.NewTester(a.view, 1200, 800)
+		tt.SetDark(false)
+		a.nowPlaying = true
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
+		if err := tt.Click("评论"); err != nil {
+			t.Fatalf("from %d: no comments tab: %v", from, err)
+		}
+		tt.Frame()
+		if a.npPane != paneComments {
+			t.Errorf("from %d: pane %d, the comments tab should show the comments", from, a.npPane)
+		}
+	}
+}
+
+// The bubble at the foot of the page opens the song's comments, and the
+// cover beside it the lyrics: the bubble reads as comments, and used to
+// open the lyrics, which is how the comments were missed.
+func TestPlayerBarOpensTheComments(t *testing.T) {
+	a, _, _ := quietApp(22 * time.Second)
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.SetDark(false)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	if err := tt.Click("评论"); err != nil {
+		t.Fatalf("no comments button: %v", err)
+	}
+	tt.Frame()
+	if !a.nowPlaying || a.npPane != paneComments {
+		t.Fatalf("the comments button left playing %v, pane %d", a.nowPlaying, a.npPane)
+	}
+	a.nowPlaying = false
+	tt.Frame()
+	if err := tt.Click("打开正在播放"); err != nil {
+		t.Fatalf("no cover button: %v", err)
+	}
+	tt.Frame()
+	if !a.nowPlaying || a.npPane != paneLyrics {
+		t.Errorf("the cover left playing %v, pane %d", a.nowPlaying, a.npPane)
+	}
+}
