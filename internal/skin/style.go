@@ -45,8 +45,16 @@ type Env struct {
 	PlayIcon func(c *ui.Context, b ui.Element, playing bool, size float32)
 	// Cover fills its parent with cov's artwork, its corners rounded.
 	Cover func(c *ui.Context, cov Cover, radius ...float32)
+	// Thumb draws cov as a square of size beside a row's words, with the
+	// placeholder the app shows while it loads.
+	Thumb func(c *ui.Context, cov Cover, size, radius float32) ui.Element
 	// Do runs what the scene asks for.
 	Do func(scene.Action)
+	// Bars draws the bars that dance in the row of the track playing.
+	Bars func(*ui.Context)
+	// Like draws the heart that likes a track, in the row's own colours.
+	// Its nil leaves the cell empty.
+	Like func(*ui.Context) ui.Element
 	// DailyCard and Skeleton draw the parts of a page the app still owns,
 	// until their own page moves with them.
 	DailyCard func(*ui.Context)
@@ -118,6 +126,32 @@ type Nav struct {
 	Selected bool
 }
 
+// Link is a name that opens a page: an artist, an album, or the podcast an
+// episode came from. A zero ID has no page, and the name is plain text.
+type Link struct {
+	Name string
+	Page scene.Page
+	ID   int64
+}
+
+// Track is a song as a list row shows it: its number, its cover, its name,
+// who wrote it, and the state the row takes.
+type Track struct {
+	Number   int
+	Title    string
+	Alias    string // the first alias, after the title
+	Artists  []Link
+	Album    Link
+	Cover    Cover
+	Covers   bool // whether the row shows the cover
+	Length   string
+	Playing  bool
+	Playable bool // VIP songs a guest cannot start
+	Liked    bool
+	Reason   string // why NetEase offered it, when it says
+	Wide     bool   // room for the album column
+}
+
 // Heading is a page's name, with the line above it that says what it holds.
 type Heading struct {
 	Title, Sub string
@@ -138,6 +172,7 @@ type Style struct {
 	PlayButton   func(*Env, PlayButton) ui.Element
 	PlaylistCard func(*Env, Card) ui.Element
 	ChartCard    func(*Env, Chart) ui.Element
+	TrackRow     func(*Env, Track) ui.Element
 }
 
 // Merge fills the parts over leaves nil from base.
@@ -165,6 +200,9 @@ func Merge(base, over Style) Style {
 	}
 	if over.ChartCard != nil {
 		base.ChartCard = over.ChartCard
+	}
+	if over.TrackRow != nil {
+		base.TrackRow = over.TrackRow
 	}
 	return base
 }

@@ -171,7 +171,8 @@ type Env struct {
 - `classic/home.go` 里能共用的件改成中性名：`pageGap`、`pageBottom`、`pageRetry(e, msg, retry)`、`pageCard`、`pageChart`；新文件 `classic/charts.go` 直接复用，`DefaultPages()` 返回 `{Home, Charts}`。
 - 渲染器：`Heading("排行榜", "每日更新")` → 加载时 `Env.Skeleton` → 失败时 `pageRetry` → 榜单卡按 `min(4, max(2, Columns(260)))`（手机 1 列）排，余下的进「全部榜单」段、`Columns(150)` 网格；空场景（无榜单也无错误）同样落到重试。
 - app 侧：`chartsScene()` 造场景（`Loading = len(charts)==0 && homeLoading`，`Official` 取前 4，`Rest` 取余下）；`chartsPage` 只剩两行，原加载分支抽成 `chartsSkeleton` 挂到 `Env.Skeleton`；`pageEnv` 不再默认装首页骨架，`homePage` 与 `chartsPage` 各自设置。顺手删掉不再被调用的 `chartCols`、`chartCard`。
-- 集合页（playlist、album、artist、daily）都压在 `trackRows` 上，要先有 `scene.Track` + `skin.TrackList` 契约（行的视觉本就令牌驱动，交互全在 app），作为 C2 第二批。
+- 集合页（playlist、album、artist、daily）都压在 `trackRows` 上，行本身先搬：`skin.Track` 描述一首歌（编号、标题、别名、艺人与专辑链接、封面、时长、播放/可播/喜欢、推荐理由、是否有专辑列），`Style.TrackRow` 画整行，`Env` 加三个钩子——`Bars`（播放中的跳动条）、`Like`（红心，语法与 `DailyCard` 同）、`Thumb`（带占位与淡入的封面，行内尺寸由样式定）。菜单、点击播放、`songItems` 仍由 app 在拿到行之后挂上去；标志行播放态的 bars 与红心状态走 `skin.Track`。
+- 行的链接（艺人、专辑、播客）改由样式直接派发 `scene.Open`，`skin.Link` 因此带上 `Page`：一集的嘉宾与播客都指向播客页，普通歌的艺人/专辑各自指向艺人页/专辑页。`trackRows` 的行环境要装 `Do`（`a.do`），否则点击链接会踩空。
 - 验收：`TestDesktopMilkFrames` 新增 charts 场景，14 张桌面帧与改造前逐像素一致；23 张手机帧同样一致；`internal/app` 106.5s、`internal/skin` 1.9s 全绿。
 
 ### D 手机布局入引擎
@@ -264,7 +265,7 @@ type Env struct {
 - [x] B 样式集 —— Section、PlayButton、PlaylistCard、ChartCard、Brand、Search、Nav、Heading 已迁；TrackRow 与按钮族有意留下，等 C 期场景需要（2026-12-05）
 - [x] 皮肤契约测试 —— 对比度与 Merge 完整性（2026-12-05，提前于 F 期）
 - [x] C1 home —— 桌面首页（scene.Home + classic/home.go + ui_scene.go）；手机首页留 D，daily 卡与骨架留 C2（2026-12-05）
-- [ ] C2 playlist / album / artist / daily / charts —— charts 已迁（2026-12-05），集合页与 track-list 契约待做
+- [ ] C2 playlist / album / artist / daily / charts —— charts 与 TrackRow 已迁（2026-12-05），页头与列表容器待做
 - [ ] C3 search / podcasts / mine / user / settings
 - [ ] C4 nowplaying / player / queue / lyrics
 - [ ] D 手机布局入引擎（milk/phone 迁入 + 新写 classic/phone）

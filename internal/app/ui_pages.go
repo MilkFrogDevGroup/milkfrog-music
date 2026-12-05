@@ -266,7 +266,6 @@ func (a *app) playlistActions(c *ui.Context, pl *netease.Playlist) {
 // trackRows lists tracks under a header, which scrolls with them; a click
 // plays the list from the track clicked.
 func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, header func(c *ui.Context), footer ...func(c *ui.Context)) {
-	p := a.pal
 	cur := a.pl.Current()
 	// A song's menu can take it out of the playlist it is listed in.
 	var pid int64
@@ -308,84 +307,12 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 			a.phoneCollectionSong(c.Key(i), tracks, i, pid, playing)
 			return
 		}
-		height := float32(54)
-		if phone {
-			height = 65
-		}
-		row := ui.ButtonBase(c.Key(i)).Height(height).PaddingX(12).Gap(14).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
-			ContextMenu(a.songItems(tr, pid))
-		hovered := row.Hovered()
-		bg := ui.Transparent
-		switch {
-		case playing:
-			bg = p.Accent.Alpha(0.09)
-		case row.Pressed():
-			bg = p.Press
-		case hovered:
-			bg = p.Hover
-		}
-		row.Background(row.AnimateColor("bg", bg, ui.Animation{Duration: 100 * time.Millisecond}))
-		if !a.canPlay(tr) {
-			row.Opacity(0.42)
-		}
-		row.Children(func() {
-			if !phone || !covers {
-				ui.Box(c).Width(26).Center().Children(func() {
-					switch {
-					case playing:
-						a.nowPlayingBars(c)
-					case hovered && a.canPlay(tr):
-						ui.Icon(c, iconPlay).Size(13, 13).TextColor(p.Text)
-					default:
-						ui.Textf(c, "%d", i+1).FontSize(13).FontFeatures("tnum").TextColor(p.Faint)
-					}
-				})
-			}
-			if covers {
-				size := float32(38)
-				if phone {
-					size = 43
-				}
-				a.cover(c, tr.Album.PicURL, 96, size, 6).Shrink(0)
-			}
-			ui.Column(c).Grow(3).Basis(0).MinWidth(0).Gap(3).Children(func() {
-				name := p.Text
-				if playing {
-					name = a.selectedText()
-				}
-				spans := []ui.Span{{Text: tr.Name, Weight: 500, Color: name}}
-				if len(tr.Alias) > 0 {
-					spans = append(spans, ui.Span{Text: "（" + tr.Alias[0] + "）", Color: p.Faint})
-				}
-				ui.RichText(c, spans...).FontSize(14).SingleLine()
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					if !a.canPlay(tr) {
-						ui.Text(c, "VIP").FontSize(9).FontWeight(800).TextColor(a.selectedText()).Padding(0, 4).Radius(3).Border(1, a.selectedText().Alpha(0.6))
-					}
-					a.artistLinks(c, tr, p.Muted, p.Text).FontSize(12.5).SingleLine().Shrink(1).MinWidth(0)
-					if tr.Reason != "" {
-						ui.Text(c, tr.Reason).FontSize(10.5).FontWeight(600).TextColor(a.selectedText()).Padding(1, 6).Radius(999).Background(p.Accent.Alpha(0.1)).SingleLine()
-					}
-				})
-			})
-			if wide {
-				album := ui.RichText(c).Grow(2).Basis(0).MinWidth(0).FontSize(12.5).TextColor(p.Muted).SingleLine()
-				album.Children(func() {
-					if tr.Album.ID == 0 {
-						ui.Text(c, tr.Album.Name)
-					} else {
-						a.link(c.Key("album"), tr.Album.Name, p.Muted, p.Text, route{page: pageAlbum, id: tr.Album.ID})
-					}
-				})
-			}
-			// Keep hearts directly available on phones without requiring a touch first.
-			ui.Box(c).Size(32, 32).Center().Children(func() {
-				if phone || a.liked[tr.ID] || hovered {
-					a.likeButton(c.Key("like"), tr, 15, p.Muted)
-				}
-			})
-			ui.Text(c, clock(tr.Length())).FontSize(12.5).FontFeatures("tnum").TextColor(p.Faint).Width(44).TextAlign(ui.End)
-		})
+		e := a.env(c.Key(i))
+		e.Do = a.do
+		e.Bars = func(c *ui.Context) { a.nowPlayingBars(c) }
+		e.Like = func(c *ui.Context) ui.Element { return a.likeButton(c, tr, 15, a.pal.Muted) }
+		row := a.styleOf().TrackRow(e, trackOf(tr, i+1, covers, wide, playing, a.canPlay(tr), a.liked[tr.ID]))
+		row.ContextMenu(a.songItems(tr, pid))
 		if row.Clicked() && a.canPlay(tr) {
 			a.pl.PlayQueueTrack(tracks, i)
 		}

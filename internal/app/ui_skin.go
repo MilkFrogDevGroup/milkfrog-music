@@ -34,6 +34,9 @@ func (a *app) env(c *ui.Context) *skin.Env {
 		Icon:     appIcon,
 		PlayIcon: playPause,
 		Cover:    func(c *ui.Context, cov skin.Cover, radius ...float32) { a.coverFill(c, cov.URL, cov.PX, radius...) },
+		Thumb: func(c *ui.Context, cov skin.Cover, size, radius float32) ui.Element {
+			return a.cover(c, cov.URL, cov.PX, size, radius)
+		},
 	}
 }
 

@@ -80,6 +80,42 @@ func (a *app) chartsScene() scene.Charts {
 	return d
 }
 
+// trackOf describes a song as the row that lists it: its cover, its credits,
+// and the pages its artists and album open. An episode's hosts and podcast
+// open the podcast's page.
+func trackOf(tr *netease.Track, number int, covers, wide, playing, playable, liked bool) skin.Track {
+	artists := make([]skin.Link, len(tr.Artists))
+	for i, ar := range tr.Artists {
+		artists[i] = skin.Link{Name: ar.Name, Page: scene.PageArtist, ID: ar.ID}
+		if tr.PodcastID != 0 {
+			artists[i] = skin.Link{Name: ar.Name, Page: scene.PagePodcast, ID: tr.PodcastID}
+		}
+	}
+	album := skin.Link{Name: tr.Album.Name, Page: scene.PageAlbum, ID: tr.Album.ID}
+	if tr.PodcastID != 0 {
+		album = skin.Link{Name: tr.Album.Name, Page: scene.PagePodcast, ID: tr.PodcastID}
+	}
+	alias := ""
+	if len(tr.Alias) > 0 {
+		alias = tr.Alias[0]
+	}
+	return skin.Track{
+		Number:   number,
+		Title:    tr.Name,
+		Alias:    alias,
+		Artists:  artists,
+		Album:    album,
+		Cover:    skin.Cover{URL: tr.Album.PicURL, PX: 96},
+		Covers:   covers,
+		Length:   clock(tr.Length()),
+		Playing:  playing,
+		Playable: playable,
+		Liked:    liked,
+		Reason:   tr.Reason,
+		Wide:     wide,
+	}
+}
+
 // playlistCards describes playlists as the cards that open and play them.
 func playlistCards(playlists []netease.Playlist) []scene.Card {
 	cards := make([]scene.Card, len(playlists))
