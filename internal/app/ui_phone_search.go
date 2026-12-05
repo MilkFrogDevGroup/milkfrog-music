@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/skin/milk"
 )
 
 const (
@@ -162,7 +163,7 @@ func (a *app) phoneSearchEmpty(c *ui.Context) {
 	ui.Column(c).FillWidth().Padding(32, 12).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Box(c).Size(44, 52).Center().Children(func() {
 			if a.milkTheme() {
-				ui.Image(c, milkMascot).Size(44, 52).Fit(ui.Contain)
+				ui.Image(c, milk.Mascot).Size(44, 52).Fit(ui.Contain)
 			} else {
 				ui.Icon(c, iconSearch).Size(32, 32).TextColor(p.Muted)
 			}

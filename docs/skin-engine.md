@@ -311,6 +311,14 @@ type Env struct {
 - 布局：`classic/phone.go` 单列骨架（52/58 高顶栏、38 圆钮、贴底 Sidebar 播放条）；`milk/phone.go` 复刻原手机外壳（62 高问候、25/750 字号、滑杆设置图标、悬浮胶囊播放条与旋转封面）。`ui_phone_pages.go` 只组装 `phoneScene`，旧 `phoneMiniPlayer` 与 `phoneSettingsIcon` 已删。
 - 验收：milk 皮肤 36 张帧中 33 张与基线（HEAD 7b3343c）逐字节一致；`phone-np-comments` 只差骨骼屏动画相位，`milk-source-*-original` 两张改为新 classic 布局。`TestPhone*` 通过。
 
+**D 第二批 —— 手机首页已迁（2026-12-06）**
+
+- 场景：`scene.PhoneStart{Daily Card, Shelves []PhoneShelf, Error string, Retry Action, Account bool}`、`PhoneShelf{Kind, Cards, Open Action}` 与 `PhoneShelfKind`（`PhoneShelfMine/Saved/Recommend`）。
+- 契约：`skin.Pages.PhoneHome func(*Env, scene.PhoneStart) ui.Element`。`classic/phone_home.go` 是单列紧凑版（104 高每日卡、68 高歌单行、页脚前留出贴底播放条的位置）；`milk/home.go` 复刻原型（154 高渐变卡、私人 FM 与电台双卡、三列/两列封面架、吉祥物与浅色电台底色）。
+- 资产：`milkfrog-mascot.png` 从 `internal/app/assets` 移到 `internal/skin/milk/assets`，`milk.Mascot` 在 init 里用 `ui.DecodeBitmap` 解一次；手机搜索仍借用它。
+- app：`ui_phone_pages.go` 的 `phoneHomePage` 只组装 `phoneHomeScene()`（每日卡、三组歌单、错误重试、账户行），旧的 `phoneDailyCard/phoneDiscovery/phoneShelf/phoneRadioRipple` 已删。
+- 验收：milk 首页明暗与 360 宽三帧在基线 worktree（HEAD a4ce81d）强制 `MobileTheme="milk"` 后逐像素一致；`TestPhoneHomeShortDragOnCard`（卡片上短拖滚动、随后点击仍打开）与 `TestPhoneHomeDestinations` 通过；`TestPhone*` 全部通过（43.1s）。
+
 ### E 注册表与设置页切换
 
 **目的**：皮肤列表与预览由注册表驱动，设置页不再认识具体皮肤。

@@ -174,6 +174,34 @@ type PhoneMini struct {
 	Playing  bool
 }
 
+// PhoneShelfKind is which of the listener's shelves a phone's home shows.
+type PhoneShelfKind uint8
+
+const (
+	PhoneShelfMine PhoneShelfKind = iota
+	PhoneShelfSaved
+	PhoneShelfRecommend
+)
+
+// PhoneShelf is one run of playlists on a phone's home: the shelf's place in
+// the listener's library, its cards, and the page its name opens.
+type PhoneShelf struct {
+	Kind  PhoneShelfKind
+	Cards []Card
+	Open  Action
+}
+
+// PhoneStart is a phone's home: the day's songs, the shelves of playlists the
+// listener made, saved and was offered, and a retry when the bands failed.
+type PhoneStart struct {
+	Daily   Card
+	Shelves []PhoneShelf
+	Error   string
+	Retry   Action
+	// Account asks for who is signed in, when nobody is.
+	Account bool
+}
+
 // Picture is artwork, with the width the app should fetch it at.
 type Picture struct {
 	URL string
