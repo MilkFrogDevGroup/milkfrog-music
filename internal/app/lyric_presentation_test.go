@@ -44,7 +44,7 @@ func TestNowPlayingSourcePinnedAndReselected(t *testing.T) {
 	}
 	load, seek := a.pl.TimelineVersion()
 	pos := a.pl.Position()
-	prefs := ui.NewTester(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { a.lyricSourcesView(c, a.pal) }) }, 560, 400)
+	prefs := ui.NewTester(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { lyricSourcesView(a, c) }) }, 560, 400)
 	if err := prefs.Click("提高QQ 音乐优先级"); err != nil {
 		t.Fatal(err)
 	}

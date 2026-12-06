@@ -9,9 +9,15 @@ import (
 
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
+	"milkfrog-music/internal/scene"
+	"milkfrog-music/internal/skin"
 )
 
 const pagePad = 40
+
+// narrowWidth is the content width below which a page folds from a grid to
+// one column.
+const narrowWidth = 520
 
 // sideWidth is the room the sidebar takes beside a page, none of it on a
 // phone.
@@ -19,8 +25,21 @@ func (a *app) sideWidth() float32 {
 	return a.m().side
 }
 
+// narrow reports whether the page beside the sidebar has room for only one
+// column. A phone is always one column and keeps its own layout.
+func (a *app) narrow(c *ui.Context) bool {
+	if phone {
+		return false
+	}
+	w, _ := c.Size()
+	return w-a.sideWidth()-2*a.pad() < narrowWidth
+}
+
 // columns returns how many cards of at least min DIPs fit across the page.
 func (a *app) columns(c *ui.Context, min float32) int {
+	if a.narrow(c) {
+		return 1
+	}
 	w, _ := c.Size()
 	inner := w - a.sideWidth() - 2*a.pad()
 	return max(2, int((inner+20)/(min+20)))
@@ -30,103 +49,25 @@ func (a *app) heading(c *ui.Context, title, sub string) {
 	// A phone holds a heading one step smaller than a desktop does, and it
 	// repeats the name the bar along its top already says: the line under
 	// it stays, the name goes.
-	size := a.m().heading
-	if phone {
-		if strings.Trim(title, "“”") == a.pageTitle() {
-			if sub == "" {
-				return
-			}
-			ui.Text(c, sub).FontSize(12).FontWeight(600).TextColor(a.pal.muted).LetterSpacing(0.4).Margin(0, 0, 14, 0)
+	d := skin.Heading{Title: title, Sub: sub, Size: a.m().heading}
+	if phone && strings.Trim(title, "“”") == a.pageTitle() {
+		if sub == "" {
 			return
 		}
+		d.Compact = true
 	}
-	ui.Column(c).Gap(4).Margin(0, 0, 18, 0).Children(func() {
-		if sub != "" {
-			ui.Text(c, sub).FontSize(12).FontWeight(600).TextColor(a.pal.muted).LetterSpacing(0.4)
-		}
-		ui.Text(c, title).FontSize(size).FontWeight(700).LetterSpacing(-0.6)
-	})
+	a.styleOf().Heading(a.env(c), d)
 }
 
 func (a *app) section(c *ui.Context, title string) ui.Element {
 	m := a.m()
-	size, top := m.section, m.sectionTop
-	if phone {
-		row := ui.Row(c).AlignItems(ui.Center).Gap(7).Margin(top, 0, 14, 0)
-		row.Children(func() {
-			ui.Box(c).Size(21, 14).Radius(7).Shrink(0).Background(a.pal.accent).Center().Children(func() { a.phoneSectionIcon(c) })
-			ui.Text(c, title).FontSize(19).FontWeight(700)
-		})
-		return row
-	}
-	if a.milkTheme() {
-		row := ui.Row(c).AlignItems(ui.Center).Gap(9).Margin(top, 0, 14, 0)
-		row.Children(func() {
-			ui.Box(c).Size(24, 16).Radius(8).Shrink(0).Background(a.pal.accent).Center().Children(func() {
-				ui.Icon(c, milkEyes).Size(19, 8).TextColor(a.pal.onAccent)
-			})
-			ui.Text(c, title).FontSize(size).FontWeight(700).LetterSpacing(-0.3)
-		})
-		return row
-	}
-	return ui.Text(c, title).FontSize(size).FontWeight(700).LetterSpacing(-0.3).Margin(top, 0, 14, 0)
-}
-
-// chartCols fits the chart cards across the page; a phone stacks them so
-// each card keeps room for the songs it lists.
-func (a *app) chartCols(c *ui.Context) int {
-	if phone {
-		return 1
-	}
-	return min(4, max(2, a.columns(c, 260)))
+	return a.styleOf().Section(a.env(c), skin.Section{Title: title, Size: m.section}).Margin(m.sectionTop, 0, 14, 0)
 }
 
 func (a *app) homePage(c *ui.Context) {
-	loading := len(a.featured) == 0 && len(a.charts) == 0
-	if loading && !a.homeLoading {
-		a.centered(c, a.homeErr, a.loadHome)
-		return
-	}
-	now := c.Now()
-	top, bottom := a.insets(c)
-	ui.Scroll(c.Key("home")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, a.pad(), bottom+48, a.pad()).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
-		a.startMark(c)
-		defer a.endMark(c)
-		hello := greeting(now)
-		if a.profile != nil {
-			hello += "，" + a.profile.Nickname
-		}
-		a.heading(c, hello, fmt.Sprintf("%d月%d日 %s", now.Month(), now.Day(), weekday(now)))
-		if loading {
-			a.homeSkeleton(c, a.pageShimmer(c))
-			return
-		}
-		a.dailyCard(c, now)
-
-		if len(a.recPlaylists) > 0 {
-			a.section(c, "今日为你推荐")
-			ui.Grid(c).Columns(a.columns(c, 168)).GapX(20).GapY(28).Children(func() {
-				for i := range a.recPlaylists[:min(len(a.recPlaylists), a.columns(c, 168)*2)] {
-					a.playlistCard(c.Key(a.recPlaylists[i].ID), &a.recPlaylists[i])
-				}
-			})
-		}
-
-		a.section(c, "官方榜单")
-		official := a.charts[:min(4, len(a.charts))]
-		ui.Grid(c).Columns(a.chartCols(c)).Gap(20).Children(func() {
-			for i := range official {
-				a.chartCard(c.Key(official[i].ID), &official[i])
-			}
-		})
-
-		a.section(c, "推荐歌单")
-		ui.Grid(c).Columns(a.columns(c, 168)).GapX(20).GapY(28).Children(func() {
-			for i := range a.featured {
-				a.playlistCard(c.Key(a.featured[i].ID), &a.featured[i])
-			}
-		})
-	})
+	e := a.pageEnv(c)
+	e.Skeleton = func(c *ui.Context) { a.homeSkeleton(c, a.pageShimmer(c)) }
+	a.pages().Home(e, a.homeScene(c))
 }
 
 func weekday(t time.Time) string {
@@ -134,39 +75,18 @@ func weekday(t time.Time) string {
 }
 
 func (a *app) chartsPage(c *ui.Context) {
-	loading := len(a.charts) == 0
-	if loading && !a.homeLoading {
-		a.centered(c, a.homeErr, a.loadHome)
-		return
-	}
-	top, bottom := a.insets(c)
-	ui.Scroll(c.Key("charts")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, a.pad(), bottom+48, a.pad()).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
-		a.startMark(c)
-		defer a.endMark(c)
-		a.heading(c, "排行榜", "每日更新")
-		if loading {
-			s := a.pageShimmer(c)
-			a.chartCardsSkeleton(c, s)
-			a.section(c, "全部榜单")
-			a.playlistCardsSkeleton(c, s, a.columns(c, 150)*2, 150, true)
-			return
-		}
-		official := a.charts[:min(4, len(a.charts))]
-		ui.Grid(c).Columns(a.chartCols(c)).Gap(20).Children(func() {
-			for i := range official {
-				a.chartCard(c.Key(official[i].ID), &official[i])
-			}
-		})
-		if len(a.charts) > 4 {
-			a.section(c, "全部榜单")
-			rest := a.charts[4:]
-			ui.Grid(c).Columns(a.columns(c, 150)).GapX(20).GapY(28).Children(func() {
-				for i := range rest {
-					a.playlistCard(c.Key(rest[i].ID), &rest[i])
-				}
-			})
-		}
-	})
+	e := a.pageEnv(c)
+	e.Skeleton = func(c *ui.Context) { a.chartsSkeleton(c) }
+	a.pages().Charts(e, a.chartsScene())
+}
+
+// chartsSkeleton stands in for the charts while they load: the cards of the
+// top, then the bands of the rest of them.
+func (a *app) chartsSkeleton(c *ui.Context) {
+	s := a.pageShimmer(c)
+	a.chartCardsSkeleton(c, s)
+	a.section(c, "全部榜单")
+	a.playlistCardsSkeleton(c, s, a.columns(c, 150)*2, 150, true)
 }
 
 // playlistCard is a square cover with the playlist's name below: it lifts
@@ -181,39 +101,12 @@ func (a *app) playlistCard(c *ui.Context, pl *netease.Playlist) {
 // times it was played on it, over its name and a line under that. The
 // button on the cover calls play; it reports whether the rest was clicked.
 func (a *app) coverCard(c *ui.Context, name, cover string, playCount float64, sub string, play func()) bool {
-	p := a.pal
-	// From the top: a grid stretches the cards of a row as tall as the
-	// tallest, whose name or line under it takes two lines.
-	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).Justify(ui.Start).FocusRing(false).Label(name)
-	// Touch and mouse feedback use the current pointer position.
-	hovered := card.Hovered()
-	card.Children(func() {
-		art := ui.Box(c).AspectRatio(1).Radius(10)
-		lift := ui.Pose{}
-		if hovered {
-			lift = ui.Pose{Y: -3}
-			art.Shadow(0, 12, 28, -6, p.cardShade)
-		} else {
-			art.Shadow(0, 2, 8, -2, p.cardShade)
-		}
-		art.AnimatePose(lift, ui.Snappy)
-		art.Children(func() {
-			a.coverFill(c, cover, 400, 10)
-			if playCount > 0 {
-				ui.Row(c).Absolute().Top(8).Right(8).Padding(2, 7).Radius(999).Gap(3).AlignItems(ui.Center).
-					Background(ui.RGBA(0, 0, 0, 0.35)).TextColor(ui.RGB(255, 255, 255)).Children(func() {
-					ui.Icon(c, iconHeadset).Size(10, 10)
-					ui.Text(c, plays(playCount)).FontSize(10.5).FontWeight(600)
-				})
-			}
-			a.coverPlayButton(c, hovered, play)
-		})
-		ui.Text(c, name).FontSize(13).FontWeight(500).MaxLines(2).LineHeight(1.35)
-		if sub != "" {
-			ui.Text(c, sub).FontSize(12).TextColor(p.muted).SingleLine().Margin(-6, 0, 0, 0)
-		}
-	})
-	return card.Clicked()
+	count := ""
+	if playCount > 0 {
+		count = plays(playCount)
+	}
+	d := skin.Card{Name: name, Sub: sub, Cover: skin.Cover{URL: cover, PX: 400}, PlayCount: count, Play: play}
+	return a.styleOf().PlaylistCard(a.env(c), d).Clicked()
 }
 
 // coverFill fills its parent with a cover, its corners rounded by radius.
@@ -224,66 +117,9 @@ func (a *app) coverFill(c *ui.Context, url string, px int, radius ...float32) {
 	box := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(radius...)
 	in := artIn(box, bmp)
 	if in < 1 {
-		box.Background(a.pal.hover)
+		box.Background(a.palette(c).Hover)
 	}
 	box.Children(func() { artImageCorners(c, bmp, in, radius...) })
-}
-
-// coverPlayButton plays a playlist or a podcast from its card, without
-// opening it.
-func (a *app) coverPlayButton(c *ui.Context, shown bool, play func()) {
-	b := ui.ButtonBase(c.Key("play")).Absolute().Bottom(10).Right(10).Size(38, 38).Radius(999).Center().
-		Background(a.pal.accent).TextColor(a.pal.onAccent).Label("播放").FocusRing(false).
-		Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, 0.3))
-	pose := ui.Pose{Fade: 1, Scale: 0.8, Y: 6}
-	// Keep the action visible on phones, with feedback while touching it.
-	hovered := b.Hovered()
-	if shown || phone || hovered {
-		pose = ui.Pose{Scale: 1}
-		if hovered {
-			pose.Scale = 1.08
-		}
-	}
-	b.AnimatePose(pose, ui.Snappy)
-	b.Children(func() { ui.Icon(c, iconPlay).Size(15, 15).Margin(0, 0, 0, 2) })
-	if b.Clicked() {
-		play()
-	}
-}
-
-// chartCard shows a chart with its top three songs beside its cover.
-func (a *app) chartCard(c *ui.Context, pl *netease.Playlist) {
-	p := a.pal
-	card := ui.ButtonBase(c).Gap(14).Padding(12).Radius(14).AlignItems(ui.Center).FocusRing(false).Label(pl.Name)
-	hovered := card.Hovered()
-	bg := p.hover
-	if hovered {
-		bg = p.press
-	}
-	card.Background(card.AnimateColor("bg", bg, ui.Animation{Duration: 140 * time.Millisecond}))
-	card.Children(func() {
-		ui.Box(c).Size(84, 84).Radius(9).Shadow(0, 3, 10, -2, p.cardShade).Children(func() {
-			a.coverFill(c, pl.Cover(), 200, 9)
-		})
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(5).Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Baseline).Children(func() {
-				ui.Text(c, pl.Name).FontSize(14).FontWeight(700).SingleLine()
-				ui.Text(c, pl.UpdateFreq).FontSize(11).TextColor(p.faint).SingleLine()
-			})
-			for i, line := range pl.Preview {
-				ui.Row(c).Gap(7).Children(func() {
-					ui.Textf(c, "%d", i+1).FontSize(12).FontWeight(700).Width(10).FontFeatures("tnum").TextColor(p.muted)
-					ui.RichText(c,
-						ui.Span{Text: line.First, Weight: 500},
-						ui.Span{Text: "  " + line.Second, Color: p.muted},
-					).FontSize(12).SingleLine().Shrink(1).MinWidth(0)
-				})
-			}
-		})
-	})
-	if card.Clicked() {
-		a.open(route{page: pagePlaylist, id: pl.ID})
-	}
 }
 
 func (a *app) playlistPage(c *ui.Context) {
@@ -298,7 +134,54 @@ func (a *app) playlistPage(c *ui.Context) {
 		a.trackSkeleton(c, s, true, func(c *ui.Context) { a.playlistHeaderSkeleton(c, s) })
 		return
 	}
-	a.trackRows(c, pl.Tracks, true, func(c *ui.Context) { a.playlistHeader(c, pl) })
+	if phone {
+		a.trackRows(c, pl.Tracks, true, func(c *ui.Context) { a.playlistHeader(c, pl) })
+		return
+	}
+	a.pages().Playlist(a.pageEnv(c), a.playlistScene(id, pl))
+}
+
+// playlistScene describes a playlist's page as the skin draws it.
+func (a *app) playlistScene(id int64, pl *netease.Playlist) scene.Playlist {
+	kind := "PLAYLIST"
+	if pl.UpdateFreq != "" {
+		kind = "榜单 · " + pl.UpdateFreq
+	}
+	var meta []string
+	if pl.Creator.Nickname != "" {
+		meta = append(meta, pl.Creator.Nickname)
+	}
+	meta = append(meta, fmt.Sprintf("%d 首", len(pl.Tracks)))
+	if pl.PlayCount > 0 {
+		meta = append(meta, plays(pl.PlayCount)+" 次播放")
+	}
+	cur := a.pl.Current()
+	songs := make([]scene.Track, len(pl.Tracks))
+	for i := range pl.Tracks {
+		tr := &pl.Tracks[i]
+		songs[i] = scene.Track{
+			ID: tr.ID, Number: i + 1, Title: tr.Name, Alias: firstAlias(tr.Alias),
+			Artists: sceneLinks(tr, tr.Artists), Album: sceneAlbum(tr),
+			Picture: scene.Picture{URL: tr.Album.PicURL, PX: 96}, Covers: true,
+			Length: clock(tr.Length()), Playing: cur != nil && cur.ID == tr.ID,
+			Playable: a.canPlay(tr), Like: a.likeOf(tr), Reason: tr.Reason,
+			Play: scene.Action{Kind: scene.PlayAt, Target: scene.Target{Page: scene.PagePlaylist, ID: id, Index: i}},
+			Menu: a.songSceneMenu(tr, id),
+		}
+	}
+	return scene.Playlist{
+		Kind: kind, Title: pl.Name, Picture: scene.Picture{URL: pl.Cover(), PX: 600},
+		Meta: strings.Join(meta, " · "), Description: strings.TrimSpace(pl.Description), Songs: songs,
+		Play:    scene.Action{Kind: scene.PlayList, Target: scene.Target{Page: scene.PagePlaylist, ID: id}},
+		Shuffle: scene.Action{Kind: scene.ShuffleList, Target: scene.Target{Page: scene.PagePlaylist, ID: id}},
+		Savable: a.savable(pl), Saved: a.isSaved(pl),
+		Save:  scene.Action{Kind: scene.SavePlaylist, Target: scene.Target{Page: scene.PagePlaylist, ID: id}},
+		Heart: pl.SpecialType == 5, HeartOn: a.pl.Radio() == heartRadio, HeartStarting: a.radioStarting == heartRadio,
+		HeartAction: scene.Action{Kind: scene.HeartRadio, Target: scene.Target{Page: scene.PagePlaylist, ID: id}},
+		Editable:    a.editable(pl.ID) != nil,
+		Rename:      scene.Action{Kind: scene.RenamePlaylist, Target: scene.Target{Page: scene.PagePlaylist, ID: id}},
+		Delete:      scene.Action{Kind: scene.DeletePlaylist, Target: scene.Target{Page: scene.PagePlaylist, ID: id}},
+	}
 }
 
 func (a *app) playlistHeader(c *ui.Context, pl *netease.Playlist) {
@@ -306,37 +189,26 @@ func (a *app) playlistHeader(c *ui.Context, pl *netease.Playlist) {
 		a.playlistHeaderPhone(c, pl)
 		return
 	}
-	p := a.pal
-	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
-		ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
-			// The liked songs keep the artwork NetEase makes for them, as
-			// every other playlist does in either skin: a flat heart here
-			// hid the covers of the songs just liked.
-			a.coverFill(c, pl.Cover(), 600, 14)
-		})
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-			kind := "PLAYLIST"
-			if pl.UpdateFreq != "" {
-				kind = "榜单 · " + pl.UpdateFreq
-			}
-			ui.Text(c, kind).FontSize(12).FontWeight(600).TextColor(a.selectedText())
-			ui.Text(c, pl.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
-			var meta []string
-			if pl.Creator.Nickname != "" {
-				meta = append(meta, pl.Creator.Nickname)
-			}
-			meta = append(meta, fmt.Sprintf("%d 首", len(pl.Tracks)))
-			if pl.PlayCount > 0 {
-				meta = append(meta, plays(pl.PlayCount)+" 次播放")
-			}
-			ui.Text(c, strings.Join(meta, " · ")).FontSize(13).TextColor(p.muted)
-			if d := strings.TrimSpace(pl.Description); d != "" {
-				ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
-			}
-			ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
-				a.playlistActions(c, pl)
-			})
-		})
+	kind := "PLAYLIST"
+	if pl.UpdateFreq != "" {
+		kind = "榜单 · " + pl.UpdateFreq
+	}
+	var meta []string
+	if pl.Creator.Nickname != "" {
+		meta = append(meta, pl.Creator.Nickname)
+	}
+	meta = append(meta, fmt.Sprintf("%d 首", len(pl.Tracks)))
+	if pl.PlayCount > 0 {
+		meta = append(meta, plays(pl.PlayCount)+" 次播放")
+	}
+	// The liked songs keep the artwork NetEase makes for them, as every
+	// other playlist does in either skin: a flat heart here hid the covers
+	// of the songs just liked.
+	a.styleOf().Collection(a.env(c), skin.Collection{
+		Kind: kind, Title: pl.Name, Cover: skin.Cover{URL: pl.Cover(), PX: 600}, Bottom: 26,
+		Meta:        func(c *ui.Context) { ui.Text(c, strings.Join(meta, " · ")).FontSize(13).TextColor(a.palette(c).Muted) },
+		Description: strings.TrimSpace(pl.Description),
+		Actions:     func(c *ui.Context) { a.playlistActions(c, pl) },
 	})
 }
 
@@ -354,11 +226,13 @@ func (a *app) playlistHeaderPhone(c *ui.Context, pl *netease.Playlist) {
 	if pl.PlayCount > 0 {
 		meta = append(meta, plays(pl.PlayCount)+" 次播放")
 	}
-	a.collectionHeaderPhone(c, phoneCollection{
-		kind: kind, title: pl.Name, cover: pl.Cover(), description: strings.TrimSpace(pl.Description),
-		metadata: func(c *ui.Context) { ui.Text(c, strings.Join(meta, " · ")).FontSize(11).TextColor(a.pal.muted) },
+	a.styleOf().Collection(a.env(c), skin.Collection{
+		Kind: kind, Title: pl.Name, Cover: skin.Cover{URL: pl.Cover(), PX: 240}, Compact: true,
+		Description: strings.TrimSpace(pl.Description), Expanded: a.collectionExpanded,
+		Meta:     func(c *ui.Context) { ui.Text(c, strings.Join(meta, " · ")).FontSize(11).TextColor(a.palette(c).Muted) },
+		OnExpand: func() { a.collectionExpanded = !a.collectionExpanded },
 	})
-	a.milkTrackHeading(c, "歌曲", pl.Tracks, func(m *ui.Menu) {
+	a.phoneTrackHeading(c, "歌曲", pl.Tracks, func(m *ui.Menu) {
 		if len(pl.Tracks) > 0 && m.Item("随机播放").Chosen() {
 			a.playCollection(pl.Tracks, true)
 		}
@@ -393,15 +267,15 @@ func (a *app) playlistHeaderPhone(c *ui.Context, pl *netease.Playlist) {
 }
 
 func (a *app) playlistActions(c *ui.Context, pl *netease.Playlist) {
-	p := a.pal
+	p := a.palette(c)
 	shuffle, heart := "随机播放", "心动模式"
-	if pillButton(c.Key("play"), iconPlay, "播放", p.accent, p.onAccent).Clicked() {
+	if pillButton(c.Key("play"), iconPlay, "播放", p.Accent, p.OnAccent).Clicked() {
 		if a.pl.Shuffle() {
 			a.pl.ToggleShuffle()
 		}
 		a.playQueue(pl.Tracks)
 	}
-	if pillButton(c.Key("shuffle"), iconShuffle, shuffle, p.hover.Over(p.bg), p.text).Clicked() {
+	if pillButton(c.Key("shuffle"), iconShuffle, shuffle, p.Hover.Over(p.BG), p.Text).Clicked() {
 		if !a.pl.Shuffle() {
 			a.pl.ToggleShuffle()
 		}
@@ -412,12 +286,12 @@ func (a *app) playlistActions(c *ui.Context, pl *netease.Playlist) {
 		if a.isSaved(pl) {
 			icon, label = iconCheck, "已收藏"
 		}
-		if pillButton(c.Key("save"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
+		if pillButton(c.Key("save"), icon, label, p.Hover.Over(p.BG), p.Text).Clicked() {
 			a.toggleSaved(*pl)
 		}
 	}
 	if mine := a.editable(pl.ID); mine != nil {
-		more := iconButton(c.Key("more"), iconMore, 18, p.muted, "更多")
+		more := iconButton(c.Key("more"), iconMore, 18, p.Muted, "更多")
 		more.Menu(func(m *ui.Menu) {
 			if m.Item("重命名…").Chosen() {
 				a.startRename(mine)
@@ -431,7 +305,7 @@ func (a *app) playlistActions(c *ui.Context, pl *netease.Playlist) {
 	switch {
 	case pl.SpecialType != 5:
 	case a.pl.Radio() == heartRadio:
-		if pillButton(c.Key("heart"), iconX, "退出"+heart, p.hover.Over(p.bg), p.text).Clicked() {
+		if pillButton(c.Key("heart"), iconX, "退出"+heart, p.Hover.Over(p.BG), p.Text).Clicked() {
 			a.exitRadio()
 		}
 	default:
@@ -439,7 +313,7 @@ func (a *app) playlistActions(c *ui.Context, pl *netease.Playlist) {
 		if a.radioStarting == heartRadio {
 			label = "正在开启…"
 		}
-		if pillButton(c.Key("heart"), iconHeartFill, label, p.hover.Over(p.bg), p.text).Clicked() {
+		if pillButton(c.Key("heart"), iconHeartFill, label, p.Hover.Over(p.BG), p.Text).Clicked() {
 			a.startHeartMode()
 		}
 	}
@@ -448,7 +322,6 @@ func (a *app) playlistActions(c *ui.Context, pl *netease.Playlist) {
 // trackRows lists tracks under a header, which scrolls with them; a click
 // plays the list from the track clicked.
 func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, header func(c *ui.Context), footer ...func(c *ui.Context)) {
-	p := a.pal
 	cur := a.pl.Current()
 	// A song's menu can take it out of the playlist it is listed in.
 	var pid int64
@@ -462,9 +335,16 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 	// Rows out of view are not built, their marks with them: a list
 	// scrolled away from its start or end has content under the bars.
 	a.underTop, a.underBottom = true, true
+	var programIDs []int64
+	for i := range tracks {
+		if tracks[i].ProgramID != 0 {
+			programIDs = append(programIDs, tracks[i].ProgramID)
+		}
+	}
+	a.askProgramLikes(programIDs)
 	rows := len(tracks) + 1 + len(footer)
 	compact := phone && (a.route.page == pagePlaylist || a.route.page == pageArtist || a.route.page == pageAlbum)
-	inset, gap := a.pageInset(), float32(pageGap)
+	inset, gap := a.pageInset(), a.shell().PageGap
 	if compact {
 		inset, gap = 0, 0
 	}
@@ -487,87 +367,14 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 		tr := &tracks[i]
 		playing := cur != nil && cur.ID == tr.ID
 		if compact {
-			a.milkCollectionSong(c.Key(i), tracks, i, pid, playing)
+			a.phoneCollectionSong(c.Key(i), tracks, i, pid, playing)
 			return
 		}
-		height := float32(54)
-		if phone {
-			height = 65
-		}
-		row := ui.ButtonBase(c.Key(i)).Height(height).PaddingX(12).Gap(14).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
-			ContextMenu(a.songItems(tr, pid))
-		hovered := row.Hovered()
-		bg := ui.Transparent
-		switch {
-		case playing:
-			bg = p.accent.Alpha(0.09)
-		case row.Pressed():
-			bg = p.press
-		case hovered:
-			bg = p.hover
-		}
-		row.Background(row.AnimateColor("bg", bg, ui.Animation{Duration: 100 * time.Millisecond}))
-		if !a.canPlay(tr) {
-			row.Opacity(0.42)
-		}
-		row.Children(func() {
-			if !phone || !covers {
-				ui.Box(c).Width(26).Center().Children(func() {
-					switch {
-					case playing:
-						a.nowPlayingBars(c)
-					case hovered && a.canPlay(tr):
-						ui.Icon(c, iconPlay).Size(13, 13).TextColor(p.text)
-					default:
-						ui.Textf(c, "%d", i+1).FontSize(13).FontFeatures("tnum").TextColor(p.faint)
-					}
-				})
-			}
-			if covers {
-				size := float32(38)
-				if phone {
-					size = 43
-				}
-				a.cover(c, tr.Album.PicURL, 96, size, 6).Shrink(0)
-			}
-			ui.Column(c).Grow(3).Basis(0).MinWidth(0).Gap(3).Children(func() {
-				name := p.text
-				if playing {
-					name = a.selectedText()
-				}
-				spans := []ui.Span{{Text: tr.Name, Weight: 500, Color: name}}
-				if len(tr.Alias) > 0 {
-					spans = append(spans, ui.Span{Text: "（" + tr.Alias[0] + "）", Color: p.faint})
-				}
-				ui.RichText(c, spans...).FontSize(14).SingleLine()
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					if !a.canPlay(tr) {
-						ui.Text(c, "VIP").FontSize(9).FontWeight(800).TextColor(a.selectedText()).Padding(0, 4).Radius(3).Border(1, a.selectedText().Alpha(0.6))
-					}
-					a.artistLinks(c, tr, p.muted, p.text).FontSize(12.5).SingleLine().Shrink(1).MinWidth(0)
-					if tr.Reason != "" {
-						ui.Text(c, tr.Reason).FontSize(10.5).FontWeight(600).TextColor(a.selectedText()).Padding(1, 6).Radius(999).Background(p.accent.Alpha(0.1)).SingleLine()
-					}
-				})
-			})
-			if wide {
-				album := ui.RichText(c).Grow(2).Basis(0).MinWidth(0).FontSize(12.5).TextColor(p.muted).SingleLine()
-				album.Children(func() {
-					if tr.Album.ID == 0 {
-						ui.Text(c, tr.Album.Name)
-					} else {
-						a.link(c.Key("album"), tr.Album.Name, p.muted, p.text, route{page: pageAlbum, id: tr.Album.ID})
-					}
-				})
-			}
-			// Keep hearts directly available on phones without requiring a touch first.
-			ui.Box(c).Size(32, 32).Center().Children(func() {
-				if phone || a.liked[tr.ID] || hovered {
-					a.likeButton(c.Key("like"), tr, 15, p.muted)
-				}
-			})
-			ui.Text(c, clock(tr.Length())).FontSize(12.5).FontFeatures("tnum").TextColor(p.faint).Width(44).TextAlign(ui.End)
-		})
+		e := a.env(c.Key(i))
+		e.Do = a.do
+		e.Bars = func(c *ui.Context) { a.nowPlayingBars(c) }
+		row := a.styleOf().TrackRow(e, trackOf(tr, i+1, covers, wide, playing, a.canPlay(tr), a.likeOf(tr)))
+		row.ContextMenu(a.songItems(tr, pid))
 		if row.Clicked() && a.canPlay(tr) {
 			a.pl.PlayQueueTrack(tracks, i)
 		}
@@ -579,7 +386,7 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 
 // nowPlayingBars dance in the row of the track playing.
 func (a *app) nowPlayingBars(c *ui.Context) {
-	color := a.selectedText()
+	color := a.selectedText(c)
 	ui.Box(c).Size(16, 14).Draw(func(p *ui.Painter, r ui.Rect) {
 		lv, live := a.pl.Levels()
 		a.rowBars.step(p.Now(), lv, live)

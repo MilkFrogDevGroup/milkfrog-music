@@ -14,6 +14,10 @@ import (
 	"milkfrog-music/internal/netease"
 )
 
+// wallTestNow fixes the Tester's clock: the wall's rows sway with the
+// time, so a frame taken at the system's time would differ between runs.
+var wallTestNow = time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+
 // wallApp is an app showing the wall of a queue of n songs, the at-th
 // playing.
 func wallApp(t *testing.T, n, at int) (*app, *ui.Tester) {
@@ -29,7 +33,7 @@ func wallApp(t *testing.T, n, at int) (*app, *ui.Tester) {
 	}
 	a.pl.SetLyrics(nil)
 	a.nowPlaying, a.npPane = true, paneWall
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTesterWith(a.view, 1200, 800, ui.TesterOptions{Now: wallTestNow})
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
@@ -78,7 +82,7 @@ func TestWallPlaysTheCoverSwaying(t *testing.T) {
 		tt.Advance(time.Second)
 		tt.Frame()
 		r := find(t, tt, "歌005")
-		sway := r.X - (a.wallState.shown.X + a.wallState.pan.X + 5*wallPitch)
+		sway := r.X - (a.wallState.Shown.X + a.wallState.Pan.X + 5*126)
 		if sway > -12 && sway < 12 {
 			continue
 		}
@@ -101,13 +105,13 @@ func TestWallPlaysTheCoverSwaying(t *testing.T) {
 func TestWallGlidesAndStops(t *testing.T) {
 	a, tt := wallApp(t, 300, 0)
 	ws := &a.wallState
-	from := ws.shown.X
+	from := ws.Shown.X
 	r := find(t, tt, "歌003")
 	drag(tt, r, -240, 0)
 	tt.Advance(2 * time.Second)
 	tt.Frame()
-	if ws.shown.X > from-480 {
-		t.Errorf("thrown 240 DIPs, the wall went from %v to %v", from, ws.shown.X)
+	if ws.Shown.X > from-480 {
+		t.Errorf("thrown 240 DIPs, the wall went from %v to %v", from, ws.Shown.X)
 	}
 	// Thrown hard the other way, it stops with its first column in view.
 	drag(tt, r, 3000, 0)
@@ -151,7 +155,8 @@ func TestWallShowsTheSongPlaying(t *testing.T) {
 	}
 }
 
-// With NM_FRAMES set, saves the wall of a long queue and a short one.
+// With NM_FRAMES set, saves the wall of a long queue and a short one at a
+// fixed clock, so the frames compare between runs.
 func TestWallFrames(t *testing.T) {
 	dir := os.Getenv("NM_FRAMES")
 	if dir == "" {

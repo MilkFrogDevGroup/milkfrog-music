@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/skin"
 )
 
 // suggestDelay is how long typing pauses before suggestions are asked for.
@@ -92,84 +93,85 @@ func suggestionList(res netease.Suggestions) []suggestion {
 // its query may be after as it is typed, and, empty, lists the searches
 // before.
 func (a *app) searchField(c *ui.Context) {
-	p := a.pal
-	field := ui.Row(c).Height(32).PaddingX(10).Gap(7).Radius(9).AlignItems(ui.Center).Margin(0, 0, 14, 0)
-	if c.Focused(a.searchBox) {
-		field.Background(p.bg).Shadow(0, 0, 0, 3, p.accent.Alpha(0.25)).Border(1, p.accent.Alpha(0.6))
-	} else {
-		field.Background(p.hover).Border(1, p.hairline)
+	a.styleOf().SearchField(a.env(c), skin.Search{
+		Focused: c.Focused(a.searchBox),
+		Input:   a.searchInput,
+	})
+}
+
+// searchInput is what the field holds: the suggestions, and, empty, the
+// searches before, in a popup anchored to the field around it.
+func (a *app) searchInput(c *ui.Context, field ui.Element) ui.Element {
+	p := a.palette(c)
+	cb := ui.ComboboxBase(c.Key("search"), &a.query)
+	in := cb.Input.Bind(&a.searchBox).Grow(1).MinWidth(0).
+		Placeholder("搜索歌曲、歌手、播客").FontSize(13).Label("搜索")
+	q := strings.TrimSpace(a.query)
+	s := &a.suggestions
+	switch {
+	case in.Focused() && cb.Open() && q != "":
+		a.suggest(q)
+	case s.query != "":
+		a.dismissSuggestions()
 	}
-	field.Children(func() {
-		ui.Icon(c, iconSearch).Size(14, 14).TextColor(p.muted)
-		cb := ui.ComboboxBase(c.Key("search"), &a.query)
-		in := cb.Input.Bind(&a.searchBox).Grow(1).MinWidth(0).
-			Placeholder("搜索歌曲、歌手、播客").FontSize(13).Label("搜索")
-		q := strings.TrimSpace(a.query)
-		s := &a.suggestions
-		switch {
-		case in.Focused() && cb.Open() && q != "":
-			a.suggest(q)
-		case s.query != "":
-			a.dismissSuggestions()
-		}
-		// Empty, it lists the searches before, if any.
-		if q == "" && len(a.settings.SearchHistory) == 0 {
-			cb.SetOpen(false)
-		}
-		cb.Popup(func(panel ui.Element) {
-			panel.AttachTo(field, ui.AnchorBottomStart, ui.AnchorTopStart).
-				Width(360).Padding(6).Margin(8, 0, 0, 0).Radius(12).
-				Background(p.bg).Border(1, p.hairline).
-				Shadow(0, 8, 24, -4, ui.RGBA(0, 0, 0, 0.2))
-			option := func(key, label string) ui.Element {
-				row := cb.Item(key).MinHeight(36).Padding(6, 10).Gap(10).Radius(7).AlignItems(ui.Center).Label(label)
-				if row.Highlighted() {
-					row.Background(p.hover)
-				}
-				return row
+	// Empty, it lists the searches before, if any.
+	if q == "" && len(a.settings.SearchHistory) == 0 {
+		cb.SetOpen(false)
+	}
+	cb.Popup(func(panel ui.Element) {
+		panel.AttachTo(field, ui.AnchorBottomStart, ui.AnchorTopStart).
+			Width(360).Padding(6).Margin(8, 0, 0, 0).Radius(12).
+			Background(p.BG).Border(1, p.Hairline).
+			Shadow(0, 8, 24, -4, ui.RGBA(0, 0, 0, 0.2))
+		option := func(key, label string) ui.Element {
+			row := cb.Item(key).MinHeight(36).Padding(6, 10).Gap(10).Radius(7).AlignItems(ui.Center).Label(label)
+			if row.Highlighted() {
+				row.Background(p.Hover)
 			}
-			if q == "" {
-				panel.Label("搜索历史")
-				ui.Row(c).Padding(2, 4, 2, 10).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, "搜索历史").FontSize(12).TextColor(p.muted).Grow(1)
-					iconButton(c.Key("clear"), iconTrash, 14, p.muted, "清空搜索历史").KeepFocus().OnClick(a.clearSearchHistory)
-				})
-				for _, h := range a.settings.SearchHistory {
-					option("history:"+h, h).Children(func() {
-						ui.Icon(c, iconSearch).Size(13, 13).TextColor(p.muted)
-						ui.Text(c, h).FontSize(13).SingleLine().Shrink(1).MinWidth(0)
-					})
-				}
-				return
-			}
-			panel.Label("搜索建议")
-			// The query first, which Enter searches as typed.
-			option("query", "搜索“"+q+"”").Children(func() {
-				ui.Icon(c, iconSearch).Size(13, 13).TextColor(p.muted)
-				ui.Text(c, "搜索“"+q+"”").FontSize(13).FontWeight(500).SingleLine().Shrink(1).MinWidth(0)
+			return row
+		}
+		if q == "" {
+			panel.Label("搜索历史")
+			ui.Row(c).Padding(2, 4, 2, 10).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "搜索历史").FontSize(12).TextColor(p.Muted).Grow(1)
+				iconButton(c.Key("clear"), iconTrash, 14, p.Muted, "清空搜索历史").KeepFocus().OnClick(a.clearSearchHistory)
 			})
-			if s.query == q {
-				for _, sg := range s.items {
-					option(sg.key, sg.kind+"："+sg.name).Children(func() {
-						ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
-							ui.Text(c, sg.name).FontSize(13).SingleLine()
-							if sg.detail != "" {
-								ui.Text(c, sg.detail).FontSize(11.5).TextColor(p.muted).SingleLine()
-							}
-						})
-						ui.Text(c, sg.kind).FontSize(11.5).TextColor(p.faint)
-					})
-				}
+			for _, h := range a.settings.SearchHistory {
+				option("history:"+h, h).Children(func() {
+					ui.Icon(c, iconSearch).Size(13, 13).TextColor(p.Muted)
+					ui.Text(c, h).FontSize(13).SingleLine().Shrink(1).MinWidth(0)
+				})
 			}
+			return
+		}
+		panel.Label("搜索建议")
+		// The query first, which Enter searches as typed.
+		option("query", "搜索“"+q+"”").Children(func() {
+			ui.Icon(c, iconSearch).Size(13, 13).TextColor(p.Muted)
+			ui.Text(c, "搜索“"+q+"”").FontSize(13).FontWeight(500).SingleLine().Shrink(1).MinWidth(0)
 		})
-		if key, ok := cb.Chosen(); ok {
-			cb.SetOpen(false)
-			a.choose(key, q)
-		} else if in.Submitted() && q != "" {
-			cb.SetOpen(false)
-			a.search(q)
+		if s.query == q {
+			for _, sg := range s.items {
+				option(sg.key, sg.kind+"："+sg.name).Children(func() {
+					ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
+						ui.Text(c, sg.name).FontSize(13).SingleLine()
+						if sg.detail != "" {
+							ui.Text(c, sg.detail).FontSize(11.5).TextColor(p.Muted).SingleLine()
+						}
+					})
+					ui.Text(c, sg.kind).FontSize(11.5).TextColor(p.Faint)
+				})
+			}
 		}
 	})
+	if key, ok := cb.Chosen(); ok {
+		cb.SetOpen(false)
+		a.choose(key, q)
+	} else if in.Submitted() && q != "" {
+		cb.SetOpen(false)
+		a.search(q)
+	}
+	return in
 }
 
 // choose goes where the option chosen in the search field's popup goes.

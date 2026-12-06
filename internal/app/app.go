@@ -13,6 +13,7 @@ import (
 	"milkfrog-music/internal/lyricsource"
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
+	"milkfrog-music/internal/skin"
 )
 
 type pageKind int
@@ -55,7 +56,6 @@ type app struct {
 	art            *artCache
 	pl             *player.Player
 	lyricsResolver *lyricsource.Resolver
-	pal            palette
 
 	islandFont islandFontState // the notch's lyrics font, if downloaded
 
@@ -79,8 +79,11 @@ type app struct {
 	picked       pickedUp       // the song a login picked up, waiting to play
 
 	// The episodes the listener likes, and doesn't, as far as NetEase has
-	// answered, and those asked about: see ui_like.go.
+	// answered, and those asked about: see ui_like.go. liking counts the
+	// likes and unlikes still on their way, and likeErrs says which failed.
 	likedPrograms, askedPrograms map[int64]bool
+	liking                       map[likeKey]int
+	likeErrs                     map[likeKey]string
 
 	daily       []netease.Track
 	dailySpin   spinState // the record on the daily card
@@ -131,20 +134,18 @@ type app struct {
 	lyricGlide        lyricGlide
 	lyricAt           int
 	lyricTrack        int64
-	queueEdit         queueEditState
-	queueList         ui.ListState
-	queueAt           int // the row of the queue pane last scrolled to, -1 while it is hidden
+	lyricsView        skin.LyricsState // the lyric pane's scroll and glide
+	queueView         skin.QueueState  // the queue pane's scroll and rows, -1 row while hidden
 	comments          commentState
 	tabCount          rollState // the count on the comments' tab, as it rolls
 
 	fmMode        int    // the FM mode chosen, in fmModes
 	radioStarting string // the radio asked for its first songs, or ""
 
-	scrub      float64
-	scrubbing  bool
-	volume     float64
-	volumeOpen bool // the volume popover of the player bar shows
-	mutedFrom  float64
+	scrub     float64
+	scrubbing bool
+	volume    float64
+	mutedFrom float64
 
 	rowBars barState
 	// underTop and underBottom say whether the page has content under its
@@ -152,12 +153,12 @@ type app struct {
 	underTop, underBottom bool
 	barScrub              scrubState
 	npScrub               scrubState
-	backdropCache         backdropCache // the backdrop of Now Playing, as last painted
-	npArt                 *artwork      // the cover whose colors Now Playing shows
-	npCoverState          coverState    // the cover of Now Playing, as it is tilted and flicked
-	wallState             wallState     // the wall of the queue's covers, as it is dragged
-	quiet                 quietState    // the quiet parts of the song playing, for its hot comments
-	captions              captionState  // the episode playing's captions, and the model that writes them
+	backdropCache         backdropCache  // the backdrop of Now Playing, as last painted
+	npArt                 *artwork       // the cover whose colors Now Playing shows
+	npCoverState          coverState     // the cover of Now Playing, as it is tilted and flicked
+	wallState             skin.WallState // the wall of the queue's covers, as it is dragged
+	quiet                 quietState     // the quiet parts of the song playing, for its hot comments
+	captions              captionState   // the episode playing's captions, and the model that writes them
 	sig                   playerSig
 	quitting              bool
 
@@ -168,8 +169,8 @@ type app struct {
 	phoneFocus         bool             // its field comes up focused, its keyboard with it
 	npDrag             ui.Point         // how far a swipe pulls Now Playing down
 	npPage             mobile.PageState // original phone layout: cover or lyrics
-	milkNow            milkNowState
-	milkMini           milkMiniState
+	phoneNow           phoneNowState
+	phoneMini          phoneMiniState
 	miniQueueSheet     bool // the queue over the phone browser
 	queueSheet         bool // the queue, up over Now Playing on a phone
 	commentsSheet      bool // the comments, up over it too
@@ -255,7 +256,7 @@ func Run() error {
 		podcastTab: &podcastTab{},
 		searches:   map[route]*searchData{},
 		lyricAt:    -1,
-		queueAt:    -1,
+		queueView:  skin.QueueState{At: -1},
 		cacheUsed:  -1,
 	}
 	mygo.App.OnSecondInstance(func([]string, string) { a.showMain() })
@@ -309,14 +310,14 @@ func Run() error {
 			// The window's buttons at the corner are the app's off macOS,
 			// drawn with the rest of the page: MyGo's would sit over it,
 			// half a page away from the colors it paints.
-			HideWindowButtons: runtime.GOOS != "darwin",
+			HideWindowButtons: a.traits().WindowButtons,
 			// As tall as the edge over a page (Linux, Windows).
-			TitleBarHeight: buttonsHeight,
+			TitleBarHeight: int(a.shell().WindowButtonsHeight()),
 			// Inset from the corner, within the sidebar, as macOS 26's
 			// apps with a sidebar place them.
 			TrafficLightPosition: &mygo.Point{X: 20, Y: 20},
 			Vibrancy:             mygo.VibrancySidebar,
-			BackgroundColor:      "light-dark(#ffffff, #141416)",
+			BackgroundColor:      a.shell().Window,
 			Content:              ui.View(a.view),
 		})
 		if !phone {

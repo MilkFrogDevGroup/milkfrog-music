@@ -182,7 +182,7 @@ func TestIslandPausedFrameBudget(t *testing.T) {
 }
 
 // Paused phone controls must not run the mini-player animation or other frame loops.
-func TestMilkPhoneIdleFrameBudget(t *testing.T) {
+func TestPhoneIdleFrameBudget(t *testing.T) {
 	asPhone(t)
 	for _, theme := range []string{"milk", "system"} {
 		t.Run(theme, func(t *testing.T) {
@@ -212,7 +212,7 @@ func TestMilkPhoneIdleFrameBudget(t *testing.T) {
 }
 
 // An open queue must not keep painting moving lyrics and ambient light under the dimmed sheet.
-func TestMilkQueueCoveredFrameBudget(t *testing.T) {
+func TestPhoneQueueCoveredFrameBudget(t *testing.T) {
 	asPhone(t)
 	a := phoneApp()
 	a.nowPlaying = true
@@ -241,7 +241,7 @@ func TestMilkQueueCoveredFrameBudget(t *testing.T) {
 }
 
 // A warmed but offscreen player must not run lyric-follow or decorative frame loops.
-func TestMilkOffscreenPlayerFrameBudget(t *testing.T) {
+func TestPhoneOffscreenPlayerFrameBudget(t *testing.T) {
 	asPhone(t)
 	for _, theme := range []string{"milk", "system"} {
 		t.Run(theme, func(t *testing.T) {
@@ -254,7 +254,7 @@ func TestMilkOffscreenPlayerFrameBudget(t *testing.T) {
 			tt.Frame()
 			tapLabel(t, tt, "查看歌词")
 			tt.Advance(time.Second)
-			if !a.milkNow.lyrics {
+			if !a.phoneNow.lyrics {
 				t.Fatalf("lyrics tap did not switch: now=%v npOpen=%v", a.nowPlaying, a.npOpen)
 			}
 			tapLabel(t, tt, "关闭歌词")
@@ -281,7 +281,7 @@ func TestMilkOffscreenPlayerFrameBudget(t *testing.T) {
 			tt.Advance(time.Second)
 			tt.Frame()
 			tapLabel(t, tt, "切换到歌词")
-			if !a.milkNow.lyrics {
+			if !a.phoneNow.lyrics {
 				t.Fatal("reopened player no longer accepts input")
 			}
 
@@ -290,13 +290,13 @@ func TestMilkOffscreenPlayerFrameBudget(t *testing.T) {
 }
 
 // Freezing the glow used to remount the unkeyed content and rebuild a tab slide on every animation frame.
-func TestMilkTabSlideFrameBudget(t *testing.T) {
+func TestPhoneTabSlideFrameBudget(t *testing.T) {
 	asPhone(t)
 	a := phoneApp()
 	builds := 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		builds++
-		a.milkNowPlaying(c, true, true)
+		a.phoneNowStage(c, true, true)
 	}, 414, 896)
 	tt.Advance(time.Second)
 	if err := tt.Click("切换到歌词"); err != nil {
@@ -308,26 +308,26 @@ func TestMilkTabSlideFrameBudget(t *testing.T) {
 		t.Fatalf("tab slide rebuilt its pages %d times in 180ms", builds)
 	}
 	tt.Advance(time.Second)
-	if a.milkNow.tabSliding || !a.milkNow.glow.moving {
+	if a.phoneNow.tabSliding || !a.phoneNow.glow.moving {
 		t.Fatal("settled tab did not resume playback effects")
 	}
 }
 
 // A mini-player loop repaints without rebuilding, and inactive, paused or hidden covers stop requesting frames.
-func TestMilkMiniFrameBudget(t *testing.T) {
+func TestPhoneMiniFrameBudget(t *testing.T) {
 	asPhone(t)
-	a := milkPhoneArtwork()
+	a := phoneArtwork()
 	visible, builds := true, 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		builds++
-		a.tickMilkMini(c, visible)
+		a.tickPhoneMini(c, visible)
 		if visible {
-			a.milkMiniCover(c, a.pl.Current().Album.PicURL)
+			a.phoneMiniCover(c, a.pl.Current().Album.PicURL)
 		}
 	}, 100, 100)
 	tt.Frame()
 	tt.Advance(2 * time.Second)
-	if !a.milkMini.clock.moving || a.milkMini.clock.at(tt.Now()) <= 0 {
+	if !a.phoneMini.clock.moving || a.phoneMini.clock.at(tt.Now()) <= 0 {
 		t.Fatal("playing mini cover did not animate")
 	}
 	builds = 0
@@ -355,28 +355,28 @@ func TestMilkMiniFrameBudget(t *testing.T) {
 			a.pl.Cue([]netease.Track{track})
 		}
 		tt.Frame()
-		if a.milkMini.clock.moving {
+		if a.phoneMini.clock.moving {
 			t.Fatalf("%s cover kept animating", mode)
 		}
 		tt.Advance(time.Second)
-		frozen := a.milkMini.clock.at(tt.Now())
+		frozen := a.phoneMini.clock.at(tt.Now())
 		builds = 0
 		tt.Advance(time.Second)
-		if builds != 0 || tt.FramePending() || a.milkMini.clock.at(tt.Now()) != frozen {
+		if builds != 0 || tt.FramePending() || a.phoneMini.clock.at(tt.Now()) != frozen {
 			t.Fatalf("%s mini cover still asks for work: builds=%d", mode, builds)
 		}
 	}
 }
 
 // The rotating disc used to freeze between view rebuilds because only its sibling particles requested repainting.
-func TestMilkMiniDiscFrameBudget(t *testing.T) {
+func TestPhoneMiniDiscFrameBudget(t *testing.T) {
 	a := newTestApp()
 	art := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 42, 42)))
 	moving, builds := true, 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		builds++
-		a.milkMini.clock.tick(c.Now(), moving)
-		a.milkMiniDisc(c, art, a.pal)
+		a.phoneMini.clock.tick(c.Now(), moving)
+		a.phoneMiniDisc(c, art, a.palette(c))
 	}, 60, 60)
 	tt.Advance(time.Second) // Let the artwork's entrance fade settle.
 	builds = 0
@@ -400,14 +400,14 @@ func TestMilkMiniDiscFrameBudget(t *testing.T) {
 }
 
 // Long tracks used to repaint progress only after a whole pixel, causing visibly stepped movement.
-func TestMilkProgressFrameBudget(t *testing.T) {
+func TestPhoneProgressFrameBudget(t *testing.T) {
 	a := newTestApp()
 	a.pl.Cue([]netease.Track{{ID: 7, Duration: 600000}})
 	a.pl.Hold(42 * time.Second)
 	moving, builds := true, 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		builds++
-		a.milkProgress(c, moving)
+		a.phoneProgress(c, moving)
 	}, 300, 40)
 	tt.Advance(time.Second)
 	builds = 0

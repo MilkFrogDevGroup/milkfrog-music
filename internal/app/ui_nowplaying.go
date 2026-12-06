@@ -10,6 +10,8 @@ import (
 	"milkfrog-music/internal/lyrics"
 	"milkfrog-music/internal/lyricsource"
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/player"
+	"milkfrog-music/internal/scene"
 )
 
 var white = ui.RGB(255, 255, 255)
@@ -20,16 +22,16 @@ var npSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 450 * time.Millis
 const npSettle = 600 * time.Millisecond
 
 const (
-	milkNPOpen  = 330 * time.Millisecond
-	milkNPClose = 270 * time.Millisecond
+	phoneNPOpen  = 330 * time.Millisecond
+	phoneNPClose = 270 * time.Millisecond
 )
 
 var (
-	milkNPIn  = ui.Animation{Duration: milkNPOpen, Ease: ui.CubicBezier(.25, .05, .22, 1)}
-	milkNPOut = ui.Animation{Duration: milkNPClose, Ease: ui.CubicBezier(.42, 0, .77, .70)}
+	phoneNPIn  = ui.Animation{Duration: phoneNPOpen, Ease: ui.CubicBezier(.25, .05, .22, 1)}
+	phoneNPOut = ui.Animation{Duration: phoneNPClose, Ease: ui.CubicBezier(.42, 0, .77, .70)}
 )
 
-func (a *app) milkNowLayout() bool {
+func (a *app) phoneNowLayout() bool {
 	return phone && a.pl.Current() != nil && a.pl.Current().ProgramID == 0
 }
 
@@ -40,10 +42,10 @@ func (a *app) npState(c *ui.Context) (open, settled bool) {
 	open = a.nowPlaying && a.pl.Current() != nil
 	now := c.Now()
 	settle := npSettle
-	if a.milkNowLayout() {
-		settle = milkNPClose
+	if a.phoneNowLayout() {
+		settle = phoneNPClose
 		if open {
-			settle = milkNPOpen
+			settle = phoneNPOpen
 		}
 		if c.Preferences().ReduceMotion {
 			settle = 0
@@ -55,7 +57,7 @@ func (a *app) npState(c *ui.Context) (open, settled bool) {
 		if open && phone {
 			a.npPage.Page, a.npPane = 0, paneQueue
 			a.queueSheet, a.commentsSheet = false, false
-			a.milkNow.open()
+			a.phoneNow.open()
 		}
 		// A build once it is at rest: to stop painting what it covers, or
 		// itself once gone.
@@ -99,15 +101,15 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 func (a *app) nowPlayingLayerIn(c *ui.Context, open, settled bool) {
 	layer := ui.Box(c.Key("now-playing-layer")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
 	pose, motion := ui.Pose{Y: 60, Fade: 1}, npSpring
-	milk := a.milkNowLayout()
+	milk := a.phoneNowLayout()
 	if milk {
 		// Fade the whole cached page, not just its decorations. Both the cover
 		// and lyrics share this layer and the page underneath stays visible.
 		_, h := c.Size()
 		pose = ui.Pose{Y: h, Fade: 1}
-		motion = milkNPOut
+		motion = phoneNPOut
 		if open {
-			motion = milkNPIn
+			motion = phoneNPIn
 		}
 	}
 	if open {
@@ -115,14 +117,15 @@ func (a *app) nowPlayingLayerIn(c *ui.Context, open, settled bool) {
 	}
 	layer.AnimatePose(pose, motion)
 	if !open {
-		a.milkNow.glow.tick(c.Now(), false)
+		a.phoneNow.glow.tick(c.Now(), false)
 		// A phone that swiped it away starts fresh next time.
 		a.npDrag = ui.Point{}
 	}
 	if (!open && settled && !milk) || a.pl.Current() == nil {
 		// Closed: nothing to paint or click.
 		layer.Invisible()
-		a.queueAt, a.wallState.track = -1, 0
+		a.queueView.Reset()
+		a.wallState.Track = 0
 		return
 	}
 	if milk && !settled {
@@ -139,7 +142,7 @@ func (a *app) nowPlayingLayerIn(c *ui.Context, open, settled bool) {
 	layer.Children(func() {
 		if phone {
 			if milk {
-				a.milkNowPlaying(c, open, settled)
+				a.phoneNowStage(c, open, settled)
 				return
 			}
 			a.phoneNowPlaying(c)
@@ -168,22 +171,153 @@ func (a *app) nowPlayingView(c *ui.Context) {
 		tint = shown.tint
 	}
 	accent := tint.Mix(white, 0.45)
-	if a.milkTheme() {
+	if a.skinOf().PaintsSurfaces() {
 		// Like the phone player, keep the immersive artwork dark in either appearance.
-		accent = milkPalette(ui.DarkTheme()).accent
+		accent = a.skinOf().Tokens(ui.DarkTheme()).Accent
 	}
 	light := stageLight(shown, accent)
 
-	root := ui.Box(c.Key("now-playing")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
-		Background(ui.Hex("#0b0b0d")).TextColor(white)
-	// The pointer is over the view whenever it is in the window.
-	pointerIn := root.Hovered()
-	root.Children(func() {
-		a.backdrop(c, shown, tint)
-		// Over the backdrop, which is positioned too: positioned elements
-		// paint over those in the flow.
-		ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Children(func() { a.nowPlayingBody(c, tr, art, accent, light, w, h, pointerIn) })
-	})
+	a.commentsFor(tr)
+	a.settleNPPane(tr)
+	if a.npPane == paneStage || a.npPane == paneWall {
+		root := ui.Box(c.Key("now-playing")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+			Background(ui.Hex("#0b0b0d")).TextColor(white)
+		// The pointer is over the view whenever it is in the window.
+		pointerIn := root.Hovered()
+		root.Children(func() {
+			a.backdrop(c, shown, tint)
+			// Over the backdrop, which is positioned too: positioned elements
+			// paint over those in the flow.
+			ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Children(func() { a.nowPlayingBody(c, tr, art, accent, light, w, h, pointerIn) })
+		})
+		return
+	}
+
+	e := a.env(c)
+	e.Do = a.do
+	e.NowPlayingAccent = accent
+	e.NowPlayingBackdrop = func(c *ui.Context) { a.backdrop(c, shown, tint) }
+	e.NowPlayingCover = func(c *ui.Context, size float32) { a.npCover(c, tr, art, size) }
+	e.NowPlayingPane = func(c *ui.Context) { a.nowPlayingPane(c, tr, h) }
+	e.NowPlayingPaneTop = func(b ui.Rect, coverTop float32) float32 {
+		if b.H > 0 && coverTop > 0 {
+			if top := max(coverTop-b.Y, npTabsHeight+8); top != a.npPaneTop {
+				a.npPaneTop = top
+				c.AnimationFrame()
+			}
+		} else {
+			c.AnimationFrame() // not laid out yet: the next frame places it
+		}
+		return a.npPaneTop
+	}
+	e.NowPlayingCount = func(c *ui.Context, n int, text string, fg ui.Color) {
+		rollCount(c, &a.tabCount, n, text, fg)
+	}
+	e.NowPlayingRadio = func(c *ui.Context) {
+		if r := a.pl.Radio(); r != "" {
+			a.radioChip(c, r)
+		}
+	}
+	e.NowPlayingWindowControls = func(c *ui.Context, color ui.Color) {
+		if a.drawsWindowControls() && !a.fullscreen {
+			a.windowControlButtons(c, color)
+		}
+	}
+	e.Style.NowPlaying(e, a.nowPlayingScene(c, tr))
+}
+
+// settleNPPane puts the pane on what plays: an episode has what it is about
+// and its captions in place of lyrics; a song, lyrics in place of those.
+func (a *app) settleNPPane(tr *netease.Track) {
+	switch program := tr.ProgramID != 0; {
+	case program && a.npPane == paneWall:
+		a.npPane = paneQueue
+	case program && (a.npPane == paneLyrics || a.npPane == paneStage):
+		a.npPane = paneProgram
+		if a.captionsOn() {
+			a.npPane = paneCaptions
+		}
+	case program && a.npPane == paneCaptions && !a.captionsShown():
+		a.npPane = paneProgram
+	case !program && (a.npPane == paneProgram || a.npPane == paneCaptions):
+		a.npPane = a.lyricsPaneChosen()
+	}
+	if a.npPane != paneQueue {
+		a.queueView.Reset()
+	}
+	if a.npPane != paneWall {
+		a.wallState.Track = 0
+	}
+}
+
+// nowPlayingScene is what Now Playing shows of tr.
+func (a *app) nowPlayingScene(c *ui.Context, tr *netease.Track) scene.NowPlaying {
+	p := scene.NowPlaying{
+		Top:        a.topBar(c),
+		Fullscreen: a.fullscreen,
+		Title:      tr.Name,
+		Artists:    sceneLinks(tr, tr.Artists),
+		Album:      sceneAlbum(tr),
+		Like:       a.askLikeOf(tr),
+		Position:   clock(a.pl.Position()),
+		Playing:    a.pl.Playing(),
+		Loading:    a.pl.Loading(),
+		Shuffle:    a.pl.Shuffle(),
+		Menu:       a.songSceneMenu(tr, 0),
+		Progress:   a.progressScene(),
+		Volume:     a.volume,
+		Muted:      a.volume == 0,
+	}
+	if tr.ProgramID == 0 {
+		p.Source = a.lyricSourceLabel()
+	}
+	p.Remaining = "-" + clock(a.pl.Duration()-a.pl.Position())
+	if st := a.pl.Stream(); st != nil && st.Type == "flac" {
+		p.Quality = "无损"
+		if st.Level == "hires" {
+			p.Quality = "Hi-Res"
+		}
+	}
+	switch a.pl.Repeat() {
+	case player.RepeatAll:
+		p.Repeat = scene.RepeatAll
+	case player.RepeatOne:
+		p.Repeat = scene.RepeatOne
+	}
+	tabs := a.npTabs()
+	// Active is the tab's place in Tabs, not the pane's number: the tabs
+	// put the stage before the queue and the wall before the comments.
+	p.Active = npTabIndex(tabs, a.npPane)
+	for _, t := range tabs {
+		tab := scene.Tab{
+			Label: t.label,
+			Open:  scene.Action{Kind: scene.ShowPane, Target: scene.Target{Index: t.pane}},
+		}
+		if t.pane == paneComments {
+			tab.Count = a.commentCount()
+			if tab.Count > 0 {
+				tab.CountText = " " + count(tab.Count)
+			}
+		}
+		p.Tabs = append(p.Tabs, tab)
+	}
+	return p
+}
+
+// nowPlayingPane draws the pane beside the cover.
+func (a *app) nowPlayingPane(c *ui.Context, tr *netease.Track, h float32) {
+	switch a.npPane {
+	case paneLyrics:
+		a.lyricsPane(c, tr, h)
+	case paneComments:
+		a.commentsPane(c, tr)
+	case paneProgram:
+		a.programPane(c, tr)
+	case paneCaptions:
+		a.captionsPane(c, tr, h)
+	default:
+		a.queuePane(c)
+	}
 }
 
 func (a *app) nowPlayingBody(c *ui.Context, tr *netease.Track, art *artwork, accent, light ui.Color, w, h float32, pointerIn bool) {
@@ -205,10 +339,10 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *netease.Track, art *artwork, acc
 		a.npPane = a.lyricsPaneChosen()
 	}
 	if a.npPane != paneQueue {
-		a.queueAt = -1
+		a.queueView.Reset()
 	}
 	if a.npPane != paneWall {
-		a.wallState.track = 0
+		a.wallState.Track = 0
 	}
 	{
 		// The top strip drags the window. Its buttons sit at the right, one
@@ -217,8 +351,8 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *netease.Track, art *artwork, acc
 		// tabs do, and always on the whole screen, the whole screen, and the
 		// window's own buttons, where the window has the app's. The whole
 		// screen has no window to move, so they go then.
-		ui.Row(c).Height(topBar(c)).Justify(ui.Center).AlignItems(ui.Center).DragWindow().Children(func() {
-			ui.Row(c).Absolute().Right(20).Top(0).Height(topBar(c)).AlignItems(ui.Center).Gap(2).Children(func() {
+		ui.Row(c).Height(a.topBar(c)).Justify(ui.Center).AlignItems(ui.Center).DragWindow().Children(func() {
+			ui.Row(c).Absolute().Right(20).Top(0).Height(a.topBar(c)).AlignItems(ui.Center).Gap(2).Children(func() {
 				reveal(ui.Box(c.Key("close-reveal")), pointerIn || a.fullscreen).Children(func() {
 					if iconButtonIn(c, iconDown, 19, 32, white.Alpha(0.7), "关闭正在播放").Clicked() {
 						a.nowPlaying = false
@@ -240,12 +374,11 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *netease.Track, art *artwork, acc
 		if a.npPane == paneStage {
 			// The stage takes the whole view: the lyrics are the show, the
 			// controls a slim bar at the foot.
-			reveal(npTabsRow(c, w), pointerIn || a.fullscreen).Children(func() {
+			reveal(npTabsRow(c, a.topBar(c), w), pointerIn || a.fullscreen).Children(func() {
 				a.paneTabs(c)
 				a.stageStyleButton(c)
 			})
-			a.stage(c, tr, light)
-			a.stageBar(c, tr, art, accent)
+			a.stagePane(c, tr, art, accent)
 			return
 		}
 		if a.npPane == paneWall {
@@ -263,7 +396,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *netease.Track, art *artwork, acc
 		// the controls.
 		side = max(coverSize, 280)
 		padX := npSideX(w)
-		reveal(npTabsRow(c, w), pointerIn || a.fullscreen).Children(func() { a.paneTabs(c) })
+		reveal(npTabsRow(c, a.topBar(c), w), pointerIn || a.fullscreen).Children(func() { a.paneTabs(c) })
 		ui.Row(c).Grow(1).Padding(0, padX, 44, padX).Gap(72).AlignItems(ui.Stretch).Children(func() {
 			var coverTop float32
 			ui.Column(c).Width(side).Justify(ui.Center).Gap(0).Children(func() {
@@ -281,7 +414,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *netease.Track, art *artwork, acc
 							ui.Text(c.Key("lyric-source"), a.lyricSourceLabel()).FontSize(12).TextColor(white.Alpha(0.6)).SingleLine()
 						}
 					})
-					a.likeButton(c.Key("like"), tr, 22, white.Alpha(0.7))
+					a.likeHeart(c.Key("like"), tr, 22, white.Alpha(0.7))
 					a.songMenu(c.Key("more"), tr, 22, white.Alpha(0.7)).Margin(0, -8, 0, 0)
 				})
 				a.scrubber(c.Key("np-scrub"), &a.npScrub, white.Alpha(0.18), white.Alpha(0.9), 16, accent.Mix(white, 0.35))
@@ -356,8 +489,8 @@ const npTabsHeight = 28
 // pane, so that they stay put going from one to another: at the top, level
 // with the cover's left. They start from the left, so that only the last,
 // the comments, moves as its count changes.
-func npTabsRow(c *ui.Context, w float32) ui.Element {
-	return ui.Row(c.Key("tabs")).Absolute().Top(topBar(c)).Left(npSideX(w)).Height(npTabsHeight).Gap(6).AlignItems(ui.Center)
+func npTabsRow(c *ui.Context, top, w float32) ui.Element {
+	return ui.Row(c.Key("tabs")).Absolute().Top(top).Left(npSideX(w)).Height(npTabsHeight).Gap(6).AlignItems(ui.Center)
 }
 
 // reveal fades e in while the pointer is in the window, and out when it
@@ -395,6 +528,16 @@ const (
 type npTab struct {
 	pane  int
 	label string
+}
+
+// npTabIndex is the place in tabs of pane, and the tab Now Playing fills.
+func npTabIndex(tabs []npTab, pane int) int {
+	for i, t := range tabs {
+		if t.pane == pane {
+			return i
+		}
+	}
+	return 0
 }
 
 // npTabs returns the tabs of Now Playing, in order, for what plays: ⌘1
@@ -472,34 +615,6 @@ func qualityBadge(c *ui.Context, st *netease.Stream) {
 		Padding(1, 6).Radius(4).Border(1, ui.Hex("#f5d58a").Alpha(0.55))
 }
 
-// stageBar is the slim bar along the foot of the stage: what plays, where
-// it is, and the controls.
-func (a *app) stageBar(c *ui.Context, tr *netease.Track, art *artwork, accent ui.Color) {
-	pl := a.pl
-	ui.Column(c).Padding(0, 48, 28, 48).Gap(10).Children(func() {
-		a.scrubber(c.Key("stage-scrub"), &a.npScrub, white.Alpha(0.18), white.Alpha(0.9), 14, accent.Mix(white, 0.35))
-		ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
-			ui.Row(c).Grow(1).Basis(0).MinWidth(0).Gap(12).AlignItems(ui.Center).Children(func() {
-				if bmp := bitmap(art); bmp != nil {
-					cov := ui.Box(c.Key(tr.ID)).Size(44, 44)
-					in := artIn(cov, bmp)
-					cov.Children(func() { artImage(c, bmp, 8, in) })
-				}
-				ui.Column(c).Shrink(1).MinWidth(0).Gap(2).Children(func() {
-					ui.Text(c, tr.Name).FontSize(14).FontWeight(700).SingleLine()
-					a.artistLinks(c, tr, white.Alpha(0.55), white).FontSize(12).SingleLine()
-				})
-				a.likeButton(c.Key("like"), tr, 17, white.Alpha(0.6))
-				a.songMenu(c.Key("more"), tr, 17, white.Alpha(0.6)).Margin(0, 0, 0, -10)
-			})
-			a.transport(c, white, white.Alpha(0.45), white, 22)
-			ui.Row(c).Grow(1).Basis(0).MinWidth(0).Justify(ui.End).Children(func() {
-				ui.Text(c, clock(pl.Position())+" / "+clock(pl.Duration())).FontSize(11.5).FontFeatures("tnum").TextColor(white.Alpha(0.5))
-			})
-		})
-	})
-}
-
 func (a *app) paneTab(c *ui.Context, i int, label string) {
 	b := ui.ButtonBase(c.Key(i)).Padding(6, 14).Radius(999).FocusRing(false).Label(label)
 	bg, fg := ui.Transparent, white.Alpha(0.55)
@@ -561,50 +676,32 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *netease.Track, h, size float32)
 func (a *app) lyricsPaneStyled(c *ui.Context, tr *netease.Track, h, size float32, center bool) {
 	pl := a.pl
 	lines, loaded := pl.Lyrics()
-	if len(lines) == 0 {
-		col := ui.Column(c).Grow(1)
-		if loaded {
-			col.Center()
-		}
-		dim, _ := a.quietShown(c, col, tr, lines, loaded)
-		quietUnder(col, dim)
-		col.Children(func() {
-			if !loaded {
-				lyricsSkeleton(c, npShimmer(c))
-				return
-			}
-			ui.Text(c, "纯音乐，请欣赏").FontSize(24).FontWeight(700).TextColor(white.Alpha(0.4))
-		})
-		a.quietCard(c, dim, h*0.18)
-		return
-	}
 	pos := pl.Position()
 	cur := lyrics.Index(lines, pos)
 	// Redraw as the next line begins.
 	if pl.Playing() && cur+1 < len(lines) {
 		c.After(lines[cur+1].At - pos + 20*time.Millisecond)
 	}
-	if a.lyricTrack != tr.ID {
-		a.lyricTrack, a.lyricAt = tr.ID, -2
-		a.lyricScroll, a.lyricGlide = ui.ScrollState{}, lyricGlide{}
-	}
-	lag := a.lyricGlide.step(c, &a.lyricScroll)
+	e := a.env(c)
+	e.Do = a.do
+	e.LyricsView = &a.lyricsView
+	d := lyricsScene(lines, loaded, tr.ID, pos, cur, size, center, h)
+	d.Quiet = a.hotComment(c, tr, lines, loaded, pos)
+	a.styleOf().Lyrics(e, d)
+}
 
-	// A song with few lines leaves the page half empty: they sit in the
-	// middle of it rather than at its top, as a screen of them would.
-	top := float32(0)
-	if est := float32(len(lines)) * (size*1.25 + 26); est < h {
-		top = (h - est) * 0.58
+// lyricsScene converts the words of a song into what a skin draws.
+func lyricsScene(lines []lyrics.Line, loaded bool, track int64, pos time.Duration, cur int, size float32, center bool, h float32) scene.Lyrics {
+	l := scene.Lyrics{Track: track, Loaded: loaded, Position: pos, Active: cur, Size: size, Center: center, Height: h}
+	l.Lines = make([]scene.LyricLine, 0, len(lines))
+	for _, line := range lines {
+		row := scene.LyricLine{Text: line.Text, Translation: line.Translation, At: line.At, End: line.End}
+		for _, w := range line.Words {
+			row.Words = append(row.Words, scene.LyricWord{Text: w.Text, Start: w.Start, End: w.End})
+		}
+		l.Lines = append(l.Lines, row)
 	}
-	scroll := ui.Scroll(c.Key("lyrics")).Grow(1).TrackScroll(&a.lyricScroll).Padding(top, 8, h*0.5, 0)
-	dim, quiet := a.quietShown(c, scroll, tr, lines, loaded)
-	if dim > 0.98 {
-		// Under the hot comment, gone, not drawn faint.
-		scroll.Invisible()
-	}
-	defer a.quietCard(c, dim, h*0.18)
-	st := linesStyle{size: size, weight: 800, lineHeight: 1.25, quiet: quiet, center: center}
-	a.timedLines(c, scroll, lines, pos, cur, lag, st, nil)
+	return l
 }
 
 // linesStyle is how timedLines sets its lines: the size, weight and

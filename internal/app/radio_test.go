@@ -61,3 +61,20 @@ func TestExitHeartMode(t *testing.T) {
 		t.Fatalf("from Now Playing: radio %q, current %v", a.pl.Radio(), a.pl.Current())
 	}
 }
+
+// The personal FM's modes are chosen on its page, and choosing one changes
+// what it plays in.
+func TestFMDesktopModes(t *testing.T) {
+	a := newTestApp()
+	a.settings = defaultSettings()
+	a.profile = &netease.Profile{UserID: 1, Nickname: "听众"}
+	a.route = route{page: pageFM}
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	if err := tt.Click("探索"); err != nil {
+		t.Fatal(err)
+	}
+	if a.fmMode != 2 {
+		t.Fatalf("fmMode %d, want 2", a.fmMode)
+	}
+}

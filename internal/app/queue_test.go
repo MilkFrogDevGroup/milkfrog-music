@@ -259,7 +259,7 @@ func TestQueueMenuRejectsReplacement(t *testing.T) {
 func TestQueueDragAutoScroll(t *testing.T) {
 	a, tt := editableQueue(t, 40)
 	src := queueRect(t, tt, 2)
-	_, initialLast := a.queueList.Visible()
+	_, initialLast := a.queueView.List.Visible()
 	edge, ok := tt.Find("待播清单")
 	if !ok {
 		t.Fatal("queue list missing")
@@ -272,7 +272,7 @@ func TestQueueDragAutoScroll(t *testing.T) {
 		tt.Advance(16 * time.Millisecond)
 		tt.Frame()
 	}
-	first, last := a.queueList.Visible()
+	first, last := a.queueView.List.Visible()
 	if last <= initialLast {
 		t.Fatalf("no edge scroll: %d..%d (before %d)", first, last, initialLast)
 	}

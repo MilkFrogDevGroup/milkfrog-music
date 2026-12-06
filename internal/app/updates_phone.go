@@ -14,6 +14,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+
+	"milkfrog-music/internal/skin"
 )
 
 // A phone has no updater of its own: mygo's replaces an app installed as a
@@ -341,57 +343,6 @@ func releaseNotes(body string) string {
 	return text
 }
 
-// releaseGroup is the settings' 关于 group on a phone: the version, a check
-// of the newest release, and the APK it installs from.
-func (a *app) releaseGroup(c *ui.Context, p palette, group func(string, func()), row func(string, string, func())) {
-	s := &a.release
-	group("关于", func() {
-		row("自动检查更新", "打开应用时检查新版本，发现后提醒", func() {
-			if ui.Switch(c.Key("phone-auto-check"), &a.settings.CheckUpdates).Label("自动检查更新").Changed() {
-				a.settings.save()
-			}
-		})
-		// The desktop's updater has the same row: on a phone the check reads
-		// the releases itself, and takes the highest version among them.
-		row("阿尔法更新渠道", "跟随 main 的构建，比正式版新但不保证稳定；关闭后会停留在当前阿尔法版，直到下一个正式版", func() {
-			on := a.settings.AlphaUpdates
-			if ui.Switch(c.Key("phone-alpha"), &on).Label("阿尔法更新渠道").Changed() {
-				a.settings.AlphaUpdates = on
-				a.settings.save()
-				// Answer the choice now rather than at the next start.
-				a.startReleaseCheck(false)
-			}
-		})
-		desc := ""
-		switch {
-		case s.checking:
-			desc = "正在检查新版本…"
-		case s.err != "":
-			desc = s.err
-		case s.url != "":
-			desc = "发现新版本 " + s.version
-		case s.checked:
-			desc = "已是最新版本"
-		}
-		row("当前版本 "+appVersion(), desc, func() {
-			switch {
-			case s.checking:
-				ui.Text(c, "检查中…").FontSize(12).TextColor(p.muted)
-			case s.url != "":
-				// The settings ask about a release through the same dialog a
-				// start does, so both places offer 更新, 晚点提醒 and 跳过此版本.
-				if ui.Button(c.Key("phone-download"), "更新到 "+s.version).Clicked() {
-					a.showReleasePrompt()
-				}
-			default:
-				if ui.Button(c.Key("phone-check-update"), "检查更新").Clicked() {
-					a.startReleaseCheck(false)
-				}
-			}
-		})
-	})
-}
-
 // showReleasePrompt asks about the release the last check found. The settings
 // open it as the start of the app does: one dialog, whether it came by itself
 // or from 更新到.
@@ -412,32 +363,32 @@ func (a *app) releasePrompt(c *ui.Context) {
 	if s.url == "" {
 		return
 	}
-	p := a.pal
-	ui.DialogBase(c.Key("update-prompt"), &d.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.35))
-		panel.Width(380).Padding(24).Radius(18).Gap(12).
-			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
-			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
-		ui.Text(c, "发现新版本 "+s.version).FontSize(17).FontWeight(700)
-		ui.Text(c, "当前版本 "+appVersion()).FontSize(12).TextColor(p.muted)
-		if s.notes != "" {
-			ui.Scroll(c.Key("update-notes")).MaxHeight(200).Children(func() {
-				ui.Text(c, s.notes).FontSize(12).TextColor(p.muted).LineHeight(1.5)
-			})
-		}
-		ui.Column(c).Gap(8).Margin(4, 0, 0, 0).Children(func() {
-			if pillButton(c.Key("update-now"), nil, "更新", p.accent, p.onAccent).Clicked() {
-				openRelease(s.url)
-				d.open = false
+	p := a.palette(c)
+	a.styleOf().Dialog(a.env(c), skin.Dialog{
+		Key: "update-prompt", Open: &d.open, Label: "软件更新", Width: 380, Radius: 18, Gap: 12,
+		Padding: skin.Edges{Top: 24, Right: 24, Bottom: 24, Left: 24},
+		Content: func(c *ui.Context) {
+			ui.Text(c, "发现新版本 "+s.version).FontSize(17).FontWeight(700)
+			ui.Text(c, "当前版本 "+appVersion()).FontSize(12).TextColor(p.Muted)
+			if s.notes != "" {
+				ui.Scroll(c.Key("update-notes")).MaxHeight(200).Children(func() {
+					ui.Text(c, s.notes).FontSize(12).TextColor(p.Muted).LineHeight(1.5)
+				})
 			}
-			ui.Row(c).Gap(10).Children(func() {
-				if pillButton(c.Key("update-later"), nil, "晚点提醒", p.hover.Over(p.bg), p.text).Clicked() {
-					a.remindUpdateLater()
+			ui.Column(c).Gap(8).Margin(4, 0, 0, 0).Children(func() {
+				if pillButton(c.Key("update-now"), nil, "更新", p.Accent, p.OnAccent).Clicked() {
+					openRelease(s.url)
+					d.open = false
 				}
-				if pillButton(c.Key("update-skip"), nil, "跳过此版本", p.hover.Over(p.bg), p.muted).Clicked() {
-					a.skipUpdateVersion()
-				}
+				ui.Row(c).Gap(10).Children(func() {
+					if pillButton(c.Key("update-later"), nil, "晚点提醒", p.Hover.Over(p.BG), p.Text).Clicked() {
+						a.remindUpdateLater()
+					}
+					if pillButton(c.Key("update-skip"), nil, "跳过此版本", p.Hover.Over(p.BG), p.Muted).Clicked() {
+						a.skipUpdateVersion()
+					}
+				})
 			})
-		})
+		},
 	})
 }

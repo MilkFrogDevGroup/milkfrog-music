@@ -4,10 +4,12 @@ import (
 	"math"
 	"time"
 
-	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 
+	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
+	"milkfrog-music/internal/scene"
+	"milkfrog-music/internal/skin"
 )
 
 // scrubState is a progress bar's own: the value dragged, while it is, and
@@ -180,41 +182,6 @@ func (a *app) tickTimes(c *ui.Context) {
 	}
 }
 
-// volumeButton is the speaker, which opens the volume in a popover above
-// it, as an AppKit popover: a native slider standing up, the volume in
-// percent over it. The wheel over the speaker turns it up and down
-// without opening it.
-func (a *app) volumeButton(c *ui.Context, color ui.Color) {
-	b := iconButton(c.Key("volume-button"), volumeIcon(a.volume), 16, color, "音量")
-	if b.Clicked() {
-		a.volumeOpen = !a.volumeOpen
-	}
-	b.HandleInput(func(ev ui.InputEvent) bool { return a.scrollVolume(ev) })
-	pop := popoverColors(a.pal.dark)
-	if a.milkTheme() {
-		pop = popover{fill: a.pal.sidebar, edge: a.pal.hairline, track: a.pal.press, knob: a.pal.text}
-	}
-	ui.PopoverBase(c.Key("volume-popover"), b, &a.volumeOpen, func(panel ui.Element) {
-		const arrow = 7
-		panel.AttachTo(b, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, arrow+3, 0).Width(52).Padding(11, 0, 12, 0).
-			Radius(12).Background(pop.fill).Border(0.5, pop.edge).Shadow(0, 8, 24, -4, ui.RGBA(0, 0, 0, 0.2)).
-			AlignItems(ui.Center).Gap(8).Label("音量")
-		panel.Draw(func(p *ui.Painter, r ui.Rect) {
-			// The arrow pointing at the speaker, its sides edged as the
-			// panel is, over the panel's border.
-			cx, foot := r.X+r.W/2, r.Y+r.H
-			tip := (&ui.Path{}).MoveTo(cx-arrow-1, foot-0.75).LineTo(cx-1.2, foot+arrow-1.2).
-				QuadTo(cx, foot+arrow, cx+1.2, foot+arrow-1.2).LineTo(cx+arrow+1, foot-0.75).Close()
-			p.FillPath(tip, pop.fill)
-			edge := (&ui.Path{}).MoveTo(cx-arrow-1, foot).LineTo(cx-1.2, foot+arrow-1.2).
-				QuadTo(cx, foot+arrow, cx+1.2, foot+arrow-1.2).LineTo(cx+arrow+1, foot)
-			p.StrokePath(edge, 0.5, pop.edge)
-		})
-		ui.Textf(c, "%d%%", int(a.volume*100+0.5)).FontSize(11).FontWeight(500).FontFeatures("tnum").TextColor(a.pal.muted)
-		a.nativeVolumeSlider(c, pop)
-	})
-}
-
 // popover holds the colors of a popover as AppKit draws them.
 type popover struct {
 	fill, edge, track, knob ui.Color
@@ -225,59 +192,6 @@ func popoverColors(dark bool) popover {
 		return popover{fill: ui.Hex("#2b2b2e"), edge: ui.RGBA(255, 255, 255, 0.14), track: ui.RGBA(255, 255, 255, 0.16), knob: ui.Hex("#ececec")}
 	}
 	return popover{fill: ui.Hex("#f6f6f6"), edge: ui.RGBA(0, 0, 0, 0.12), track: ui.RGBA(0, 0, 0, 0.12), knob: ui.Hex("#ffffff")}
-}
-
-// nativeVolumeSlider is a vertical slider as AppKit draws one: a thin
-// track, filled with the accent from the foot to a round knob.
-func (a *app) nativeVolumeSlider(c *ui.Context, pop popover) {
-	const knob, track = 20, 4
-	s := ui.SliderBase(c.Key("volume"), &a.volume, 0, 1).Vertical().Size(knob+8, 124).PaddingY(knob / 2).
-		Step(0.01).AutoFocus().FocusRing(false).Label("音量")
-	if s.Changed() {
-		a.pl.SetVolume(a.volume)
-	}
-	s.HandleInput(func(ev ui.InputEvent) bool { return a.scrollVolume(ev) })
-	pressed := s.Pressed()
-	v := float32(a.volume)
-	accent := a.pal.accent
-	s.Draw(func(p *ui.Painter, r ui.Rect) {
-		top, foot := r.Y+knob/2, r.Y+r.H-knob/2
-		x := r.X + (r.W-track)/2
-		y := foot - (foot-top)*v
-		p.Fill(ui.Rect{X: x, Y: top - track/2, W: track, H: foot - top + track}, pop.track, track/2)
-		p.Fill(ui.Rect{X: x, Y: y, W: track, H: foot - y + track/2}, accent, track/2)
-		k := ui.Rect{X: r.X + (r.W-knob)/2, Y: y - knob/2, W: knob, H: knob}
-		p.Shadow(k, knob/2, 0, 0.5, 1.5, 0, ui.RGBA(0, 0, 0, 0.3))
-		p.Shadow(k, knob/2, 0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.12))
-		fill := pop.knob
-		if pressed {
-			fill = fill.Mix(ui.RGB(0, 0, 0), 0.06)
-		}
-		p.Fill(k, fill, knob/2)
-		p.Stroke(k, ui.RGBA(0, 0, 0, 0.08), knob/2, 0.5)
-	})
-}
-
-// scrollVolume turns the volume up as the wheel or the fingers scroll up.
-func (a *app) scrollVolume(ev ui.InputEvent) bool {
-	if ev.Kind != ui.InputScroll {
-		return false
-	}
-	a.volume = min(1, max(0, a.volume-float64(ev.DY)/400))
-	a.pl.SetVolume(a.volume)
-	return true
-}
-
-// volumeIcon is the speaker for volume v: silent, or with one or two waves.
-func volumeIcon(v float64) *ui.SVG {
-	switch {
-	case v == 0:
-		return iconMute
-	case v < 0.4:
-		return iconVolumeLow
-	default:
-		return iconVolume
-	}
 }
 
 // muteButton is the speaker, which mutes and unmutes.
@@ -333,18 +247,13 @@ func (a *app) transport(c *ui.Context, color, dim, on ui.Color, size float32) {
 		if iconButton(c.Key("prev"), iconPrev, size*0.85, color, "上一首").Clicked() {
 			pl.Prev()
 		}
+		box, icon := size*1.25+16, size*1.25
 		if phone {
-			if a.phonePlayButton(c.Key("play"), pl.Playing()).Clicked() {
-				pl.TogglePlay()
-			}
-		} else if a.milkTheme() {
-			if a.themedPlayButton(c.Key("play"), pl.Playing(), size*1.25+16).Clicked() {
-				pl.TogglePlay()
-			}
-		} else {
-			if playButton(c.Key("play"), pl.Playing(), size*1.25, color).Clicked() {
-				pl.TogglePlay()
-			}
+			box, icon = 48, 46
+		}
+		play := skin.PlayButton{Box: box, Icon: icon, Playing: pl.Playing(), Color: color}
+		if a.styleOf().PlayButton(a.env(c.Key("play")), play).Clicked() {
+			pl.TogglePlay()
 		}
 		if iconButton(c.Key("next"), iconNext, size*0.85, color, "下一首").Clicked() {
 			pl.Next()
@@ -364,100 +273,74 @@ func (a *app) transport(c *ui.Context, color, dim, on ui.Color, size float32) {
 
 // playerBar runs along the foot of the content: what plays, its controls
 // and its progress, and the volume.
+// progressScene is how far what plays has come, and the levels of its sound
+// for the smoke over the playhead.
+func (a *app) progressScene() scene.Progress {
+	p := scene.Progress{
+		Position: a.pl.Position(),
+		Duration: a.pl.Duration(),
+		Playing:  a.pl.Playing(),
+		Loading:  a.pl.Loading(),
+		Smoke:    a.settings.Smoke,
+	}
+	p.Downloaded, p.HasDownloaded = a.pl.Downloaded()
+	p.Levels = func() ([scene.ScrubberBands]float32, bool) {
+		levels, live := a.pl.Levels()
+		return levels, live
+	}
+	return p
+}
+
 func (a *app) playerBar(c *ui.Context) {
-	p := a.pal
-	pl := a.pl
-	tr := pl.Current()
+	tr := a.pl.Current()
 	a.tickTimes(c)
-	if a.picked.id != 0 && (tr == nil || tr.ID != a.picked.id || pl.Playing()) {
+	if a.picked.id != 0 && (tr == nil || tr.ID != a.picked.id || a.pl.Playing()) {
 		// Played, or gone: it says what it is again.
 		a.picked = pickedUp{}
 	}
-	// Over the foot of the page: while content is under it, its edge frosts
-	// it, with a hairline along the top.
-	edge := ui.Box(c.Key("bottom-edge")).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).
-		Material(glass.ScrollEdge{Hard: true, Bottom: true, Background: p.bg})
-	edge.Opacity(edgeShown(edge, a.underBottom))
-	// The controls keep the middle, between sides that share what is left:
-	// narrower, the middle gives up to 140 DIPs, and what plays keeps room
-	// for its cover, some of its title and its heart.
-	const controls = 3*32 + 2*4 // the comments, the queue and the speaker
-	ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).PaddingX(20).Gap(20).AlignItems(ui.Center).Children(func() {
-		// What plays.
-		ui.Row(c).Grow(1).Basis(0).MinWidth(150).Children(func() {
-			if tr == nil {
-				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(48, 48).Radius(8).Background(p.hover).Center().Children(func() {
-						ui.Icon(c, iconNote).Size(18, 18).TextColor(p.faint)
-					})
-					ui.Text(c, "未在播放").FontSize(13).TextColor(p.muted)
-				})
-				return
-			}
-			info := ui.ButtonBase(c.Key("info")).Gap(12).AlignItems(ui.Center).FocusRing(false).Shrink(1).MinWidth(0).Label("打开正在播放")
-			hovered := info.Hovered()
-			info.Children(func() {
-				ui.Box(c).Size(48, 48).Shrink(0).Children(func() {
-					a.cover(c, tr.Album.PicURL, 120, 48, 8).Shadow(0, 2, 8, 0, p.cardShade)
-					if hovered {
-						ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(8).Center().
-							Background(ui.RGBA(0, 0, 0, 0.35)).TextColor(ui.RGB(255, 255, 255)).Children(func() {
-							ui.Icon(c, iconDown).Size(18, 18).Rotate(180)
-						})
-					}
-				})
-				ui.Column(c).Shrink(1).MinWidth(0).Gap(3).Children(func() {
-					ui.Text(c, tr.Name).FontSize(13.5).FontWeight(600).SingleLine()
-					// What it is waiting on shows in place of the artists.
-					var sub string
-					color := p.muted
-					switch {
-					case a.picked.id == tr.ID:
-						sub = a.picked.heard
-					case pl.Loading():
-						sub = "正在缓冲…"
-					case pl.Err() != "":
-						sub, color = pl.Err(), c.Theme().Danger
-					}
-					if sub == "" {
-						a.artistLinks(c, tr, p.muted, p.text).FontSize(12).SingleLine()
-					} else {
-						ui.Text(c, sub).FontSize(12).TextColor(color).SingleLine()
-					}
-				})
-			})
-			if info.Clicked() {
-				// The cover and what plays are the way to the lyrics.
-				a.nowPlaying, a.npPane = true, a.lyricsPaneChosen()
-			}
-			a.likeButton(c.Key("like"), tr, 16, p.muted).Margin(0, 0, 0, 4).Shrink(0)
-		})
+	e := a.env(c)
+	e.Do = a.do
+	a.styleOf().PlayerBar(e, a.playerScene(tr))
+}
 
-		// Controls over the progress.
-		ui.Column(c).Width(440).Shrink(1).MinWidth(300).Gap(0).AlignItems(ui.Stretch).Children(func() {
-			a.transport(c, p.text, p.muted, a.selectedText(), 18)
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(-4, 0, 0, 0).Children(func() {
-				ui.Text(c, clock(pl.Position())).FontSize(10.5).FontFeatures("tnum").TextColor(p.faint).Width(34).TextAlign(ui.End)
-				a.scrubber(c.Key("bar-scrub"), &a.barScrub, p.press, p.text.Alpha(0.75), 14, p.accent).Grow(1)
-				ui.Text(c, clock(pl.Duration())).FontSize(10.5).FontFeatures("tnum").TextColor(p.faint).Width(34)
-			})
-		})
-
-		// The comments, the queue and the volume. The bubble reads as the
-		// song's comments, which is what it opens, and the lyrics keep the
-		// cover beside it and the menu for their way in.
-		ui.Row(c).Grow(1).Basis(0).MinWidth(controls).Justify(ui.End).AlignItems(ui.Center).Gap(4).Children(func() {
-			heard := p.muted
-			if a.nowPlaying && a.npPane == paneComments {
-				heard = a.selectedText()
-			}
-			if iconButton(c.Key("comments"), iconComment, 16, heard, "评论").Clicked() && tr != nil {
-				a.nowPlaying, a.npPane = true, paneComments
-			}
-			if iconButton(c.Key("queue"), iconQueue, 16, p.muted, "播放队列").Clicked() && tr != nil {
-				a.nowPlaying, a.npPane = true, paneQueue
-			}
-			a.volumeButton(c, p.text.Alpha(0.75))
-		})
-	})
+// playerScene describes the bar: what plays, how far it is, and what the
+// controls ask for.
+func (a *app) playerScene(tr *netease.Track) scene.Player {
+	p := scene.Player{
+		Playing:        a.pl.Playing(),
+		Loading:        a.pl.Loading(),
+		Progress:       a.progressScene(),
+		Volume:         a.volume,
+		Muted:          a.volume == 0,
+		Under:          a.underBottom,
+		Shuffle:        a.pl.Shuffle(),
+		CommentsActive: a.nowPlaying && a.npPane == paneComments,
+		Open:           scene.Action{Kind: scene.OpenNowPlaying},
+		Comments:       scene.Action{Kind: scene.OpenComments},
+		Queue:          scene.Action{Kind: scene.OpenQueue},
+	}
+	if tr == nil {
+		return p
+	}
+	p.HasTrack = true
+	p.Title = tr.Name
+	p.Artists = sceneLinks(tr, tr.Artists)
+	p.Album = sceneAlbum(tr)
+	p.Picture = scene.Picture{URL: tr.Album.PicURL, PX: 120}
+	p.Like = a.askLikeOf(tr)
+	p.Menu = a.songSceneMenu(tr, 0)
+	p.Position = clock(a.pl.Position())
+	p.Duration = clock(a.pl.Duration())
+	p.Remaining = clock(a.pl.Duration() - a.pl.Position())
+	p.Error = a.pl.Err()
+	if a.picked.id == tr.ID {
+		p.Picked = a.picked.heard
+	}
+	switch a.pl.Repeat() {
+	case player.RepeatAll:
+		p.Repeat = scene.RepeatAll
+	case player.RepeatOne:
+		p.Repeat = scene.RepeatOne
+	}
+	return p
 }

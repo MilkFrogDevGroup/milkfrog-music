@@ -8,6 +8,8 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/scene"
+	"milkfrog-music/internal/skin"
 )
 
 // albumDetail loads an album from NetEase; tests replace it.
@@ -55,7 +57,42 @@ func (a *app) albumPage(c *ui.Context) {
 		a.trackSkeleton(c, s, false, func(c *ui.Context) { a.playlistHeaderSkeleton(c, s) })
 		return
 	}
-	a.trackRows(c, d.album.Songs, phone, func(c *ui.Context) { a.albumHeader(c, d.album) })
+	if phone {
+		a.trackRows(c, d.album.Songs, phone, func(c *ui.Context) { a.albumHeader(c, d.album) })
+		return
+	}
+	a.pages().Album(a.pageEnv(c), a.albumScene(id, d.album))
+}
+
+// albumScene describes an album's page as the skin draws it.
+func (a *app) albumScene(id int64, al *netease.AlbumProfile) scene.Album {
+	artists := make([]scene.Link, len(al.Artists))
+	for i, ar := range al.Artists {
+		artists[i] = scene.Link{Name: ar.Name, Page: scene.PageArtist, ID: ar.ID}
+	}
+	meta := fmt.Sprintf(" · %d 首", len(al.Songs))
+	if al.PublishTime > 0 {
+		meta = " · " + time.UnixMilli(al.PublishTime).Format("2006-01-02") + meta
+	}
+	cur := a.pl.Current()
+	songs := make([]scene.Track, len(al.Songs))
+	for i := range al.Songs {
+		tr := &al.Songs[i]
+		songs[i] = scene.Track{
+			ID: tr.ID, Number: i + 1, Title: tr.Name, Alias: firstAlias(tr.Alias),
+			Artists: sceneLinks(tr, tr.Artists), Album: sceneAlbum(tr),
+			Picture: scene.Picture{URL: tr.Album.PicURL, PX: 96}, Covers: false,
+			Length: clock(tr.Length()), Playing: cur != nil && cur.ID == tr.ID,
+			Playable: a.canPlay(tr), Like: a.likeOf(tr), Reason: tr.Reason,
+			Play: scene.Action{Kind: scene.PlayAt, Target: scene.Target{Page: scene.PageAlbum, ID: id, Index: i}},
+			Menu: a.songSceneMenu(tr, 0),
+		}
+	}
+	return scene.Album{
+		Kind: "专辑", Title: al.Name, Picture: scene.Picture{URL: al.PicURL, PX: 600},
+		Artists: artists, Meta: meta, Description: strings.TrimSpace(al.Description), Songs: songs,
+		Play: scene.Action{Kind: scene.Play, Target: scene.Target{Page: scene.PageAlbum, ID: id}},
+	}
 }
 
 func (a *app) albumHeader(c *ui.Context, al *netease.AlbumProfile) {
@@ -63,20 +100,16 @@ func (a *app) albumHeader(c *ui.Context, al *netease.AlbumProfile) {
 		a.albumHeaderPhone(c, al)
 		return
 	}
-	p := a.pal
-	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
-		ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
-			a.coverFill(c, al.PicURL, 600, 14)
-		})
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-			ui.Text(c, "专辑").FontSize(12).FontWeight(600).TextColor(a.selectedText())
-			ui.Text(c, al.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
-			ui.RichText(c).FontSize(13).TextColor(p.muted).Children(func() {
+	p := a.palette(c)
+	a.styleOf().Collection(a.env(c), skin.Collection{
+		Kind: "专辑", Title: al.Name, Cover: skin.Cover{URL: al.PicURL, PX: 600}, Bottom: 26,
+		Meta: func(c *ui.Context) {
+			ui.RichText(c).FontSize(13).TextColor(p.Muted).Children(func() {
 				for i, ar := range al.Artists {
 					if i > 0 {
 						ui.Text(c, ", ")
 					}
-					a.link(c.Key(i), ar.Name, p.muted, p.text, route{page: pageArtist, id: ar.ID})
+					a.link(c.Key(i), ar.Name, p.Muted, p.Text, route{page: pageArtist, id: ar.ID})
 				}
 				meta := fmt.Sprintf(" · %d 首", len(al.Songs))
 				if al.PublishTime > 0 {
@@ -84,33 +117,33 @@ func (a *app) albumHeader(c *ui.Context, al *netease.AlbumProfile) {
 				}
 				ui.Text(c, meta)
 			})
-			if d := strings.TrimSpace(al.Description); d != "" {
-				ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
-			}
-			ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
-				if pillButton(c.Key("play"), iconPlay, "播放", p.accent, p.onAccent).Clicked() {
-					if a.pl.Shuffle() {
-						a.pl.ToggleShuffle()
-					}
-					a.playQueue(al.Songs)
+		},
+		Description: strings.TrimSpace(al.Description),
+		Actions: func(c *ui.Context) {
+			if pillButton(c.Key("play"), iconPlay, "播放", p.Accent, p.OnAccent).Clicked() {
+				if a.pl.Shuffle() {
+					a.pl.ToggleShuffle()
 				}
-			})
-		})
+				a.playQueue(al.Songs)
+			}
+		},
 	})
 }
 
 // albumHeaderPhone preserves artist links and playback in the shared collection layout.
 func (a *app) albumHeaderPhone(c *ui.Context, al *netease.AlbumProfile) {
-	p := a.pal
-	a.collectionHeaderPhone(c, phoneCollection{
-		kind: "ALBUM", title: al.Name, cover: al.PicURL, description: strings.TrimSpace(al.Description),
-		metadata: func(c *ui.Context) {
-			ui.RichText(c).FontSize(11).TextColor(p.muted).Children(func() {
+	p := a.palette(c)
+	a.styleOf().Collection(a.env(c), skin.Collection{
+		Kind: "ALBUM", Title: al.Name, Cover: skin.Cover{URL: al.PicURL, PX: 240}, Compact: true,
+		Description: strings.TrimSpace(al.Description), Expanded: a.collectionExpanded,
+		OnExpand: func() { a.collectionExpanded = !a.collectionExpanded },
+		Meta: func(c *ui.Context) {
+			ui.RichText(c).FontSize(11).TextColor(p.Muted).Children(func() {
 				for i, ar := range al.Artists {
 					if i > 0 {
 						ui.Text(c, ", ")
 					}
-					a.link(c.Key(i), ar.Name, p.muted, p.text, route{page: pageArtist, id: ar.ID})
+					a.link(c.Key(i), ar.Name, p.Muted, p.Text, route{page: pageArtist, id: ar.ID})
 				}
 				meta := fmt.Sprintf(" · %d 首", len(al.Songs))
 				if al.PublishTime > 0 {
@@ -120,7 +153,7 @@ func (a *app) albumHeaderPhone(c *ui.Context, al *netease.AlbumProfile) {
 			})
 		},
 	})
-	a.milkTrackHeading(c, "歌曲", al.Songs, nil)
+	a.phoneTrackHeading(c, "歌曲", al.Songs, nil)
 }
 
 // albumGrid shows albums as cards, each opening its page.
@@ -135,31 +168,15 @@ func (a *app) albumGrid(c *ui.Context, albums []netease.AlbumProfile) {
 // albumCard is an album's cover, lifting under the pointer, over its name
 // and the year it came out.
 func (a *app) albumCard(c *ui.Context, al *netease.AlbumProfile) {
-	p := a.pal
-	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).FocusRing(false).Label(al.Name)
-	hovered := card.Hovered()
-	card.Children(func() {
-		art := ui.Box(c).AspectRatio(1).Radius(10)
-		lift := ui.Pose{}
-		if hovered {
-			lift = ui.Pose{Y: -3}
-			art.Shadow(0, 12, 28, -6, p.cardShade)
-		} else {
-			art.Shadow(0, 2, 8, -2, p.cardShade)
-		}
-		art.AnimatePose(lift, ui.Snappy)
-		art.Children(func() { a.coverFill(c, al.PicURL, 400, 10) })
-		ui.Text(c, al.Name).FontSize(13).FontWeight(500).MaxLines(2).LineHeight(1.35)
-		var meta []string
-		if a.route.page != pageArtist {
-			meta = append(meta, al.ArtistNames())
-		}
-		if al.PublishTime > 0 {
-			meta = append(meta, time.UnixMilli(al.PublishTime).Format("2006"))
-		}
-		ui.Text(c, strings.Join(meta, " · ")).FontSize(12).TextColor(p.muted).SingleLine().Margin(-6, 0, 0, 0)
-	})
-	if card.Clicked() {
+	var meta []string
+	if a.route.page != pageArtist {
+		meta = append(meta, al.ArtistNames())
+	}
+	if al.PublishTime > 0 {
+		meta = append(meta, time.UnixMilli(al.PublishTime).Format("2006"))
+	}
+	d := skin.AlbumCard{Name: al.Name, Meta: strings.Join(meta, " · "), Cover: skin.Cover{URL: al.PicURL, PX: 400}}
+	if a.styleOf().AlbumCard(a.env(c), d).Clicked() {
 		a.open(route{page: pageAlbum, id: al.ID})
 	}
 }

@@ -7,8 +7,11 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"milkfrog-music/internal/skin"
+
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
+	"milkfrog-music/internal/scene"
 )
 
 // Radios play on without end: the personal FM, in one of its modes, as
@@ -205,27 +208,82 @@ func (a *app) startHeartMode() {
 	}()
 }
 
+// fmScene describes the personal FM's page as the skin draws it.
+func (a *app) fmScene(c *ui.Context) scene.FM {
+	pl := a.pl
+	onFM := strings.HasPrefix(pl.Radio(), "fm:")
+	d := scene.FM{
+		Title: "私人 FM", Sub: "无尽推荐",
+		Active: a.fmMode, Label: "私人 FM · " + fmModes[a.fmMode].label,
+		Starting:  a.radioStarting != "" && strings.HasPrefix(a.radioStarting, "fm:"),
+		IdleTitle: "听见更多好音乐",
+		IdleSub:   "根据你的口味，一首接一首，不停推荐",
+		Start:     scene.Action{Kind: scene.StartFM},
+	}
+	for i, m := range fmModes {
+		d.Modes = append(d.Modes, scene.Tab{Label: m.label, Open: scene.Action{Kind: scene.PickFM, Target: scene.Target{Index: i}}})
+	}
+	if onFM {
+		d.Label = radioLabel(pl.Radio())
+		if tr := pl.Current(); tr != nil {
+			next := scene.Picture{}
+			hasNext := false
+			nextID := int64(0)
+			if order, at := pl.PlayOrder(); at >= 0 && at+1 < len(order) {
+				n := pl.Queue()[order[at+1]]
+				next = scene.Picture{URL: n.Album.PicURL, PX: 400}
+				nextID = n.ID
+				hasNext = true
+			}
+			ft := &scene.FMTrack{
+				ID: tr.ID, Title: tr.Name, Artists: sceneLinks(tr, tr.Artists), Album: sceneAlbum(tr),
+				Picture: scene.Picture{URL: tr.Album.PicURL, PX: 600},
+				Next:    next, NextID: nextID, HasNext: hasNext,
+				Liked: a.askLikeOf(tr), Playing: pl.Playing(),
+				Loading: pl.Loading(), Err: pl.Err(),
+				Toggle:  scene.Action{Kind: scene.TogglePlay},
+				NextOne: scene.Action{Kind: scene.Next},
+			}
+			if a.profile != nil {
+				ft.Trash = scene.Action{Kind: scene.TrashFM}
+			}
+			d.Track = ft
+		}
+	}
+	d.Heart = scene.HeartCard{
+		On: pl.Radio() == heartRadio, Enabled: a.profile != nil,
+		Starting: a.radioStarting == heartRadio,
+		Start:    scene.Action{Kind: scene.HeartRadio},
+		Exit:     scene.Action{Kind: scene.ExitRadio},
+	}
+	return d
+}
+
 // fmPage is the personal FM: what it plays, large, over its cover's
 // colors, with the FM's own controls, and heart mode below.
 func (a *app) fmPage(c *ui.Context) {
-	p := a.pal
+	// The mode the FM plays in, if it plays.
+	for i, m := range fmModes {
+		if a.pl.Radio() == fmRadio(m.mode) {
+			a.fmMode = i
+		}
+	}
+	if !phone {
+		a.pages().FM(a.pageEnv(c), a.fmScene(c))
+		return
+	}
+	p := a.palette(c)
 	top, bottom := a.insets(c)
-	ui.Scroll(c.Key("fm")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, a.pad(), bottom+48, a.pad()).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
+	ui.Scroll(c.Key("fm")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+a.shell().PageGap, a.pad(), bottom+48, a.pad()).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
 		a.startMark(c)
 		defer a.endMark(c)
-		// The mode the FM plays in, if it plays.
-		for i, m := range fmModes {
-			if a.pl.Radio() == fmRadio(m.mode) {
-				a.fmMode = i
-			}
-		}
 		mode := a.fmMode
 		labels := make([]string, len(fmModes))
 		for i, m := range fmModes {
 			labels[i] = m.label
 		}
 		pick := func() {
-			if segmented(c.Key("fm-mode"), &mode, labels...) {
+			if a.segmented(c.Key("fm-mode"), &mode, labels...) {
 				a.fmMode = mode
 				// Playing the FM, it changes to the mode at once.
 				if strings.HasPrefix(a.pl.Radio(), "fm:") {
@@ -279,7 +337,7 @@ func (a *app) fmCard(c *ui.Context) {
 			color = art.tint.Mix(ui.Hex("#232328"), 0.6)
 		}
 		card := ui.Box(c.Key("fm-card")).Radius(24).Background(color).TextColor(white).
-			Shadow(0, 18, 44, -16, a.pal.cardShade)
+			Shadow(0, 18, 44, -16, a.palette(c).CardShade)
 		card.Children(func() {
 			ui.Column(c).Padding(22, 20).Gap(16).AlignItems(ui.Center).Children(func() {
 				a.fmCovers(c, tr, 164)
@@ -289,7 +347,7 @@ func (a *app) fmCard(c *ui.Context) {
 		return
 	}
 	card := ui.Box(c.Key("fm-card")).Height(320).Radius(24).Background(ui.Hex("#232328")).TextColor(white).
-		Shadow(0, 18, 44, -16, a.pal.cardShade)
+		Shadow(0, 18, 44, -16, a.palette(c).CardShade)
 	in := artIn(card, backdrop(art))
 	card.Children(func() {
 		if in < 1 {
@@ -356,7 +414,7 @@ func (a *app) fmInfo(c *ui.Context, pl *player.Player, tr *netease.Track, onFM b
 					a.trashFM()
 				}
 			}
-			a.likeButton(c.Key("like"), tr, 20, white.Alpha(0.8))
+			a.likeHeart(c.Key("like"), tr, 20, white.Alpha(0.8))
 			play := ui.ButtonBase(c.Key("play")).Size(56, 56).Center().Radius(999).Background(white).TextColor(ui.Hex("#1d1d1f")).Label("播放/暂停")
 			pose := ui.Pose{}
 			if play.Pressed() {
@@ -413,7 +471,7 @@ func (a *app) fmCovers(c *ui.Context, tr *netease.Track, size float32) {
 }
 
 // heartCard starts heart mode: songs like those the listener likes.
-func (a *app) heartCard(c *ui.Context, p palette) {
+func (a *app) heartCard(c *ui.Context, p skin.Tokens) {
 	on := a.pl.Radio() == heartRadio
 	icon := func(c *ui.Context, size float32) {
 		ui.Box(c).Size(size, size).Radius(16).Center().Shrink(0).
@@ -423,12 +481,12 @@ func (a *app) heartCard(c *ui.Context, p palette) {
 	words := func(c *ui.Context) {
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
 			ui.Text(c, "从你喜欢的音乐出发").FontSize(15).FontWeight(700)
-			ui.Text(c, "根据你红心过的歌曲，智能推荐风格相似的音乐，与你的喜欢穿插播放").FontSize(12.5).TextColor(p.muted)
+			ui.Text(c, "根据你红心过的歌曲，智能推荐风格相似的音乐，与你的喜欢穿插播放").FontSize(12.5).TextColor(p.Muted)
 		})
 	}
 	buttons := func(c *ui.Context) {
 		if on {
-			if pillButton(c.Key("exit-heart"), iconX, "退出心动模式", p.press.Over(p.bg), p.text).Clicked() {
+			if pillButton(c.Key("exit-heart"), iconX, "退出心动模式", p.Press.Over(p.BG), p.Text).Clicked() {
 				a.exitRadio()
 			}
 		}
@@ -441,13 +499,13 @@ func (a *app) heartCard(c *ui.Context, p palette) {
 		case a.radioStarting == heartRadio:
 			label = "正在开启…"
 		}
-		if pillButton(c.Key("heart"), iconHeartFill, label, p.accent, p.onAccent).Clicked() {
+		if pillButton(c.Key("heart"), iconHeartFill, label, p.Accent, p.OnAccent).Clicked() {
 			a.startHeartMode()
 		}
 	}
 	if phone {
 		// A phone stacks the buttons under what the card says.
-		ui.Column(c).Padding(18, 18).Gap(14).Radius(18).Background(p.hover).Children(func() {
+		ui.Column(c).Padding(18, 18).Gap(14).Radius(18).Background(p.Hover).Children(func() {
 			ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
 				icon(c, 48)
 				words(c)
@@ -456,7 +514,7 @@ func (a *app) heartCard(c *ui.Context, p palette) {
 		})
 		return
 	}
-	ui.Row(c).Padding(22, 26).Gap(20).Radius(18).AlignItems(ui.Center).Background(p.hover).Children(func() {
+	ui.Row(c).Padding(22, 26).Gap(20).Radius(18).AlignItems(ui.Center).Background(p.Hover).Children(func() {
 		icon(c, 56)
 		words(c)
 		buttons(c)

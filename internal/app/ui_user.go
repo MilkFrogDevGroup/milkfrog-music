@@ -2,10 +2,13 @@ package app
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/scene"
+	"milkfrog-music/internal/skin"
 )
 
 // userDetail and userPlaylists load a user and their playlists from
@@ -113,9 +116,11 @@ func publicPlaylists(lists []netease.Playlist, uid int64) []netease.Playlist {
 }
 
 func (a *app) userPage(c *ui.Context) {
-	p := a.pal
 	id := a.route.id
 	d := a.users[id]
+	if d == nil {
+		d = &userData{}
+	}
 	if d.user == nil {
 		if d.loading == 0 {
 			a.centered(c, d.err, func() { a.loadUser(id) })
@@ -128,96 +133,74 @@ func (a *app) userPage(c *ui.Context) {
 		})
 		return
 	}
+	e := a.pageEnv(c)
+	e.SkeletonCards = func(c *ui.Context) {
+		a.playlistCardsSkeleton(c, a.pageShimmer(c), a.columns(c, 168), 168, false)
+	}
+	a.pages().User(e, a.userScene(id))
+}
+
+// userScene describes a user's page: who they are, the playlists they made,
+// and, on the listener's own page, the podcasts they subscribe to and the
+// artists they follow.
+func (a *app) userScene(id int64) scene.User {
+	d := a.users[id]
+	out := scene.User{}
+	if d == nil || d.user == nil {
+		return out
+	}
 	u := d.user
-	own := a.profile != nil && a.profile.UserID == id
-	a.scrollPage(c, func() {
-		if phone {
-			// A phone puts the photo over the name, which has no room
-			// beside it.
-			const size = 104
-			ui.Column(c).Gap(8).Children(func() {
-				ui.Box(c).Size(size, size).Radius(size/2).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
-					a.coverFill(c, u.AvatarURL, 600, size/2)
-				})
-				ui.Column(c).Gap(6).Children(func() {
-					ui.Text(c, "用户").FontSize(11).FontWeight(600).TextColor(a.selectedText())
-					ui.Text(c, u.Nickname).FontSize(22).FontWeight(800).LetterSpacing(-0.5).MaxLines(2).LineHeight(1.2)
-					ui.Text(c, fmt.Sprintf("%s 关注 · %s 粉丝", count(u.Follows), count(u.Followeds))).FontSize(12.5).TextColor(p.muted)
-					if u.Signature != "" {
-						ui.Text(c, u.Signature).FontSize(12.5).TextColor(p.muted).MaxLines(3).LineHeight(1.45)
-					}
-				})
-			})
-		} else {
-			ui.Row(c).Gap(28).AlignItems(ui.End).Children(func() {
-				ui.Box(c).Size(artistPhotoSize, artistPhotoSize).Radius(artistPhotoSize/2).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
-					a.coverFill(c, u.AvatarURL, 600, artistPhotoSize/2)
-				})
-				ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-					ui.Text(c, "用户").FontSize(12).FontWeight(600).TextColor(a.selectedText())
-					ui.Text(c, u.Nickname).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
-					ui.Text(c, fmt.Sprintf("%s 关注 · %s 粉丝", count(u.Follows), count(u.Followeds))).FontSize(13).TextColor(p.muted)
-					if u.Signature != "" {
-						ui.Text(c, u.Signature).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
-					}
-				})
-			})
+	out.Header = scene.UserHeader{
+		Kind:    "用户",
+		Title:   u.Nickname,
+		Picture: scene.Picture{URL: u.AvatarURL, PX: 600},
+		Meta:    fmt.Sprintf("%s 关注 · %s 粉丝", count(u.Follows), count(u.Followeds)),
+		Desc:    u.Signature,
+	}
+	out.PlaylistsLoading = d.loading > 0
+	out.Playlists = playlistCards(d.playlists)
+	if a.profile == nil || a.profile.UserID != id {
+		return out
+	}
+	out.PodcastsShown = d.podcastsShown
+	out.Podcasts = make([]scene.PodcastRow, len(d.podcasts))
+	for i := range d.podcasts {
+		pod := &d.podcasts[i]
+		meta := []string{fmt.Sprintf("%d 期", pod.ProgramCount)}
+		if pod.DJ.Nickname != "" {
+			meta = append([]string{pod.DJ.Nickname}, meta...)
 		}
-		a.section(c, "创建的歌单")
-		switch {
-		case d.loading > 0:
-			a.playlistCardsSkeleton(c, a.pageShimmer(c), a.columns(c, 168), 168, false)
-		case len(d.playlists) == 0:
-			a.empty(c, "暂无公开歌单")
-		default:
-			ui.Grid(c).Columns(a.columns(c, 168)).GapX(20).GapY(28).Children(func() {
-				for i := range d.playlists {
-					a.playlistCard(c.Key(d.playlists[i].ID), &d.playlists[i])
-				}
-			})
+		out.Podcasts[i] = scene.PodcastRow{
+			Key:     pod.ID,
+			Name:    pod.Name,
+			Meta:    strings.Join(meta, " · "),
+			Desc:    pod.Description,
+			Picture: scene.Picture{URL: pod.PicURL, PX: 160},
+			Open:    scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PagePodcast, ID: pod.ID}},
 		}
-		if own && d.podcastsShown {
-			a.section(c, "订阅的播客")
-			if len(d.podcasts) == 0 {
-				a.empty(c, "还没有订阅播客")
-			}
-			ui.Grid(c).Columns(a.columns(c, 340)).GapX(8).GapY(4).Margin(0, -12).Children(func() {
-				for i := range d.podcasts {
-					a.podcastRow(c.Key(d.podcasts[i].ID), &d.podcasts[i])
-				}
-			})
+	}
+	out.ArtistsShown = d.artistsShown
+	out.Artists = make([]scene.ArtistCard, len(d.artists))
+	for i := range d.artists {
+		ar := &d.artists[i]
+		photo := ar.Avatar
+		if photo == "" {
+			photo = ar.PicURL
 		}
-		if own && d.artistsShown {
-			a.section(c, "关注的歌手")
-			if len(d.artists) == 0 {
-				a.empty(c, "还没有关注歌手")
-			}
-			ui.Grid(c).Columns(a.columns(c, 132)).GapX(20).GapY(28).Children(func() {
-				for i := range d.artists {
-					a.artistCard(c.Key(d.artists[i].ID), &d.artists[i])
-				}
-			})
+		out.Artists[i] = scene.ArtistCard{
+			Key:     ar.ID,
+			Name:    ar.Name,
+			Picture: scene.Picture{URL: photo, PX: 400},
+			Open:    scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PageArtist, ID: ar.ID}},
 		}
-	})
+	}
+	return out
 }
 
 // userRow is a user in a list, opening their page.
 func (a *app) userRow(c *ui.Context, u *netease.User) {
-	p := a.pal
-	row := ui.ButtonBase(c).Padding(10, 12).Gap(14).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(u.Nickname)
-	if row.Hovered() {
-		row.Background(p.hover)
-	}
-	row.Children(func() {
-		a.cover(c, u.AvatarURL, 120, 48, 24)
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
-			ui.Text(c, u.Nickname).FontSize(14).FontWeight(600).SingleLine()
-			if u.Signature != "" {
-				ui.Text(c, u.Signature).FontSize(12.5).TextColor(p.muted).SingleLine()
-			}
-		})
-	})
-	if row.Clicked() {
+	d := skin.UserRow{Name: u.Nickname, Signature: u.Signature, Cover: skin.Cover{URL: u.AvatarURL, PX: 120}}
+	if a.styleOf().UserRow(a.env(c), d).Clicked() {
 		a.open(route{page: pageUser, id: u.UserID})
 	}
 }

@@ -8,55 +8,8 @@ import (
 
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
+	"milkfrog-music/internal/skin"
 )
-
-// palette holds the app's colors, for the light and the dark appearance.
-type palette struct {
-	dark      bool
-	bg        ui.Color // the content's background
-	sidebar   ui.Color // under the sidebar where no material shows
-	text      ui.Color
-	muted     ui.Color
-	faint     ui.Color
-	hairline  ui.Color
-	hover     ui.Color
-	press     ui.Color
-	accent    ui.Color
-	onAccent  ui.Color
-	cardShade ui.Color
-}
-
-func paletteFor(t *ui.Theme) palette {
-	if t.Dark {
-		return palette{
-			dark:      true,
-			bg:        ui.Hex("#141416"),
-			sidebar:   ui.Hex("#1c1c1f"),
-			text:      ui.Hex("#f5f5f7"),
-			muted:     ui.RGBA(235, 235, 245, 0.56),
-			faint:     ui.RGBA(235, 235, 245, 0.3),
-			hairline:  ui.RGBA(255, 255, 255, 0.07),
-			hover:     ui.RGBA(255, 255, 255, 0.06),
-			press:     ui.RGBA(255, 255, 255, 0.1),
-			accent:    ui.Oklch(0.66, 0.2, 22),
-			onAccent:  ui.Hex("#ffffff"),
-			cardShade: ui.RGBA(0, 0, 0, 0.45),
-		}
-	}
-	return palette{
-		bg:        ui.Hex("#ffffff"),
-		sidebar:   ui.Hex("#f4f4f6"),
-		text:      ui.Hex("#1d1d1f"),
-		muted:     ui.RGBA(60, 60, 67, 0.62),
-		faint:     ui.RGBA(60, 60, 67, 0.32),
-		hairline:  ui.RGBA(0, 0, 0, 0.07),
-		hover:     ui.RGBA(0, 0, 0, 0.04),
-		press:     ui.RGBA(0, 0, 0, 0.08),
-		accent:    ui.Oklch(0.6, 0.21, 24),
-		onAccent:  ui.Hex("#ffffff"),
-		cardShade: ui.RGBA(0, 0, 0, 0.16),
-	}
-}
 
 // iconButton is a borderless button showing an icon, which a soft circle
 // marks under the pointer and which gives a little as it is pressed.
@@ -151,16 +104,16 @@ func pillButton(c *ui.Context, icon *ui.SVG, label string, bg, fg ui.Color) ui.E
 
 // cover shows an artwork, or a placeholder of the same size while it loads.
 func (a *app) cover(c *ui.Context, url string, px int, size, radius float32) ui.Element {
-	p := a.pal
+	p := a.palette(c)
 	box := ui.Box(c).Size(size, size).Radius(radius).Center()
 	bmp := bitmap(a.art.get(netease.Sized(url, px), false))
 	in := artIn(box, bmp)
 	if in < 1 {
-		box.Background(p.hover)
+		box.Background(p.Hover)
 	}
 	box.Children(func() {
 		if in < 1 {
-			ui.Icon(c, iconNote).Size(size*0.3, size*0.3).TextColor(p.faint).Opacity(1 - in)
+			ui.Icon(c, iconNote).Size(size*0.3, size*0.3).TextColor(p.Faint).Opacity(1 - in)
 		}
 		artImage(c, bmp, radius, in)
 	})
@@ -302,46 +255,12 @@ func drawBars(p *ui.Painter, r ui.Rect, st *barState, n int, color ui.Color, min
 // width in a small gray track, divided by hairlines, the one chosen raised
 // on a capsule that slides to the next as it changes. It reports whether
 // the user chose another.
-func segmented(c *ui.Context, selected *int, labels ...string) bool {
-	t := c.Theme()
-	const height, inset, radius = 24, 2, 6
-	width := float32(0)
-	for _, l := range labels {
-		w, _ := c.MeasureText(0, ui.Span{Text: l, Size: 13})
-		width = max(width, w+26)
-	}
-	track, capsule, divider := ui.RGBA(0, 0, 0, 0.06), ui.RGB(255, 255, 255), ui.RGBA(0, 0, 0, 0.13)
-	if t.Dark {
-		track, capsule, divider = ui.RGBA(255, 255, 255, 0.08), ui.RGBA(255, 255, 255, 0.24), ui.RGBA(255, 255, 255, 0.13)
-	}
+func (a *app) segmented(c *ui.Context, selected *int, labels ...string) bool {
 	before := *selected
-	parts := ui.SegmentedBase(c, selected, len(labels))
-	at := parts.Track.AnimateTo("at", float32(*selected), ui.Animation{Spring: ui.SpringOptions{Duration: 280 * time.Millisecond, Bounce: 0.08}})
-	n := len(labels)
-	dark := t.Dark
-	parts.Track.Height(height).Padding(inset).Radius(radius).Background(track).Draw(func(p *ui.Painter, r ui.Rect) {
-		// Hairlines between segments, but beside the capsule.
-		for i := 1; i < n; i++ {
-			if d := float32(i) - at; d > -1 && d < 2 {
-				continue
-			}
-			x := r.X + inset + float32(i)*width
-			p.Fill(ui.Rect{X: x - 0.5, Y: r.Y + 6, W: 1, H: r.H - 12}, divider, 0)
-		}
-		pill := ui.Rect{X: r.X + inset + at*width, Y: r.Y + inset, W: width, H: r.H - 2*inset}
-		if !dark {
-			p.Shadow(pill, radius-1, 0, 0.5, 1, 0, ui.RGBA(0, 0, 0, 0.2))
-			p.Shadow(pill, radius-1, 0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.06))
-		}
-		p.Fill(pill, capsule, radius-1)
-	}).Children(func() {
-		for i, l := range labels {
-			seg := parts.Segment(i).Width(width).Height(height - 2*inset).Center().Radius(radius - 1)
-			if seg.Pressed() && i != *selected {
-				seg.Background(divider)
-			}
-			seg.Children(func() { ui.Text(c, l).FontSize(13).TextColor(t.Text).SingleLine() })
-		}
+	a.styleOf().Segmented(a.env(c), skin.Segmented{
+		Tabs:   labels,
+		Active: *selected,
+		OnPick: func(i int) { *selected = i },
 	})
 	return *selected != before
 }
@@ -362,9 +281,9 @@ func (a *app) pageFoot(c *ui.Context, pg *paged, next func()) {
 	foot.Children(func() {
 		switch {
 		case pg.loading:
-			ui.Text(c, "正在加载…").FontSize(12.5).TextColor(a.pal.muted)
+			ui.Text(c, "正在加载…").FontSize(12.5).TextColor(a.palette(c).Muted)
 		case pg.err != "":
-			ui.Text(c, pg.err).FontSize(12.5).TextColor(a.pal.muted)
+			ui.Text(c, pg.err).FontSize(12.5).TextColor(a.palette(c).Muted)
 			if ui.Button(c.Key("retry"), "重试").Clicked() {
 				next()
 			}

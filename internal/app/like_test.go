@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"image"
 	"image/color"
 	"image/draw"
@@ -15,7 +16,41 @@ import (
 
 	"milkfrog-music/internal/lyrics"
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/scene"
 )
+
+// A like sends a command that says it is on its way, and the heart carries
+// that state until the app hears back.
+func TestLikeCommandCarriesItsState(t *testing.T) {
+	calls := make(chan bool, 1)
+	likeSong = func(id int64, like bool) error { calls <- like; return nil }
+	defer func() { likeSong = netease.Like }()
+	a := newTestApp()
+	a.profile = &netease.Profile{UserID: 1}
+	tr := netease.Track{ID: 7}
+	rec := a.do(scene.Action{Kind: scene.ToggleLike, Target: scene.Target{ID: 7}})
+	if !rec.Pending || rec.Undo == nil {
+		t.Fatalf("receipt %+v", rec)
+	}
+	if l := a.likeOf(&tr); !l.On || !l.Toggle.Pending || l.Toggle.Error != "" {
+		t.Fatalf("like %+v", l)
+	}
+	<-calls
+	a.likeEnd(likeKey{7, false}, errors.New("no"))
+	if l := a.likeOf(&tr); l.Toggle.Pending || l.Toggle.Error == "" {
+		t.Fatalf("after failure %+v", l)
+	}
+	a.likeBegin(likeKey{7, false})
+	a.likeBegin(likeKey{7, false})
+	a.likeEnd(likeKey{7, false}, nil)
+	if !a.likePending(likeKey{7, false}) {
+		t.Fatal("the second like finished with the first")
+	}
+	a.likeEnd(likeKey{7, false}, nil)
+	if a.likePending(likeKey{7, false}) || a.likeErrs[likeKey{7, false}] != "" {
+		t.Fatal("the last answer left the like pending or failed")
+	}
+}
 
 func TestLikeFromPlayerBar(t *testing.T) {
 	calls := make(chan bool, 4)
@@ -443,9 +478,9 @@ func TestPlayerBarWidths(t *testing.T) {
 		tt.Frame()
 		img := tt.Image()
 		s := float32(img.Bounds().Dx()) / float32(w)
-		bar := image.Rect(int(float32(sidebarWidth)*s), int(float32(600-playerBarHeight)*s), img.Bounds().Dx(), img.Bounds().Dy())
+		bar := image.Rect(int(a.shell().SidebarWidth*s), int((600-a.shell().PlayerHeight)*s), img.Bounds().Dx(), img.Bounds().Dy())
 		if i == 0 {
-			strip = image.NewRGBA(image.Rect(0, 0, int(float32(1180-sidebarWidth)*s), bar.Dy()*len(widths)))
+			strip = image.NewRGBA(image.Rect(0, 0, int((1180-a.shell().SidebarWidth)*s), bar.Dy()*len(widths)))
 			draw.Draw(strip, strip.Bounds(), image.NewUniform(color.RGBA{60, 60, 60, 255}), image.Point{}, draw.Src)
 		}
 		draw.Draw(strip, image.Rect(0, y, bar.Dx(), y+bar.Dy()), img, bar.Min, draw.Src)
@@ -478,8 +513,8 @@ func TestVolumePopoverFrames(t *testing.T) {
 		tt.Click("音量")
 		tt.Advance(time.Second)
 		tt.Frame()
-		if !a.volumeOpen || !tt.HasText("63%") {
-			t.Fatalf("popover not open: %v %q", a.volumeOpen, tt.Texts())
+		if !tt.HasText("63%") {
+			t.Fatalf("popover not open: %q", tt.Texts())
 		}
 		img := tt.Image()
 		s := float32(img.Bounds().Dx()) / 1000

@@ -10,6 +10,8 @@ import (
 
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
+	"milkfrog-music/internal/scene"
+	"milkfrog-music/internal/skin"
 )
 
 // dailyArt is the cover of the day's songs: their first cover, blurred,
@@ -21,7 +23,7 @@ func (a *app) dailyArt(c *ui.Context, now time.Time, size float32) {
 	}
 	radius := size * 0.07
 	box := ui.Box(c).Size(size, size).Radius(radius).Background(ui.Hex("#3a3a40")).
-		Shadow(0, 18, 40, -10, a.pal.cardShade)
+		Shadow(0, 18, 40, -10, a.palette(c).CardShade)
 	in := artIn(box, backdrop(art))
 	box.Children(func() {
 		artImage(c, backdrop(art), radius, in)
@@ -66,7 +68,7 @@ func (a *app) dailyCard(c *ui.Context, now time.Time) {
 	deep, rich, glow = card.AnimateColor("deep", deep, fade), card.AnimateColor("rich", rich, fade), card.AnimateColor("glow", glow, fade)
 	card.Background(deep)
 	lift := card.AnimateTo("lift", b2f(hovered), ui.Snappy)
-	card.Shadow(0, 14+8*lift, 34+12*lift, -14, a.pal.cardShade)
+	card.Shadow(0, 14+8*lift, 34+12*lift, -14, a.palette(c).CardShade)
 	// A sheen sweeps across once as the pointer comes in.
 	sweep := float32(0)
 	if hovered && !still {
@@ -322,7 +324,7 @@ func (a *app) dailyPlayButton(c *ui.Context, songs []netease.Track, ours, playin
 	b.Label(label)
 	b.Children(func() {
 		if playing && !b.Hovered() {
-			accent := a.pal.accent
+			accent := a.palette(c).Accent
 			ui.Box(c).Size(14, 13).Draw(func(p *ui.Painter, r ui.Rect) {
 				lv, live := a.pl.Levels()
 				a.dailyBars.step(p.Now(), lv, live)
@@ -485,47 +487,79 @@ func (a *app) dailyPage(c *ui.Context) {
 	songs := a.daily
 	s := a.pageShimmer(c)
 	header := func(c *ui.Context) {
-		p := a.pal
-		// A phone has less room beside the date than a desktop has.
+		p := a.palette(c)
+		// A phone has less room beside the date than a desktop has; the
+		// style sizes the artwork, the name and the buttons to fit.
 		m := a.m()
-		art, titleSize, gap := m.dailyArt, m.dailyTitle, m.dailyGap
-		play, shuffle := m.dailyPlay, m.dailyShuffle
-		ui.Row(c).Gap(gap).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
-			a.dailyArt(c, now, art)
-			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-				ui.Text(c, "每日推荐").FontSize(12).FontWeight(600).TextColor(a.selectedText())
-				ui.Text(c, "每日歌曲推荐").FontSize(titleSize).FontWeight(800).LetterSpacing(-0.6)
-				if loading {
-					s.text(c, 13, 1.3).Width(240)
-					ui.Row(c).Gap(10).Margin(8, 0, 0, 0).Children(func() {
-						s.bone(c, 18).Size(112, 36)
-						s.bone(c, 18).Size(112, 36)
-					})
-					return
+		d := skin.Collection{
+			Kind: "每日推荐", Title: "每日歌曲推荐", Bottom: 26,
+			Art: func(c *ui.Context, size, radius float32) { a.dailyArt(c, now, size) },
+		}
+		if loading {
+			d.Meta = func(c *ui.Context) { s.text(c, 13, 1.3).Width(240) }
+			d.Actions = func(c *ui.Context) {
+				s.bone(c, 18).Size(112, 36)
+				s.bone(c, 18).Size(112, 36)
+			}
+		} else {
+			d.Meta = func(c *ui.Context) {
+				ui.Text(c, fmt.Sprintf("%d 首 · %s", len(songs), a.dailyBlurb())).FontSize(13).TextColor(p.Muted)
+			}
+			d.Actions = func(c *ui.Context) {
+				if pillButton(c.Key("play"), iconPlay, m.dailyPlay, p.Accent, p.OnAccent).Clicked() {
+					if a.pl.Shuffle() {
+						a.pl.ToggleShuffle()
+					}
+					a.playQueue(songs)
 				}
-				ui.Text(c, fmt.Sprintf("%d 首 · %s", len(songs), a.dailyBlurb())).FontSize(13).TextColor(p.muted)
-				ui.Row(c).Gap(10).Margin(8, 0, 0, 0).Children(func() {
-					if pillButton(c.Key("play"), iconPlay, play, p.accent, p.onAccent).Clicked() {
-						if a.pl.Shuffle() {
-							a.pl.ToggleShuffle()
-						}
-						a.playQueue(songs)
+				if pillButton(c.Key("shuffle"), iconShuffle, m.dailyShuffle, p.Hover.Over(p.BG), p.Text).Clicked() {
+					if !a.pl.Shuffle() {
+						a.pl.ToggleShuffle()
 					}
-					if pillButton(c.Key("shuffle"), iconShuffle, shuffle, p.hover.Over(p.bg), p.text).Clicked() {
-						if !a.pl.Shuffle() {
-							a.pl.ToggleShuffle()
-						}
-						a.playQueue(songs)
-					}
-				})
-			})
-		})
+					a.playQueue(songs)
+				}
+			}
+		}
+		a.styleOf().Collection(a.env(c), d)
 	}
 	if loading {
 		a.trackSkeleton(c, s, true, header)
 		return
 	}
+	if !phone {
+		a.pages().Daily(a.pageEnv(c), a.dailyScene(now))
+		return
+	}
 	a.trackRows(c, songs, true, header)
+}
+
+// dailyScene describes the day's page as the skin draws it.
+func (a *app) dailyScene(now time.Time) scene.Daily {
+	cur := a.pl.Current()
+	songs := make([]scene.Track, len(a.daily))
+	for i := range a.daily {
+		tr := &a.daily[i]
+		songs[i] = scene.Track{
+			ID: tr.ID, Number: i + 1, Title: tr.Name, Alias: firstAlias(tr.Alias),
+			Artists: sceneLinks(tr, tr.Artists), Album: sceneAlbum(tr),
+			Picture: scene.Picture{URL: tr.Album.PicURL, PX: 96}, Covers: true,
+			Length: clock(tr.Length()), Playing: cur != nil && cur.ID == tr.ID,
+			Playable: a.canPlay(tr), Like: a.likeOf(tr), Reason: tr.Reason,
+			Play: scene.Action{Kind: scene.PlayAt, Target: scene.Target{Page: scene.PageDaily, Index: i}},
+			Menu: a.songSceneMenu(tr, 0),
+		}
+	}
+	var pic scene.Picture
+	if len(a.daily) > 0 {
+		pic = scene.Picture{URL: a.daily[0].Album.PicURL, PX: 600}
+	}
+	return scene.Daily{
+		Title: "每日歌曲推荐", Now: now, Picture: pic,
+		Meta:    fmt.Sprintf("%d 首 · %s", len(a.daily), a.dailyBlurb()),
+		Songs:   songs,
+		Play:    scene.Action{Kind: scene.PlayList, Target: scene.Target{Page: scene.PageDaily}},
+		Shuffle: scene.Action{Kind: scene.ShuffleList, Target: scene.Target{Page: scene.PageDaily}},
+	}
 }
 
 // The phone recommendation card uses today's first cover, not a theme mascot.

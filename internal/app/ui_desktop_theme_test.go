@@ -13,7 +13,9 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/ui"
+
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/skin"
 )
 
 // Changing the desktop skin recolors both windows and persists without touching the phone or playback.
@@ -43,7 +45,7 @@ func TestDesktopThemeSelection(t *testing.T) {
 				a.settingsView(c)
 				settingsTheme = *c.Theme()
 			}, 760, 720, ui.TesterOptions{Dark: dark})
-			for _, choice := range []struct{ label, id string }{{"原生主题", "system"}, {"奶蛙主题", "milk"}, {"原生主题", "system"}} {
+			for _, choice := range []struct{ label, id string }{{"原生主题", "native"}, {"奶蛙主题", "milk"}, {"原生主题", "native"}} {
 				if err := settings.Click(choice.label); err != nil {
 					t.Fatal(err)
 				}
@@ -60,7 +62,7 @@ func TestDesktopThemeSelection(t *testing.T) {
 				for window, got := range map[string]ui.Theme{"main": mainTheme, "settings": settingsTheme} {
 					want := *base
 					if choice.id == "milk" {
-						applyPalette(&want, milkPalette(base))
+						skin.Lookup("milk").Tokens(base).Apply(&want)
 					}
 					if got.Background != want.Background || got.Surface != want.Surface || got.Text != want.Text {
 						t.Fatalf("%s window retained the previous skin", window)
@@ -110,8 +112,8 @@ func TestDesktopThemeAppearance(t *testing.T) {
 		if dark {
 			base = ui.DarkTheme()
 		}
-		want := milkPalette(base)
-		if theme.Dark != dark || theme.Background != want.bg || theme.Text != want.text {
+		want := skin.Lookup("milk").Tokens(base)
+		if theme.Dark != dark || theme.Background != want.BG || theme.Text != want.Text {
 			t.Fatal("MilkFrog did not follow the system appearance")
 		}
 	}
@@ -186,7 +188,7 @@ func TestDesktopMilkFavoritePlaylistCover(t *testing.T) {
 	shot := tt.Image()
 	own := 0
 	for y := range 360 {
-		for x := sidebarWidth; x < sidebarWidth+360; x++ {
+		for x := int(a.shell().SidebarWidth); x < int(a.shell().SidebarWidth)+360; x++ {
 			r, g, b, _ := shot.At(x, y).RGBA()
 			if r>>8 > 160 && g>>8 < 90 && b>>8 > 160 {
 				own++
@@ -209,18 +211,26 @@ func TestDesktopMilkFrames(t *testing.T) {
 		if dark {
 			mode = "dark"
 		}
-		for _, scene := range []string{"home", "playlist", "settings", "volume", "nowplaying", "native"} {
-			a := milkPhoneArtwork()
+		for _, scene := range []string{"home", "charts", "playlist", "album", "artist", "daily", "fm", "settings", "volume", "nowplaying", "native"} {
+			a := phoneArtwork()
 			a.settings.DesktopTheme = "milk"
 			view, width, height := a.view, 1200, 800
 			switch scene {
+			case "charts":
+				a.open(route{page: pageCharts})
 			case "playlist":
 				a.playlists[30].SpecialType = 5
 				a.open(route{page: pagePlaylist, id: 30})
+			case "album":
+				a.open(route{page: pageAlbum, id: 8})
+			case "artist":
+				a.open(route{page: pageArtist, id: 7})
+			case "daily":
+				a.open(route{page: pageDaily})
+			case "fm":
+				a.open(route{page: pageFM})
 			case "settings":
 				view, width, height = a.settingsView, 560, 720
-			case "volume":
-				a.volumeOpen = true
 			case "nowplaying":
 				a.nowPlaying, a.npPane = true, paneLyrics
 			case "native":
@@ -229,6 +239,11 @@ func TestDesktopMilkFrames(t *testing.T) {
 			tt := ui.NewTesterWith(view, width, height, ui.TesterOptions{Dark: dark})
 			tt.Advance(time.Second)
 			tt.Frame()
+			if scene == "volume" {
+				tt.Click("音量")
+				tt.Advance(time.Second)
+				tt.Frame()
+			}
 			f, err := os.Create(filepath.Join(dir, "desktop-"+mode+"-"+scene+".png"))
 			if err != nil {
 				t.Fatal(err)

@@ -9,6 +9,8 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/scene"
+	"milkfrog-music/internal/skin"
 )
 
 // These load a podcast and its episodes from NetEase, and subscribe to it,
@@ -33,8 +35,9 @@ type podcastData struct {
 	err         string
 	programs    []netease.Program
 	page        paged
-	subscribing bool // a subscription or its end is on its way
-	thenPlay    bool // its card's play button waits for it to load
+	subscribing bool   // a subscription or its end is on its way
+	subErr      string // why the last subscription failed
+	thenPlay    bool   // its card's play button waits for it to load
 }
 
 func (a *app) loadPodcast(id int64) {
@@ -143,7 +146,7 @@ func (a *app) toggleSubscribe(d *podcastData) {
 	pod := d.podcast
 	tab := a.podcastTab
 	sub := !pod.Subed
-	pod.Subed, d.subscribing = sub, true
+	pod.Subed, d.subscribing, d.subErr = sub, true, ""
 	if sub {
 		pod.SubCount++
 	} else {
@@ -156,6 +159,7 @@ func (a *app) toggleSubscribe(d *podcastData) {
 			switch {
 			case err != nil:
 				pod.Subed = !sub
+				d.subErr = "操作失败，请稍后再试"
 				if sub {
 					pod.SubCount--
 				} else {
@@ -176,6 +180,9 @@ func (a *app) toggleSubscribe(d *podcastData) {
 func (a *app) podcastPage(c *ui.Context) {
 	id := a.route.id
 	d := a.podcasts[id]
+	if d == nil {
+		d = &podcastData{}
+	}
 	if d.podcast == nil {
 		if !d.loading {
 			a.centered(c, d.err, func() { a.loadPodcast(id) })
@@ -185,171 +192,87 @@ func (a *app) podcastPage(c *ui.Context) {
 		a.trackSkeleton(c, s, true, func(c *ui.Context) { a.podcastHeaderSkeleton(c, s) })
 		return
 	}
-	cur := a.pl.Current()
-	a.scrollPage(c, func() {
-		a.podcastHeader(c, d)
-		a.section(c, "节目")
-		for i := range d.programs {
-			a.programRow(c.Key(d.programs[i].ID), d, i, cur)
-		}
-		a.pageFoot(c, &d.page, func() { a.loadPrograms(id) })
-		if d.page.loaded && len(d.programs) == 0 {
-			a.empty(c, "暂无节目")
-		}
-	})
+	e := a.pageEnv(c)
+	e.Bars = a.nowPlayingBars
+	e.Foot = func(c *ui.Context) { a.pageFoot(c, &d.page, func() { a.loadPrograms(id) }) }
+	a.pages().Podcast(e, a.podcastScene(id))
 }
 
-// podcastHeader is the head of a podcast's page: its cover beside what it
-// is, or over it on a phone, which has no room beside it.
-func (a *app) podcastHeader(c *ui.Context, d *podcastData) {
-	p := a.pal
+// podcastScene describes a podcast's page: its cover and what it is, then
+// its episodes, the newest first, with the one playing marked.
+func (a *app) podcastScene(id int64) scene.Podcast {
+	d := a.podcasts[id]
+	out := scene.Podcast{}
+	if d == nil || d.podcast == nil {
+		return out
+	}
 	pod := d.podcast
+	kind := "播客"
+	if pod.Category != "" {
+		kind += " · " + pod.Category
+	}
+	desc := strings.TrimSpace(pod.Description)
+	px := 600
 	if phone {
-		a.podcastHeaderPhone(c, d)
-		return
+		px = 400
 	}
-	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 8, 0).Children(func() {
-		ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
-			a.coverFill(c, pod.PicURL, 600, 14)
-		})
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-			kind := "播客"
-			if pod.Category != "" {
-				kind += " · " + pod.Category
-			}
-			ui.Text(c, kind).FontSize(12).FontWeight(600).TextColor(a.selectedText())
-			ui.Text(c, pod.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
-			ui.RichText(c).FontSize(13).TextColor(p.muted).Children(func() {
-				if pod.DJ.UserID != 0 {
-					a.link(c.Key("dj"), pod.DJ.Nickname, p.muted, p.text, route{page: pageUser, id: pod.DJ.UserID})
-					ui.Text(c, " · ")
-				}
-				ui.Text(c, fmt.Sprintf("%d 期 · %s 人订阅", pod.ProgramCount, count(int(pod.SubCount))))
-			})
-			if desc := strings.TrimSpace(pod.Description); desc != "" {
-				ui.Text(c, strings.ReplaceAll(desc, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
-			}
-			ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
-				if pillButton(c.Key("play"), iconPlay, "播放", p.accent, p.onAccent).Clicked() {
-					a.playProgram(d, 0)
-				}
-				icon, label := iconPlus, "订阅"
-				if pod.Subed {
-					icon, label = iconCheck, "已订阅"
-				}
-				if pillButton(c.Key("subscribe"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
-					a.toggleSubscribe(d)
-				}
-			})
-		})
-	})
-}
-
-// podcastHeaderPhone is podcastHeader as a phone shows it.
-func (a *app) podcastHeaderPhone(c *ui.Context, d *podcastData) {
-	p := a.pal
-	pod := d.podcast
-	const size = 150
-	ui.Column(c).AlignItems(ui.Center).Gap(6).Padding(4, 0, 14, 0).Children(func() {
-		ui.Box(c).Size(size, size).Radius(12).Shadow(0, 12, 28, -8, p.cardShade).Children(func() {
-			a.coverFill(c, pod.PicURL, 400, 12)
-		})
-		kind := "播客"
-		if pod.Category != "" {
-			kind += " · " + pod.Category
-		}
-		ui.Text(c, kind).FontSize(11).FontWeight(600).TextColor(a.selectedText()).Margin(6, 0, 0, 0)
-		ui.Text(c, pod.Name).FontSize(22).FontWeight(800).LetterSpacing(-0.5).MaxLines(2).LineHeight(1.2).TextAlign(ui.Center)
-		ui.RichText(c).FontSize(12.5).TextColor(p.muted).TextAlign(ui.Center).Children(func() {
-			if pod.DJ.UserID != 0 {
-				a.link(c.Key("dj"), pod.DJ.Nickname, p.muted, p.text, route{page: pageUser, id: pod.DJ.UserID})
-				ui.Text(c, " · ")
-			}
-			ui.Text(c, fmt.Sprintf("%d 期 · %s 人订阅", pod.ProgramCount, count(int(pod.SubCount))))
-		})
-		if desc := strings.TrimSpace(pod.Description); desc != "" {
-			ui.Text(c, strings.ReplaceAll(desc, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(3).LineHeight(1.45).TextAlign(ui.Center)
-		}
-		ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
-			if pillButton(c.Key("play"), iconPlay, "播放", p.accent, p.onAccent).Clicked() {
-				a.playProgram(d, 0)
-			}
-			icon, label := iconPlus, "订阅"
-			if pod.Subed {
-				icon, label = iconCheck, "已订阅"
-			}
-			if pillButton(c.Key("subscribe"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
-				a.toggleSubscribe(d)
-			}
-		})
-	})
-}
-
-// programRow is an episode in its podcast's list, which a click plays.
-func (a *app) programRow(c *ui.Context, d *podcastData, i int, cur *netease.Track) {
-	p := a.pal
-	pr := &d.programs[i]
-	playing := cur != nil && cur.ProgramID == pr.ID
-	row := ui.ButtonBase(c).Height(60).PaddingX(12).Gap(14).Radius(8).AlignItems(ui.Center).FocusRing(false).
-		Label(pr.Name).Disabled(pr.MainSong.ID == 0)
-	switch {
-	case playing:
-		row.Background(p.accent.Alpha(0.08))
-	case row.Hovered():
-		row.Background(p.hover)
+	out.Loaded = d.page.loaded
+	out.Header = scene.PodcastHeader{
+		Kind:       kind,
+		Title:      pod.Name,
+		Picture:    scene.Picture{URL: pod.PicURL, PX: px},
+		Host:       pod.DJ.Nickname,
+		HostID:     pod.DJ.UserID,
+		Meta:       fmt.Sprintf("%d 期 · %s 人订阅", pod.ProgramCount, count(int(pod.SubCount))),
+		Desc:       strings.ReplaceAll(desc, "\n", " "),
+		Subscribed: pod.Subed,
+		Play:       scene.Action{Kind: scene.Play, Target: scene.Target{Page: scene.PagePodcast, ID: id}},
+		Subscribe: scene.Command{
+			Action:  scene.Action{Kind: scene.Subscribe, Target: scene.Target{Page: scene.PagePodcast, ID: id}},
+			Pending: d.subscribing,
+			Error:   d.subErr,
+		},
 	}
-	row.Children(func() {
+	ids := make([]int64, len(d.programs))
+	for i := range d.programs {
+		ids[i] = d.programs[i].ID
+	}
+	a.askProgramLikes(ids)
+	cur := a.pl.Current()
+	out.Programs = make([]scene.Program, len(d.programs))
+	for i := range d.programs {
+		pr := &d.programs[i]
+		tr := pr.Track(pod)
 		cover := pr.CoverURL
 		if cover == "" {
-			cover = d.podcast.PicURL
+			cover = pod.PicURL
 		}
-		a.cover(c, cover, 96, 40, 6)
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
-			title := ui.Text(c, pr.Name).FontSize(13.5).FontWeight(500).SingleLine()
-			if playing {
-				title.TextColor(a.selectedText())
-			}
-			ui.Text(c, time.UnixMilli(pr.CreateTime).Format("2006-01-02")).FontSize(12).TextColor(p.muted)
-		})
-		if playing {
-			a.nowPlayingBars(c)
+		out.Programs[i] = scene.Program{
+			ID:       pr.ID,
+			Title:    pr.Name,
+			Date:     time.UnixMilli(pr.CreateTime).Format("2006-01-02"),
+			Length:   clock(time.Duration(pr.Duration) * time.Millisecond),
+			Picture:  scene.Picture{URL: cover, PX: 96},
+			Playing:  cur != nil && cur.ProgramID == pr.ID,
+			Playable: pr.MainSong.ID != 0,
+			Like:     a.likeOf(&tr),
+			Play:     scene.Action{Kind: scene.PlayProgram, Target: scene.Target{Page: scene.PagePodcast, ID: id, Index: i}},
 		}
-		// Keep hearts directly available on phones without requiring a touch first.
-		ui.Box(c).Size(32, 32).Center().Children(func() {
-			if phone || a.likedPrograms[pr.ID] || row.Hovered() {
-				tr := pr.Track(d.podcast)
-				a.likeButton(c.Key("like"), &tr, 15, p.muted)
-			}
-		})
-		ui.Text(c, clock(time.Duration(pr.Duration)*time.Millisecond)).FontSize(12).FontFeatures("tnum").TextColor(p.muted)
-	})
-	if row.Clicked() {
-		a.playProgram(d, i)
 	}
+	return out
 }
 
 // podcastRow is a podcast in a list, opening its page.
 func (a *app) podcastRow(c *ui.Context, pod *netease.Podcast) {
-	p := a.pal
-	row := ui.ButtonBase(c).Padding(10, 12).Gap(14).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(pod.Name)
-	if row.Hovered() {
-		row.Background(p.hover)
+	meta := []string{fmt.Sprintf("%d 期", pod.ProgramCount)}
+	if pod.DJ.Nickname != "" {
+		meta = append([]string{pod.DJ.Nickname}, meta...)
 	}
-	row.Children(func() {
-		a.cover(c, pod.PicURL, 160, 64, 8)
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
-			ui.Text(c, pod.Name).FontSize(14).FontWeight(600).SingleLine()
-			meta := []string{fmt.Sprintf("%d 期", pod.ProgramCount)}
-			if pod.DJ.Nickname != "" {
-				meta = append([]string{pod.DJ.Nickname}, meta...)
-			}
-			ui.Text(c, strings.Join(meta, " · ")).FontSize(12.5).TextColor(p.muted).SingleLine()
-			if pod.Description != "" {
-				ui.Text(c, pod.Description).FontSize(12.5).TextColor(p.muted).SingleLine()
-			}
-		})
-	})
-	if row.Clicked() {
+	d := skin.PodcastRow{
+		Name: pod.Name, Meta: strings.Join(meta, " · "), Description: pod.Description,
+		Cover: skin.Cover{URL: pod.PicURL, PX: 160},
+	}
+	if a.styleOf().PodcastRow(a.env(c), d).Clicked() {
 		a.open(route{page: pagePodcast, id: pod.ID})
 	}
 }
@@ -459,61 +382,19 @@ func (t *podcastTab) unsubscribed(id int64) {
 }
 
 func (a *app) podcastsPage(c *ui.Context) {
-	t := a.podcastTab
-	if !t.hotPage.loaded && !t.loading {
-		a.centered(c, t.err, a.loadPodcastTab)
-		return
-	}
-	top, bottom := a.insets(c)
-	ui.Scroll(c.Key("podcasts")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, a.pad(), bottom+48, a.pad()).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
-		a.startMark(c)
-		defer a.endMark(c)
-		a.heading(c, "播客", "")
-		cols := a.columns(c, 150)
-		if !t.hotPage.loaded {
-			s := a.pageShimmer(c)
-			a.section(c, "精选播客").Margin(0, 0, 14, 0)
-			a.playlistCardsSkeleton(c, s, cols, 150, true)
-			a.section(c, "热门播客")
-			a.playlistCardsSkeleton(c, s, cols*2, 150, true)
-			return
-		}
-		// The first list starts right under the heading.
-		first := true
-		list := func(title string, pods []netease.Podcast) {
-			if len(pods) == 0 {
-				return
-			}
-			if s := a.section(c, title); first {
-				s.Margin(0, 0, 14, 0)
-			}
-			first = false
-			ui.Grid(c.Key(title)).Columns(cols).GapX(20).GapY(28).Children(func() {
-				for i := range pods {
-					a.podcastCard(c.Key(pods[i].ID), &pods[i])
-				}
-			})
-		}
-		list("我的订阅", t.subs)
-		list("精选播客", t.picks)
-		list("热门播客", t.hot)
-		a.pageFoot(c, &t.hotPage, a.loadHotPodcasts)
-	})
+	e := a.pageEnv(c)
+	e.Skeleton = func(c *ui.Context) { a.podcastsSkeleton(c) }
+	e.Foot = func(c *ui.Context) { a.pageFoot(c, &a.podcastTab.hotPage, a.loadHotPodcasts) }
+	a.pages().Podcasts(e, a.podcastsScene())
 }
 
-// podcastCard is a podcast's cover over its name and, for those the
-// listener subscribes to, its newest episode; for the others, why to
-// listen.
-func (a *app) podcastCard(c *ui.Context, pod *netease.Podcast) {
-	sub := pod.LastProgram
-	if sub == "" {
-		sub = pod.RcmdText
-	}
-	if sub == "" {
-		sub = pod.DJ.Nickname
-	}
-	id := pod.ID
-	if a.coverCard(c, pod.Name, pod.PicURL, pod.PlayCount, sub, func() { a.playPodcast(id) }) {
-		a.open(route{page: pagePodcast, id: id})
-	}
+// podcastsSkeleton stands in for the page's bands while they load: its
+// picks, then the most popular.
+func (a *app) podcastsSkeleton(c *ui.Context) {
+	cols := a.columns(c, 150)
+	s := a.pageShimmer(c)
+	a.section(c, "精选播客").Margin(0, 0, 14, 0)
+	a.playlistCardsSkeleton(c, s, cols, 150, true)
+	a.section(c, "热门播客")
+	a.playlistCardsSkeleton(c, s, cols*2, 150, true)
 }
