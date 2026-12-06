@@ -63,9 +63,15 @@ const (
 type Env struct {
 	*ui.Context
 	Tokens   Tokens
+	Type     TypeScale
+	Shape    Shape
+	Motion   Motion
 	Platform Platform
 	// Traits are what the platform gives the window, as the app found them.
 	Traits PlatformTraits
+	// Abilities is the skin's capabilities after falling back to what this
+	// platform can draw.
+	Abilities Abilities
 	// PaintsSurfaces reports whether the skin paints its own surfaces, so a
 	// popover takes the skin's colors rather than the platform's.
 	PaintsSurfaces bool

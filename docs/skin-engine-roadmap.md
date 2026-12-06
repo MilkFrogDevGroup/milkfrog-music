@@ -13,7 +13,7 @@ A–F 已完成：令牌、样式集、场景、手机壳、去皮肤 id 都已�
 | 覆盖层 | `Style.Dialog / Popover / Toast` 归皮肤，app 只给开关与内容；手机 sheet 早前已迁 | internal/skin/style.go:510-541、internal/skin/classic/overlay.go |
 | 行为 | `scene.Command` 带 pending / error，`scene.Receipt` 回执带 undo；`Like` 与 `PodcastHeader.Subscribe` 已改用它 | internal/scene/scene.go:165-184、internal/app/ui_scene.go:222 |
 | 预画件 | 设置正文与 Now Playing 的歌词、舞台、墙都改由 scene 驱动；封面、墙背景与队列拖动状态仍是 `Env` 钩子 | internal/skin/style.go:59-142 |
-| 设计语言 | 无角色色、无状态层、无字体槽、无动效契约、无能力协商 | — |
+| 设计语言 | 角色色、elevation、能力协商、`skin.Surface`、`skin.TypeScale`、`skin.Shape`、`skin.Motion`、`skin.Flow`、焦点环令牌与皮肤矩阵已落；皮肤可替换图标、改圆角/切角、动效、窄窗一列栅格与货架/栅格/列表流，可聚焦控件的命名与 Tab 路径有矩阵检查；classic 其余文本迁移未做 | internal/skin/skin.go:12-445、internal/skin/surface.go:10-126、internal/skin/type.go:1-109、internal/skin/shape.go:1-68、internal/skin/motion.go:1-52、internal/skin/layout.go:1-46、internal/app/ui_skin.go:43-75 |
 
 结论：渲染层不缺能力，缺的是「设计语言运行时」的契约。MyGo 已经有 Material、玻璃、Effect、Animation、Router、Split、Sidebar、Tabs、Preferences，皮肤引擎还没把它们接进来。
 
@@ -68,15 +68,19 @@ A–F 已完成：令牌、样式集、场景、手机壳、去皮肤 id 都已�
 
 目标：让一套设计语言能表达「材质、动效、排版、图标、导航」，而不是只换颜色。
 
-- [ ] **Material 角色**：primary / secondary / tertiary / container / on-* / surface tint / elevation，映射到通用令牌。
-- [ ] **能力协商**：`Skin.Capabilities` 与 `fallback`，平台缺模糊、缺动态取色、缺某字体时退到声明好的下一档。
-- [ ] **材质**：模糊、噪点、半透明、描边、内阴影作为可组合的 drawing primitive，不只给一个 `cardShade`。
-- [ ] **排版与形状**：字体族/字重/字距/行高槽，圆角与切角比例，图标集替换。
-- [ ] **动效**：页面转场、共享元素、按压/悬停曲线、减弱动效偏好。
-- [ ] **布局原语**：响应式断点、栅格、货架/列表切换、安全区，不用皮肤自己算窗口。
-- [ ] **无障碍与平台**：焦点顺序、朗读标签、对比度检查、键盘导航，作为契约的一部分。
-- [ ] **一致性套件**：同一组场景跑所有皮肤，检查缺失槽位、空状态、超长文本、窄窗与深色。
-- [ ] **验收**：新增设计语言只改自己的包；缺能力时有降级而不是崩。
+- [x] **Material 角色**：primary / secondary / tertiary / container / on-* / surface tint / elevation，映射到通用令牌。（2026-12-06，第一切片）
+- [x] **能力协商**：`Skin.Capabilities` 与 `fallback`，平台缺模糊、缺动态取色、缺某字体时退到声明好的下一档。（2026-12-06，第二切片）
+- [x] **材质**：模糊、噪点、半透明、描边、内阴影作为可组合的 drawing primitive，不只给一个 `cardShade`。（2026-12-06，第三切片）
+
+  第三切片新增 `skin.Surface` 与 `skin.Shadow`：`PaintMaterial` 组合 `glass.Blur`、填充与确定性 grain，`Apply` 组合边框、外阴影与内阴影；classic 的 `wall-frost` / `wall-foot` 改读 `Surface`。grain 按坐标哈希，不随帧移动；测试固定了墙帧的测试时钟，墙的 4 张帧与 HEAD 逐字节一致。
+- [x] **排版与形状**：字体族/字重/字距/行高槽、图标集替换与圆角/切角已落（2026-12-06，第四、五切片）；classic 其余文本可继续迁移。
+- [x] **动效**：页面转场、共享元素、按压/悬停曲线、减弱动效偏好。（2026-12-06，第六切片；共享元素沿用 Page 曲线，classic 尚无 Match 消费者，ReduceMotion 交给 MyGo）
+- [x] **布局原语**：响应式断点与窄窗一列栅格已落（2026-12-06，第七切片）；`skin.Flow`/`skin.Arrangement` 把货架、栅格、列表做成显式选择，安全区沿用 P1 的 `Env.SafeArea`（2026-12-06，第十切片）。
+- [x] **无障碍与平台**：`Tokens.Focus` 焦点环与 3:1 对比度检查已落（2026-12-06，第八切片）；每个皮肤的桌面主页、搜索、设置与手机主页都过了可聚焦控件有名字、Tab/Shift+Tab 能走动的矩阵检查（2026-12-06，第十切片）。
+- [x] **一致性套件**：`TestSkinMatrixHome`、`TestSkinMatrixEdges`、`TestSkinMatrixCatalog`、`TestSkinMatrixPages`、`TestSkinMatrixPhoneRadio` 与 `TestSkinMatrixPhoneSettings` 已跑所有皮肤的主页、空搜索/长文本、六个目录页、榜单、日报、FM、播放列表、我的、设置窗口、手机电台与手机设置页（2026-12-06，第九、十切片）；`TestStyleMergesEveryPart` 补齐到 40 个非可选槽位，逐槽位契约与页面快照合并成一套（2026-12-06，第十一切片）。
+- [x] **验收**：新增设计语言只改自己的包；缺能力时有降级而不是崩。（2026-12-06，第十一切片）
+
+  `TestTokensOnlySkinFallsBackToClassic` 让一个只有 ID 与名字、没有部件/页面/外壳的皮肤仍拿到 classic 的完整框架；`TestNoSkinChecksInApp` 证明 app 不写皮肤 id；`TestAbilitiesFallBackThroughMaterials` 与 `TestAbilitiesTakeAccentAndFont` 证明缺模糊、缺动态色、缺字体时逐档回落；`TestStyleMergesEveryPart` 覆盖全部 40 个非可选部件（`Brand` 可选）。
 
 ## P3 —— 验收皮肤
 
@@ -90,6 +94,17 @@ A–F 已完成：令牌、样式集、场景、手机壳、去皮肤 id 都已�
 
 | 日期 | 阶段 | 变更 | 证据 |
 |---|---|---|---|
+| 2026-12-06 | P2 | 逐槽位契约补齐到 40 个非可选部件（`Menu`、`Scrubber`、`PlayerVolume`、`NowPlayingVolume`、`SettingsBody`、`PhoneSheet`），新增 `TestTokensOnlySkinFallsBackToClassic` 证明只有令牌的新皮肤仍拿到 classic 的部件、页面与外壳；P2 的一致性套件与验收完成 | `TestStyleMergesEveryPart`、`TestTokensOnlySkinFallsBackToClassic`、`TestNoSkinChecksInApp`、`TestAbilitiesFallBackThroughMaterials`、`TestAbilitiesTakeAccentAndFont` 通过；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 通过（app 106.321s，skin 0.487s，classic 0.440s），`go build ./...` 与 `git diff --check` 通过 |
+| 2026-12-06 | P2 | `skin.Flow`/`skin.Arrangement` 把栅格、货架、列表做成显式选择，`Env.Arrange` 负责折列与间距；classic 主页区块改走 `FlowGrid`；新增 `TestSkinMatrixAccessibility`、`TestSkinMatrixKeyboard`、`TestSkinMatrixPhoneAccessibility` 与 `TestSkinMatrixPhoneSettings`，检查可聚焦控件命名、Tab/Shift+Tab 路径与手机设置页 | `TestArrangeFlows` 与四个矩阵测试 `-count=5` 通过；桌面 22 张帧与 `/tmp/mf-focus-new` 逐字节一致；矩阵扩到 72 个组合；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 通过（app 118.401s，skin 0.466s），`go build ./...` 与 `git diff --check` 通过 |
+| 2026-12-06 | P2 | `TestSkinMatrixHome` 把注册表里的每个皮肤放到 1200/600 宽、明暗两种外观下画主页；`TestSkinMatrixEdges` 用长查询打开空搜索结果；`TestSkinMatrixCatalog` 再跑六个目录页的明暗两套；`TestSkinMatrixPages` 补榜单、日报、FM、播放列表、我的与设置窗口；`TestSkinMatrixPhoneRadio` 补手机电台；少于三种采样色的帧直接失败，`NM_FRAMES` 时存成 `matrix-*.png` | 矩阵测试通过，主页 8 + 空搜索/长文本 8 + 六个目录页 × 明暗 24 + 榜单/日报/FM/播放列表/我的/设置 24 + 手机电台 4，共 68 个组合；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 通过（app 99.532s，skin 0.248s），`go build ./...` 通过 |
+| 2026-12-06 | P2 | `Tokens.Focus` 成为独立焦点环颜色，透明时回落 `Muted`；`Apply` 写 `Theme.Focus`，不改 `Tint` 的平台焦点；`TestSkinFocusRingIsVisible` 检查宽度与对页面/Sheet 的对比度 | `TestFocusFallsBackToMuted`、`TestSkinFocusRingIsVisible` 通过；焦点令牌接入后 71 张帧与 HEAD 逐像素一致；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 通过（app 105.595s，skin 0.257s），`go build ./...` 通过 |
+| 2026-12-06 | P2 | `skin.Shape{Radius, Cut}` 落进皮肤契约；Radius 替换部件圆角，Cut 用短边比例画直切角，零值仍走 FillRadii；classic 的手机 section 胶囊与播放盘改走 shapeBox | `TestShapeChamfersCorners`、`TestShapeRadiusFallbacks` 通过；零 Shape 重渲染 71 张帧与 HEAD 逐像素一致；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 通过（app 119.456s，skin 0.572s），`go build ./...` 通过 |
+| 2026-12-06 | P2 | `skin.Page.Narrow` 让页面知道只剩一列，`Env.Columns` 在窄页固定返回 1，app 的 `columns` 同一规则；窄窗断点按扣掉侧栏与 padding 后的内容宽度算，货架/列表的显式切换仍待做 | `TestColumnsFoldsWhenNarrow`、`TestNarrowWindowFoldsToAColumn` 通过；1200×800 下 Narrow 为 false，71 张帧与 HEAD 逐像素一致；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 通过（app 113.089s，skin 0.341s），`go build ./...` 通过 |
+| 2026-12-06 | P2 | `skin.Motion` 用 nil 表示沿用 classic、设置则替换；classic 的导航/播放键/卡片/单曲行悬停与按压、dialog/popover、手机设置页转场接入，`Page` 兼作共享元素曲线，ReduceMotion 仍由 MyGo 处理 | `TestMotionFallsBack` 通过；动效接入后 71 张帧与 HEAD 逐像素一致；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 通过（app 131.873s，skin 1.067s），`go build ./...` 通过 |
+| 2026-12-06 | P2 | `skin.TypeScale` 与 `skin.TextStyle` 落进皮肤契约，classic 的 heading/section/card/track 改读角色；`Skin.Icons` 让皮肤替换任意 SVG；修正 phone native 强调色只写 legacy、被角色覆盖的问题 | `TestTextStyleFillsFallback`、`TestTypeScaleAppliesFamily`、`TestTypeScaleRole`、`TestSkinIconsOverrideAndFallBack`、`TestPhoneNativeKeepsPlatformAccent` 通过；桌面 48 张帧与 HEAD 逐像素一致，手机 23 张只有 `phone-np-comments` 的骨架 shimmer 相位差；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 通过（app 110.622s，skin 0.563s），`go build ./...` 通过 |
+| 2026-12-06 | P2 | `skin.Surface` 把模糊、填充、确定性 grain、描边、外阴影与内阴影组合成 drawing primitive；`Apply` 把元素拥有的部分挂上去，classic 的墙霜层/底栏改读它 | `TestSurfacePaintsFillAndBorder`、`TestSurfaceDrawsGrain` 通过；`TestWallFrames` 固定测试时钟后连续 3 次运行，4 张帧的 md5 均保持不变，且与 HEAD 的 `glass.Blur` 版本逐字节一致；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 通过（app 98.180s，skin 0.506s），`go build ./...` 通过 |
+| 2026-12-06 | P2 | `skin.Capabilities` 声明材质链、动态强调色与字体偏好，`Skin.Abilities` 对 `PlatformCapabilities` 取第一个可用项；app 从 `Preferences`/`Vibrancy` 推出材质、从系统取强调色、按需读字体，挂到 `Env.Abilities` | `TestAbilitiesFallBackThroughMaterials`、`TestAbilitiesTakeAccentAndFont` 通过；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 通过（app 102.547s）；`go build ./...` 通过 |
+| 2026-12-06 | P2 | `skin.Roles` 26 个 Material 角色与 `Tokens.Elevation` 落进令牌；`Tokens.Resolve` 让角色与 legacy 字段双向补齐，`SurfaceAt` 按级数调 surface tint；classic 不改，native/milk 解析后值不变 | `TestRolesResolveFromLegacy`、`TestRolesFillLegacyTokens`、`TestRoleOverridesLegacyAlias`、`TestSurfaceElevationTints` 通过；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 通过（app 99.941s，skin 0.645s） |
 | 2026-12-06 | P1 | `Style.Dialog / Popover / Toast` 接管覆盖层；`skin.PlatformTraits` + `Env.Traits` 接管标题栏、窗口按钮、顶栏边缘、安全区与快捷键键位；四个对话框与账户菜单改走皮肤，app 的布局不再直接问 `runtime.GOOS` | `TestStyleMergesEveryPart`、`TestAccountMenu*`、`TestAutoCheckAsksAboutNewRelease`、`TestRemindLaterWaitsADay`、`TestCreatePlaylist`、`TestRenamePlaylist`、`TestDeletePlaylist`、`TestCancelDeletingPlaylist` 通过；桌面 22 张逐字节一致，手机 23 张本次也逐字节一致（评论骨架 shimmer 的相位可能随时钟变化）；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 通过（app 95.481s） |
 | 2026-12-06 | P1 | `Pages.Daily / FM / Artist / Album / Playlist` 接管五个集合页；五页的页头、虚拟列表、网格、播放/随机/收藏/更多与 FM 心动卡进 classic；修正 FM 空闲渐变与封面过渡 key；`PickArtistTab` 不再重置列表滚动 | `TestPagesMergeEveryPage`、`TestFMDesktopModes`、`TestDesktopMilkFrames`、`TestPhoneFrames` 通过；本批 22 张桌面帧逐字节一致；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 通过（app 98.822s） |
 | 2026-12-06 | P1 | `Pages.Desktop` 接管桌面外壳组合，`classic.desktop` 摆侧栏/页面/顶栏/播放条/Now Playing；覆盖时跳过页面与 bars | `TestPagesMergeEveryPage`、`TestDesktopTheme*`、`TestOwnPageFrames`、`TestCatalogFrames` 通过；`go build ./...` 通过；167 张帧与 `7d36de4` 逐像素一致（compared 167 different 0） |

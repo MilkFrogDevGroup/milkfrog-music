@@ -115,6 +115,7 @@ func (a *app) settingsView(c *ui.Context) {
 	a.applyAppFont(c)
 	t := *c.Theme()
 	p := a.paintTheme(&t)
+	a.applyAbilitiesFont(c, &t)
 	c.SetTheme(&t)
 	c.Root().Background(p.BG)
 	c.OnShortcut(ui.Cmd, ui.KeyW, func() {

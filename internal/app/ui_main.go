@@ -16,6 +16,7 @@ func (a *app) view(c *ui.Context) {
 	a.applyAppFont(c)
 	t := *c.Theme()
 	p := a.paintTheme(&t)
+	a.applyAbilitiesFont(c, &t)
 	c.SetTheme(&t)
 
 	a.shortcuts(c)

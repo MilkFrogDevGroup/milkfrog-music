@@ -21,20 +21,34 @@ func Default() skin.Style {
 		Scrubber: scrubber, PlayerVolume: playerVolume, NowPlayingVolume: nowPlayingVolume}
 }
 
+// shapeBox paints a filled surface with the skin's corners: a cut when it
+// asks for one, otherwise the part's own radius.
+func shapeBox(e *skin.Env, w, h, radius float32, fill ui.Color) ui.Element {
+	b := ui.Box(e.Context).Size(w, h)
+	if e.Shape.Cut > 0 {
+		b.Draw(func(p *ui.Painter, r ui.Rect) {
+			e.Shape.Fill(p, r, [4]float32{radius, radius, radius, radius}, fill)
+		})
+	} else {
+		b.Radius(e.Shape.RadiusOr(radius)).Background(fill)
+	}
+	return b
+}
+
 // section names a run of a page: plain type on the desktop, a note in a
 // capsule on a phone, where the mark is what tells the runs apart.
 func section(e *skin.Env, s skin.Section) ui.Element {
 	if e.Platform == skin.Phone {
 		row := ui.Row(e.Context).AlignItems(ui.Center).Gap(7)
 		row.Children(func() {
-			ui.Box(e.Context).Size(21, 14).Radius(7).Shrink(0).Background(e.Tokens.Accent).Center().Children(func() {
+			shapeBox(e, 21, 14, 7, e.Tokens.Accent).Shrink(0).Center().Children(func() {
 				ui.Icon(e.Context, e.Icon(skin.IconNote)).Size(12, 12).TextColor(e.Tokens.OnAccent)
 			})
-			ui.Text(e.Context, s.Title).FontSize(19).FontWeight(700)
+			e.Type.Apply(ui.Text(e.Context, s.Title), skin.TypeTitle, skin.TextStyle{Size: 19, Weight: 700})
 		})
 		return row
 	}
-	return ui.Text(e.Context, s.Title).FontSize(s.Size).FontWeight(700).LetterSpacing(-0.3)
+	return e.Type.Apply(ui.Text(e.Context, s.Title), skin.TypeTitle, skin.TextStyle{Size: s.Size, Weight: 700, LetterSpacing: -0.3})
 }
 
 // playButton is the transport's play control: the platform's own round
@@ -47,7 +61,7 @@ func playButton(e *skin.Env, p skin.PlayButton) ui.Element {
 			if p.Playing {
 				icon = e.Icon(skin.IconPause)
 			}
-			ui.Box(e.Context).Size(p.Box-2, p.Box-2).Radius(p.Box / 2).Background(e.Tokens.Accent).Center().Children(func() {
+			shapeBox(e, p.Box-2, p.Box-2, p.Box/2, e.Tokens.Accent).Center().Children(func() {
 				ui.Icon(e.Context, icon).Size(p.Box/2-1, p.Box/2-1).TextColor(e.Tokens.OnAccent)
 			})
 		})
@@ -58,12 +72,12 @@ func playButton(e *skin.Env, p skin.PlayButton) ui.Element {
 	if b.Hovered() {
 		bg = ui.RGBA(128, 128, 128, 0.14)
 	}
-	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
+	b.Background(b.AnimateColor("bg", bg, e.Motion.HoverOr(ui.Animation{Duration: 120 * time.Millisecond})))
 	pose := ui.Pose{}
 	if b.Pressed() {
 		pose.Scale = 0.88
 	}
-	b.AnimatePose(pose, ui.Snappy)
+	b.AnimatePose(pose, e.Motion.PressOr(ui.Snappy))
 	b.Children(func() { e.PlayIcon(e.Context, b, p.Playing, p.Icon) })
 	return b
 }

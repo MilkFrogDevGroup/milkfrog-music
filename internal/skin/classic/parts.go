@@ -12,13 +12,17 @@ import (
 func heading(e *skin.Env, d skin.Heading) ui.Element {
 	p := e.Tokens
 	if d.Compact {
-		return ui.Text(e.Context, d.Sub).FontSize(12).FontWeight(600).TextColor(p.Muted).LetterSpacing(0.4).Margin(0, 0, 14, 0)
+		el := ui.Text(e.Context, d.Sub).TextColor(p.Muted)
+		el = e.Type.Apply(el, skin.TypeLabel, skin.TextStyle{Size: 12, Weight: 600, LetterSpacing: 0.4})
+		return el.Margin(0, 0, 14, 0)
 	}
 	return ui.Column(e.Context).Gap(4).Margin(0, 0, 18, 0).Children(func() {
 		if d.Sub != "" {
-			ui.Text(e.Context, d.Sub).FontSize(12).FontWeight(600).TextColor(p.Muted).LetterSpacing(0.4)
+			el := ui.Text(e.Context, d.Sub).TextColor(p.Muted)
+			e.Type.Apply(el, skin.TypeLabel, skin.TextStyle{Size: 12, Weight: 600, LetterSpacing: 0.4})
 		}
-		ui.Text(e.Context, d.Title).FontSize(d.Size).FontWeight(700).LetterSpacing(-0.6)
+		el := ui.Text(e.Context, d.Title)
+		e.Type.Apply(el, skin.TypeDisplay, skin.TextStyle{Size: d.Size, Weight: 700, LetterSpacing: -0.6})
 	})
 }
 
@@ -33,7 +37,7 @@ func navItem(e *skin.Env, d skin.Nav) ui.Element {
 	case b.Hovered():
 		bg = p.Hover
 	}
-	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
+	b.Background(b.AnimateColor("bg", bg, e.Motion.HoverOr(ui.Animation{Duration: 120 * time.Millisecond})))
 	color := p.Text
 	if d.Selected {
 		color = p.Selected

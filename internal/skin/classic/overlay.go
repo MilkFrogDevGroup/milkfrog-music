@@ -29,11 +29,12 @@ func dialog(e *skin.Env, d skin.Dialog) {
 		pad = skin.Edges{Top: 24, Right: 24, Bottom: 24, Left: 24}
 	}
 	ui.DialogBase(e.Context.Key(d.Key), d.Open, func(backdrop, panel ui.Element) {
+		anim := e.Motion.OverlayOr(ui.Snappy)
 		backdrop.Background(e.Tokens.Scrim)
 		panel.Width(width).Radius(radius).Gap(gap).
 			Background(e.Tokens.BG).Border(1, e.Tokens.Hairline).
 			Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
-			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
+			Transition(ui.ElementTransition{Animation: &anim, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
 		if d.Label != "" {
 			panel.Label(d.Label)
 		}
@@ -54,6 +55,7 @@ func popover(e *skin.Env, p skin.Popover) {
 		return
 	}
 	ui.PopoverBase(e.Context.Key(p.Key), p.Anchor, p.Open, func(panel ui.Element) {
+		anim := e.Motion.OverlayOr(ui.Snappy)
 		width := p.Width
 		if width <= 0 {
 			width = p.Anchor.Bounds().W
@@ -62,7 +64,7 @@ func popover(e *skin.Env, p skin.Popover) {
 			Radius(12).Background(e.Tokens.Sheet).Border(0.5, e.Tokens.Hairline).
 			Shadow(0, 8, 24, -4, ui.RGBA(0, 0, 0, 0.2)).
 			Role(ui.RoleMenu).FocusGroup(ui.Vertical).TransformOrigin(0.5, 1).
-			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.96, Y: 4}, Exit: &ui.Motion{Scale: 0.98}})
+			Transition(ui.ElementTransition{Animation: &anim, Enter: &ui.Motion{Scale: 0.96, Y: 4}, Exit: &ui.Motion{Scale: 0.98}})
 		if p.Label != "" {
 			panel.Label(p.Label)
 		}

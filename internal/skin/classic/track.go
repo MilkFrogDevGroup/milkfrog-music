@@ -29,7 +29,7 @@ func trackRow(e *skin.Env, d skin.Track) ui.Element {
 	case hovered:
 		bg = p.Hover
 	}
-	row.Background(row.AnimateColor("bg", bg, ui.Animation{Duration: 100 * time.Millisecond}))
+	row.Background(row.AnimateColor("bg", bg, e.Motion.HoverOr(ui.Animation{Duration: 100 * time.Millisecond})))
 	if !d.Playable {
 		row.Opacity(0.42)
 	}
@@ -42,7 +42,7 @@ func trackRow(e *skin.Env, d skin.Track) ui.Element {
 				case hovered && d.Playable:
 					ui.Icon(e.Context, e.Icon(skin.IconPlay)).Size(13, 13).TextColor(p.Text)
 				default:
-					ui.Textf(e.Context, "%d", d.Number).FontSize(13).FontFeatures("tnum").TextColor(p.Faint)
+					e.Type.Apply(ui.Textf(e.Context, "%d", d.Number).FontFeatures("tnum").TextColor(p.Faint), skin.TypeCaption, skin.TextStyle{Size: 13})
 				}
 			})
 		}
@@ -62,21 +62,21 @@ func trackRow(e *skin.Env, d skin.Track) ui.Element {
 			if d.Alias != "" {
 				spans = append(spans, ui.Span{Text: "（" + d.Alias + "）", Color: p.Faint})
 			}
-			ui.RichText(e.Context, spans...).FontSize(14).SingleLine()
+			e.Type.Apply(ui.RichText(e.Context, spans...), skin.TypeBody, skin.TextStyle{Size: 14}).SingleLine()
 			ui.Row(e.Context).Gap(6).AlignItems(ui.Center).Children(func() {
 				if !d.Playable {
-					ui.Text(e.Context, "VIP").FontSize(9).FontWeight(800).TextColor(p.Selected).Padding(0, 4).Radius(3).
-						Border(1, p.Selected.Alpha(0.6))
+					e.Type.Apply(ui.Text(e.Context, "VIP").TextColor(p.Selected).Padding(0, 4).Radius(3).
+						Border(1, p.Selected.Alpha(0.6)), skin.TypeCaption, skin.TextStyle{Size: 9, Weight: 800})
 				}
-				trackArtists(e, d.Artists).FontSize(12.5).SingleLine().Shrink(1).MinWidth(0)
+				e.Type.Apply(trackArtists(e, d.Artists), skin.TypeLabel, skin.TextStyle{Size: 12.5}).SingleLine().Shrink(1).MinWidth(0)
 				if d.Reason != "" {
-					ui.Text(e.Context, d.Reason).FontSize(10.5).FontWeight(600).TextColor(p.Selected).Padding(1, 6).
-						Radius(999).Background(p.Accent.Alpha(0.1)).SingleLine()
+					e.Type.Apply(ui.Text(e.Context, d.Reason).TextColor(p.Selected).Padding(1, 6).
+						Radius(999).Background(p.Accent.Alpha(0.1)).SingleLine(), skin.TypeCaption, skin.TextStyle{Size: 10.5, Weight: 600})
 				}
 			})
 		})
 		if d.Wide {
-			album := ui.RichText(e.Context).Grow(2).Basis(0).MinWidth(0).FontSize(12.5).TextColor(p.Muted).SingleLine()
+			album := e.Type.Apply(ui.RichText(e.Context).Grow(2).Basis(0).MinWidth(0).TextColor(p.Muted).SingleLine(), skin.TypeLabel, skin.TextStyle{Size: 12.5})
 			album.Children(func() {
 				if d.Album.ID == 0 || d.Album.Page == "" {
 					ui.Text(e.Context, d.Album.Name)
@@ -91,7 +91,7 @@ func trackRow(e *skin.Env, d skin.Track) ui.Element {
 				e.Style.Like(e, skin.Like{On: d.Like.On, Enabled: d.Like.Enabled, Size: 15, Color: p.Muted, Toggle: d.Like.Toggle})
 			}
 		})
-		ui.Text(e.Context, d.Length).FontSize(12.5).FontFeatures("tnum").TextColor(p.Faint).Width(44).TextAlign(ui.End)
+		e.Type.Apply(ui.Text(e.Context, d.Length).FontFeatures("tnum").TextColor(p.Faint).Width(44).TextAlign(ui.End), skin.TypeCaption, skin.TextStyle{Size: 12.5})
 	})
 	return row
 }

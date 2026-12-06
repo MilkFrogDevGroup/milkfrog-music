@@ -18,12 +18,16 @@ func settingsPage(e *skin.Env, d scene.Settings) ui.Element {
 	if d.Back {
 		from = -from
 	}
+	tr := ui.ElementTransition{
+		Duration: 240 * time.Millisecond,
+		Enter:    &ui.Motion{X: from, Opacity: 0},
+		Exit:     &ui.Motion{X: -from, Opacity: 0},
+	}
+	if e.Motion.Page != nil {
+		tr.Animation = e.Motion.Page
+	}
 	return ui.Box(e.Key("settings-page-" + strconv.FormatInt(d.Section, 10))).Fill().
-		Transition(ui.ElementTransition{
-			Duration: 240 * time.Millisecond,
-			Enter:    &ui.Motion{X: from, Opacity: 0},
-			Exit:     &ui.Motion{X: -from, Opacity: 0},
-		}).
+		Transition(tr).
 		Children(func() {
 			if d.Section == 0 {
 				settingsList(e, d)

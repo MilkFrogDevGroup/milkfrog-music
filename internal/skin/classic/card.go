@@ -37,9 +37,11 @@ func card(e *skin.Env, d skin.Card) ui.Element {
 			}
 			coverPlay(e, hovered, d.Play)
 		})
-		ui.Text(e.Context, d.Name).FontSize(13).FontWeight(500).MaxLines(2).LineHeight(1.35)
+		name := ui.Text(e.Context, d.Name)
+		e.Type.Apply(name, skin.TypeHeadline, skin.TextStyle{Size: 13, Weight: 500, LineHeight: 1.35}).MaxLines(2)
 		if d.Sub != "" {
-			ui.Text(e.Context, d.Sub).FontSize(12).TextColor(p.Muted).SingleLine().Margin(-6, 0, 0, 0)
+			sub := ui.Text(e.Context, d.Sub).TextColor(p.Muted).SingleLine()
+			e.Type.Apply(sub, skin.TypeCaption, skin.TextStyle{Size: 12}).Margin(-6, 0, 0, 0)
 		}
 	})
 	return b
@@ -62,7 +64,7 @@ func coverPlay(e *skin.Env, shown bool, play func()) {
 			pose.Scale = 1.08
 		}
 	}
-	b.AnimatePose(pose, ui.Snappy)
+	b.AnimatePose(pose, e.Motion.PressOr(ui.Snappy))
 	b.Children(func() { ui.Icon(e.Context, e.Icon(skin.IconPlay)).Size(15, 15).Margin(0, 0, 0, 2) })
 	if b.Clicked() {
 		play()
@@ -78,7 +80,7 @@ func chartCard(e *skin.Env, d skin.Chart) ui.Element {
 	if hovered {
 		bg = p.Press
 	}
-	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 140 * time.Millisecond}))
+	b.Background(b.AnimateColor("bg", bg, e.Motion.HoverOr(ui.Animation{Duration: 140 * time.Millisecond})))
 	b.Children(func() {
 		ui.Box(e.Context).Size(84, 84).Radius(9).Shadow(0, 3, 10, -2, p.CardShade).Children(func() {
 			e.Cover(e.Context, d.Cover, 9)

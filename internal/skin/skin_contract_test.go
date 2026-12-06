@@ -39,6 +39,27 @@ func TestSkinTextContrast(t *testing.T) {
 	}
 }
 
+// A focus ring is part of the palette: it is wide enough to see and stands
+// off both the page and a sheet by at least 3:1.
+func TestSkinFocusRingIsVisible(t *testing.T) {
+	for _, s := range skin.All() {
+		for _, c := range []struct {
+			name string
+			tok  skin.Tokens
+		}{{"light", s.Light.Resolve()}, {"dark", s.Dark.Resolve()}} {
+			if c.tok.FocusRingWidth <= 0 {
+				t.Errorf("%s %s: focus ring width is %v", s.ID, c.name, c.tok.FocusRingWidth)
+			}
+			if r := contrast(c.tok.Focus, c.tok.BG); r < 3 {
+				t.Errorf("%s %s: focus ring on the background is %.1f:1, want at least 3", s.ID, c.name, r)
+			}
+			if r := contrast(c.tok.Focus, c.tok.Sheet); r < 3 {
+				t.Errorf("%s %s: focus ring on a sheet is %.1f:1, want at least 3", s.ID, c.name, r)
+			}
+		}
+	}
+}
+
 // Every skin draws every style part once merged, or a view would call nil.
 // The brand row is the exception: a skin without one shows none.
 func TestStyleMergesEveryPart(t *testing.T) {
@@ -53,7 +74,9 @@ func TestStyleMergesEveryPart(t *testing.T) {
 			{"Heading", m.Heading == nil}, {"Section", m.Section == nil},
 			{"PlayButton", m.PlayButton == nil}, {"PlaylistCard", m.PlaylistCard == nil},
 			{"ChartCard", m.ChartCard == nil}, {"TrackRow", m.TrackRow == nil},
-			{"Like", m.Like == nil},
+			{"Like", m.Like == nil}, {"Menu", m.Menu == nil},
+			{"Scrubber", m.Scrubber == nil}, {"PlayerVolume", m.PlayerVolume == nil},
+			{"NowPlayingVolume", m.NowPlayingVolume == nil},
 			{"Collection", m.Collection == nil}, {"TrackHeading", m.TrackHeading == nil},
 			{"Segmented", m.Segmented == nil}, {"ArtistCard", m.ArtistCard == nil},
 			{"AlbumCard", m.AlbumCard == nil}, {"UserRow", m.UserRow == nil},
@@ -61,6 +84,7 @@ func TestStyleMergesEveryPart(t *testing.T) {
 			{"PodcastHeader", m.PodcastHeader == nil}, {"Program", m.Program == nil},
 			{"UserHeader", m.UserHeader == nil}, {"MineRow", m.MineRow == nil},
 			{"PlaylistRow", m.PlaylistRow == nil},
+			{"SettingsBody", m.SettingsBody == nil},
 			{"SettingsGroup", m.SettingsGroup == nil}, {"SettingsRow", m.SettingsRow == nil},
 			{"SettingsLink", m.SettingsLink == nil}, {"PlayerBar", m.PlayerBar == nil},
 			{"NowPlaying", m.NowPlaying == nil}, {"Queue", m.Queue == nil},
@@ -73,6 +97,25 @@ func TestStyleMergesEveryPart(t *testing.T) {
 				t.Errorf("%s: %s is nil after Merge", s.ID, p.name)
 			}
 		}
+	}
+}
+
+// A new design language can start with colours alone: a skin with no
+// parts, pages or shell still draws the classic frame, so it changes only
+// its own package.
+func TestTokensOnlySkinFallsBackToClassic(t *testing.T) {
+	s := skin.Skin{ID: "paper", Name: "Paper"}
+	style := skin.Merge(classic.Default(), s.Style)
+	if style.SearchField == nil || style.PhoneSheet == nil {
+		t.Fatal("a token-only skin left a style part nil")
+	}
+	pages := skin.MergePages(classic.DefaultPages(), s.Pages)
+	if pages.Home == nil || pages.Phone == nil {
+		t.Fatal("a token-only skin left a page nil")
+	}
+	shell := skin.MergeShell(skin.DefaultShell(), s.Shell)
+	if shell.SidebarWidth <= 0 || shell.Window == "" {
+		t.Fatalf("a token-only skin left the shell at %+v", shell)
 	}
 }
 

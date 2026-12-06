@@ -435,6 +435,34 @@ type Env struct {
 
 **验收**：`TestStyleMergesEveryPart` 的三个新槽非 nil；`TestAccountMenu`、`TestAccountMenuOpensOwnPage`、`TestAutoCheckAsksAboutNewRelease`、`TestRemindLaterWaitsADay` 与歌单编辑测试通过；桌面 22 张帧与基线逐字节一致，手机 23 张本次也逐字节一致（`phone-np-comments` 的骨架 shimmer 跟真实时钟，换一个时刻会有相位差）；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 全绿（app 95.481s）。账户菜单的浅色/深色帧另行目检，面板随皮肤取 `Sheet` 色。
 
+### P2 —— Material 角色、elevation、能力协商与 Surface（2026-12-06）
+
+**目的**：颜色不再只有 classic 的十三个别名，而是一套可被 Material / Liquid Glass 皮肤直接填写的语义角色；旧皮肤不用改一个字段。
+
+**已落地**
+
+- 契约：`skin.Roles` 26 个角色 —— primary / on-primary / primary-container / on-primary-container、secondary、tertiary、error 四组，surface / on-surface、surface-variant / on-surface-variant、outline / outline-variant、inverse-surface / inverse-on-surface、scrim、surface-tint。`skin.Tokens` 增 `Roles` 与 `Elevation [6]float32`。
+- 双向解析：`Tokens.Resolve()` 让角色与 legacy 字段互为别名。角色有值就写回 `Accent/BG/Text/Danger/...`，只有 legacy 有值就把角色补齐；容器色、on-error、surface tint、faint/hairline/hover/press/scrollbar 在缺省时按现有色板派生。`Skin.Tokens`、`Apply`、`Tint` 都先 Resolve，因此视图拿到的是完整色板。
+- elevation：`Elevation` 是每一级 surface tint 的强度，默认 `{0, .05, .08, .11, .12, .14}`；`Tokens.SurfaceAt(level)` 返回 `BG` 混 `Roles.SurfaceTint` 后的表面色，0 级仍是页面本身，超过 5 级夹到 5 级。
+- 兼容：classic 继续读 legacy 字段，新皮肤可以只写 `Roles`；两边都写时角色优先。原有 native / milk 的令牌一个没改，解析后 legacy 值不变。
+- 能力协商：`skin.Capabilities` 让皮肤声明材质链（`Blurred → Translucent → Solid`，最强在前）、是否跟随桌面强调色、以及字体族偏好；`Skin.Abilities(PlatformCapabilities)` 取第一个平台能画的材质和第一个平台已有的字体。`Skin.Capabilities` 为空时沿用平台材质、不取强调色、不改字体。
+- 平台侧：`internal/app/ui_skin.go` 的 `abilities()` 从 `Context.Preferences()` 与 `Context.Vibrancy()` 得出平台材质（减弱透明→Solid、有 vibrancy→Blurred、否则 Translucent），强调色来自系统偏好；只有皮肤声明了字体时才惰性读一次 `ui.FontFamilies()`。结果挂在 `Env.Abilities`，样式不必再问平台。
+- 材质 primitive：`skin.Surface{Fill, Blur, Mask, Grain, GrainColor, Border, BorderWidth, Shadow, Inner}`。`PaintMaterial` 把 `Blur` 直接交给 `glass.Blur`，再按透明度画 `Fill` 与确定性的 `Grain`；`Apply` 把材质、边框、外阴影与内阴影挂到元素上，元素自己的 `Radius` 要先设好。grain 按 4 DIP 步长、18% 的格子落点，哈希只由坐标决定，换帧不移动；未给 `GrainColor` 时浅色用黑 4.5%、深色用白 6%。`skin.Material` 仍是能力枚举，`Surface` 才是画出来的材质。
+- 接入：`internal/skin/classic/wall.go` 的 `wall-frost` 与 `wall-foot` 从 `glass.Blur` 改成 `Material(skin.Surface{Blur: 16/14, Mask: ...})`；`player.go` 的 `glass.ScrollEdge` 保持原生，因为它是滚动边缘而不是可组合材质。
+- 测试：`TestSurfacePaintsFillAndBorder` 检查填充与边框像素，`TestSurfaceDrawsGrain` 检查 grain 落点且两次渲染一致；`TestWallFrames` 现在用 `TesterOptions{Now: wallTestNow}` 固定测试时钟，墙行摆动不再随运行时刻变相位，4 张墙帧与 HEAD（`glass.Blur`）逐字节一致。角色/能力测试仍为 `TestRolesResolveFromLegacy`、`TestRolesFillLegacyTokens`、`TestRoleOverridesLegacyAlias`、`TestSurfaceElevationTints`、`TestAbilitiesFallBackThroughMaterials`、`TestAbilitiesTakeAccentAndFont`；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 通过（app 98.180s，skin 0.506s），`go build ./...` 与 `git diff --check` 通过。
+
+- 排版：`skin.TypeScale{Family, Display, Title, Headline, Body, Label, Caption}` 与 `skin.TextStyle{Size, Weight, LetterSpacing, LineHeight}`。零字段从调用点的 fallback 继承，`TypeScale.Apply` 先写 family 再套角色；`Skin.Type` 挂到 `Env.Type`，`paintTheme` 只在 family 非空时写 `Theme.Font`；没写 family 时，`applyAbilitiesFont` 把能力协商出的 `Abilities.Font` 写进主题。classic 的 heading、section、card、track 改用角色，fallback 是原来的 12/600/0.4、d.Size/700/-0.6 等，零 Type 时逐像素不变。
+- 图标：`Skin.Icons map[Icon]*ui.SVG`，app 的 `iconFor` 先查皮肤再落回 `appIcon`；没声明的图标继续用 app 的 33 个 SVG。设置页的 `Skin.Icon` 仍是预览图，两者不混。
+- 形状：`skin.Shape{Radius, Cut}`。`Radius` 换掉部件自己的圆角，`Cut` 是短边比例（0 到 0.5），有 Cut 时用 `ui.Path` 画直切角，否则仍走 `FillRadii`。`Skin.Shape` 挂到 `Env.Shape`，classic 的手机 section 胶囊与播放盘改走 `shapeBox`；两者同时设置时 Cut 优先。
+- 动效：`skin.Motion{Hover, Press, Overlay, Page *ui.Animation}`，nil 保持 classic，`HoverOr` / `PressOr` / `OverlayOr` / `PageOr` 取回退；`Skin.Motion` 挂到 `Env.Motion`。classic 的导航/播放键/卡片/单曲行的悬停与按压、dialog/popover、手机设置页转场已接入；`Page` 也服务 `ElementTransition.Match` 的共享元素（classic 目前没有 Match 消费者）。`ReduceMotion` 交给 MyGo：位置、大小、缩放直接到位，颜色与淡入仍动，皮肤不重复维护开关。
+- 手机强调色：`tokens()` 在 phone + KeepsMaterial 时同时写 `Roles.Primary/OnPrimary`，否则 `Tokens.Apply` 写角色时会用 native 的红色盖掉系统强调色；`TestPhoneNativeKeepsPlatformAccent` 守住。
+- 布局：`skin.Page.Narrow` 由 app 按页面内容宽度算（扣掉侧栏与左右 padding 后小于 520 DIP），`Env.Columns` 在窄页固定返回 1，桌面页的多列栅格自然折成一列；app 自己的 `columns` 用同一规则。`Page` 原有的 Top/Bottom/Side/Pad/Inset、`Shell` 与 `Env.SafeArea` 仍由 app 提供，页面用 `e.Columns` 而不自己算窗口。1200×800 下 Narrow 为 false，71 张帧零差异。`skin.Flow` 与 `skin.Arrangement` 把货架、栅格、列表做成显式选择：`Env.Arrange` 按 `FlowGrid` 折列、`FlowShelf` 保持一行、`FlowList` 堆成单列；classic 主页的区块改走 `FlowGrid`，1200×800 的 22 张桌面帧仍与基线逐字节一致。
+- 无障碍：`Tokens.Focus` 是独立的焦点环颜色，透明时回落 `Muted`；`Apply` 写 `Theme.Focus`。`TestSkinFocusRingIsVisible` 守住 `FocusRingWidth > 0` 与焦点环对页面/Sheet 至少 3:1 的对比度。朗读标签与键盘路径由矩阵守住：每个皮肤的桌面主页、搜索结果、设置页与手机主页上，所有可聚焦控件都有非空名字；Tab 能落到第一个控件，下一次 Tab 前进，Shift+Tab 回到原处。焦点顺序仍沿用 MyGo 的阅读顺序，皮肤不重复造开关。
+- 一致性套件：`TestSkinMatrixHome` 让注册表里的每个皮肤在 1200/600 宽、明暗两种外观下各画一次主页；`TestSkinMatrixEdges` 用一条很长的查询打开空搜索结果，覆盖空态与长文本；`TestSkinMatrixCatalog` 再跑搜索结果、歌手、专辑、用户、播客与播客列表六个目录页的明暗两套；`TestSkinMatrixPages` 补上榜单、日报、FM、播放列表、我的与设置窗口，`TestSkinMatrixPhoneRadio` 再跑手机电台，`TestSkinMatrixPhoneSettings` 补手机设置页。帧只有少于三种采样色就失败；设 `NM_FRAMES` 时存成 `matrix-*`。逐槽位由 `TestStyleMergesEveryPart` 覆盖全部 40 个非可选部件（`Brand` 可选）；页面的像素快照由这些矩阵负责。
+- 测试：`TestTextStyleFillsFallback`、`TestTypeScaleAppliesFamily`、`TestTypeScaleRole`、`TestSkinIconsOverrideAndFallBack`、`TestPhoneNativeKeepsPlatformAccent`、`TestShapeChamfersCorners`、`TestShapeRadiusFallbacks`、`TestMotionFallsBack`、`TestColumnsFoldsWhenNarrow`、`TestNarrowWindowFoldsToAColumn`、`TestFocusFallsBackToMuted`、`TestSkinFocusRingIsVisible`、`TestArrangeFlows`、`TestSkinMatrixHome`、`TestSkinMatrixEdges`、`TestSkinMatrixCatalog`、`TestSkinMatrixPages`、`TestSkinMatrixPhoneRadio`、`TestSkinMatrixPhoneSettings`、`TestSkinMatrixAccessibility`、`TestSkinMatrixKeyboard`、`TestSkinMatrixPhoneAccessibility`、`TestStyleMergesEveryPart`、`TestTokensOnlySkinFallsBackToClassic`；排版阶段桌面 48 张帧与 HEAD 逐像素一致，手机 23 张只有 `phone-np-comments` 的骨架 shimmer 相位差；形状、动效、布局与焦点令牌接入后重渲染 71 张，全部与 HEAD 逐像素一致。全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 通过（app 106.321s，skin 0.487s，classic 0.440s），`go build ./...` 与 `git diff --check` 通过。
+
+**没做**：角色还没有被 classic 的 325 处颜色读取替换；那是 P3 参考皮肤自己的样式工作，不在 P2 的契约里。逐槽位的像素级快照属于 P3 参考皮肤的视觉验收，P2 只守住槽位非 nil 与页面快照；classic 其余文本与形状接入可以继续渐进迁移。
+
 ## 测试与不变量
 
 现有测试保留原名与语义，没有为「注册表」另造一套同义测试：
@@ -445,8 +473,9 @@ type Env struct {
 - `TestDesktopMilkFrames`：`NM_FRAMES` 出桌面的皮肤帧，供人工比对。
 - `TestDesktopThemeIdleFrameBudget`：两种皮肤空闲都不多要帧（perf_test.go:434-455）。
 - `TestMilkThemeSelection`：手机切皮肤持久化，且不碰播放与外观轴。
+- 墙帧的确定性：墙行摆动读 `Context.Now()`，所以 `wallApp` 用 `ui.TesterOptions{Now: wallTestNow}` 固定测试时钟；否则同一份代码每次运行都会落在不同摆动相位，帧不能逐字节比较。其它帧测试仍从系统时间起步，评论骨架 shimmer 之类的相位差要在比对时单独排除。
 
-契约测试（`internal/skin/skin_contract_test.go`）：`TestSkinTextContrast`（每个皮肤明暗两套的正文 / 次要文字 / Sheet / Accent 上文字对比度）、`TestStyleMergesEveryPart`（Merge 之后每个样式部件都非 nil，品牌行除外）、`TestPagesMergeEveryPage`（MergePages 之后每个场景渲染器都非 nil）。`TestStyleMergesEveryPart` 在 C1 顺手修过一次：把 typed nil 函数装进 `map[string]any` 后接口本身不是 nil，旧写法永远不会报错，现在逐项比较 `f == nil`。
+契约测试（`internal/skin/skin_contract_test.go`）：`TestSkinTextContrast`（每个皮肤明暗两套的正文 / 次要文字 / Sheet / Accent 上文字对比度）、`TestStyleMergesEveryPart`（Merge 之后 40 个非可选样式部件都非 nil，含 `Menu`、`Scrubber`、`PlayerVolume`、`NowPlayingVolume`、`SettingsBody`、`PhoneSheet`；品牌行可选）、`TestPagesMergeEveryPage`（MergePages 之后每个场景渲染器都非 nil）、`TestTokensOnlySkinFallsBackToClassic`（只有令牌的新皮肤仍拿到 classic 的部件、页面与外壳，证明新设计语言可以只改自己的包）。`TestStyleMergesEveryPart` 在 C1 顺手修过一次：把 typed nil 函数装进 `map[string]any` 后接口本身不是 nil，旧写法永远不会报错，现在逐项比较 `f == nil`。
 
 防回退：`TestNoSkinChecksInApp` 已落地，扫描 `internal/app` 的非测试 Go 文件，`milkTheme`、`skinLabel`、`"milk"` 出现即失败。`TestSkinContract` 没有单写：每个页面的空态、加载态与缺封面已由各自的 UI 测试覆盖，再写一个跑空场景的测试只会重复；`TestSkinPackageIsolation` 也交给编译器，skin 包 import app 会直接形成循环。
 

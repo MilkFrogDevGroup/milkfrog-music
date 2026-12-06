@@ -15,14 +15,31 @@ import (
 
 const pagePad = 40
 
+// narrowWidth is the content width below which a page folds from a grid to
+// one column.
+const narrowWidth = 520
+
 // sideWidth is the room the sidebar takes beside a page, none of it on a
 // phone.
 func (a *app) sideWidth() float32 {
 	return a.m().side
 }
 
+// narrow reports whether the page beside the sidebar has room for only one
+// column. A phone is always one column and keeps its own layout.
+func (a *app) narrow(c *ui.Context) bool {
+	if phone {
+		return false
+	}
+	w, _ := c.Size()
+	return w-a.sideWidth()-2*a.pad() < narrowWidth
+}
+
 // columns returns how many cards of at least min DIPs fit across the page.
 func (a *app) columns(c *ui.Context, min float32) int {
+	if a.narrow(c) {
+		return 1
+	}
 	w, _ := c.Size()
 	inner := w - a.sideWidth() - 2*a.pad()
 	return max(2, int((inner+20)/(min+20)))

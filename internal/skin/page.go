@@ -22,6 +22,9 @@ type Page struct {
 	// of rows keeps beyond a list that pads its rows instead. Side is the
 	// room the sidebar takes beside it.
 	Pad, Inset, Side float32
+	// Narrow says the page has room for one column: a grid folds to a
+	// list rather than squeezing its cards.
+	Narrow bool
 	// Heading, Section and SectionTop are the type of the page's name and
 	// of the names over its bands, and the room over a band's name.
 	Heading, Section, SectionTop float32
@@ -223,8 +226,12 @@ func MergePages(base, over Pages) Pages {
 	return base
 }
 
-// Columns returns how many cards of at least min DIPs fit across the page.
+// Columns returns how many cards of at least min DIPs fit across the page,
+// one when the page is narrow.
 func (e *Env) Columns(min float32) int {
+	if e.Page.Narrow {
+		return 1
+	}
 	w, _ := e.Context.Size()
 	inner := w - e.Page.Side - 2*e.Page.Pad
 	return max(2, int((inner+20)/(min+20)))

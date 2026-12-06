@@ -54,15 +54,14 @@ func home(e *skin.Env, h scene.Home) ui.Element {
 		for _, b := range h.Blocks {
 			s.Section(e, skin.Section{Title: b.Title, Size: p.Section}).Margin(p.SectionTop, 0, 14, 0)
 			if len(b.Charts) > 0 {
-				ui.Grid(e.Context).Columns(min(4, max(2, e.Columns(260)))).Gap(20).Children(func() {
+				e.Arrange(skin.Arrangement{Flow: skin.FlowGrid, Columns: min(4, max(2, e.Columns(260))), GapX: 20, GapY: 20}).Children(func() {
 					for _, d := range b.Charts {
 						pageChart(e, s, d)
 					}
 				})
 				continue
 			}
-			cols := e.Columns(168)
-			ui.Grid(e.Context).Columns(cols).GapX(20).GapY(28).Children(func() {
+			e.Arrange(skin.Arrangement{Flow: skin.FlowGrid, Min: 168, GapX: 20, GapY: 28}).Children(func() {
 				for _, d := range b.Cards {
 					pageCard(e, s, d)
 				}

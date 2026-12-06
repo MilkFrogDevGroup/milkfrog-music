@@ -5,7 +5,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/scene"
@@ -99,7 +98,7 @@ func wallPane(e *skin.Env, s scene.Wall) ui.Element {
 		// backdrop, painted again over them, opaque by the frost's top: there
 		// it shows what shows above it, so that no edge does.
 		ui.Box(e.Context.Key("wall-frost")).Absolute().Top(wallY).Left(0).Right(0).Height(s.Frost).PassThrough().
-			Material(glass.Blur{Radius: 16, Mask: &ui.LinearGradient{From: ui.RGB(0, 0, 0), To: ui.Transparent, Angle: 180}}).
+			Material(skin.Surface{Blur: 16, Mask: &ui.LinearGradient{From: ui.RGB(0, 0, 0), To: ui.Transparent, Angle: 180}}).
 			Draw(func(p *ui.Painter, r ui.Rect) {
 				if e.WallBackdrop != nil {
 					e.WallBackdrop(p, ui.Rect{W: w, H: h}, r, func(t float32) float32 {
@@ -110,7 +109,7 @@ func wallPane(e *skin.Env, s scene.Wall) ui.Element {
 		// Down under the controls, they blur and fade most of the way, for
 		// the controls to read over them.
 		ui.Box(e.Context.Key("wall-foot")).Absolute().Left(0).Right(0).Bottom(0).Height(s.Foot).PassThrough().
-			Material(glass.Blur{Radius: 14, Mask: &ui.LinearGradient{From: ui.RGB(0, 0, 0), To: ui.Transparent, Angle: 0}}).
+			Material(skin.Surface{Blur: 14, Mask: &ui.LinearGradient{From: ui.RGB(0, 0, 0), To: ui.Transparent, Angle: 0}}).
 			Draw(func(p *ui.Painter, r ui.Rect) {
 				if e.WallBackdrop != nil {
 					e.WallBackdrop(p, ui.Rect{W: w, H: h}, r, func(t float32) float32 { return 0.7 * smoothstep(0, 0.9, t) })

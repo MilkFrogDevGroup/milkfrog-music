@@ -2,6 +2,7 @@ package app
 
 import (
 	"runtime"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -40,6 +41,37 @@ func (a *app) traits() skin.PlatformTraits {
 	return skin.PlatformTraits{WindowButtons: true}
 }
 
+// fontFamilies is what the platform can set text in, read once: the first
+// call asks the system and takes tens of milliseconds.
+var fontFamilies = sync.OnceValue(func() []string {
+	families := ui.FontFamilies()
+	names := make([]string, len(families))
+	for i, f := range families {
+		names[i] = f.Name
+	}
+	return names
+})
+
+// abilities resolves the skin's capabilities against what this window has:
+// a blurred surface where the platform draws material, the desktop's accent
+// where the skin follows it, and a font family the skin asked for.
+func (a *app) abilities(c *ui.Context) skin.Abilities {
+	s := a.skinOf()
+	prefs := c.Preferences()
+	material := skin.Solid
+	if !prefs.ReduceTransparency {
+		material = skin.Translucent
+		if c.Vibrancy() {
+			material = skin.Blurred
+		}
+	}
+	platform := skin.PlatformCapabilities{Material: material, Accent: prefs.Accent}
+	if len(s.Capabilities.Fonts) > 0 {
+		platform.Fonts = fontFamilies()
+	}
+	return s.Abilities(platform)
+}
+
 // env is what a style draws with: this context, the chosen skin's colours,
 // the platform's layout and the few primitives only the app owns.
 func (a *app) env(c *ui.Context) *skin.Env {
@@ -47,15 +79,20 @@ func (a *app) env(c *ui.Context) *skin.Env {
 	if phone {
 		platform = skin.Phone
 	}
+	s := a.skinOf()
 	return &skin.Env{
 		Context:        c,
 		Tokens:         a.tokens(c.Theme()),
+		Type:           s.Type,
+		Shape:          s.Shape,
+		Motion:         s.Motion,
 		Platform:       platform,
 		Traits:         a.traits(),
-		PaintsSurfaces: a.skinOf().PaintsSurfaces(),
+		Abilities:      a.abilities(c),
+		PaintsSurfaces: s.PaintsSurfaces(),
 		Style:          a.styleOf(),
 		Shell:          a.shell(),
-		Icon:           appIcon,
+		Icon:           func(i skin.Icon) *ui.SVG { return iconFor(s, i) },
 		PlayIcon:       playPause,
 		Cover:          func(c *ui.Context, cov skin.Cover, radius ...float32) { a.coverFill(c, cov.URL, cov.PX, radius...) },
 		Backdrop: func(c *ui.Context, box ui.Element, url string) float32 {
@@ -87,8 +124,17 @@ func (a *app) pages() skin.Pages {
 	return skin.MergePages(classic.DefaultPages(), a.skinOf().Pages)
 }
 
+// iconFor is the artwork a style names: the skin's own when it replaces
+// that icon, otherwise the app's.
+func iconFor(s skin.Skin, i skin.Icon) *ui.SVG {
+	if svg := s.Icons[i]; svg != nil {
+		return svg
+	}
+	return appIcon(i)
+}
+
 // appIcon is the artwork a style names. The skins draw with the app's
-// icons rather than carrying copies.
+// icons unless they replace them.
 func appIcon(i skin.Icon) *ui.SVG {
 	switch i {
 	case skin.IconPlay:
@@ -168,7 +214,10 @@ func (a *app) tokens(t *ui.Theme) skin.Tokens {
 	if phone && s.KeepsMaterial {
 		// The phone paints its own surfaces, so a skin that keeps the
 		// platform's shows the platform's accent rather than the desktop's.
+		// Keep the role in step: Apply writes the roles after the legacy
+		// fields, so an accent left only on Accent would lose to Primary.
 		tok.Accent, tok.OnAccent, tok.Selected = t.Accent, t.AccentText, t.Accent
+		tok.Roles.Primary, tok.Roles.OnPrimary = t.Accent, t.AccentText
 	}
 	return tok
 }
@@ -187,7 +236,19 @@ func (a *app) paintTheme(t *ui.Theme) skin.Tokens {
 	} else {
 		tok.Tint(t)
 	}
+	s.Type.ApplyTheme(t)
 	return tok
+}
+
+// applyAbilitiesFont uses the family the skin's capabilities negotiated when
+// the skin did not name one in its type scale. An explicit Type.Family wins.
+func (a *app) applyAbilitiesFont(c *ui.Context, t *ui.Theme) {
+	if a.skinOf().Type.Family != "" {
+		return
+	}
+	if f := a.abilities(c).Font; f != "" {
+		t.Font = f
+	}
 }
 
 // The yellow accent is a fill, not a legible text color on cream, so a row it

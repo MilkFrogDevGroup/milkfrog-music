@@ -28,6 +28,7 @@ func (a *app) pageEnv(c *ui.Context) *skin.Env {
 		Pad:         a.pad(),
 		Inset:       a.pageInset(),
 		Side:        a.sideWidth(),
+		Narrow:      a.narrow(c),
 		Heading:     m.heading,
 		Section:     m.section,
 		SectionTop:  m.sectionTop,
