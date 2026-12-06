@@ -1,0 +1,3 @@
+interface:
+  display_name: "Skin Engine"
+  short_description: "Render and extend milkfrog-music skins"
