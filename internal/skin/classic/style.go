@@ -17,6 +17,7 @@ func Default() skin.Style {
 		UserRow: userRow, PodcastRow: podcastRow, PodcastHeader: podcastHead, Program: programRow, UserHeader: userHead,
 		MineRow: mineRow, PlaylistRow: playlistRow,
 		SettingsBody: settingsBody, SettingsGroup: settingsGroup, SettingsRow: settingsRow, SettingsLink: settingsLink, PlayerBar: playerBar, NowPlaying: nowPlaying, Queue: queuePane, Lyrics: lyricsPane, Stage: stagePane, Wall: wallPane, Empty: empty, PhoneSheet: phoneSheet,
+		Dialog: dialog, Popover: popover, Toast: toast,
 		Scrubber: scrubber, PlayerVolume: playerVolume, NowPlayingVolume: nowPlayingVolume}
 }
 

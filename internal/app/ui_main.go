@@ -2,7 +2,6 @@ package app
 
 import (
 	"math/rand/v2"
-	"runtime"
 	"time"
 
 	"github.com/egoist/mygo/plugins/glass"
@@ -55,10 +54,7 @@ func (a *app) view(c *ui.Context) {
 		a.playlistNameDialog(c)
 		a.deletePlaylistDialog(c)
 		a.releasePrompt(c)
-		if a.toast != "" {
-			c.Toast(a.toast)
-			a.toast = ""
-		}
+		a.toastLayer(c)
 		a.syncWindows()
 		return
 	}
@@ -97,11 +93,21 @@ func (a *app) view(c *ui.Context) {
 	a.loginDialog(c)
 	a.playlistNameDialog(c)
 	a.deletePlaylistDialog(c)
+	a.toastLayer(c)
+	a.syncWindows()
+}
+
+// toastLayer shows what the app has to say in the skin's toast, and hands the
+// window's toasts to the skin to draw. A skin without one keeps the
+// platform's.
+func (a *app) toastLayer(c *ui.Context) {
 	if a.toast != "" {
 		c.Toast(a.toast)
 		a.toast = ""
 	}
-	a.syncWindows()
+	if draw := a.styleOf().Toast; draw != nil {
+		draw(a.env(c))
+	}
 }
 
 func (a *app) shortcuts(c *ui.Context) {
@@ -117,7 +123,7 @@ func (a *app) shortcuts(c *ui.Context) {
 	// The whole screen: ⌘⇧F on every platform, with the key the system
 	// itself uses there: ⌃⌘F on a Mac, F11 elsewhere.
 	c.OnShortcut(ui.Cmd|ui.Shift, ui.KeyF, a.toggleFullscreen)
-	if runtime.GOOS == "darwin" {
+	if a.traits().CommandKey {
 		c.OnShortcut(ui.Cmd|ui.Ctrl, ui.KeyF, a.toggleFullscreen)
 	} else {
 		c.OnShortcut(0, ui.KeyF11, a.toggleFullscreen)
@@ -294,7 +300,7 @@ func (a *app) insets(c *ui.Context) (top, bottom float32) {
 	}
 	sh := a.shell()
 	top = a.topBar(c)
-	if runtime.GOOS == "darwin" {
+	if a.traits().TitleBarEdge {
 		// The edge reaches a little below the traffic lights' strip.
 		top += sh.TopEdge
 	}
@@ -306,7 +312,7 @@ func (a *app) insets(c *ui.Context) (top, bottom float32) {
 // what sits in it centers on.
 func (a *app) topBar(c *ui.Context) float32 {
 	sh := a.shell()
-	if runtime.GOOS != "darwin" {
+	if !a.traits().SystemTitleBar {
 		// The whole edge, which the buttons fill: what sits in the strip
 		// centers on their glyphs.
 		return sh.WindowButtonsHeight()

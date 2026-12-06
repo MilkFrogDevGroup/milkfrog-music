@@ -1,6 +1,7 @@
 package app
 
 import (
+	"runtime"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -27,6 +28,18 @@ func (a *app) shell() skin.Shell {
 	return skin.MergeShell(skin.DefaultShell(), a.skinOf().Shell)
 }
 
+// traits is what this platform gives the window, which the layout asks about
+// instead of the system's name.
+func (a *app) traits() skin.PlatformTraits {
+	if phone {
+		return skin.PlatformTraits{SafeArea: true}
+	}
+	if runtime.GOOS == "darwin" {
+		return skin.PlatformTraits{SystemTitleBar: true, TitleBarEdge: true, CommandKey: true}
+	}
+	return skin.PlatformTraits{WindowButtons: true}
+}
+
 // env is what a style draws with: this context, the chosen skin's colours,
 // the platform's layout and the few primitives only the app owns.
 func (a *app) env(c *ui.Context) *skin.Env {
@@ -38,6 +51,7 @@ func (a *app) env(c *ui.Context) *skin.Env {
 		Context:        c,
 		Tokens:         a.tokens(c.Theme()),
 		Platform:       platform,
+		Traits:         a.traits(),
 		PaintsSurfaces: a.skinOf().PaintsSurfaces(),
 		Style:          a.styleOf(),
 		Shell:          a.shell(),

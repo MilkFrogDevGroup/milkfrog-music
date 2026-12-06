@@ -14,6 +14,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+
+	"milkfrog-music/internal/skin"
 )
 
 // A phone has no updater of its own: mygo's replaces an app installed as a
@@ -362,31 +364,31 @@ func (a *app) releasePrompt(c *ui.Context) {
 		return
 	}
 	p := a.palette(c)
-	ui.DialogBase(c.Key("update-prompt"), &d.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.35))
-		panel.Width(380).Padding(24).Radius(18).Gap(12).
-			Background(p.BG).Border(1, p.Hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
-			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
-		ui.Text(c, "发现新版本 "+s.version).FontSize(17).FontWeight(700)
-		ui.Text(c, "当前版本 "+appVersion()).FontSize(12).TextColor(p.Muted)
-		if s.notes != "" {
-			ui.Scroll(c.Key("update-notes")).MaxHeight(200).Children(func() {
-				ui.Text(c, s.notes).FontSize(12).TextColor(p.Muted).LineHeight(1.5)
-			})
-		}
-		ui.Column(c).Gap(8).Margin(4, 0, 0, 0).Children(func() {
-			if pillButton(c.Key("update-now"), nil, "更新", p.Accent, p.OnAccent).Clicked() {
-				openRelease(s.url)
-				d.open = false
+	a.styleOf().Dialog(a.env(c), skin.Dialog{
+		Key: "update-prompt", Open: &d.open, Label: "软件更新", Width: 380, Radius: 18, Gap: 12,
+		Padding: skin.Edges{Top: 24, Right: 24, Bottom: 24, Left: 24},
+		Content: func(c *ui.Context) {
+			ui.Text(c, "发现新版本 "+s.version).FontSize(17).FontWeight(700)
+			ui.Text(c, "当前版本 "+appVersion()).FontSize(12).TextColor(p.Muted)
+			if s.notes != "" {
+				ui.Scroll(c.Key("update-notes")).MaxHeight(200).Children(func() {
+					ui.Text(c, s.notes).FontSize(12).TextColor(p.Muted).LineHeight(1.5)
+				})
 			}
-			ui.Row(c).Gap(10).Children(func() {
-				if pillButton(c.Key("update-later"), nil, "晚点提醒", p.Hover.Over(p.BG), p.Text).Clicked() {
-					a.remindUpdateLater()
+			ui.Column(c).Gap(8).Margin(4, 0, 0, 0).Children(func() {
+				if pillButton(c.Key("update-now"), nil, "更新", p.Accent, p.OnAccent).Clicked() {
+					openRelease(s.url)
+					d.open = false
 				}
-				if pillButton(c.Key("update-skip"), nil, "跳过此版本", p.Hover.Over(p.BG), p.Muted).Clicked() {
-					a.skipUpdateVersion()
-				}
+				ui.Row(c).Gap(10).Children(func() {
+					if pillButton(c.Key("update-later"), nil, "晚点提醒", p.Hover.Over(p.BG), p.Text).Clicked() {
+						a.remindUpdateLater()
+					}
+					if pillButton(c.Key("update-skip"), nil, "跳过此版本", p.Hover.Over(p.BG), p.Muted).Clicked() {
+						a.skipUpdateVersion()
+					}
+				})
 			})
-		})
+		},
 	})
 }

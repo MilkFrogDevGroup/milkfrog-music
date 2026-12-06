@@ -421,6 +421,20 @@ type Env struct {
 - FM 的两个像素细节：空闲卡片没有封面时也要画红紫渐变，否则只剩底色；渐变只在 `e.Backdrop` 存在且封面非空时取，默认值从 `1` 改为 `0`。封面过渡的节点 key 用 `FMTrack.ID` 与 `NextID`，否则换歌时前后两张会错位。
 - 验收：本批 22 张桌面帧与基线逐字节一致（含 FM 空闲与播放态）；手机 23 张只有已知的 `phone-np-comments` 骨架 shimmer 差异。`TestFMDesktopModes` 覆盖 FM 模式切换；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 全绿（app 98.822s）；`TestPagesMergeEveryPage` 覆盖新槽。
 
+### P1 —— 覆盖层与平台能力已迁（2026-12-06）
+
+**目的**：对话框、弹出菜单与 toast 不再各自在 app 里写遮罩、阴影与进出动画；窗口的标题栏、按钮与手机安全区也不再由 `runtime.GOOS` 直接分叉。
+
+**已落地**
+
+- 契约：`skin.Style` 增 `Dialog func(*Env, Dialog)`、`Popover func(*Env, Popover)`、`Toast func(*Env)`，`Merge` 逐槽继承，`TestStyleMergesEveryPart` 覆盖。`skin.Dialog{Key, Open, Label, Width, Radius, Gap, Padding, Center, Content}` 与 `skin.Popover{Key, Open, Anchor, Label, Width, Content}` 只带开关和内容，皮肤决定外观与位置；`Edges` 管内边距，零值时用经典默认。`Dialog/Popover` 直接画在窗口 overlay 上，不返回元素，与 `PhoneSheet` 一致。
+- classic：`internal/skin/classic/overlay.go` 画 `ui.DialogBase` 的遮罩与面板、`ui.PopoverBase` 的锚定面板，以及 `ui.ToastViewportBase` 的整批 toast。对话框沿用原来的 340/360/380 宽、圆角、阴影与 0.94 到 0.96 的缩放；遮罩改读 `Tokens.Scrim`，面板读 `Tokens.BG/Hairline`，弹出菜单读 `Tokens.Sheet/Hairline`，toast 读 `Tokens.Inverse/InverseText`。toast 只做 200ms 淡出，时间、文本和关闭仍由 app 与 MyGo 管。
+- app：登录、歌单命名、删除歌单、版本提示四个对话框改调 `a.styleOf().Dialog(a.env(c), ...)`；账户菜单改调 `a.styleOf().Popover(...)`；`toastLayer(c)` 统一把 `a.toast` 交给 `c.Toast`，再让皮肤画整批 toast。`Style.Toast` 为 nil 时保留 MyGo 自带外观。
+- 平台能力：`internal/skin/platform.go` 定义 `PlatformTraits{SystemTitleBar, WindowButtons, TitleBarEdge, SafeArea, CommandKey}` 与 `Env.Traits`；`Env.SafeArea()` 在没有安全区的平台返回零。`ui_skin.go` 的 `traits()` 只在一处把手机与 `runtime.GOOS` 翻成能力：手机 `SafeArea`，macOS `SystemTitleBar/TitleBarEdge/CommandKey`，其余桌面 `WindowButtons`。`ui_main.go` 的顶栏与快捷键、`ui_window_controls.go` 的自绘按钮、`app.go` 的 `HideWindowButtons` 都改问这些能力。
+- 边界：托盘、系统媒体、刘海与原生菜单仍是平台集成，继续留在平台文件，不进 `Skin`；`ui_settings_body.go` 中 macOS 专属的设置项也仍按系统判断，因为它们描述的是系统功能，不是页面布局。
+
+**验收**：`TestStyleMergesEveryPart` 的三个新槽非 nil；`TestAccountMenu`、`TestAccountMenuOpensOwnPage`、`TestAutoCheckAsksAboutNewRelease`、`TestRemindLaterWaitsADay` 与歌单编辑测试通过；桌面 22 张帧与基线逐字节一致，手机 23 张本次也逐字节一致（`phone-np-comments` 的骨架 shimmer 跟真实时钟，换一个时刻会有相位差）；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 全绿（app 95.481s）。账户菜单的浅色/深色帧另行目检，面板随皮肤取 `Sheet` 色。
+
 ## 测试与不变量
 
 现有测试保留原名与语义，没有为「注册表」另造一套同义测试：
@@ -480,3 +494,4 @@ type Env struct {
 - [x] E 注册表与设置页切换（2026-12-06）
 - [x] F 收尾与防回退（2026-12-06）
 - [x] P1 集合页 —— Daily / Album / Playlist / Artist / FM 进 `Pages`，13 个桌面内容页全部由皮肤决定（2026-12-06）
+- [x] P1 覆盖层与平台能力 —— Dialog / Popover / Toast 进 `Style`；标题栏、窗口按钮、安全区与快捷键键位进 `PlatformTraits`（2026-12-06）

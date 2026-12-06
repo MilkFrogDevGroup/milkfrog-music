@@ -7,10 +7,10 @@ A–F 已完成：令牌、样式集、场景、手机壳、去皮肤 id 都已�
 | 层 | 现状 | 位置 |
 |---|---|---|
 | 令牌 | 28 个令牌（20 色、2 个状态层透明度、5 个度量、Dark），`Apply` 写 25 个 `ui.Theme` 字段 | internal/skin/skin.go:14-55 |
-| 样式 | 38 个 `Style` 槽、19 个 `Pages` 槽 | internal/skin/style.go:513-560、internal/skin/page.go:37-76 |
+| 样式 | 41 个 `Style` 槽、19 个 `Pages` 槽 | internal/skin/style.go:544-593、internal/skin/page.go:37-76 |
 | 场景 | 14 个 `scene.Page`、52 个 `scene.Action` | internal/scene/scene.go |
 | 外壳 | `skin.Shell` 管 232px 侧栏、84px 播放条、40px 顶栏、12px 页面间距与两扇窗口底色；`Pages.Desktop` 管桌面外壳的组合，app 只给侧栏、页面、顶栏、播放条与 Now Playing 的内容 | internal/skin/shell.go:6-60、internal/skin/page.go:45-76、internal/skin/classic/desktop.go:1-55、internal/app/ui_main.go:93-335 |
-| 覆盖层 | 直接 `ui.DialogBase`，没有皮肤契约 | internal/app/ui_account.go:168 等 |
+| 覆盖层 | `Style.Dialog / Popover / Toast` 归皮肤，app 只给开关与内容；手机 sheet 早前已迁 | internal/skin/style.go:510-541、internal/skin/classic/overlay.go |
 | 行为 | `scene.Command` 带 pending / error，`scene.Receipt` 回执带 undo；`Like` 与 `PodcastHeader.Subscribe` 已改用它 | internal/scene/scene.go:165-184、internal/app/ui_scene.go:222 |
 | 预画件 | 设置正文与 Now Playing 的歌词、舞台、墙都改由 scene 驱动；封面、墙背景与队列拖动状态仍是 `Env` 钩子 | internal/skin/style.go:59-142 |
 | 设计语言 | 无角色色、无状态层、无字体槽、无动效契约、无能力协商 | — |
@@ -54,9 +54,15 @@ A–F 已完成：令牌、样式集、场景、手机壳、去皮肤 id 都已�
 - [x] **集合页迁移**：Daily、Playlist、FM、Artist、Album 五页进 classic，13 个桌面页全部由 `Pages` 决定。（2026-12-06，第三切片）
 
   第三切片新增 `Pages.Daily / FM / Artist / Album / Playlist` 与对应 scene，经典实现落在 `internal/skin/classic/{daily,fm,artist,album,playlist}.go`。五页的页头、虚拟列表、专辑网格、播放/随机/收藏/更多菜单与 FM 心动卡都由皮肤画；app 只保留加载、分页、路由与 `PickArtistTab`、`PickFM`、`StartFM`、`TrashFM` 等动作。FM 播放态与空闲态、22 张桌面帧与基线逐像素一致，手机 23 张只剩已知的评论骨架 shimmer。
-- [ ] **覆盖层管理器**：dialog / menu / popover / sheet / toast 的皮肤契约；app 只提供内容 scene 与开关状态。
-- [ ] **窗口与平台差异**：macOS 标题栏、Windows 边框、手机状态栏/导航栏安全区，用 capability 表达，不写死分支。
-- [ ] **验收**：外壳只由皮肤包决定；换一个 shell 皮肤不改 `internal/app`。
+- [x] **覆盖层管理器**：dialog / menu / popover / sheet / toast 的皮肤契约；app 只提供内容 scene 与开关状态。（2026-12-06，第四切片）
+
+  第四切片在 `Style` 增 `Dialog`、`Popover`、`Toast`：`skin.Dialog{Key, Open, Label, Width, Radius, Gap, Padding, Center, Content}` 与 `skin.Popover{Key, Open, Anchor, Label, Width, Content}` 只带开关与内容，`classic/overlay.go` 画遮罩、面板、阴影、圆角与进出动画；`Toast` 用 MyGo 的 `ToastViewportBase`/`ToastBase` 画整批 toast，时间与文本仍归 app。登录、歌单命名、删除歌单、版本提示四个对话框与账户菜单全部改走契约；`Style.Menu` 与 `Style.PhoneSheet` 保持原样。
+- [x] **窗口与平台差异**：macOS 标题栏、Windows 边框、手机状态栏/导航栏安全区，用 capability 表达，不写死分支。（2026-12-06，第四切片）
+
+  新增 `skin.PlatformTraits{SystemTitleBar, WindowButtons, TitleBarEdge, SafeArea, CommandKey}` 与 `Env.Traits`；app 只在 `ui_skin.go` 的 `traits()` 里把手机与 `runtime.GOOS` 翻成能力，布局改问 `SystemTitleBar` / `TitleBarEdge` / `WindowButtons` / `CommandKey`，`Env.SafeArea()` 在无安全区的平台返回零，classic 手机页照旧读它。窗口创建、托盘、系统媒体与刘海仍是平台集成，留在平台文件里。
+- [x] **验收**：外壳只由皮肤包决定；换一个 shell 皮肤不改 `internal/app`。（2026-12-06，第四切片）
+
+  `TestStyleMergesEveryPart` 覆盖三个新槽；`TestAccountMenu`、`TestAccountMenuOpensOwnPage`、`TestAutoCheckAsksAboutNewRelease`、`TestRemindLaterWaitsADay`、`TestCreatePlaylist`、`TestRenamePlaylist`、`TestDeletePlaylist`、`TestCancelDeletingPlaylist` 验证覆盖层交互未变；桌面 22 张逐字节一致，手机 23 张本次也逐字节一致（评论骨架 shimmer 的相位可能随时钟变化）；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 通过。
 
 ## P2 —— 设计语言运行面
 
@@ -84,6 +90,7 @@ A–F 已完成：令牌、样式集、场景、手机壳、去皮肤 id 都已�
 
 | 日期 | 阶段 | 变更 | 证据 |
 |---|---|---|---|
+| 2026-12-06 | P1 | `Style.Dialog / Popover / Toast` 接管覆盖层；`skin.PlatformTraits` + `Env.Traits` 接管标题栏、窗口按钮、顶栏边缘、安全区与快捷键键位；四个对话框与账户菜单改走皮肤，app 的布局不再直接问 `runtime.GOOS` | `TestStyleMergesEveryPart`、`TestAccountMenu*`、`TestAutoCheckAsksAboutNewRelease`、`TestRemindLaterWaitsADay`、`TestCreatePlaylist`、`TestRenamePlaylist`、`TestDeletePlaylist`、`TestCancelDeletingPlaylist` 通过；桌面 22 张逐字节一致，手机 23 张本次也逐字节一致（评论骨架 shimmer 的相位可能随时钟变化）；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 通过（app 95.481s） |
 | 2026-12-06 | P1 | `Pages.Daily / FM / Artist / Album / Playlist` 接管五个集合页；五页的页头、虚拟列表、网格、播放/随机/收藏/更多与 FM 心动卡进 classic；修正 FM 空闲渐变与封面过渡 key；`PickArtistTab` 不再重置列表滚动 | `TestPagesMergeEveryPage`、`TestFMDesktopModes`、`TestDesktopMilkFrames`、`TestPhoneFrames` 通过；本批 22 张桌面帧逐字节一致；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 通过（app 98.822s） |
 | 2026-12-06 | P1 | `Pages.Desktop` 接管桌面外壳组合，`classic.desktop` 摆侧栏/页面/顶栏/播放条/Now Playing；覆盖时跳过页面与 bars | `TestPagesMergeEveryPage`、`TestDesktopTheme*`、`TestOwnPageFrames`、`TestCatalogFrames` 通过；`go build ./...` 通过；167 张帧与 `7d36de4` 逐像素一致（compared 167 different 0） |
 | 2026-12-06 | P1 | `skin.Shell` 接管侧栏/顶栏/播放条/页面间距与窗口底色；删 app 六个布局常量，播放条与经典页面读 `Env.Shell` / `Page.Gap`；奶蛙窗口底色改奶油色，切皮肤同步 `SetBackgroundColor` | `TestSkin*`、`TestShellMergesEverySize`、`TestStyleMergesEveryPart`、`TestPagesMergeEveryPage`、`TestDesktopThemeSelection`、`TestDesktopThemeAppearance`、`TestOwnPageFrames`、`TestCatalogFrames` 通过；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 通过（app 131.278s）；`-run 'Frames'` 的 167 张帧与 `7d36de4` 逐像素一致（compared 167 different 0） |

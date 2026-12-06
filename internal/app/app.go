@@ -310,7 +310,7 @@ func Run() error {
 			// The window's buttons at the corner are the app's off macOS,
 			// drawn with the rest of the page: MyGo's would sit over it,
 			// half a page away from the colors it paints.
-			HideWindowButtons: runtime.GOOS != "darwin",
+			HideWindowButtons: a.traits().WindowButtons,
 			// As tall as the edge over a page (Linux, Windows).
 			TitleBarHeight: int(a.shell().WindowButtonsHeight()),
 			// Inset from the corner, within the sidebar, as macOS 26's

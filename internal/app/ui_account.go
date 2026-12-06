@@ -1,13 +1,13 @@
 package app
 
 import (
-	"runtime"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"rsc.io/qr"
 
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/skin"
 )
 
 // loginState is a QR code login under way.
@@ -165,58 +165,58 @@ func (a *app) signOut() {
 func (a *app) loginDialog(c *ui.Context) {
 	p := a.palette(c)
 	l := &a.login
-	ui.DialogBase(c.Key("login"), &l.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.35))
-		panel.Width(340).Padding(28, 28, 26, 28).Radius(22).Gap(6).AlignItems(ui.Center).
-			Background(p.BG).Border(1, p.Hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
-			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
-		title, sub := "扫码登录", "打开网易云音乐 App，扫一扫登录"
-		switch {
-		case l.finished:
-			title, sub = "登录成功", "欢迎回来，"+a.profileName()
-		case l.err != "":
-			sub = l.err
-		case l.status == netease.QRScanned:
-			title, sub = "扫描成功", "请在手机上确认登录"
-		case l.status == netease.QRExpired:
-			sub = "二维码已失效"
-		}
-		ui.Text(c, title).FontSize(20).FontWeight(700)
-		ui.Text(c, sub).FontSize(13).TextColor(p.Muted).TextAlign(ui.Center).Margin(0, 0, 14, 0)
-
-		ui.Box(c).Size(212, 212).Radius(16).Background(ui.RGB(255, 255, 255)).Border(1, p.Hairline).Children(func() {
-			if l.code != nil {
-				code := l.code
-				opacity := float32(1)
-				if l.status == netease.QRScanned || l.status == netease.QRExpired || l.finished || l.err != "" {
-					opacity = 0.12
-				}
-				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Opacity(opacity).
-					Draw(func(pt *ui.Painter, r ui.Rect) { drawQR(pt, r, code, 14) })
-			} else if l.err == "" {
-				// On white whatever the appearance, as the code is.
-				s := shimmer{base: ui.RGBA(0, 0, 0, 0.08), sheen: ui.RGBA(0, 0, 0, 0.03)}.in(c)
-				qrSkeleton(c, s, 14).Absolute().Top(0).Left(0).Right(0).Bottom(0)
+	a.styleOf().Dialog(a.env(c), skin.Dialog{
+		Key: "login", Open: &l.open, Label: "扫码登录", Width: 340, Radius: 22, Gap: 6, Center: true,
+		Padding: skin.Edges{Top: 28, Right: 28, Bottom: 26, Left: 28},
+		Content: func(c *ui.Context) {
+			title, sub := "扫码登录", "打开网易云音乐 App，扫一扫登录"
+			switch {
+			case l.finished:
+				title, sub = "登录成功", "欢迎回来，"+a.profileName()
+			case l.err != "":
+				sub = l.err
+			case l.status == netease.QRScanned:
+				title, sub = "扫描成功", "请在手机上确认登录"
+			case l.status == netease.QRExpired:
+				sub = "二维码已失效"
 			}
-			ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Gap(10).Children(func() {
-				switch {
-				case l.finished || l.status == netease.QRScanned:
-					if bmp := bitmap(a.art.get(netease.Sized(l.avatar, 160), false)); bmp != nil {
-						pic := ui.Box(c).Size(72, 72).Radius(36).Shadow(0, 6, 16, -4, ui.RGBA(0, 0, 0, 0.3))
-						in := artIn(pic, bmp)
-						pic.Children(func() { artImage(c, bmp, 36, in) })
+			ui.Text(c, title).FontSize(20).FontWeight(700)
+			ui.Text(c, sub).FontSize(13).TextColor(p.Muted).TextAlign(ui.Center).Margin(0, 0, 14, 0)
+
+			ui.Box(c).Size(212, 212).Radius(16).Background(ui.RGB(255, 255, 255)).Border(1, p.Hairline).Children(func() {
+				if l.code != nil {
+					code := l.code
+					opacity := float32(1)
+					if l.status == netease.QRScanned || l.status == netease.QRExpired || l.finished || l.err != "" {
+						opacity = 0.12
 					}
-					if l.scanner != "" {
-						ui.Text(c, l.scanner).FontSize(14).FontWeight(600).TextColor(ui.Hex("#1d1d1f"))
-					}
-				case l.status == netease.QRExpired || l.err != "":
-					if pillButton(c.Key("refresh"), iconRepeat, "刷新二维码", p.Accent, p.OnAccent).Clicked() {
-						a.openLogin()
-					}
+					ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Opacity(opacity).
+						Draw(func(pt *ui.Painter, r ui.Rect) { drawQR(pt, r, code, 14) })
+				} else if l.err == "" {
+					// On white whatever the appearance, as the code is.
+					s := shimmer{base: ui.RGBA(0, 0, 0, 0.08), sheen: ui.RGBA(0, 0, 0, 0.03)}.in(c)
+					qrSkeleton(c, s, 14).Absolute().Top(0).Left(0).Right(0).Bottom(0)
 				}
+				ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Gap(10).Children(func() {
+					switch {
+					case l.finished || l.status == netease.QRScanned:
+						if bmp := bitmap(a.art.get(netease.Sized(l.avatar, 160), false)); bmp != nil {
+							pic := ui.Box(c).Size(72, 72).Radius(36).Shadow(0, 6, 16, -4, ui.RGBA(0, 0, 0, 0.3))
+							in := artIn(pic, bmp)
+							pic.Children(func() { artImage(c, bmp, 36, in) })
+						}
+						if l.scanner != "" {
+							ui.Text(c, l.scanner).FontSize(14).FontWeight(600).TextColor(ui.Hex("#1d1d1f"))
+						}
+					case l.status == netease.QRExpired || l.err != "":
+						if pillButton(c.Key("refresh"), iconRepeat, "刷新二维码", p.Accent, p.OnAccent).Clicked() {
+							a.openLogin()
+						}
+					}
+				})
 			})
-		})
-		ui.Text(c, "登录后，每日推荐与歌单将根据你的口味生成").FontSize(11.5).TextColor(p.Faint).Margin(16, 0, 0, 0)
+			ui.Text(c, "登录后，每日推荐与歌单将根据你的口味生成").FontSize(11.5).TextColor(p.Faint).Margin(16, 0, 0, 0)
+		},
 	})
 }
 
@@ -279,36 +279,31 @@ func (a *app) accountRow(c *ui.Context) {
 	a.accountMenu(c, b)
 }
 
-// accountMenu drops up from the account row, as wide as it, in the colors
-// of the volume popover: the listener's own page and the settings, then
-// signing out.
+// accountMenu drops up from the account row, as wide as it, in the skin's
+// raised surface: the listener's own page and the settings, then signing
+// out.
 func (a *app) accountMenu(c *ui.Context, row ui.Element) {
-	pop := popoverColors(a.palette(c).Dark)
-	ui.PopoverBase(c.Key("account-menu"), row, &a.accountOpen, func(panel ui.Element) {
-		panel.AttachTo(row, ui.AnchorTopStart, ui.AnchorBottomStart).Margin(0, 0, 6, 0).Padding(5).Gap(1).
-			Radius(12).Background(pop.fill).Border(0.5, pop.edge).Shadow(0, 8, 24, -4, ui.RGBA(0, 0, 0, 0.2)).
-			Role(ui.RoleMenu).FocusGroup(ui.Vertical).Label("账户").TransformOrigin(0.5, 1).
-			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.96, Y: 4}, Exit: &ui.Motion{Scale: 0.98}})
-		if w := row.Bounds().W; w > 0 {
-			panel.Width(w)
-		}
-		shortcut := "Ctrl+,"
-		if runtime.GOOS == "darwin" {
-			shortcut = "⌘,"
-		}
-		if a.menuItem(c, iconUser, "我的主页", "").AutoFocus().Clicked() {
-			a.accountOpen = false
-			a.open(route{page: pageUser, id: a.profile.UserID})
-		}
-		if a.menuItem(c, iconSettings, "设置…", shortcut).Clicked() {
-			a.accountOpen = false
-			a.openSettings()
-		}
-		ui.Box(c).Height(0.5).Margin(4, 8).Background(pop.edge)
-		if a.menuItem(c, iconSignOut, "退出登录", "").Clicked() {
-			a.accountOpen = false
-			a.signOut()
-		}
+	a.styleOf().Popover(a.env(c), skin.Popover{
+		Key: "account-menu", Open: &a.accountOpen, Anchor: row, Label: "账户",
+		Content: func(c *ui.Context) {
+			shortcut := "Ctrl+,"
+			if a.traits().CommandKey {
+				shortcut = "⌘,"
+			}
+			if a.menuItem(c, iconUser, "我的主页", "").AutoFocus().Clicked() {
+				a.accountOpen = false
+				a.open(route{page: pageUser, id: a.profile.UserID})
+			}
+			if a.menuItem(c, iconSettings, "设置…", shortcut).Clicked() {
+				a.accountOpen = false
+				a.openSettings()
+			}
+			ui.Box(c).Height(0.5).Margin(4, 8).Background(a.palette(c).Hairline)
+			if a.menuItem(c, iconSignOut, "退出登录", "").Clicked() {
+				a.accountOpen = false
+				a.signOut()
+			}
+		},
 	})
 }
 

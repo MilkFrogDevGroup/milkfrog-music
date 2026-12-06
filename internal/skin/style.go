@@ -64,6 +64,8 @@ type Env struct {
 	*ui.Context
 	Tokens   Tokens
 	Platform Platform
+	// Traits are what the platform gives the window, as the app found them.
+	Traits PlatformTraits
 	// PaintsSurfaces reports whether the skin paints its own surfaces, so a
 	// popover takes the skin's colors rather than the platform's.
 	PaintsSurfaces bool
@@ -504,6 +506,39 @@ type PhoneSheet struct {
 	Content    func(*ui.Context)
 }
 
+// Edges is the room inside a dialog's panel, in the order of ui.Element.Padding.
+type Edges struct {
+	Top, Right, Bottom, Left float32
+}
+
+// Dialog is a panel over the page: the app owns its open state and what it
+// holds, the style owns its backdrop, surface, shadow and motion.
+type Dialog struct {
+	Key   string
+	Open  *bool
+	Label string
+	Width float32
+	// Radius and Gap default to the classic values when zero.
+	Radius  float32
+	Gap     float32
+	Padding Edges
+	// Center centers the panel's children, as a sign-in code's are.
+	Center  bool
+	Content func(*ui.Context)
+}
+
+// Popover is a panel attached to an anchor: the app owns its open state and
+// what it holds, the style owns where it lands and how it looks.
+type Popover struct {
+	Key    string
+	Open   *bool
+	Anchor ui.Element
+	Label  string
+	// Width follows the anchor when zero.
+	Width   float32
+	Content func(*ui.Context)
+}
+
 // Style is a skin's drawing of a view's parts. A nil part falls back to the
 // classic one, so a skin overrides only what it changes.
 type Style struct {
@@ -548,8 +583,12 @@ type Style struct {
 	Stage            func(*Env, scene.Stage) ui.Element
 	Wall             func(*Env, scene.Wall) ui.Element
 	Empty            func(*Env, string) ui.Element
-	// PhoneSheet draws over the window rather than in the flow, so it
-	// returns nothing.
+	// Dialog and Popover draw over the window rather than in the flow, so
+	// they return nothing; Toast draws the window's toasts in the skin's
+	// look, and nil keeps the platform's.
+	Dialog     func(*Env, Dialog)
+	Popover    func(*Env, Popover)
+	Toast      func(*Env)
 	PhoneSheet func(*Env, PhoneSheet)
 }
 
@@ -665,6 +704,15 @@ func Merge(base, over Style) Style {
 	}
 	if over.Empty != nil {
 		base.Empty = over.Empty
+	}
+	if over.Dialog != nil {
+		base.Dialog = over.Dialog
+	}
+	if over.Popover != nil {
+		base.Popover = over.Popover
+	}
+	if over.Toast != nil {
+		base.Toast = over.Toast
 	}
 	if over.PhoneSheet != nil {
 		base.PhoneSheet = over.PhoneSheet

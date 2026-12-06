@@ -1,7 +1,6 @@
 package app
 
 import (
-	"runtime"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -11,7 +10,7 @@ import (
 // off macOS, where MyGo would draw them over the page in the platform's gray,
 // half a page away from the colors the app paints (WindowOptions hides them).
 func (a *app) drawsWindowControls() bool {
-	return runtime.GOOS != "darwin" && !phone && a.win != nil
+	return a.traits().WindowButtons && a.win != nil
 }
 
 // windowControls draws the window's buttons at the top-right corner of a

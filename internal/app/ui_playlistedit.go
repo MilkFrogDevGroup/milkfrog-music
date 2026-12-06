@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/skin"
 )
 
 // The listener's own playlists: making them, renaming them, deleting them,
@@ -315,35 +316,35 @@ func (a *app) removeFrom(pid int64, tr *netease.Track) {
 func (a *app) playlistNameDialog(c *ui.Context) {
 	p := a.palette(c)
 	d := &a.naming
-	ui.DialogBase(c.Key("playlist-name"), &d.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.35))
-		panel.Width(360).Padding(24).Radius(18).Gap(16).
-			Background(p.BG).Border(1, p.Hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
-			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
-		title, action := "新建歌单", "创建"
-		if d.rename != 0 {
-			title, action = "重命名歌单", "保存"
-		}
-		if d.busy {
-			action = "正在创建…"
-		}
-		ui.Text(c, title).FontSize(17).FontWeight(700)
-		in := ui.TextInput(c.Key("name"), &d.name).Placeholder("歌单名称").Label("歌单名称").FontSize(14).AutoFocus()
-		if in.Submitted() {
-			a.submitName()
-		}
-		ui.Row(c).Gap(10).Justify(ui.End).Children(func() {
-			if pillButton(c.Key("cancel"), nil, "取消", p.Hover.Over(p.BG), p.Text).Clicked() {
-				d.open = false
+	a.styleOf().Dialog(a.env(c), skin.Dialog{
+		Key: "playlist-name", Open: &d.open, Label: "歌单", Width: 360, Radius: 18, Gap: 16,
+		Padding: skin.Edges{Top: 24, Right: 24, Bottom: 24, Left: 24},
+		Content: func(c *ui.Context) {
+			title, action := "新建歌单", "创建"
+			if d.rename != 0 {
+				title, action = "重命名歌单", "保存"
 			}
-			ok := pillButton(c.Key("ok"), nil, action, p.Accent, p.OnAccent)
-			if strings.TrimSpace(d.name) == "" {
-				ok.Disabled(true).Opacity(0.5)
+			if d.busy {
+				action = "正在创建…"
 			}
-			if ok.Clicked() {
+			ui.Text(c, title).FontSize(17).FontWeight(700)
+			in := ui.TextInput(c.Key("name"), &d.name).Placeholder("歌单名称").Label("歌单名称").FontSize(14).AutoFocus()
+			if in.Submitted() {
 				a.submitName()
 			}
-		})
+			ui.Row(c).Gap(10).Justify(ui.End).Children(func() {
+				if pillButton(c.Key("cancel"), nil, "取消", p.Hover.Over(p.BG), p.Text).Clicked() {
+					d.open = false
+				}
+				ok := pillButton(c.Key("ok"), nil, action, p.Accent, p.OnAccent)
+				if strings.TrimSpace(d.name) == "" {
+					ok.Disabled(true).Opacity(0.5)
+				}
+				if ok.Clicked() {
+					a.submitName()
+				}
+			})
+		},
 	})
 }
 
@@ -352,20 +353,20 @@ func (a *app) playlistNameDialog(c *ui.Context) {
 func (a *app) deletePlaylistDialog(c *ui.Context) {
 	p := a.palette(c)
 	d := &a.deleting
-	ui.DialogBase(c.Key("playlist-delete"), &d.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.35))
-		panel.Width(360).Padding(24).Radius(18).Gap(8).
-			Background(p.BG).Border(1, p.Hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
-			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
-		ui.Text(c, "删除歌单").FontSize(17).FontWeight(700)
-		ui.Text(c, "确定删除歌单“"+d.name+"”吗？删除后无法恢复。").FontSize(13).TextColor(p.Muted).LineHeight(1.45)
-		ui.Row(c).Gap(10).Justify(ui.End).Margin(8, 0, 0, 0).Children(func() {
-			if pillButton(c.Key("cancel"), nil, "取消", p.Hover.Over(p.BG), p.Text).Clicked() {
-				d.open = false
-			}
-			if pillButton(c.Key("ok"), nil, "删除", p.Accent, p.OnAccent).Clicked() {
-				a.deleteChosen()
-			}
-		})
+	a.styleOf().Dialog(a.env(c), skin.Dialog{
+		Key: "playlist-delete", Open: &d.open, Label: "删除歌单", Width: 360, Radius: 18, Gap: 8,
+		Padding: skin.Edges{Top: 24, Right: 24, Bottom: 24, Left: 24},
+		Content: func(c *ui.Context) {
+			ui.Text(c, "删除歌单").FontSize(17).FontWeight(700)
+			ui.Text(c, "确定删除歌单“"+d.name+"”吗？删除后无法恢复。").FontSize(13).TextColor(p.Muted).LineHeight(1.45)
+			ui.Row(c).Gap(10).Justify(ui.End).Margin(8, 0, 0, 0).Children(func() {
+				if pillButton(c.Key("cancel"), nil, "取消", p.Hover.Over(p.BG), p.Text).Clicked() {
+					d.open = false
+				}
+				if pillButton(c.Key("ok"), nil, "删除", p.Accent, p.OnAccent).Clicked() {
+					a.deleteChosen()
+				}
+			})
+		},
 	})
 }
