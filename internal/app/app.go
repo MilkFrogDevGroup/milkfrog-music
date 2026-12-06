@@ -51,6 +51,8 @@ type route struct {
 type app struct {
 	androidMedia   *androidmedia.Session
 	win            *mygo.Window
+	thumbSet       bool          // whether the window's thumbnail toolbar shows thumbShown
+	thumbShown     thumbBarState // what the window's thumbnail toolbar shows
 	notch          *notch
 	tray           *mygo.Tray // the icon in the menu bar or notification area, while it shows
 	art            *artCache
@@ -294,6 +296,7 @@ func Run() error {
 		a.pl.Loudness = newLoudnessStore()
 		a.pl.Changed = func() {
 			a.syncSystemMedia()
+			a.syncThumbBar()
 			a.keepSession()
 			a.syncCaptions()
 		}
@@ -378,6 +381,9 @@ func Run() error {
 		if !phone {
 			a.applyTray()
 		}
+		// The taskbar's preview carries the player's buttons from the
+		// moment the window shows, and follows it from there.
+		a.syncThumbBar()
 		if shotHook != nil {
 			shotHook(a)
 		}
