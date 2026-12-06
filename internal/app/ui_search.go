@@ -152,7 +152,14 @@ func (a *app) searchPage(c *ui.Context) {
 		}
 		return a.songItems(&d.res.Songs[i], 0)
 	}
-	a.pages().Results(e, a.resultsScene(r, d))
+	q := a.resultsScene(r, d)
+	if q.SongsShown {
+		// A list builds only the rows it can see, so its marks disappear
+		// once it scrolls away from either end. Both edges start shown, and
+		// the marks close them when the ends come into view.
+		a.underTop, a.underBottom = true, true
+	}
+	a.pages().Results(e, q)
 }
 
 // resultsScene describes what a search found of the kind showing, for a skin

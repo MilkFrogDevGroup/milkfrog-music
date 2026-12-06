@@ -327,8 +327,7 @@ func (a *app) do(act scene.Action) {
 	}
 }
 
-// pageOf names the route a scene's page means. The phone's radio is only
-// named on the way out: nothing in a scene opens it.
+// pageOf names the route a scene's page means.
 func pageOf(p scene.Page) (pageKind, bool) {
 	switch p {
 	case scene.PageHome:
@@ -343,6 +342,8 @@ func pageOf(p scene.Page) (pageKind, bool) {
 		return pageSearch, true
 	case scene.PageFM:
 		return pageFM, true
+	case scene.PageRadio:
+		return pagePhoneRadio, true
 	case scene.PageArtist:
 		return pageArtist, true
 	case scene.PageAlbum:

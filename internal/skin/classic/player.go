@@ -75,7 +75,7 @@ func playerBar(e *skin.Env, p scene.Player) ui.Element {
 
 			// Controls over the progress.
 			ui.Column(ctx).Width(440).Shrink(1).MinWidth(300).Gap(0).AlignItems(ui.Stretch).Children(func() {
-				playerControls(e, p, t.Text, t.Muted, t.Accent, 18)
+				playerControls(e, p, t.Text, t.Muted, t.Selected, 18)
 				ui.Row(ctx).Gap(10).AlignItems(ui.Center).Margin(-4, 0, 0, 0).Children(func() {
 					ui.Text(ctx, p.Position).FontSize(10.5).FontFeatures("tnum").TextColor(t.Faint).Width(34).TextAlign(ui.End)
 					if e.PlayerScrubber != nil {

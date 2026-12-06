@@ -162,6 +162,23 @@ func TestPhoneHomeDestinations(t *testing.T) {
 	}
 }
 
+// The home's radio card opens the phone's radio page: pageOf did not name
+// the page, so the card was a dead click.
+func TestPhoneHomeRadio(t *testing.T) {
+	asPhone(t)
+	a := phoneApp()
+	a.settings.MobileTheme = "milk"
+	tt := phoneFrame(a)
+	tt.Frame()
+	if err := tt.Click("电台"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.route.page != pagePhoneRadio {
+		t.Fatalf("opened %+v", a.route)
+	}
+}
+
 // The compact album metadata still opens the credited artist rather than starting a song.
 func TestPhoneAlbumArtistLink(t *testing.T) {
 	asPhone(t)

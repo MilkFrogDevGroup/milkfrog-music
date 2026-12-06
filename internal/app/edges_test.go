@@ -38,6 +38,43 @@ func TestScrollEdgesFollowContent(t *testing.T) {
 	}
 }
 
+// A search's songs are a virtual list, so a scroll away from its header or
+// foot leaves no mark built: the page still keeps both glass edges.
+func TestSearchResultScrollEdges(t *testing.T) {
+	a := catalogApp()
+	r := route{page: pageSearch, query: "MyGO", kind: netease.SearchSongs}
+	d := a.searches[r]
+	songs := make([]netease.Track, 40)
+	for i := range songs {
+		songs[i] = d.res.Songs[0]
+		songs[i].ID = int64(i + 1)
+	}
+	d.res.Songs, d.res.Total = songs, len(songs)
+	a.open(r)
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	if a.underTop {
+		t.Error("top edge shows at the start")
+	}
+	if !a.underBottom {
+		t.Error("no bottom edge over a long list")
+	}
+	tt.Scroll(800, 400, 0, 1200)
+	tt.Advance(time.Second)
+	tt.Frame()
+	tt.Frame()
+	if !a.underTop || !a.underBottom {
+		t.Errorf("edges lost in the middle: top %v bottom %v", a.underTop, a.underBottom)
+	}
+	tt.Scroll(800, 400, 0, 100000)
+	tt.Advance(time.Second)
+	tt.Frame()
+	tt.Frame()
+	if !a.underTop || a.underBottom {
+		t.Errorf("edges at the end: top %v bottom %v", a.underTop, a.underBottom)
+	}
+}
+
 func TestShortPageHasNoEdges(t *testing.T) {
 	a := newTestApp()
 	a.settings = defaultSettings()
