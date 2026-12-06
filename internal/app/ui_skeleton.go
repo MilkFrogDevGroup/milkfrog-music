@@ -153,7 +153,7 @@ func (a *app) trackSkeleton(c *ui.Context, s shimmer, covers bool, header func(c
 	// Playlists, artists and albums list their songs as the phone's compact
 	// rows, without the sidebar through which a desktop page is inset.
 	compact := phone && (a.route.page == pagePlaylist || a.route.page == pageArtist || a.route.page == pageAlbum)
-	inset, gap := a.pageInset(), float32(pageGap)
+	inset, gap := a.pageInset(), a.shell().PageGap
 	rows := max(8, int(h/54))
 	if compact {
 		inset, gap, rows = 0, 0, max(8, int(h/65))

@@ -24,6 +24,7 @@ func (a *app) pageEnv(c *ui.Context) *skin.Env {
 		TrackScroll: &a.pageScroll,
 		Top:         top,
 		Bottom:      bottom,
+		Gap:         a.shell().PageGap,
 		Pad:         a.pad(),
 		Inset:       a.pageInset(),
 		Side:        a.sideWidth(),
@@ -32,9 +33,11 @@ func (a *app) pageEnv(c *ui.Context) *skin.Env {
 		SectionTop:  m.sectionTop,
 		MarkStart:   a.startMark,
 		MarkEnd:     a.endMark,
+		UnderBars:   func() { a.underTop, a.underBottom = true, true },
 		Compact:     func(title string) bool { return phone && strings.Trim(title, "“”") == a.pageTitle() },
 	}
 	e.Do = a.do
+	e.Bars = func(c *ui.Context) { a.nowPlayingBars(c) }
 	e.DailyCard = func(c *ui.Context) { a.dailyCard(c, c.Now()) }
 	return e
 }
@@ -229,6 +232,8 @@ func (a *app) do(act scene.Action) scene.Receipt {
 		switch act.Target.Page {
 		case scene.PagePodcasts:
 			a.loadPodcastTab()
+		case scene.PageArtist:
+			a.loadLatest(act.Target.ID)
 		default:
 			a.loadHome()
 		}
@@ -238,6 +243,13 @@ func (a *app) do(act scene.Action) scene.Receipt {
 			a.loadPlaylist(act.Target.ID, true)
 		case scene.PagePodcast:
 			a.playPodcast(act.Target.ID)
+		case scene.PageAlbum:
+			if d := a.albums[act.Target.ID]; d != nil && d.album != nil {
+				if a.pl.Shuffle() {
+					a.pl.ToggleShuffle()
+				}
+				a.playQueue(d.album.Songs)
+			}
 		}
 	case scene.PlayProgram:
 		if d := a.podcasts[act.Target.ID]; d != nil {
@@ -248,10 +260,85 @@ func (a *app) do(act scene.Action) scene.Receipt {
 			return r
 		}
 		a.show(route{page: pageSearch, query: act.Target.Query, kind: searchKinds[act.Target.Index].kind})
+	case scene.PickArtistTab:
+		if act.Target.Index < 0 || act.Target.Index >= len(artistTabLabels) {
+			return r
+		}
+		a.artistTab = act.Target.Index
+		if act.Target.ID != 0 {
+			a.loadArtist(act.Target.ID)
+		}
 	case scene.PlayTrack:
 		r := route{page: pageSearch, query: act.Target.Query, kind: netease.SearchSongs}
 		if d := a.searches[r]; d != nil && act.Target.Index >= 0 && act.Target.Index < len(d.res.Songs) {
 			a.pl.PlayQueueTrack(d.res.Songs, act.Target.Index)
+		}
+	case scene.PlayAt:
+		switch act.Target.Page {
+		case scene.PageArtist:
+			if d := a.artists[act.Target.ID]; d != nil && d.profile != nil {
+				songs := a.artistSongs(d)
+				if act.Target.Index >= 0 && act.Target.Index < len(songs) {
+					a.pl.PlayQueueTrack(songs, act.Target.Index)
+				}
+			}
+		case scene.PageDaily:
+			if act.Target.Index >= 0 && act.Target.Index < len(a.daily) {
+				a.pl.PlayQueueTrack(a.daily, act.Target.Index)
+			}
+		case scene.PageAlbum:
+			if d := a.albums[act.Target.ID]; d != nil && d.album != nil && act.Target.Index >= 0 && act.Target.Index < len(d.album.Songs) {
+				a.pl.PlayQueueTrack(d.album.Songs, act.Target.Index)
+			}
+		case scene.PagePlaylist:
+			if pl := a.playlists[act.Target.ID]; pl != nil && act.Target.Index >= 0 && act.Target.Index < len(pl.Tracks) {
+				a.pl.PlayQueueTrack(pl.Tracks, act.Target.Index)
+			}
+		}
+	case scene.PlayList, scene.ShuffleList:
+		want := act.Kind == scene.ShuffleList
+		switch act.Target.Page {
+		case scene.PageArtist:
+			if d := a.artists[act.Target.ID]; d != nil && d.profile != nil {
+				if songs := a.artistSongs(d); len(songs) > 0 {
+					if a.pl.Shuffle() != want {
+						a.pl.ToggleShuffle()
+					}
+					a.playQueue(songs)
+				}
+			}
+		case scene.PageDaily:
+			if len(a.daily) > 0 {
+				if a.pl.Shuffle() != want {
+					a.pl.ToggleShuffle()
+				}
+				a.playQueue(a.daily)
+			}
+		default:
+			if pl := a.playlists[act.Target.ID]; pl != nil {
+				if a.pl.Shuffle() != want {
+					a.pl.ToggleShuffle()
+				}
+				a.playQueue(pl.Tracks)
+			}
+		}
+	case scene.SavePlaylist:
+		if pl := a.playlists[act.Target.ID]; pl != nil {
+			a.toggleSaved(*pl)
+		}
+	case scene.HeartRadio:
+		if a.pl.Radio() == heartRadio {
+			a.exitRadio()
+		} else {
+			a.startHeartMode()
+		}
+	case scene.RenamePlaylist:
+		if mine := a.editable(act.Target.ID); mine != nil {
+			a.startRename(mine)
+		}
+	case scene.DeletePlaylist:
+		if mine := a.editable(act.Target.ID); mine != nil {
+			a.confirmDelete(mine)
 		}
 	case scene.Subscribe:
 		if d := a.podcasts[act.Target.ID]; d != nil {
@@ -332,6 +419,17 @@ func (a *app) do(act scene.Action) scene.Receipt {
 		a.moveSetting(int(act.Target.ID), int(act.Value))
 	case scene.ExitRadio:
 		a.exitRadio()
+	case scene.PickFM:
+		if act.Target.Index >= 0 && act.Target.Index < len(fmModes) {
+			a.fmMode = act.Target.Index
+			if strings.HasPrefix(a.pl.Radio(), "fm:") {
+				a.playFM()
+			}
+		}
+	case scene.StartFM:
+		a.playFM()
+	case scene.TrashFM:
+		a.trashFM()
 	case scene.SetVolume:
 		a.volume = min(1, max(0, act.Value))
 		a.pl.SetVolume(a.volume)
@@ -342,6 +440,8 @@ func (a *app) do(act scene.Action) scene.Receipt {
 			a.volume = max(a.mutedFrom, 0.5)
 		}
 		a.pl.SetVolume(a.volume)
+	case scene.ToggleFollow:
+		a.toggleFollow(act.Target.ID)
 	case scene.ToggleLike:
 		a.toggleLikeID(act.Target.ID, act.Target.Program)
 		r.Pending = a.likePending(likeKey{act.Target.ID, act.Target.Program})

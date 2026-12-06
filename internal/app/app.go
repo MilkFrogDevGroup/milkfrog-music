@@ -312,12 +312,12 @@ func Run() error {
 			// half a page away from the colors it paints.
 			HideWindowButtons: runtime.GOOS != "darwin",
 			// As tall as the edge over a page (Linux, Windows).
-			TitleBarHeight: buttonsHeight,
+			TitleBarHeight: int(a.shell().WindowButtonsHeight()),
 			// Inset from the corner, within the sidebar, as macOS 26's
 			// apps with a sidebar place them.
 			TrafficLightPosition: &mygo.Point{X: 20, Y: 20},
 			Vibrancy:             mygo.VibrancySidebar,
-			BackgroundColor:      "light-dark(#ffffff, #141416)",
+			BackgroundColor:      a.shell().Window,
 			Content:              ui.View(a.view),
 		})
 		if !phone {

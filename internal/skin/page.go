@@ -15,8 +15,9 @@ type Page struct {
 	// page scroll a phone's list of rows follows.
 	List        *ui.ListState
 	TrackScroll *ui.ScrollState
-	// Top and Bottom are the room under the bars at the window's edges.
-	Top, Bottom float32
+	// Top and Bottom are the room under the bars at the window's edges,
+	// and Gap the room between the bar at the top and the content.
+	Top, Bottom, Gap float32
 	// Pad is the room along the page's sides, and Inset the room a page
 	// of rows keeps beyond a list that pads its rows instead. Side is the
 	// room the sidebar takes beside it.
@@ -30,16 +31,29 @@ type Page struct {
 	// MarkStart and MarkEnd report where the page's content starts and
 	// ends: once it has moved up it is under the bar at the top.
 	MarkStart, MarkEnd func(*ui.Context)
+	// UnderBars says a page of rows starts with content under both bars,
+	// until its marks say otherwise: the first or last row may be out of
+	// view, so its mark never builds.
+	UnderBars func()
 }
 
 // Pages is a skin's composition of the pages it draws. A nil page falls
 // back to the classic one, so a skin overrides only the pages it changes.
 type Pages struct {
+	// Desktop is the frame a desktop window draws around a page: the
+	// sidebar beside it, the strip over it, the player under it and Now
+	// Playing over all of it.
+	Desktop  func(*Env, DesktopPage)
 	Home     func(*Env, scene.Home) ui.Element
 	Charts   func(*Env, scene.Charts) ui.Element
 	Podcasts func(*Env, scene.Podcasts) ui.Element
 	Podcast  func(*Env, scene.Podcast) ui.Element
 	User     func(*Env, scene.User) ui.Element
+	Daily    func(*Env, scene.Daily) ui.Element
+	FM       func(*Env, scene.FM) ui.Element
+	Artist   func(*Env, scene.Artist) ui.Element
+	Album    func(*Env, scene.Album) ui.Element
+	Playlist func(*Env, scene.Playlist) ui.Element
 	Results  func(*Env, scene.Results) ui.Element
 	Mine     func(*Env, scene.Mine) ui.Element
 	Settings func(*Env, scene.Settings) ui.Element
@@ -56,6 +70,23 @@ type Pages struct {
 	// PhoneLyrics is the lyrics page of a phone's Now Playing: the song it
 	// belongs to, the lyrics, and what plays them.
 	PhoneLyrics func(*Env, PhoneLyrics) ui.Element
+}
+
+// Desktop is the parts a desktop window lays out. The app draws what each
+// part holds; a skin decides where they sit and whether the page under Now
+// Playing is built at all.
+type DesktopPage struct {
+	// Covered reports that Now Playing covers the page, so a skin leaves
+	// the page and its bars unbuilt rather than paying for them each frame.
+	Covered bool
+	// Sidebar draws the bar beside the page; Content the page; PageTop
+	// the strip over it, and Player the bar under it.
+	Sidebar func(*ui.Context)
+	Content func(*ui.Context)
+	PageTop func(*ui.Context)
+	Player  func(*ui.Context)
+	// NowPlaying draws over the whole window, or nothing when it is closed.
+	NowPlaying func(*ui.Context)
 }
 
 // PhoneNow is a phone's Now Playing as a skin lays it out. Background draws
@@ -132,6 +163,9 @@ type PhonePage struct {
 
 // MergePages fills the pages over leaves nil from base.
 func MergePages(base, over Pages) Pages {
+	if over.Desktop != nil {
+		base.Desktop = over.Desktop
+	}
 	if over.Home != nil {
 		base.Home = over.Home
 	}
@@ -146,6 +180,21 @@ func MergePages(base, over Pages) Pages {
 	}
 	if over.User != nil {
 		base.User = over.User
+	}
+	if over.Daily != nil {
+		base.Daily = over.Daily
+	}
+	if over.FM != nil {
+		base.FM = over.FM
+	}
+	if over.Artist != nil {
+		base.Artist = over.Artist
+	}
+	if over.Album != nil {
+		base.Album = over.Album
+	}
+	if over.Playlist != nil {
+		base.Playlist = over.Playlist
 	}
 	if over.Results != nil {
 		base.Results = over.Results

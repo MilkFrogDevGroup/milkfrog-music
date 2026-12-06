@@ -20,7 +20,7 @@ func charts(e *skin.Env, d scene.Charts) ui.Element {
 		return pageRetry(e, d.Error, d.Retry)
 	}
 	scroll := ui.Scroll(e.Key("charts")).TrackScroll(p.Scroll).Grow(1).
-		Padding(p.Top+pageGap, p.Pad, p.Bottom+pageBottom, p.Pad).
+		Padding(p.Top+p.Gap, p.Pad, p.Bottom+pageBottom, p.Pad).
 		ScrollbarInsets(p.Top, 0, p.Bottom, 0)
 	scroll.Children(func() {
 		if p.MarkStart != nil {

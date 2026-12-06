@@ -91,7 +91,10 @@ func init() {
 		Artwork: Mascot,
 		Style:   style(),
 		Pages:   skin.Pages{Phone: phone, PhoneHome: phoneHome},
-		Light:   light,
-		Dark:    dark,
+		// The window behind the cream page is cream too, so its edges and
+		// the moment a page loads do not flash the system's gray.
+		Shell: skin.Shell{Window: "light-dark(#faf6e9, #1f1c13)", SettingsWindow: "light-dark(#faf6e9, #1f1c13)"},
+		Light: light,
+		Dark:  dark,
 	})
 }

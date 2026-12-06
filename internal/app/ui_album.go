@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
 )
 
@@ -56,7 +57,42 @@ func (a *app) albumPage(c *ui.Context) {
 		a.trackSkeleton(c, s, false, func(c *ui.Context) { a.playlistHeaderSkeleton(c, s) })
 		return
 	}
-	a.trackRows(c, d.album.Songs, phone, func(c *ui.Context) { a.albumHeader(c, d.album) })
+	if phone {
+		a.trackRows(c, d.album.Songs, phone, func(c *ui.Context) { a.albumHeader(c, d.album) })
+		return
+	}
+	a.pages().Album(a.pageEnv(c), a.albumScene(id, d.album))
+}
+
+// albumScene describes an album's page as the skin draws it.
+func (a *app) albumScene(id int64, al *netease.AlbumProfile) scene.Album {
+	artists := make([]scene.Link, len(al.Artists))
+	for i, ar := range al.Artists {
+		artists[i] = scene.Link{Name: ar.Name, Page: scene.PageArtist, ID: ar.ID}
+	}
+	meta := fmt.Sprintf(" · %d 首", len(al.Songs))
+	if al.PublishTime > 0 {
+		meta = " · " + time.UnixMilli(al.PublishTime).Format("2006-01-02") + meta
+	}
+	cur := a.pl.Current()
+	songs := make([]scene.Track, len(al.Songs))
+	for i := range al.Songs {
+		tr := &al.Songs[i]
+		songs[i] = scene.Track{
+			ID: tr.ID, Number: i + 1, Title: tr.Name, Alias: firstAlias(tr.Alias),
+			Artists: sceneLinks(tr, tr.Artists), Album: sceneAlbum(tr),
+			Picture: scene.Picture{URL: tr.Album.PicURL, PX: 96}, Covers: false,
+			Length: clock(tr.Length()), Playing: cur != nil && cur.ID == tr.ID,
+			Playable: a.canPlay(tr), Like: a.likeOf(tr), Reason: tr.Reason,
+			Play: scene.Action{Kind: scene.PlayAt, Target: scene.Target{Page: scene.PageAlbum, ID: id, Index: i}},
+			Menu: a.songSceneMenu(tr, 0),
+		}
+	}
+	return scene.Album{
+		Kind: "专辑", Title: al.Name, Picture: scene.Picture{URL: al.PicURL, PX: 600},
+		Artists: artists, Meta: meta, Description: strings.TrimSpace(al.Description), Songs: songs,
+		Play: scene.Action{Kind: scene.Play, Target: scene.Target{Page: scene.PageAlbum, ID: id}},
+	}
 }
 
 func (a *app) albumHeader(c *ui.Context, al *netease.AlbumProfile) {

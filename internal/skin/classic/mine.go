@@ -16,7 +16,7 @@ func minePage(e *skin.Env, d scene.Mine) ui.Element {
 	}
 	p := e.Page
 	scroll := ui.Scroll(e.Key("mine")).TrackScroll(p.Scroll).Grow(1).
-		Padding(p.Top+pageGap, p.Pad, p.Bottom+24, p.Pad)
+		Padding(p.Top+p.Gap, p.Pad, p.Bottom+24, p.Pad)
 	scroll.Children(func() {
 		if p.MarkStart != nil {
 			p.MarkStart(e.Context)

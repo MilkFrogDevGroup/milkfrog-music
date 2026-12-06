@@ -407,6 +407,20 @@ type Env struct {
 
 **验收**：`scripts/with-mygo-fix.sh go test ./internal/... -count=1` 全绿（app 119.915s）；17 个视觉测试、144 张帧与基线 `bedf832` 逐像素一致。
 
+### P1 —— 集合页已迁（2026-12-06）
+
+**目的**：桌面剩下的五个集合页不再由 app 拼布局；app 只组当天、歌手、专辑、歌单与 FM 的状态，皮肤决定页头、列表、网格与按钮怎么摆。
+
+**已落地**
+
+- 契约：`skin.Pages` 增 `Daily`、`FM`、`Artist`、`Album`、`Playlist` 五个槽；`MergePages` 与 `skin_contract_test.go` 覆盖。至此 13 个桌面内容页全部由 `Pages` 决定，`Pages.Desktop` 仍只管外壳。
+- 场景：`scene.Daily{Title, Now, Picture, Meta, Songs, Play, Shuffle}`；`scene.Artist{Kind, Title, Picture, Round, Meta, Description, Play, Shuffle, Follow, Followed, Tabs, Active, TabTitle, SongsShown, Songs, AlbumsShown, AlbumsLoading, Albums, AlbumsEmpty, Error, Retry}`；`scene.Album{Kind, Title, Picture, Artists, Meta, Description, Songs, Play}`；`scene.Playlist{Kind, Title, Picture, Meta, Description, Songs, Play, Shuffle, Savable, Saved, Save, Heart, HeartOn, HeartStarting, HeartAction, Editable, Rename, Delete}`；`scene.FM{Title, Sub, Modes, Active, Label, Track, Starting, IdleTitle, IdleSub, Start, Heart}` 与 `scene.FMTrack{ID, Title, Artists, Album, Picture, Next, NextID, HasNext, Liked, Playing, Loading, Err, Trash, Toggle, NextOne}`；`scene.HeartCard{On, Enabled, Starting, Start, Exit}`。
+- 页面：`classic/daily.go` 复刻日期封面、推荐理由与「播放全部/随机播放」，歌曲走虚拟列表；`classic/album.go`、`classic/playlist.go` 用 `Style.Collection` 画封面与 credits，播放、随机、收藏、更多菜单与删除确认保持原样；`classic/artist.go` 画艺人页头、四个页签、歌曲列表或 156 宽的专辑网格；`classic/fm.go` 画 232+200 的倾斜封面、30/800 标题、艺人—专辑行、垃圾桶/红心/播放/下一首与心动卡。五页都把页头作为列表第 0 行，保留 `Page.List` 虚拟化、`UnderBars`、骨架、空态与页脚；没有新增 `Style` 槽，现有 `Collection`、`TrackRow`、`Segmented`、`AlbumCard` 足够。
+- app：`ui_daily.go`、`ui_radio.go`、`ui_artist.go`、`ui_album.go`、`ui_pages.go` 只组场景并调用 `a.pages().Daily/FM/Artist/Album/Playlist`；加载、分页、播放队列与路由仍留 app。FM 的模式切换发 `PickFM`，开始与跳过发 `StartFM` / `TrashFM`；艺人页签发 `PickArtistTab`。
+- 兼容：`PickArtistTab` 不再清空 `a.trackList`，与旧版一致；列表只在路由变化时由 `ui_main.go:377` 重置，同一艺人的页签切换保留原来的滚动位置。
+- FM 的两个像素细节：空闲卡片没有封面时也要画红紫渐变，否则只剩底色；渐变只在 `e.Backdrop` 存在且封面非空时取，默认值从 `1` 改为 `0`。封面过渡的节点 key 用 `FMTrack.ID` 与 `NextID`，否则换歌时前后两张会错位。
+- 验收：本批 22 张桌面帧与基线逐字节一致（含 FM 空闲与播放态）；手机 23 张只有已知的 `phone-np-comments` 骨架 shimmer 差异。`TestFMDesktopModes` 覆盖 FM 模式切换；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 全绿（app 98.822s）；`TestPagesMergeEveryPage` 覆盖新槽。
+
 ## 测试与不变量
 
 现有测试保留原名与语义，没有为「注册表」另造一套同义测试：
@@ -465,3 +479,4 @@ type Env struct {
 - [x] D 手机布局入引擎（手机外壳、首页、Now Playing、底部 sheet、封面页与歌词页入口均已迁；歌词滚动体仍由 app 提供）（2026-12-06）
 - [x] E 注册表与设置页切换（2026-12-06）
 - [x] F 收尾与防回退（2026-12-06）
+- [x] P1 集合页 —— Daily / Album / Playlist / Artist / FM 进 `Pages`，13 个桌面内容页全部由皮肤决定（2026-12-06）

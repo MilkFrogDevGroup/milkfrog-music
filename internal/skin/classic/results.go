@@ -19,7 +19,7 @@ func resultsPage(e *skin.Env, d scene.Results) ui.Element {
 	}
 	p := e.Page
 	scroll := ui.Scroll(e.Key("search")).TrackScroll(p.Scroll).Grow(1).
-		Padding(p.Top+pageGap, p.Inset, p.Bottom+32, p.Inset).
+		Padding(p.Top+p.Gap, p.Inset, p.Bottom+32, p.Inset).
 		ScrollbarInsets(p.Top, 0, p.Bottom, 0)
 	scroll.Children(func() {
 		if p.MarkStart != nil {
@@ -120,6 +120,9 @@ func songResults(e *skin.Env, d scene.Results) ui.Element {
 		state = &ui.ListState{}
 	}
 	rows := len(d.Songs) + 2
+	if p.UnderBars != nil {
+		p.UnderBars()
+	}
 	w, _ := e.Context.Size()
 	wide := w-p.Side > 820
 	list := ui.List(e.Key("search-songs"), state, rows, func(i int) {
@@ -170,7 +173,7 @@ func songResults(e *skin.Env, d scene.Results) ui.Element {
 				do(e, tr.Play)
 			}
 		}
-	}).Grow(1).Padding(p.Top+pageGap, p.Inset, p.Bottom+32, p.Inset).ScrollbarInsets(p.Top, 0, p.Bottom, 0)
+	}).Grow(1).Padding(p.Top+p.Gap, p.Inset, p.Bottom+32, p.Inset).ScrollbarInsets(p.Top, 0, p.Bottom, 0)
 	if e.Platform == skin.Phone && p.TrackScroll != nil {
 		list.TrackScroll(p.TrackScroll)
 	}

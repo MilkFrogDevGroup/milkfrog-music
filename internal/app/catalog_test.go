@@ -497,6 +497,117 @@ func TestAlbumLinkInRow(t *testing.T) {
 	}
 }
 
+// An album's button starts its first song, and a song row starts the song it
+// names rather than the album from its first track.
+func TestAlbumPagePlays(t *testing.T) {
+	a := catalogApp()
+	a.open(route{page: pageAlbum, id: 8})
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	play, ok := tt.Find("播放")
+	if !ok {
+		t.Fatal("no play button")
+	}
+	tt.ClickAt(play.X+play.W/2, play.Y+play.H/2)
+	tt.Frame()
+	if cur := a.pl.Current(); cur == nil || cur.ID != 1 {
+		t.Fatalf("play button plays %+v, want the first song", cur)
+	}
+	row, ok := tt.Find("迷星叫")
+	if !ok {
+		t.Fatal("no song row")
+	}
+	tt.ClickAt(row.X+row.W/2, row.Y+row.H/2)
+	tt.Frame()
+	if cur := a.pl.Current(); cur == nil || cur.ID != 2 {
+		t.Fatalf("song row plays %+v, want the second song", cur)
+	}
+}
+
+// A playlist's play button starts it with shuffling off, its shuffle button
+// starts it shuffled, and a song row starts the song it names.
+func TestPlaylistPagePlays(t *testing.T) {
+	a := newTestApp()
+	a.settings = defaultSettings()
+	var songs []netease.Track
+	for i, name := range []string{"第一首", "第二首"} {
+		songs = append(songs, netease.Track{ID: int64(i + 1), Name: name, Duration: 200000})
+	}
+	a.playlists[30] = &netease.Playlist{ID: 30, Name: "通勤路上", Tracks: songs}
+	a.open(route{page: pagePlaylist, id: 30})
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	a.pl.ToggleShuffle()
+	play, ok := tt.Find("播放")
+	if !ok {
+		t.Fatal("no play button")
+	}
+	tt.ClickAt(play.X+play.W/2, play.Y+play.H/2)
+	tt.Frame()
+	if cur := a.pl.Current(); cur == nil || cur.ID != 1 || a.pl.Shuffle() {
+		t.Fatalf("play button plays %+v, shuffled %v", cur, a.pl.Shuffle())
+	}
+	shuffle, ok := tt.Find("随机播放")
+	if !ok {
+		t.Fatal("no shuffle button")
+	}
+	tt.ClickAt(shuffle.X+shuffle.W/2, shuffle.Y+shuffle.H/2)
+	tt.Frame()
+	if !a.pl.Shuffle() {
+		t.Fatal("shuffle button leaves shuffling off")
+	}
+	row, ok := tt.Find("第二首")
+	if !ok {
+		t.Fatal("no song row")
+	}
+	tt.ClickAt(row.X+row.W/2, row.Y+row.H/2)
+	tt.Frame()
+	if cur := a.pl.Current(); cur == nil || cur.ID != 2 {
+		t.Fatalf("song row plays %+v, want the second song", cur)
+	}
+}
+
+// The daily page's play button starts the day with shuffling off, its
+// shuffle button starts it shuffled, and a song row starts the song it names.
+func TestDailyPagePlays(t *testing.T) {
+	a := newTestApp()
+	a.settings = defaultSettings()
+	for i, name := range []string{"第一首", "第二首"} {
+		a.daily = append(a.daily, netease.Track{ID: int64(i + 1), Name: name, Duration: 200000})
+	}
+	a.open(route{page: pageDaily})
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	a.pl.ToggleShuffle()
+	play, ok := tt.Find("播放全部")
+	if !ok {
+		t.Fatal("no play button")
+	}
+	tt.ClickAt(play.X+play.W/2, play.Y+play.H/2)
+	tt.Frame()
+	if cur := a.pl.Current(); cur == nil || cur.ID != 1 || a.pl.Shuffle() {
+		t.Fatalf("play button plays %+v, shuffled %v", cur, a.pl.Shuffle())
+	}
+	shuffle, ok := tt.Find("随机播放")
+	if !ok {
+		t.Fatal("no shuffle button")
+	}
+	tt.ClickAt(shuffle.X+shuffle.W/2, shuffle.Y+shuffle.H/2)
+	tt.Frame()
+	if !a.pl.Shuffle() {
+		t.Fatal("shuffle button leaves shuffling off")
+	}
+	row, ok := tt.Find("第二首")
+	if !ok {
+		t.Fatal("no song row")
+	}
+	tt.ClickAt(row.X+row.W/2, row.Y+row.H/2)
+	tt.Frame()
+	if cur := a.pl.Current(); cur == nil || cur.ID != 2 {
+		t.Fatalf("song row plays %+v, want the second song", cur)
+	}
+}
+
 // catalogApp is an app with an artist, album, user and podcast loaded, and
 // searches for each kind, to look at.
 func catalogApp() *app {

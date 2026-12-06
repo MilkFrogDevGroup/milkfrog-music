@@ -4,6 +4,8 @@
 package skin
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/scene"
@@ -70,12 +72,19 @@ type Env struct {
 	Style Style
 	// Page is the frame the page is drawn in.
 	Page Page
+	// Shell is the frame the window draws around it.
+	Shell Shell
 	// Icon returns the app's artwork for a glyph.
 	Icon func(Icon) *ui.SVG
 	// PlayIcon draws the turn from play to pause inside b, sized to size.
 	PlayIcon func(c *ui.Context, b ui.Element, playing bool, size float32)
 	// Cover fills its parent with cov's artwork, its corners rounded.
 	Cover func(c *ui.Context, cov Cover, radius ...float32)
+	// Backdrop prepares box to fade in url's artwork as a blurred backdrop,
+	// and reports how much of it has loaded. BackdropArt draws it once the
+	// skin has drawn what sits under it.
+	Backdrop    func(c *ui.Context, box ui.Element, url string) float32
+	BackdropArt func(c *ui.Context, url string, radius, in float32)
 	// Thumb draws cov as a square of size beside a row's words, with the
 	// placeholder the app shows while it loads.
 	Thumb func(c *ui.Context, cov Cover, size, radius float32) ui.Element
@@ -83,10 +92,12 @@ type Env struct {
 	Do func(scene.Action) scene.Receipt
 	// Bars draws the bars that dance in the row of the track playing.
 	Bars func(*ui.Context)
-	// DailyCard and Skeleton draw the parts of a page the app still owns,
-	// until their own page moves with them. SkeletonCards stands in for a
-	// grid of cards that is still coming, under a header already drawn.
+	// DailyCard and DailyArt draw the parts of a daily the app still owns,
+	// the card on the home page and the date over the day's first cover.
+	// Skeleton draws a page still coming; SkeletonCards stands in for a grid
+	// of cards that is still coming, under a header already drawn.
 	DailyCard     func(*ui.Context)
+	DailyArt      func(*ui.Context, time.Time, float32)
 	Skeleton      func(*ui.Context)
 	SkeletonCards func(*ui.Context)
 	// Foot draws the end of a page that loads more as it comes into view.

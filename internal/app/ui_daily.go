@@ -10,6 +10,7 @@ import (
 
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
+	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
 )
 
@@ -525,7 +526,40 @@ func (a *app) dailyPage(c *ui.Context) {
 		a.trackSkeleton(c, s, true, header)
 		return
 	}
+	if !phone {
+		a.pages().Daily(a.pageEnv(c), a.dailyScene(now))
+		return
+	}
 	a.trackRows(c, songs, true, header)
+}
+
+// dailyScene describes the day's page as the skin draws it.
+func (a *app) dailyScene(now time.Time) scene.Daily {
+	cur := a.pl.Current()
+	songs := make([]scene.Track, len(a.daily))
+	for i := range a.daily {
+		tr := &a.daily[i]
+		songs[i] = scene.Track{
+			ID: tr.ID, Number: i + 1, Title: tr.Name, Alias: firstAlias(tr.Alias),
+			Artists: sceneLinks(tr, tr.Artists), Album: sceneAlbum(tr),
+			Picture: scene.Picture{URL: tr.Album.PicURL, PX: 96}, Covers: true,
+			Length: clock(tr.Length()), Playing: cur != nil && cur.ID == tr.ID,
+			Playable: a.canPlay(tr), Like: a.likeOf(tr), Reason: tr.Reason,
+			Play: scene.Action{Kind: scene.PlayAt, Target: scene.Target{Page: scene.PageDaily, Index: i}},
+			Menu: a.songSceneMenu(tr, 0),
+		}
+	}
+	var pic scene.Picture
+	if len(a.daily) > 0 {
+		pic = scene.Picture{URL: a.daily[0].Album.PicURL, PX: 600}
+	}
+	return scene.Daily{
+		Title: "每日歌曲推荐", Now: now, Picture: pic,
+		Meta:    fmt.Sprintf("%d 首 · %s", len(a.daily), a.dailyBlurb()),
+		Songs:   songs,
+		Play:    scene.Action{Kind: scene.PlayList, Target: scene.Target{Page: scene.PageDaily}},
+		Shuffle: scene.Action{Kind: scene.ShuffleList, Target: scene.Target{Page: scene.PageDaily}},
+	}
 }
 
 // The phone recommendation card uses today's first cover, not a theme mascot.

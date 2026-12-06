@@ -85,11 +85,17 @@ func TestPagesMergeEveryPage(t *testing.T) {
 			name    string
 			missing bool
 		}{
+			{"Desktop", m.Desktop == nil},
 			{"Home", m.Home == nil},
 			{"Charts", m.Charts == nil},
 			{"Podcasts", m.Podcasts == nil},
 			{"Podcast", m.Podcast == nil},
 			{"User", m.User == nil},
+			{"Daily", m.Daily == nil},
+			{"FM", m.FM == nil},
+			{"Artist", m.Artist == nil},
+			{"Album", m.Album == nil},
+			{"Playlist", m.Playlist == nil},
 			{"Results", m.Results == nil},
 			{"Mine", m.Mine == nil},
 			{"Settings", m.Settings == nil},
@@ -103,6 +109,29 @@ func TestPagesMergeEveryPage(t *testing.T) {
 			if p.missing {
 				t.Errorf("%s: %s is nil after MergePages", s.ID, p.name)
 			}
+		}
+	}
+}
+
+// Every skin resolves a complete shell, so a skin that overrides one size
+// never leaves the rest of the window at zero.
+func TestShellMergesEverySize(t *testing.T) {
+	base := skin.DefaultShell()
+	for _, s := range skin.All() {
+		m := skin.MergeShell(base, s.Shell)
+		for name, v := range map[string]float32{
+			"SidebarWidth": m.SidebarWidth,
+			"PlayerHeight": m.PlayerHeight,
+			"PageGap":      m.PageGap,
+			"TopBarHeight": m.TopBarHeight,
+			"TopEdge":      m.TopEdge,
+		} {
+			if v <= 0 {
+				t.Errorf("%s: %s is %v after MergeShell", s.ID, name, v)
+			}
+		}
+		if m.Window == "" || m.SettingsWindow == "" {
+			t.Errorf("%s: window colours are %q / %q after MergeShell", s.ID, m.Window, m.SettingsWindow)
 		}
 	}
 }

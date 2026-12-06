@@ -76,8 +76,24 @@ const (
 	// PickTab switches the search Target's query to the tab at Target's
 	// Index, the kinds of search in their order.
 	PickTab
+	// PickArtistTab switches Target's artist page to the tab at Target's
+	// Index: their songs, their newest, their albums, their events.
+	PickArtistTab
 	// PlayTrack starts the songs of Target's search at Target's Index.
 	PlayTrack
+	// PlayAt starts the songs Target's page lists at Target's Index.
+	PlayAt
+	// PlayList starts the songs Target's page lists, with shuffling off.
+	PlayList
+	// ShuffleList starts them with shuffling on.
+	ShuffleList
+	// SavePlaylist saves Target's playlist, or takes the save back.
+	SavePlaylist
+	// HeartRadio starts the heart radio on Target's playlist, or leaves it.
+	HeartRadio
+	// RenamePlaylist and DeletePlaylist open what changes Target's playlist.
+	RenamePlaylist
+	DeletePlaylist
 	// TogglePlay starts or pauses what plays.
 	TogglePlay
 	// Previous and Next move through the queue.
@@ -117,6 +133,8 @@ const (
 	ShowLyrics
 	// ToggleLike likes a song or an episode, or takes the like back.
 	ToggleLike
+	// ToggleFollow follows Target's artist, or unfollows them.
+	ToggleFollow
 	// CopyText puts Target's Query on the clipboard.
 	CopyText
 	// PlayNext puts Target's song after the one playing.
@@ -142,6 +160,13 @@ const (
 	MoveSetting
 	// ExitRadio leaves the radio playing, playing on the song.
 	ExitRadio
+	// PickFM switches the personal FM to the mode at Target's Index.
+	PickFM
+	// StartFM starts the personal FM in the mode chosen.
+	StartFM
+	// TrashFM skips the song playing on the personal FM, which plays it no
+	// more.
+	TrashFM
 )
 
 // PhoneNowPlaying is what a phone's Now Playing shows beyond the song itself:
@@ -461,6 +486,132 @@ type AlbumCard struct {
 	Meta    string
 	Picture Picture
 	Open    Action
+}
+
+// Album is an album's page: its cover, what it is, who made it, and the songs
+// it holds. Play starts them from the first; each song's Play starts the list
+// at that song.
+type Album struct {
+	Kind        string
+	Title       string
+	Picture     Picture
+	Artists     []Link
+	Meta        string // the date and the number of songs, after the artists
+	Description string
+	Songs       []Track
+	Play        Action
+}
+
+// Daily is the day's songs: the first cover, when it was made, the songs
+// themselves, and the two ways to start them.
+type Daily struct {
+	Title   string
+	Now     time.Time
+	Picture Picture
+	Meta    string
+	Songs   []Track
+	Play    Action
+	Shuffle Action
+}
+
+// Artist is an artist's page: their photo and what they are, the tabs of
+// what they made, and the songs or albums the chosen tab lists.
+type Artist struct {
+	Kind        string
+	Title       string
+	Picture     Picture
+	Round       bool
+	Meta        string
+	Description string
+	Play        Action
+	Shuffle     Action
+	Follow      Action
+	Followed    bool
+	Tabs        []Tab
+	Active      int
+	TabTitle    string
+	SongsShown  bool
+	Songs       []Track
+	// AlbumsShown says the tab lists albums; AlbumsLoading says they are
+	// still coming and AlbumsEmpty that none came.
+	AlbumsShown   bool
+	AlbumsLoading bool
+	Albums        []AlbumCard
+	AlbumsEmpty   bool
+	// Error is what the tab says when its songs could not load, and Retry
+	// asks for them again.
+	Error string
+	Retry Action
+}
+
+// FM is the personal FM's page: the modes it plays in, the song it plays,
+// or what to start, and the heart mode under it.
+type FM struct {
+	Title, Sub string
+	Modes      []Tab
+	Active     int
+	Label      string
+	Track      *FMTrack
+	Starting   bool
+	IdleTitle  string
+	IdleSub    string
+	Start      Action
+	Heart      HeartCard
+}
+
+// FMTrack is the song the personal FM plays.
+type FMTrack struct {
+	ID      int64
+	Title   string
+	Artists []Link
+	Album   Link
+	Picture Picture
+	Next    Picture
+	NextID  int64
+	HasNext bool
+	Liked   Like
+	Playing bool
+	Loading bool
+	Err     string
+	Trash   Action
+	Toggle  Action
+	NextOne Action
+}
+
+// HeartCard is the card under the FM that starts heart mode.
+type HeartCard struct {
+	On       bool
+	Enabled  bool
+	Starting bool
+	Start    Action
+	Exit     Action
+}
+
+// Playlist is a playlist page: its cover and credits, what can be done with
+// it, and its songs.
+type Playlist struct {
+	Kind        string
+	Title       string
+	Picture     Picture
+	Meta        string // the creator, the count and the plays
+	Description string
+	Songs       []Track
+	Play        Action
+	Shuffle     Action
+	Savable     bool
+	Saved       bool
+	Save        Action
+	// Heart says the playlist can start the heart radio; HeartOn says it is
+	// playing, and HeartStarting says it is about to.
+	Heart         bool
+	HeartOn       bool
+	HeartStarting bool
+	HeartAction   Action
+	// Editable says the playlist is the listener's own, who may rename or
+	// delete it.
+	Editable bool
+	Rename   Action
+	Delete   Action
 }
 
 // UserRow is a listener in a list of users found: their photo, their name,

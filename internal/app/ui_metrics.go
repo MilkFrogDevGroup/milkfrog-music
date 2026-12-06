@@ -18,7 +18,7 @@ type metrics struct {
 
 // desktopMetrics measures a window with a sidebar beside the pages.
 var desktopMetrics = metrics{
-	pad: pagePad, side: sidebarWidth, inset: pagePad - 12,
+	pad: pagePad, inset: pagePad - 12,
 	heading: 30, section: 19, sectionTop: 34,
 	dailyArt: 212, dailyTitle: 30, dailyGap: 28,
 	dailyPlay: "播放全部", dailyShuffle: "随机播放",
@@ -39,5 +39,9 @@ func (a *app) m() metrics {
 	if phone {
 		return phoneMetrics
 	}
-	return desktopMetrics
+	m := desktopMetrics
+	// The sidebar is the skin's, so a skin may widen or narrow the pages
+	// beside it without the app knowing its measure.
+	m.side = a.shell().SidebarWidth
+	return m
 }

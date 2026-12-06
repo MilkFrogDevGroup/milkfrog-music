@@ -9,14 +9,13 @@ import (
 
 // A page's own room: over its first band, and under its last, which the
 // player's bar sits over.
-const (
-	pageGap    = 12
-	pageBottom = 48
-)
+// pageBottom is the room under a page's last band, which the player's bar
+// sits over.
+const pageBottom = 48
 
 // DefaultPages is the classic composition of the pages.
 func DefaultPages() skin.Pages {
-	return skin.Pages{Home: home, Charts: charts, Podcasts: podcasts, Podcast: podcastPage, User: userPage, Results: resultsPage, Mine: minePage, Settings: settingsPage, Phone: phone, PhoneHome: phoneHome, PhoneNowPlaying: phoneNowPlaying, PhoneCover: phoneCover, PhoneLyrics: phoneLyricsPage}
+	return skin.Pages{Desktop: desktop, Home: home, Charts: charts, Podcasts: podcasts, Podcast: podcastPage, User: userPage, Daily: dailyPage, FM: fmPage, Artist: artistPage, Album: albumPage, Playlist: playlistPage, Results: resultsPage, Mine: minePage, Settings: settingsPage, Phone: phone, PhoneHome: phoneHome, PhoneNowPlaying: phoneNowPlaying, PhoneCover: phoneCover, PhoneLyrics: phoneLyricsPage}
 }
 
 // home greets, leads with the day's songs, then shows the bands of what to
@@ -31,7 +30,7 @@ func home(e *skin.Env, h scene.Home) ui.Element {
 		return pageRetry(e, h.Error, h.Retry)
 	}
 	scroll := ui.Scroll(e.Key("home")).TrackScroll(p.Scroll).Grow(1).
-		Padding(p.Top+pageGap, p.Pad, p.Bottom+pageBottom, p.Pad).
+		Padding(p.Top+p.Gap, p.Pad, p.Bottom+pageBottom, p.Pad).
 		ScrollbarInsets(p.Top, 0, p.Bottom, 0)
 	scroll.Children(func() {
 		if p.MarkStart != nil {

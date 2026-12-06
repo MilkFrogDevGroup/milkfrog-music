@@ -9,6 +9,7 @@ import (
 
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
+	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
 )
 
@@ -116,7 +117,54 @@ func (a *app) playlistPage(c *ui.Context) {
 		a.trackSkeleton(c, s, true, func(c *ui.Context) { a.playlistHeaderSkeleton(c, s) })
 		return
 	}
-	a.trackRows(c, pl.Tracks, true, func(c *ui.Context) { a.playlistHeader(c, pl) })
+	if phone {
+		a.trackRows(c, pl.Tracks, true, func(c *ui.Context) { a.playlistHeader(c, pl) })
+		return
+	}
+	a.pages().Playlist(a.pageEnv(c), a.playlistScene(id, pl))
+}
+
+// playlistScene describes a playlist's page as the skin draws it.
+func (a *app) playlistScene(id int64, pl *netease.Playlist) scene.Playlist {
+	kind := "PLAYLIST"
+	if pl.UpdateFreq != "" {
+		kind = "榜单 · " + pl.UpdateFreq
+	}
+	var meta []string
+	if pl.Creator.Nickname != "" {
+		meta = append(meta, pl.Creator.Nickname)
+	}
+	meta = append(meta, fmt.Sprintf("%d 首", len(pl.Tracks)))
+	if pl.PlayCount > 0 {
+		meta = append(meta, plays(pl.PlayCount)+" 次播放")
+	}
+	cur := a.pl.Current()
+	songs := make([]scene.Track, len(pl.Tracks))
+	for i := range pl.Tracks {
+		tr := &pl.Tracks[i]
+		songs[i] = scene.Track{
+			ID: tr.ID, Number: i + 1, Title: tr.Name, Alias: firstAlias(tr.Alias),
+			Artists: sceneLinks(tr, tr.Artists), Album: sceneAlbum(tr),
+			Picture: scene.Picture{URL: tr.Album.PicURL, PX: 96}, Covers: true,
+			Length: clock(tr.Length()), Playing: cur != nil && cur.ID == tr.ID,
+			Playable: a.canPlay(tr), Like: a.likeOf(tr), Reason: tr.Reason,
+			Play: scene.Action{Kind: scene.PlayAt, Target: scene.Target{Page: scene.PagePlaylist, ID: id, Index: i}},
+			Menu: a.songSceneMenu(tr, id),
+		}
+	}
+	return scene.Playlist{
+		Kind: kind, Title: pl.Name, Picture: scene.Picture{URL: pl.Cover(), PX: 600},
+		Meta: strings.Join(meta, " · "), Description: strings.TrimSpace(pl.Description), Songs: songs,
+		Play:    scene.Action{Kind: scene.PlayList, Target: scene.Target{Page: scene.PagePlaylist, ID: id}},
+		Shuffle: scene.Action{Kind: scene.ShuffleList, Target: scene.Target{Page: scene.PagePlaylist, ID: id}},
+		Savable: a.savable(pl), Saved: a.isSaved(pl),
+		Save:  scene.Action{Kind: scene.SavePlaylist, Target: scene.Target{Page: scene.PagePlaylist, ID: id}},
+		Heart: pl.SpecialType == 5, HeartOn: a.pl.Radio() == heartRadio, HeartStarting: a.radioStarting == heartRadio,
+		HeartAction: scene.Action{Kind: scene.HeartRadio, Target: scene.Target{Page: scene.PagePlaylist, ID: id}},
+		Editable:    a.editable(pl.ID) != nil,
+		Rename:      scene.Action{Kind: scene.RenamePlaylist, Target: scene.Target{Page: scene.PagePlaylist, ID: id}},
+		Delete:      scene.Action{Kind: scene.DeletePlaylist, Target: scene.Target{Page: scene.PagePlaylist, ID: id}},
+	}
 }
 
 func (a *app) playlistHeader(c *ui.Context, pl *netease.Playlist) {
@@ -279,7 +327,7 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 	a.askProgramLikes(programIDs)
 	rows := len(tracks) + 1 + len(footer)
 	compact := phone && (a.route.page == pagePlaylist || a.route.page == pageArtist || a.route.page == pageAlbum)
-	inset, gap := a.pageInset(), float32(pageGap)
+	inset, gap := a.pageInset(), a.shell().PageGap
 	if compact {
 		inset, gap = 0, 0
 	}

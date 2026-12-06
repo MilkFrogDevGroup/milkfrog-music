@@ -17,7 +17,7 @@ func userPage(e *skin.Env, d scene.User) ui.Element {
 	}
 	p := e.Page
 	scroll := ui.Scroll(e.Key("user")).TrackScroll(p.Scroll).Grow(1).
-		Padding(p.Top+pageGap, p.Inset, p.Bottom+32, p.Inset).
+		Padding(p.Top+p.Gap, p.Inset, p.Bottom+32, p.Inset).
 		ScrollbarInsets(p.Top, 0, p.Bottom, 0)
 	scroll.Children(func() {
 		if p.MarkStart != nil {

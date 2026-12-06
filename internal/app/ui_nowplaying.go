@@ -253,7 +253,7 @@ func (a *app) settleNPPane(tr *netease.Track) {
 // nowPlayingScene is what Now Playing shows of tr.
 func (a *app) nowPlayingScene(c *ui.Context, tr *netease.Track) scene.NowPlaying {
 	p := scene.NowPlaying{
-		Top:        topBar(c),
+		Top:        a.topBar(c),
 		Fullscreen: a.fullscreen,
 		Title:      tr.Name,
 		Artists:    sceneLinks(tr, tr.Artists),
@@ -348,8 +348,8 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *netease.Track, art *artwork, acc
 		// tabs do, and always on the whole screen, the whole screen, and the
 		// window's own buttons, where the window has the app's. The whole
 		// screen has no window to move, so they go then.
-		ui.Row(c).Height(topBar(c)).Justify(ui.Center).AlignItems(ui.Center).DragWindow().Children(func() {
-			ui.Row(c).Absolute().Right(20).Top(0).Height(topBar(c)).AlignItems(ui.Center).Gap(2).Children(func() {
+		ui.Row(c).Height(a.topBar(c)).Justify(ui.Center).AlignItems(ui.Center).DragWindow().Children(func() {
+			ui.Row(c).Absolute().Right(20).Top(0).Height(a.topBar(c)).AlignItems(ui.Center).Gap(2).Children(func() {
 				reveal(ui.Box(c.Key("close-reveal")), pointerIn || a.fullscreen).Children(func() {
 					if iconButtonIn(c, iconDown, 19, 32, white.Alpha(0.7), "关闭正在播放").Clicked() {
 						a.nowPlaying = false
@@ -371,7 +371,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *netease.Track, art *artwork, acc
 		if a.npPane == paneStage {
 			// The stage takes the whole view: the lyrics are the show, the
 			// controls a slim bar at the foot.
-			reveal(npTabsRow(c, w), pointerIn || a.fullscreen).Children(func() {
+			reveal(npTabsRow(c, a.topBar(c), w), pointerIn || a.fullscreen).Children(func() {
 				a.paneTabs(c)
 				a.stageStyleButton(c)
 			})
@@ -393,7 +393,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *netease.Track, art *artwork, acc
 		// the controls.
 		side = max(coverSize, 280)
 		padX := npSideX(w)
-		reveal(npTabsRow(c, w), pointerIn || a.fullscreen).Children(func() { a.paneTabs(c) })
+		reveal(npTabsRow(c, a.topBar(c), w), pointerIn || a.fullscreen).Children(func() { a.paneTabs(c) })
 		ui.Row(c).Grow(1).Padding(0, padX, 44, padX).Gap(72).AlignItems(ui.Stretch).Children(func() {
 			var coverTop float32
 			ui.Column(c).Width(side).Justify(ui.Center).Gap(0).Children(func() {
@@ -486,8 +486,8 @@ const npTabsHeight = 28
 // pane, so that they stay put going from one to another: at the top, level
 // with the cover's left. They start from the left, so that only the last,
 // the comments, moves as its count changes.
-func npTabsRow(c *ui.Context, w float32) ui.Element {
-	return ui.Row(c.Key("tabs")).Absolute().Top(topBar(c)).Left(npSideX(w)).Height(npTabsHeight).Gap(6).AlignItems(ui.Center)
+func npTabsRow(c *ui.Context, top, w float32) ui.Element {
+	return ui.Row(c.Key("tabs")).Absolute().Top(top).Left(npSideX(w)).Height(npTabsHeight).Gap(6).AlignItems(ui.Center)
 }
 
 // reveal fades e in while the pointer is in the window, and out when it

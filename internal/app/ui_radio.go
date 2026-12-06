@@ -11,6 +11,7 @@ import (
 
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
+	"milkfrog-music/internal/scene"
 )
 
 // Radios play on without end: the personal FM, in one of its modes, as
@@ -207,20 +208,75 @@ func (a *app) startHeartMode() {
 	}()
 }
 
+// fmScene describes the personal FM's page as the skin draws it.
+func (a *app) fmScene(c *ui.Context) scene.FM {
+	pl := a.pl
+	onFM := strings.HasPrefix(pl.Radio(), "fm:")
+	d := scene.FM{
+		Title: "私人 FM", Sub: "无尽推荐",
+		Active: a.fmMode, Label: "私人 FM · " + fmModes[a.fmMode].label,
+		Starting:  a.radioStarting != "" && strings.HasPrefix(a.radioStarting, "fm:"),
+		IdleTitle: "听见更多好音乐",
+		IdleSub:   "根据你的口味，一首接一首，不停推荐",
+		Start:     scene.Action{Kind: scene.StartFM},
+	}
+	for i, m := range fmModes {
+		d.Modes = append(d.Modes, scene.Tab{Label: m.label, Open: scene.Action{Kind: scene.PickFM, Target: scene.Target{Index: i}}})
+	}
+	if onFM {
+		d.Label = radioLabel(pl.Radio())
+		if tr := pl.Current(); tr != nil {
+			next := scene.Picture{}
+			hasNext := false
+			nextID := int64(0)
+			if order, at := pl.PlayOrder(); at >= 0 && at+1 < len(order) {
+				n := pl.Queue()[order[at+1]]
+				next = scene.Picture{URL: n.Album.PicURL, PX: 400}
+				nextID = n.ID
+				hasNext = true
+			}
+			ft := &scene.FMTrack{
+				ID: tr.ID, Title: tr.Name, Artists: sceneLinks(tr, tr.Artists), Album: sceneAlbum(tr),
+				Picture: scene.Picture{URL: tr.Album.PicURL, PX: 600},
+				Next:    next, NextID: nextID, HasNext: hasNext,
+				Liked: a.askLikeOf(tr), Playing: pl.Playing(),
+				Loading: pl.Loading(), Err: pl.Err(),
+				Toggle:  scene.Action{Kind: scene.TogglePlay},
+				NextOne: scene.Action{Kind: scene.Next},
+			}
+			if a.profile != nil {
+				ft.Trash = scene.Action{Kind: scene.TrashFM}
+			}
+			d.Track = ft
+		}
+	}
+	d.Heart = scene.HeartCard{
+		On: pl.Radio() == heartRadio, Enabled: a.profile != nil,
+		Starting: a.radioStarting == heartRadio,
+		Start:    scene.Action{Kind: scene.HeartRadio},
+		Exit:     scene.Action{Kind: scene.ExitRadio},
+	}
+	return d
+}
+
 // fmPage is the personal FM: what it plays, large, over its cover's
 // colors, with the FM's own controls, and heart mode below.
 func (a *app) fmPage(c *ui.Context) {
+	// The mode the FM plays in, if it plays.
+	for i, m := range fmModes {
+		if a.pl.Radio() == fmRadio(m.mode) {
+			a.fmMode = i
+		}
+	}
+	if !phone {
+		a.pages().FM(a.pageEnv(c), a.fmScene(c))
+		return
+	}
 	p := a.palette(c)
 	top, bottom := a.insets(c)
-	ui.Scroll(c.Key("fm")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, a.pad(), bottom+48, a.pad()).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
+	ui.Scroll(c.Key("fm")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+a.shell().PageGap, a.pad(), bottom+48, a.pad()).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
 		a.startMark(c)
 		defer a.endMark(c)
-		// The mode the FM plays in, if it plays.
-		for i, m := range fmModes {
-			if a.pl.Radio() == fmRadio(m.mode) {
-				a.fmMode = i
-			}
-		}
 		mode := a.fmMode
 		labels := make([]string, len(fmModes))
 		for i, m := range fmModes {

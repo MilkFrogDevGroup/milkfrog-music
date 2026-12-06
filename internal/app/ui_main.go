@@ -13,8 +13,6 @@ import (
 	"milkfrog-music/resources"
 )
 
-const sidebarWidth = 232
-
 func (a *app) view(c *ui.Context) {
 	a.applyAppFont(c)
 	t := *c.Theme()
@@ -83,31 +81,18 @@ func (a *app) view(c *ui.Context) {
 	}
 	npOpen, npSettled := a.npState(c)
 	root.Children(func() {
-		page := ui.Row(c).Fill().AlignItems(ui.Stretch)
-		page.Children(func() {
-			if npOpen && npSettled {
-				// Covered by Now Playing: not built, which would cost each
-				// of its frames as much again as the stage itself. Where
-				// it is scrolled is the app's (pageScroll, navScroll,
-				// trackList), so it shows again as it was.
-				return
-			}
-			side := ui.Column(c).Width(sidebarWidth)
-			if !c.Vibrancy() || a.skinOf().PaintsSurfaces() {
-				side.Background(p.Sidebar)
-			}
-			side.Children(func() { a.sidebar(c) })
-			// Keyed, so that a popover of the sidebar opening or closing
-			// keeps what the page and its bars hold, their edges' fades.
-			ui.Box(c.Key("main")).Grow(1).Background(p.BG).BorderWidth(0, 0, 0, 1).BorderColor(p.Hairline).Children(func() {
-				a.content(c)
-				// The bars float over the page, which scrolls under them:
-				// positioned, they paint over it.
-				a.pageTop(c)
-				a.playerBar(c)
-			})
+		a.pages().Desktop(a.env(c), skin.DesktopPage{
+			// Covered by Now Playing: not built, which would cost each of
+			// its frames as much again as the stage itself. Where it is
+			// scrolled is the app's (pageScroll, navScroll, trackList), so
+			// it shows again as it was.
+			Covered:    npOpen && npSettled,
+			Sidebar:    a.sidebar,
+			Content:    a.content,
+			PageTop:    a.pageTop,
+			Player:     a.playerBar,
+			NowPlaying: func(c *ui.Context) { a.nowPlayingLayer(c, npOpen, npSettled) },
 		})
-		a.nowPlayingLayer(c, npOpen, npSettled)
 	})
 	a.loginDialog(c)
 	a.playlistNameDialog(c)
@@ -239,7 +224,7 @@ func (a *app) sidebar(c *ui.Context) {
 	// traffic lights do; elsewhere, as close to the top as to the sides.
 	top := float32(14)
 	if c.TitleBar().Left > 0 {
-		top = topBar(c) + 4
+		top = a.topBar(c) + 4
 	}
 	// Where nothing in it takes the press, the sidebar moves the window, as
 	// the title bar it reaches up into would.
@@ -298,12 +283,6 @@ func (a *app) sidebarNowPlaying(c *ui.Context, tr *netease.Track) {
 	}
 }
 
-// playerBarHeight is the height of the player along the foot of the pages.
-const playerBarHeight = 84
-
-// pageGap is the room between the bar over a page and its content.
-const pageGap = 12
-
 // insets returns the room the bars over a page take at its top and its
 // bottom: pages pad their content by it, and scroll under the bars.
 func (a *app) insets(c *ui.Context) (top, bottom float32) {
@@ -313,36 +292,27 @@ func (a *app) insets(c *ui.Context) (top, bottom float32) {
 		}
 		return 0, phoneMiniClearance
 	}
-	top = topBar(c)
+	sh := a.shell()
+	top = a.topBar(c)
 	if runtime.GOOS == "darwin" {
 		// The edge reaches a little below the traffic lights' strip.
-		top += topEdgePad
+		top += sh.TopEdge
 	}
-	return top, playerBarHeight
+	return top, sh.PlayerHeight
 }
-
-// topEdgePad is the room the edge over a page leaves below the strip, on
-// macOS.
-const topEdgePad = 6
-
-// buttonsHeight is the height of the window buttons off macOS, which fill
-// the edge over a page.
-const buttonsHeight = topBarHeight + topEdgePad
 
 // topBar returns the height of the strip along the top of the window, as
 // tall as the window buttons and the room above and below them, which
 // what sits in it centers on.
-func topBar(c *ui.Context) float32 {
+func (a *app) topBar(c *ui.Context) float32 {
+	sh := a.shell()
 	if runtime.GOOS != "darwin" {
 		// The whole edge, which the buttons fill: what sits in the strip
 		// centers on their glyphs.
-		return buttonsHeight
+		return sh.WindowButtonsHeight()
 	}
-	return max(c.TitleBar().Height, topBarHeight)
+	return max(c.TitleBar().Height, sh.TopBarHeight)
 }
-
-// topBarHeight is the least height of the strip along the top.
-const topBarHeight = 40
 
 // startMark marks where a page's content starts, first in what scrolls:
 // once it has moved up, content is under the bar at the top.
@@ -350,7 +320,7 @@ func (a *app) startMark(c *ui.Context) {
 	b := ui.Box(c.Key("start-mark")).Height(0).Bounds()
 	if b.W > 0 {
 		top, _ := a.insets(c)
-		a.underTop = b.Y < top+pageGap-0.5
+		a.underTop = b.Y < top+a.shell().PageGap-0.5
 	}
 }
 
@@ -384,7 +354,7 @@ func (a *app) pageTop(c *ui.Context) {
 		Material(glass.ScrollEdge{Hard: true, Background: a.palette(c).BG})
 	edge.Opacity(edgeShown(edge, a.underTop))
 	if len(a.history) > 0 || len(a.forward) > 0 {
-		ui.Row(c).Absolute().Top(0).Left(20).Height(topBar(c)).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Absolute().Top(0).Left(20).Height(a.topBar(c)).AlignItems(ui.Center).Children(func() {
 			back := iconButton(c.Key("back"), iconBack, 18, a.palette(c).Muted, "返回").Disabled(len(a.history) == 0)
 			if len(a.history) == 0 {
 				back.Opacity(0.35)

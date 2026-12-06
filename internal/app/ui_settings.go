@@ -37,7 +37,7 @@ func (a *app) openSettings() {
 		// The app's menu has nothing for this window: on Linux and
 		// Windows it stays out of sight until Alt shows it.
 		AutoHideMenuBar: true,
-		BackgroundColor: "light-dark(#f4f4f6, #1c1c1f)",
+		BackgroundColor: a.shell().SettingsWindow,
 		Content:         ui.View(a.settingsView),
 	})
 	a.settingsWin.OnClosed(func() {
@@ -66,9 +66,22 @@ func (a *app) appearanceChanged() {
 // Skin-only changes need no native appearance update and repaint both open windows.
 func (a *app) themeChanged() {
 	a.settings.save()
+	a.syncShellBackgrounds()
 	a.redraw()
 	if a.settingsWin != nil {
 		a.settingsWin.Invalidate()
+	}
+}
+
+// syncShellBackgrounds paints the native windows' own colour from the
+// chosen skin, which shows at their edges and while a page loads.
+func (a *app) syncShellBackgrounds() {
+	sh := a.shell()
+	if a.win != nil {
+		a.win.SetBackgroundColor(sh.Window)
+	}
+	if a.settingsWin != nil {
+		a.settingsWin.SetBackgroundColor(sh.SettingsWindow)
 	}
 }
 

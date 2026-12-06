@@ -22,7 +22,7 @@ func (a *app) windowControls(c *ui.Context, color ui.Color) {
 	if !a.drawsWindowControls() || a.nowPlaying || a.npOpen {
 		return
 	}
-	ui.Row(c).Absolute().Right(20).Top(0).Height(topBar(c)).AlignItems(ui.Center).Gap(2).DragWindow().Children(func() {
+	ui.Row(c).Absolute().Right(20).Top(0).Height(a.topBar(c)).AlignItems(ui.Center).Gap(2).DragWindow().Children(func() {
 		a.windowControlButtons(c, color)
 	})
 }

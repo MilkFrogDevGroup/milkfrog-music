@@ -1,8 +1,11 @@
 package app
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 
+	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/skin"
 	"milkfrog-music/internal/skin/classic"
 	// The built-in skins register themselves as their packages load.
@@ -18,6 +21,12 @@ func (a *app) skinOf() skin.Skin {
 	return skin.Lookup(a.settings.DesktopTheme)
 }
 
+// shell is the frame the chosen skin draws the pages in, merged over the
+// app's own so a skin overrides only what it changes.
+func (a *app) shell() skin.Shell {
+	return skin.MergeShell(skin.DefaultShell(), a.skinOf().Shell)
+}
+
 // env is what a style draws with: this context, the chosen skin's colours,
 // the platform's layout and the few primitives only the app owns.
 func (a *app) env(c *ui.Context) *skin.Env {
@@ -31,9 +40,17 @@ func (a *app) env(c *ui.Context) *skin.Env {
 		Platform:       platform,
 		PaintsSurfaces: a.skinOf().PaintsSurfaces(),
 		Style:          a.styleOf(),
+		Shell:          a.shell(),
 		Icon:           appIcon,
 		PlayIcon:       playPause,
 		Cover:          func(c *ui.Context, cov skin.Cover, radius ...float32) { a.coverFill(c, cov.URL, cov.PX, radius...) },
+		Backdrop: func(c *ui.Context, box ui.Element, url string) float32 {
+			return artIn(box, backdrop(a.art.get(netease.Sized(url, 600), true)))
+		},
+		BackdropArt: func(c *ui.Context, url string, radius, in float32) {
+			artImage(c, backdrop(a.art.get(netease.Sized(url, 600), true)), radius, in)
+		},
+		DailyArt: func(c *ui.Context, now time.Time, size float32) { a.dailyArt(c, now, size) },
 		Thumb: func(c *ui.Context, cov skin.Cover, size, radius float32) ui.Element {
 			return a.cover(c, cov.URL, cov.PX, size, radius)
 		},

@@ -107,6 +107,9 @@ type Skin struct {
 	// Pages is how the skin composes whole pages. Its nil pages are the
 	// classic ones.
 	Pages Pages
+	// Shell is the frame the pages sit in: the window's own measures and
+	// colours. A zero field keeps the default's.
+	Shell Shell
 	Light Tokens
 	Dark  Tokens
 }

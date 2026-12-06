@@ -10,17 +10,15 @@ import (
 	"milkfrog-music/internal/skin"
 )
 
-// playerBarHeight is the height of the bar along the foot of the pages.
-const playerBarHeight = 84
-
 // playerBar runs along the foot of the content: what plays, its controls
 // and its progress, and the volume.
 func playerBar(e *skin.Env, p scene.Player) ui.Element {
 	t := e.Tokens
 	ctx := e.Context
-	root := ui.Box(ctx).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight)
+	height := e.Shell.PlayerHeight
+	root := ui.Box(ctx).Absolute().Left(0).Right(0).Bottom(0).Height(height)
 	root.Children(func() {
-		edge := ui.Box(ctx.Key("bottom-edge")).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).
+		edge := ui.Box(ctx.Key("bottom-edge")).Absolute().Left(0).Right(0).Bottom(0).Height(height).
 			Material(glass.ScrollEdge{Hard: true, Bottom: true, Background: t.BG})
 		target := float32(0)
 		if p.Under {
@@ -31,7 +29,7 @@ func playerBar(e *skin.Env, p scene.Player) ui.Element {
 		// narrower, the middle gives up to 140 DIPs, and what plays keeps room
 		// for its cover, some of its title and its heart.
 		const controls = 3*32 + 2*4 // the comments, the queue and the speaker
-		ui.Row(ctx).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).PaddingX(20).Gap(20).AlignItems(ui.Center).Children(func() {
+		ui.Row(ctx).Absolute().Left(0).Right(0).Bottom(0).Height(height).PaddingX(20).Gap(20).AlignItems(ui.Center).Children(func() {
 			// What plays.
 			ui.Row(ctx).Grow(1).Basis(0).MinWidth(150).Children(func() {
 				if !p.HasTrack {

@@ -188,7 +188,7 @@ func TestDesktopMilkFavoritePlaylistCover(t *testing.T) {
 	shot := tt.Image()
 	own := 0
 	for y := range 360 {
-		for x := sidebarWidth; x < sidebarWidth+360; x++ {
+		for x := int(a.shell().SidebarWidth); x < int(a.shell().SidebarWidth)+360; x++ {
 			r, g, b, _ := shot.At(x, y).RGBA()
 			if r>>8 > 160 && g>>8 < 90 && b>>8 > 160 {
 				own++
@@ -211,7 +211,7 @@ func TestDesktopMilkFrames(t *testing.T) {
 		if dark {
 			mode = "dark"
 		}
-		for _, scene := range []string{"home", "charts", "playlist", "album", "artist", "daily", "settings", "volume", "nowplaying", "native"} {
+		for _, scene := range []string{"home", "charts", "playlist", "album", "artist", "daily", "fm", "settings", "volume", "nowplaying", "native"} {
 			a := phoneArtwork()
 			a.settings.DesktopTheme = "milk"
 			view, width, height := a.view, 1200, 800
@@ -227,6 +227,8 @@ func TestDesktopMilkFrames(t *testing.T) {
 				a.open(route{page: pageArtist, id: 7})
 			case "daily":
 				a.open(route{page: pageDaily})
+			case "fm":
+				a.open(route{page: pageFM})
 			case "settings":
 				view, width, height = a.settingsView, 560, 720
 			case "nowplaying":

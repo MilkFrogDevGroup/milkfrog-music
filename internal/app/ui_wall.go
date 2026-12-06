@@ -14,7 +14,7 @@ import (
 // and the parts that hold its own.
 func (a *app) wallPane(c *ui.Context, tr *netease.Track, art *artwork, accent ui.Color, w, h float32, pointerIn bool) {
 	// The song starts under the tabs, which are over its left.
-	top := topBar(c) + npTabsHeight
+	top := a.topBar(c) + npTabsHeight
 	lines, _ := a.pl.Lyrics()
 	pos := a.pl.Position()
 	cur := lyrics.Index(lines, pos)
@@ -54,5 +54,5 @@ func (a *app) wallPane(c *ui.Context, tr *netease.Track, art *artwork, accent ui
 		Lines: wallLyrics, Active: cur, Position: pos, Radio: radio,
 	})
 	// The tabs are the app's, over the wall's left.
-	reveal(npTabsRow(c, w), pointerIn || a.fullscreen).Children(func() { a.paneTabs(c) })
+	reveal(npTabsRow(c, a.topBar(c), w), pointerIn || a.fullscreen).Children(func() { a.paneTabs(c) })
 }

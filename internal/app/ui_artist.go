@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
 )
 
@@ -274,6 +276,12 @@ func (a *app) artistPage(c *ui.Context) {
 	header := func(c *ui.Context) { a.artistHeader(c, d) }
 	switch a.artistTab {
 	case artistAlbums:
+		if !phone {
+			env := a.pageEnv(c)
+			env.Foot = func(c *ui.Context) { a.pageFoot(c, &d.albumsPage, func() { a.loadAlbums(id) }) }
+			a.pages().Artist(env, a.artistScene(d))
+			return
+		}
 		a.scrollPage(c, func() {
 			header(c)
 			a.albumGrid(c, d.albums)
@@ -311,18 +319,97 @@ func (a *app) artistPage(c *ui.Context) {
 			}
 		}
 	}
-	if phone && a.artistTab == artistHot {
+	if !phone {
+		a.pages().Artist(a.pageEnv(c), a.artistScene(d))
+		return
+	}
+	if a.artistTab == artistHot {
 		a.trackRows(c, songs, true, header, func(c *ui.Context) { a.phoneArtistAlbums(c, d) })
 		return
 	}
 	a.trackRows(c, songs, true, header)
 }
 
+// artistSongs is what the artist page's play buttons start: the songs its
+// tab lists.
+func (a *app) artistSongs(d *artistData) []netease.Track {
+	if a.artistTab == artistLatest && d.latest != nil {
+		return d.latest
+	}
+	return d.profile.Songs
+}
+
+// artistScene describes an artist's page as the skin draws it.
+func (a *app) artistScene(d *artistData) scene.Artist {
+	ar := d.profile
+	photo := ar.Avatar
+	if photo == "" {
+		photo = ar.PicURL
+	}
+	var meta []string
+	if aka := distinct(append([]string{ar.Trans}, ar.Alias...)); len(aka) > 0 {
+		meta = append(meta, strings.Join(aka, " / "))
+	}
+	if ar.MusicSize > 0 {
+		meta = append(meta, fmt.Sprintf("%d 首歌曲", ar.MusicSize))
+	}
+	if ar.AlbumSize > 0 {
+		meta = append(meta, fmt.Sprintf("%d 张专辑", ar.AlbumSize))
+	}
+	tabs := make([]scene.Tab, len(artistTabLabels))
+	for i, label := range artistTabLabels {
+		tabs[i] = scene.Tab{Label: label, Open: scene.Action{Kind: scene.PickArtistTab, Target: scene.Target{Page: scene.PageArtist, ID: ar.ID, Index: i}}}
+	}
+	cur := a.pl.Current()
+	songs := a.artistSongs(d)
+	rows := make([]scene.Track, len(songs))
+	for i := range songs {
+		tr := &songs[i]
+		rows[i] = scene.Track{
+			ID: tr.ID, Number: i + 1, Title: tr.Name, Alias: firstAlias(tr.Alias),
+			Artists: sceneLinks(tr, tr.Artists), Album: sceneAlbum(tr),
+			Picture: scene.Picture{URL: tr.Album.PicURL, PX: 96}, Covers: true,
+			Length: clock(tr.Length()), Playing: cur != nil && cur.ID == tr.ID,
+			Playable: a.canPlay(tr), Like: a.likeOf(tr), Reason: tr.Reason,
+			Play: scene.Action{Kind: scene.PlayAt, Target: scene.Target{Page: scene.PageArtist, ID: ar.ID, Index: i}},
+			Menu: a.songSceneMenu(tr, 0),
+		}
+	}
+	ds := scene.Artist{
+		Kind: "歌手", Title: ar.Name, Picture: scene.Picture{URL: photo, PX: 600}, Round: true,
+		Meta: strings.Join(meta, " · "), Description: strings.TrimSpace(ar.BriefDesc),
+		Play:     scene.Action{Kind: scene.PlayList, Target: scene.Target{Page: scene.PageArtist, ID: ar.ID}},
+		Shuffle:  scene.Action{Kind: scene.ShuffleList, Target: scene.Target{Page: scene.PageArtist, ID: ar.ID}},
+		Follow:   scene.Action{Kind: scene.ToggleFollow, Target: scene.Target{Page: scene.PageArtist, ID: ar.ID}},
+		Followed: ar.Followed, Tabs: tabs, Active: a.artistTab, TabTitle: artistTabTitles[a.artistTab],
+		SongsShown: a.artistTab != artistAlbums,
+		Songs:      rows,
+	}
+	if a.artistTab == artistLatest && d.latest == nil {
+		ds.Error = d.latestErr
+		ds.Retry = scene.Action{Kind: scene.Retry, Target: scene.Target{Page: scene.PageArtist, ID: ar.ID}}
+	}
+	if a.artistTab == artistAlbums {
+		ds.AlbumsShown = true
+		ds.AlbumsEmpty = d.albumsPage.loaded && len(d.albums) == 0
+		for _, al := range d.albums {
+			meta := ""
+			if al.PublishTime > 0 {
+				meta = time.UnixMilli(al.PublishTime).Format("2006")
+			}
+			ds.Albums = append(ds.Albums, scene.AlbumCard{Key: al.ID, Name: al.Name, Meta: meta, Picture: scene.Picture{URL: al.PicURL, PX: 400}, Open: scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PageAlbum, ID: al.ID}}})
+		}
+	}
+	return ds
+}
+
+var artistTabLabels = [...]string{"热门", "最新", "专辑", "动态"}
+
 // scrollPage scrolls a page of cards and rows, inset as one of tracks is:
 // a tab of a page that lists tracks puts its header in the same place.
 func (a *app) scrollPage(c *ui.Context, content func()) {
 	top, bottom := a.insets(c)
-	ui.Scroll(c.Key(a.route)).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, a.pageInset(), bottom+32, a.pageInset()).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
+	ui.Scroll(c.Key(a.route)).TrackScroll(&a.pageScroll).Grow(1).Padding(top+a.shell().PageGap, a.pageInset(), bottom+32, a.pageInset()).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
 		a.startMark(c)
 		defer a.endMark(c)
 		content()
