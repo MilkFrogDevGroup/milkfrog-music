@@ -246,32 +246,33 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 	case settingsAbout:
 		if mobile {
 			s := &a.release
-			desc := ""
-			switch {
-			case s.checking:
-				desc = "正在检查新版本…"
-			case s.err != "":
-				desc = s.err
-			case s.url != "":
-				desc = "发现新版本 " + s.version
-			case s.checked:
-				desc = "已是最新版本"
-			}
+			// The version takes its own line: an alpha's runs to thirty
+			// characters, and beside a control it squeezed the label of the
+			// row into a column one character wide.
+			desc := appVersion()
 			ctl := scene.SettingsControl{Kind: scene.SettingsControlButton, Key: "phone-check-update", Text: "检查更新", Action: press("phone-check-update")}
 			switch {
 			case s.checking:
 				ctl = scene.SettingsControl{Kind: scene.SettingsControlText, Text: "检查中…"}
-			case s.url != "":
-				ctl = button("phone-download", "更新到 "+s.version, false, false)
+			case s.err != "":
+				desc += "\n" + s.err
+			case s.checked && s.url == "":
+				desc += "\n已是最新版本"
 			}
-			group("关于",
+			rows := []scene.SettingsBodyRow{
 				row("自动检查更新", "打开应用时检查新版本，发现后提醒", toggle("phone-auto-check", a.settings.CheckUpdates, false)),
 				// The desktop's updater has the same row: on a phone the check
 				// reads the releases itself, and takes the highest version
 				// among them.
 				row("阿尔法更新渠道", "跟随 main 的构建，比正式版新但不保证稳定；关闭后会停留在当前阿尔法版，直到下一个正式版", toggle("phone-alpha", a.settings.AlphaUpdates, false)),
-				row("当前版本 "+appVersion(), desc, ctl),
-			)
+			}
+			if s.url != "" {
+				// What the check found gets a row of its own, so that the
+				// button never has to share one with a version string.
+				rows = append(rows, row("发现新版本", s.version, button("phone-download", "立即更新", true, false)))
+			}
+			rows = append(rows, row("当前版本", desc, ctl))
+			group("关于", rows...)
 			return d
 		}
 		group("关于",

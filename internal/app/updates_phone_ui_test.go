@@ -9,7 +9,7 @@ import (
 )
 
 // 检查更新 on a phone's settings asks the release feed, and what it answers
-// shows; 更新到 asks about the release through the dialog a start uses.
+// shows; 立即更新 asks about the release through the dialog a start uses.
 func TestCheckUpdatesFromPhoneSettings(t *testing.T) {
 	asPhone(t)
 	mygo.App.SetVersion("0.3.0")
@@ -49,15 +49,15 @@ func TestCheckUpdatesFromPhoneSettings(t *testing.T) {
 	if a.release.err != "" {
 		t.Fatalf("check failed: %s", a.release.err)
 	}
-	// The answer replaces the button with 更新到, which asks through the same
+	// The answer adds a row offering 立即更新, which asks through the same
 	// dialog a start of the app does.
 	tt.Frame()
-	if err := tt.Click("更新到 0.4.0"); err != nil {
+	if err := tt.Click("立即更新"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if !a.upd.open {
-		t.Fatal("更新到 opened no prompt")
+		t.Fatal("立即更新 opened no prompt")
 	}
 	if err := tt.Click("更新"); err != nil {
 		t.Fatal(err)
@@ -119,5 +119,47 @@ func TestAlphaChannelFromPhoneSettings(t *testing.T) {
 	}
 	if !loadSettingsFile(a.settings.path).AlphaUpdates {
 		t.Fatal("the channel was not saved")
+	}
+}
+
+// An alpha's version is long enough that, sitting beside the control, it
+// squeezed 当前版本 into a column one character wide on a phone. The version
+// now has its own line, and what the check found has its own row.
+func TestPhoneUpdateRowsWithAlphaVersion(t *testing.T) {
+	asPhone(t)
+	const version = "0.3.5-alpha.20261206124653.2"
+	mygo.App.SetVersion(version)
+	t.Cleanup(func() { mygo.App.SetVersion("") })
+
+	a := newTestApp()
+	a.settings = defaultSettings()
+	a.release.checked = true
+	a.release.version = "0.3.5-alpha.20261206141326.23"
+	a.release.url = "https://example.com/arm64.apk"
+	a.open(route{page: pageSettings, id: settingsAbout})
+	tt := phoneFrame(a)
+	tt.Frame()
+
+	label, ok := tt.Find("当前版本")
+	if !ok {
+		t.Fatalf("no 当前版本 row: %v", tt.Texts())
+	}
+	if label.W < 60 {
+		t.Fatalf("当前版本 is %v wide: the version beside it crushed the label", label.W)
+	}
+	if label.H > 40 {
+		t.Fatalf("当前版本 is %v tall: it is still wrapping", label.H)
+	}
+	shown, ok := tt.Find(version)
+	if !ok {
+		t.Fatalf("no row shows the version: %v", tt.Texts())
+	}
+	if shown.X+shown.W > 414 {
+		t.Fatalf("the version runs past the window: %+v", shown)
+	}
+	if b, ok := tt.Find("立即更新"); !ok {
+		t.Fatalf("no 立即更新 button: %v", tt.Texts())
+	} else if b.X+b.W > 414 {
+		t.Fatalf("立即更新 runs past the window: %+v", b)
 	}
 }
