@@ -1,0 +1,283 @@
+package app
+
+import (
+	"runtime"
+	"strconv"
+	"time"
+
+	"github.com/egoist/mygo"
+	"milkfrog-music/internal/scene"
+	"milkfrog-music/internal/speech"
+)
+
+// settingsBody describes one section of the settings as rows a skin draws:
+// what each row is, what it holds now, and what changing it asks for.
+func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
+	d := scene.SettingsBody{Mobile: mobile}
+	title := a.settingsSectionFor(id).title
+	group := func(name string, rows ...scene.SettingsBodyRow) {
+		if name == title {
+			name = ""
+		}
+		d.Groups = append(d.Groups, scene.SettingsBodyGroup{Title: name, Rows: rows})
+	}
+	row := func(label, desc string, ctl scene.SettingsControl) scene.SettingsBodyRow {
+		return scene.SettingsBodyRow{Label: label, Desc: desc, Control: ctl}
+	}
+	block := func(ctl scene.SettingsControl) scene.SettingsBodyRow {
+		return scene.SettingsBodyRow{Block: true, Control: ctl}
+	}
+	set := func(key string) scene.Action {
+		return scene.Action{Kind: scene.SetSetting, Target: scene.Target{Query: key}}
+	}
+	press := func(key string) scene.Action {
+		return scene.Action{Kind: scene.PressSetting, Target: scene.Target{Query: key}}
+	}
+	toggle := func(key string, on, disabled bool) scene.SettingsControl {
+		return scene.SettingsControl{Kind: scene.SettingsControlSwitch, Key: key, On: on, Disabled: disabled, Action: set(key)}
+	}
+	selectOf := func(key, label string, options []string, choice int, width float32) scene.SettingsControl {
+		return scene.SettingsControl{Kind: scene.SettingsControlSelect, Key: key, Action: set(key), Options: options, Choice: choice, Width: width}
+	}
+	segment := func(key string, options []string, choice int) scene.SettingsControl {
+		return scene.SettingsControl{Kind: scene.SettingsControlSegmented, Key: key, Action: set(key), Options: options, Choice: choice}
+	}
+	button := func(key, text string, primary, disabled bool) scene.SettingsControl {
+		return scene.SettingsControl{Kind: scene.SettingsControlButton, Key: key, Text: text, Primary: primary, Disabled: disabled, Action: press(key)}
+	}
+	s := &a.settings
+
+	switch id {
+	case settingsAppearance:
+		group("皮肤", block(scene.SettingsControl{Kind: scene.SettingsControlSkinPicker, Skin: a.skinOf().ID}))
+		modes := []string{"system", "light", "dark"}
+		mode := 0
+		for i, m := range modes {
+			if m == s.Appearance {
+				mode = i
+			}
+		}
+		group("", row("颜色模式", "随系统切换浅色和深色。", segment("appearance", []string{"跟随系统", "浅色", "深色"}, mode)))
+		// Only on macOS: elsewhere the icon is always in the notification
+		// area.
+		if runtime.GOOS == "darwin" {
+			labels := make([]string, len(appIcons))
+			choice := 0
+			for i, ic := range appIcons {
+				labels[i] = ic.label
+				if ic.id == s.AppIcon {
+					choice = i
+				}
+			}
+			group("", row("应用图标", "显示在菜单栏时，关闭窗口后可从菜单栏图标打开", selectOf("app-icon", "应用图标", labels, choice, 150)))
+		}
+
+	case settingsFont:
+		system := "跟随系统字体"
+		options := []string{system}
+		chosen := s.FontFamily
+		if chosen == "" {
+			chosen = system
+		}
+		found := chosen == system
+		choice := 0
+		for _, f := range availableFontFamilies() {
+			options = append(options, f.Name)
+			if f.Name == chosen {
+				choice = len(options) - 1
+				found = true
+			}
+		}
+		if !found {
+			options = append(options, chosen)
+			choice = len(options) - 1
+		}
+		group("字体", row("全局字体", "主界面、设置与歌词统一使用；词岛可单独覆盖，缺少的字形自动回退", selectOf("app-font", "全局字体", options, choice, 200)))
+
+	case settingsPlayback:
+		labels := make([]string, len(qualityLevels))
+		choice := 0
+		for i, q := range qualityLevels {
+			labels[i] = q.label
+			if q.level == s.Quality {
+				choice = i
+			}
+		}
+		group("播放",
+			row("音质", "无损与 Hi-Res 需要黑胶 VIP，没有时播放所能播放的最高音质，下一首生效；补源的多为 320k，无损音质下优先 FLAC", selectOf("quality", "音质", labels, choice, 150)),
+			row("间奏时显示热评", "前奏、间奏与尾奏时，歌词处换成这首歌的热门评论", toggle("hot-comments", s.HotComments, false)),
+			row("音量均衡", "预载下一首并按整首响度均衡音量，保留歌曲内部强弱；修改从下一首生效", toggle("normalize", s.Normalize, false)),
+			row("智能过渡", "在小节线上把下一首混进来，按速度与调性对齐，像 DJ 换碟；开启后先在后台听出这一首与下一首的速度、小节与调性，调性相差太远时缩短交叉", toggle("automix", s.AutoMix, false)),
+		)
+
+	case settingsLyrics:
+		items := make([]scene.SettingsListItem, 0, len(s.LyricsSources))
+		for i, src := range s.LyricsSources {
+			name := map[string]string{"netease": "网易云音乐", "qqmusic": "QQ 音乐"}[src.ID]
+			item := scene.SettingsListItem{
+				Key: src.ID, Label: name, Sub: "优先级 " + strconv.Itoa(i+1), On: src.Enabled,
+				Toggle: set("lyric-source:" + src.ID), Drag: true,
+			}
+			if i > 0 {
+				item.Up = scene.Action{Kind: scene.MoveSetting, Target: scene.Target{ID: int64(i)}, Value: float64(i - 1)}
+			}
+			if i < len(s.LyricsSources)-1 {
+				item.Down = scene.Action{Kind: scene.MoveSetting, Target: scene.Target{ID: int64(i)}, Value: float64(i + 1)}
+			}
+			items = append(items, item)
+		}
+		group("歌词来源", block(scene.SettingsControl{Kind: scene.SettingsControlList, Items: items}))
+
+	case settingsSources:
+		rows := []scene.SettingsBodyRow{
+			row("解锁灰色歌曲", "网易云没有版权的歌，换平台播放", toggle("unlock", s.Unlock, false)),
+			row("YouTube 音源", youtubeHint(), toggle("youtube", s.YouTube, false)),
+		}
+		if s.Unlock && s.YouTube {
+			labels := []string{sourceOrderKuwo, sourceOrderYouTube}
+			choice := 0
+			if s.SourceOrder == "youtube" {
+				choice = 1
+			}
+			rows = append(rows, row("补源顺序", "", selectOf("source-order", "补源顺序", labels, choice, 120)))
+		}
+		group("音源", rows...)
+
+	case settingsCache:
+		labels := make([]string, len(cacheLimits))
+		choice := 0
+		for i, l := range cacheLimits {
+			labels[i] = l.label
+			if l.mb == s.CacheMB {
+				choice = i
+			}
+		}
+		group("缓存",
+			row("歌曲缓存", "听过的歌曲保存在本机，再次播放无需等待，也不耗流量；"+a.cacheUsage(), selectOf("cache", "歌曲缓存", labels, choice, 150)),
+			row("清除缓存", "删除保存在本机的全部歌曲", button("clear-cache", "清除", false, a.cacheUsed <= 0)),
+		)
+
+	case settingsNotch:
+		rows := []scene.SettingsBodyRow{
+			row("显示刘海播放器", "在屏幕顶部的刘海处显示迷你播放器，鼠标悬停即可展开", toggle("notch", s.Notch, false)),
+			row("词岛歌词", "在同一个刘海播放器中显示逐字歌词；悬停隐藏、移开恢复，macOS 仍覆盖状态栏", toggle("notch-lyrics", s.NotchLyrics, !s.Notch)),
+		}
+		font := 0
+		if s.IslandFont == "system" {
+			font = 1
+		}
+		if s.IslandFont == "wenkai" {
+			font = 2
+		}
+		parts := []scene.SettingsControl{segment("island-font", []string{"跟随全局", "系统字体", extendedIslandFont.name}, font)}
+		switch a.islandFontAction() {
+		case "取消":
+			parts = append(parts, button("island-font-cancel", "取消", false, false))
+		case "删除":
+			parts = append(parts, button("island-font-delete", "删除", false, false))
+		case "重试":
+			parts = append(parts, button("island-font-retry", "重试", false, false))
+		}
+		rows = append(rows,
+			row("词岛字体", a.islandFontDesc(), scene.SettingsControl{Kind: scene.SettingsControlCluster, Children: parts}),
+			row("播放时显示实时活动", "在刘海两侧显示封面与音频波形，可能遮挡刘海旁的菜单栏图标", toggle("activity", s.NotchActivity, !s.Notch)),
+		)
+		if runtime.GOOS == "darwin" {
+			rows = append(rows, row("在无刘海的屏幕上常驻显示", "关闭时，将鼠标移至屏幕顶部中央即可唤出，不会遮挡菜单栏", toggle("virtual", s.NotchVirtual, !s.Notch)))
+		}
+		group("刘海播放器", rows...)
+
+	case settingsPodcast:
+		m := &a.captions.model
+		var desc string
+		switch {
+		case m.downloading:
+			desc = "正在下载 " + megabytes(m.done) + " / " + megabytes(m.total)
+		case a.modelReady():
+			desc = "Qwen3-ASR，已下载，占用 " + megabytes(speech.ModelSize())
+		default:
+			desc = "Qwen3-ASR，约 " + megabytes(speech.ModelSize()) + "，下载后才能生成字幕"
+		}
+		label := "下载"
+		switch {
+		case m.downloading:
+			label = "取消"
+		case a.modelReady():
+			label = "删除"
+		}
+		group("播客",
+			row("播客字幕", "播放节目时在本机转写语音，生成可滚动的字幕；转写时会多用一些电量", toggle("captions", s.Captions, !a.modelReady())),
+			row("语音识别模型", desc, button("model", label, false, false)),
+		)
+
+	case settingsAccount:
+		if a.profile == nil {
+			group("账号", row("未登录", "登录后，每日推荐与歌单将根据你的口味生成", button("login", "扫码登录", true, false)))
+			return d
+		}
+		prof := a.profile
+		group("账号", block(scene.SettingsControl{Kind: scene.SettingsControlAccount, Account: &scene.SettingsAccount{
+			Name: prof.Nickname, Sub: "已登录网易云音乐", Avatar: prof.AvatarURL, Logout: press("logout"),
+		}}))
+
+	case settingsExperimental:
+		// The smoke and the fog show on a desktop only: the phone's player
+		// draws neither, so its settings offer no switches for them.
+		group("特效",
+			row("进度条烟雾特效", "播放时进度条化作拖着烟雾的光点，随音乐起伏；会多用一些电量", toggle("smoke", s.Smoke, false)),
+			row("烟雾背景", "播放页的背景化作封面色调的烟雾，缓缓升起，随低音起伏；仍在打磨，会多用一些电量", toggle("fog", s.Fog, false)),
+		)
+
+	case settingsUpdates:
+		desc := "每天检查一次是否有新版本"
+		if t := lastUpdateCheck(); !t.IsZero() {
+			desc += "；上次检查：" + commentTime(t, time.Now())
+		}
+		group("更新",
+			// The alpha channel is the builds of main, released as
+			// prereleases: turning it off leaves the app on its alpha until
+			// a release newer than it comes.
+			row("阿尔法更新渠道", "跟随 main 的构建，比正式版新但不保证稳定；关闭后会停留在当前阿尔法版，直到下一个正式版", toggle("update-alpha", s.AlphaUpdates, false)),
+			row("自动检查更新", desc, toggle("update-checks", updateChecks(), false)),
+			row("自动下载并安装", "在后台下载新版本，下次打开时生效", toggle("update-downloads", updateDownloads(), !updateChecks())),
+			row("当前版本 "+mygo.App.Version(), "", button("check-updates", "检查更新", false, false)),
+		)
+
+	case settingsAbout:
+		if mobile {
+			s := &a.release
+			desc := ""
+			switch {
+			case s.checking:
+				desc = "正在检查新版本…"
+			case s.err != "":
+				desc = s.err
+			case s.url != "":
+				desc = "发现新版本 " + s.version
+			case s.checked:
+				desc = "已是最新版本"
+			}
+			ctl := scene.SettingsControl{Kind: scene.SettingsControlButton, Key: "phone-check-update", Text: "检查更新", Action: press("phone-check-update")}
+			switch {
+			case s.checking:
+				ctl = scene.SettingsControl{Kind: scene.SettingsControlText, Text: "检查中…"}
+			case s.url != "":
+				ctl = button("phone-download", "更新到 "+s.version, false, false)
+			}
+			group("关于",
+				row("自动检查更新", "打开应用时检查新版本，发现后提醒", toggle("phone-auto-check", a.settings.CheckUpdates, false)),
+				// The desktop's updater has the same row: on a phone the check
+				// reads the releases itself, and takes the highest version
+				// among them.
+				row("阿尔法更新渠道", "跟随 main 的构建，比正式版新但不保证稳定；关闭后会停留在当前阿尔法版，直到下一个正式版", toggle("phone-alpha", a.settings.AlphaUpdates, false)),
+				row("当前版本 "+appVersion(), desc, ctl),
+			)
+			return d
+		}
+		group("关于",
+			row("版本", mygo.App.Version(), scene.SettingsControl{}),
+			row("MilkFrog Music", "网易云音乐客户端，桌面端与安卓端共用一份播放器与界面", scene.SettingsControl{}),
+		)
+	}
+	return d
+}

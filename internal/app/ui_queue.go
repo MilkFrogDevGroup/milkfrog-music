@@ -15,7 +15,6 @@ func (a *app) queuePane(c *ui.Context) {
 	e := a.env(c)
 	e.Do = a.do
 	e.QueueView = &a.queueView
-	e.QueueMenu = a.queueMenu
 	a.styleOf().Queue(e, a.queueScene())
 }
 
@@ -35,6 +34,13 @@ func (a *app) queueScene() scene.Queue {
 			continue
 		}
 		tr := tracks[i]
+		menu := a.songSceneMenu(&tr, 0)
+		menu.Items = append(menu.Items,
+			scene.MenuItem{Separator: true},
+			scene.MenuItem{Label: "从待播清单移除", Action: scene.Action{
+				Kind: scene.QueueRemove, Entry: ids[r], Revision: q.Revision,
+			}},
+		)
 		q.Rows = append(q.Rows, scene.QueueRow{
 			Entry:    ids[r],
 			Title:    tr.Name,
@@ -43,32 +49,10 @@ func (a *app) queueScene() scene.Queue {
 			Length:   clock(tr.Length()),
 			Playable: a.canPlay(&tr),
 			Current:  r == at,
+			Menu:     menu,
 		})
 	}
 	return q
-}
-
-// queueMenu builds the menu of a queue entry, or nothing if the queue has
-// changed since the menu was asked for.
-func (a *app) queueMenu(entry, revision uint64) func(*ui.Menu) {
-	return func(m *ui.Menu) {
-		pl := a.pl
-		if pl.QueueRevision() != revision {
-			return
-		}
-		order, _ := pl.PlayOrder()
-		tracks, ids := pl.Queue(), pl.QueueEntryIDs()
-		r := slices.Index(ids, entry)
-		if r < 0 || r >= len(order) || order[r] < 0 || order[r] >= len(tracks) {
-			return
-		}
-		tr := tracks[order[r]]
-		a.songItems(&tr, 0)(m)
-		m.Separator()
-		if m.Item("从待播清单移除").Chosen() && pl.QueueRevision() == revision {
-			pl.RemoveQueueEntry(entry, revision)
-		}
-	}
 }
 
 // queueTrack is the song of the queue entry, for the parts of the app that

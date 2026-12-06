@@ -1,0 +1,85 @@
+# 皮肤引擎路线（P0–P3）
+
+A–F 已完成：令牌、样式集、场景、手机壳、去皮肤 id 都已落地，见 [skin-engine.md](skin-engine.md)。这份文档接着记下一程：把「一组页面样式」扩成一套设计语言运行时，让 Material、Liquid Glass 这类风格只改皮肤包就能成立。
+
+## 现状（2026-12-06）
+
+| 层 | 现状 | 位置 |
+|---|---|---|
+| 令牌 | 28 个令牌（20 色、2 个状态层透明度、5 个度量、Dark），`Apply` 写 25 个 `ui.Theme` 字段 | internal/skin/skin.go:14-55 |
+| 样式 | 38 个 `Style` 槽、13 个 `Pages` 槽 | internal/skin/style.go:513-560、internal/skin/page.go:37-59 |
+| 场景 | 14 个 `scene.Page`、40 个 `scene.Action` | internal/scene/scene.go |
+| 外壳 | 232px 侧栏、84px 播放条、顶栏与页面边距全在 app | internal/app/ui_main.go:68-111 |
+| 覆盖层 | 直接 `ui.DialogBase`，没有皮肤契约 | internal/app/ui_account.go:168 等 |
+| 行为 | `scene.Command` 带 pending / error，`scene.Receipt` 回执带 undo；`Like` 与 `PodcastHeader.Subscribe` 已改用它 | internal/scene/scene.go:165-184、internal/app/ui_scene.go:222 |
+| 预画件 | 设置正文与 Now Playing 的歌词、舞台、墙都改由 scene 驱动；封面、墙背景与队列拖动状态仍是 `Env` 钩子 | internal/skin/style.go:59-142 |
+| 设计语言 | 无角色色、无状态层、无字体槽、无动效契约、无能力协商 | — |
+
+结论：渲染层不缺能力，缺的是「设计语言运行时」的契约。MyGo 已经有 Material、玻璃、Effect、Animation、Router、Split、Sidebar、Tabs、Preferences，皮肤引擎还没把它们接进来。
+
+## P0 —— 行为与令牌归位
+
+目标：scene 携带完整状态，action 变成可等待的命令；令牌写满；app 不再替皮肤预画组件。
+
+- [x] **scene.Command**：`Action` 升级为可回执的命令（pending / error / undo），`do` 返回结果，皮肤能显示提交中、失败与撤销。（2026-12-06，第二切片）
+
+  第二切片新增 `scene.Command{Action, Pending, Error}` 与 `scene.Receipt{Action, Pending, Error, Undo}`；`Env.Do` 改为返回 Receipt。喜欢与播客订阅的按钮读命令状态：进行中变淡、失败改用 `Danger`，app 的 `liking` 计数与播客的 `subscribing` 填这两个字段。撤销只对喜欢与订阅返回反向动作；队列删除还没有恢复接口，先留空。
+- [x] **headless Like**：新增 `scene.Like`、`scene.ToggleLike`、`skin.Style.Like`，删掉 `Env.Like / LikeProgram / TrackLike / PlayerLike / NowPlayingLike`；app 只组状态、发命令，classic 复刻心形与爆发动画。（2026-12-06，第一切片）
+
+  第一切片把「喜欢」整个交给皮肤：scene 的 `Player`、`Track`、`Program`、`NowPlaying` 带 `Like{On, Enabled, Toggle}`；concept 上的心形、爆发、按下缩放由 `Style.Like` 画，app 只把 `scene.ToggleLike` 分派到 `toggleLikeID`。`likeOf` 不联网，列表在组场景前批量 `askProgramLikes`；手机歌词页的裸心形单独由 `phoneLikeHeart` 复刻，保留它原本没有爆发的样子。
+- [x] **Tokens v2**：补语义角色（surface 层级、outline、inverse、scrim、状态层透明度、阴影），`Apply` 写满；可语义化的错误色改读 `Danger`，二维码、窗口交通灯与深色封面上的固定色保留常量。
+- [x] **菜单与弹层内容**：`TrackMenu`、`NowPlayingMenu` 已迁到 `scene.Menu` + `Style.Menu`，设置正文已迁到 `scene.SettingsBody` + `Style.SettingsBody`（2026-12-06，第六切片）。
+
+  第六切片把设置的 12 个分区变成数据：分组、行、控件种类（开关、下拉、分段、按钮、文本、皮肤选择器、可拖拽列表、账号卡、控件簇）、当前值与动作。app 只组 `scene.SettingsBody`，classic 画控件、皮肤选择器与歌词源拖拽；`SetSetting`、`PressSetting`、`SetSkin`、`MoveSetting` 让设置值、皮肤切换与排序都走 `do`。手机与桌面共用同一份正文，`Env.SettingsBody` 已删。
+- [x] **进度条与音量**：`PlayerScrubber`、`PlayerVolume`、`NowPlayingScrubber`、`NowPlayingVolume` 已删，换成 `scene.Progress` + `scene.Volume` 与 `Style.Scrubber / PlayerVolume / NowPlayingVolume`（2026-12-06，第五切片）。
+
+  进度值、下载比例、拖动状态与冒烟动画由 classic 自己持有；app 给 `scene.Progress{Position, Duration, Downloaded, HasDownloaded, Playing, Loading, Smoke, Levels}`。音量气泡的开关落在 `ui.Local`，滚轮、垂直滑杆与静音都发 `SetVolume` / `ToggleMute`；`Env.PaintsSurfaces` 让气泡在自绘皮肤上用令牌、在原生素材上用 AppKit 色。手机与灵动岛的旧 `scrubber` / `volumeSlider` 保留，等外壳迁移再收。
+- [x] **Now Playing 内容件**：`NowPlayingLyrics`、`NowPlayingStage`、`NowPlayingWall` 改为 scene 数据 + Style，由皮肤决定排版。（2026-12-06，第七切片）
+
+  第七切片把歌词、舞台、墙的内容都塞进 scene：`scene.Lyrics` 带 `Track` 与 `Quiet *HotComment`，`scene.Stage` 带 `Track`、`Light` 与同一份热评，`scene.Wall` 带 `Radio`。classic 自己持有歌词滚动与滑行（`skin.LyricsState`）、热评的淡入与上一条、骨架与广播条；app 只给歌词、位置、热评、灯色与电台，不再预画这四样。`Env` 删掉 `LyricsScroll / LyricsLag / LyricsQuiet / LyricsCard / LyricsReveal / LyricsSkeleton / StageLight / StageQuiet / StageCard / StageSkeleton / WallRadio`，留下封面、墙背景与队列拖动状态三个钩子。
+- [x] **验收**：删掉一个 `Env` 预画闭包后，app 的调用点只少不多；`internal/app` 不出现皮肤 id；全量测试与帧对比通过。（2026-12-06，第七切片）
+
+  第七切片一次删掉 11 个 `Env` 预画闭包（歌词 6 个、舞台 4 个、墙 1 个），app 侧只补场景字段与 `hotComment`；`internal/app` 仍未出现皮肤 id，grep 测试通过；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 全绿（app 126.677s），5 个帧测试 144 张与基线逐像素一致。
+
+## P1 —— 外壳与覆盖层
+
+目标：桌面外壳、集合页、覆盖层都归皮肤；app 只留窗口与路由。
+
+- [ ] **Shell 契约**：侧栏/顶栏、播放条位置、页面边距、窗口底色、窗口 chrome、安全区；`skin.Shell` + `Pages.Desktop`。
+- [ ] **集合页迁移**：Daily、Playlist、FM、Artist、Album 五页进 classic，13 个桌面页全部由 `Pages` 决定。
+- [ ] **覆盖层管理器**：dialog / menu / popover / sheet / toast 的皮肤契约；app 只提供内容 scene 与开关状态。
+- [ ] **窗口与平台差异**：macOS 标题栏、Windows 边框、手机状态栏/导航栏安全区，用 capability 表达，不写死分支。
+- [ ] **验收**：外壳只由皮肤包决定；换一个 shell 皮肤不改 `internal/app`。
+
+## P2 —— 设计语言运行面
+
+目标：让一套设计语言能表达「材质、动效、排版、图标、导航」，而不是只换颜色。
+
+- [ ] **Material 角色**：primary / secondary / tertiary / container / on-* / surface tint / elevation，映射到通用令牌。
+- [ ] **能力协商**：`Skin.Capabilities` 与 `fallback`，平台缺模糊、缺动态取色、缺某字体时退到声明好的下一档。
+- [ ] **材质**：模糊、噪点、半透明、描边、内阴影作为可组合的 drawing primitive，不只给一个 `cardShade`。
+- [ ] **排版与形状**：字体族/字重/字距/行高槽，圆角与切角比例，图标集替换。
+- [ ] **动效**：页面转场、共享元素、按压/悬停曲线、减弱动效偏好。
+- [ ] **布局原语**：响应式断点、栅格、货架/列表切换、安全区，不用皮肤自己算窗口。
+- [ ] **无障碍与平台**：焦点顺序、朗读标签、对比度检查、键盘导航，作为契约的一部分。
+- [ ] **一致性套件**：同一组场景跑所有皮肤，检查缺失槽位、空状态、超长文本、窄窗与深色。
+- [ ] **验收**：新增设计语言只改自己的包；缺能力时有降级而不是崩。
+
+## P3 —— 验收皮肤
+
+目标：用两个极端风格证明引擎不是「奶蛙专用」。
+
+- [ ] **Material 3 参考皮肤**：角色色、state layer、elevation、ripple、Filled/Outlined 按钮、NavigationBar。
+- [ ] **Liquid Glass 参考皮肤**：玻璃材质、折射边缘、悬浮外壳、动态高光。
+- [ ] **验收总则**：两个皮肤都只改皮肤包，`internal/app` 最多多一行 import；平台差异用 capability + fallback 表达，不把 Material 削成颜色；帧对比与全量测试通过。
+
+## 进度记录
+
+| 日期 | 阶段 | 变更 | 证据 |
+|---|---|---|---|
+| 2026-12-06 | P0 | `scene.Lyrics`、`scene.Stage`、`scene.Wall` 带歌词、热评、灯色与电台；`skin.LyricsState` 管滚动与滑行，classic 画热评卡、骨架与广播条；删 11 个 Env 预画钩子 | `Test.*Lyric|Quiet|Stage|Wall|NowPlaying|Phone` 通过（app 91.694s）；5 个帧测试 144 张与基线逐像素一致（compared 144 different 0）；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 通过（app 126.677s） |
+| 2026-12-06 | P0 | `scene.SettingsBody` + `Style.SettingsBody`，12 个设置分区改成数据；新增 `SetSetting`、`PressSetting`、`SetSkin`、`MoveSetting`，classic 画开关/下拉/分段/按钮/皮肤选择器/歌词源拖拽 | `TestChooseIslandFontDownloads`、`TestLyricSourcesSettingsInteractions`、`TestLyricSourcesSettingsRefreshCurrent`、`TestNowPlayingSourcePinnedAndReselected`、`TestSettingsSwitchSaves`（开关点击要落在控件上，且 headless 里原生主题源要置空）；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 通过（app 109.968s）；5 个帧测试 144 张与基线逐像素一致（compared 144 different 0） |
+| 2026-12-06 | P0 | `scene.Progress` + `scene.Volume` + `Style.Scrubber / PlayerVolume / NowPlayingVolume`，删四个 Env 钩子；播放条/舞台/墙/Now Playing 的进度与音量由 classic 画，气泡开关进 `ui.Local` | `Test.*Volume|Test.*Scrub|Test.*Seek|TestPlayer|TestNowPlaying|TestStage|TestWall|TestPhone`；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 通过（app 105.290s）；144 张帧与基线逐像素一致（compared 144 different 0） |
+| 2026-12-06 | P0 | `scene.Menu` + `MenuItem` + `Style.Menu`，单曲/队列/Now Playing/舞台/墙的三点菜单改由 classic 画；`CopyText`、`PlayNext`、新建/添加/移除歌单动作进 `do` | `TestSongMenu`、`TestPlaylist`、`TestQueue`、`TestMenu`；5 个帧测试 144 张与基线 `bedf832` 逐像素一致（compared 144 different 0） |
+| 2026-12-06 | P0 | `scene.Command` + `scene.Receipt`，喜欢/订阅显示提交中与失败，`do` 回执带撤销动作 | `TestLikeCommandCarriesItsState`；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 通过（app 119.915s）；17 个视觉测试 144 张帧与基线 `bedf832` 逐像素一致 |
+| 2026-12-06 | P0 | `scene.Like` + `ToggleLike` + `Style.Like`，删五个 Env like 钩子 | `TestLikeFromPlayerBar`、`TestLikeEpisode`、`TestLikeEpisodeRow`、`TestPhoneListLikeWithoutHover`；全量 `scripts/with-mygo-fix.sh go test ./internal/... -count=1` 通过；102 张帧中 wall 与基线逐字节一致，stage 帧本身随时钟抖动（基线自比也不同），phone-np-comments 为已知骨架相位 |

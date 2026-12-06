@@ -30,6 +30,35 @@ type Tokens struct {
 	// Selected is text on an accent-tinted row: the accent itself where that
 	// reads, another colour where a fill would not.
 	Selected ui.Color
+
+	// Danger, Warning and Success are the semantic colours: a failed save, a
+	// warning, a success. A view uses these rather than a colour of its own.
+	Danger  ui.Color
+	Warning ui.Color
+	Success ui.Color
+	// Inverse is the surface of a tooltip or toast, the theme turned over;
+	// InverseText is text on it.
+	Inverse     ui.Color
+	InverseText ui.Color
+	// Scrim dims what a modal or a sheet covers.
+	Scrim ui.Color
+	// Scrollbar colors scroll bar thumbs.
+	Scrollbar ui.Color
+
+	// HoverAlpha and PressAlpha are the strength of a state layer over a
+	// surface: a hover or a press tints the surface by this much, where Hover
+	// and Press are already resolved colours for a filled control.
+	HoverAlpha float32
+	PressAlpha float32
+
+	// Radius rounds controls; Spacing is the unit of room inside and between
+	// widgets; FocusRingWidth and FocusRingOffset size the focus ring; and
+	// ScrollbarWidth is how wide a scroll bar is.
+	Radius          float32
+	Spacing         float32
+	FocusRingWidth  float32
+	FocusRingOffset float32
+	ScrollbarWidth  float32
 }
 
 // Apply paints every colour of t from the tokens.
@@ -39,6 +68,11 @@ func (p Tokens) Apply(t *ui.Theme) {
 	t.Accent, t.AccentText = p.Accent, p.OnAccent
 	t.AccentHover, t.AccentPressed, t.InactiveAccent = p.Accent, p.Accent, p.Accent
 	t.Focus, t.Selection = p.Muted, p.Accent.Alpha(.3)
+	t.Danger, t.Warning, t.Success = p.Danger, p.Warning, p.Success
+	t.Inverse, t.InverseText = p.Inverse, p.InverseText
+	t.Scrollbar, t.ScrollbarWidth = p.Scrollbar, p.ScrollbarWidth
+	t.Radius, t.Spacing = p.Radius, p.Spacing
+	t.FocusRingWidth, t.FocusRingOffset = p.FocusRingWidth, p.FocusRingOffset
 }
 
 // Tint sets only the accent of t, the colour the app adds to the platform's

@@ -229,8 +229,6 @@ func TestDesktopMilkFrames(t *testing.T) {
 				a.open(route{page: pageDaily})
 			case "settings":
 				view, width, height = a.settingsView, 560, 720
-			case "volume":
-				a.volumeOpen = true
 			case "nowplaying":
 				a.nowPlaying, a.npPane = true, paneLyrics
 			case "native":
@@ -239,6 +237,11 @@ func TestDesktopMilkFrames(t *testing.T) {
 			tt := ui.NewTesterWith(view, width, height, ui.TesterOptions{Dark: dark})
 			tt.Advance(time.Second)
 			tt.Frame()
+			if scene == "volume" {
+				tt.Click("音量")
+				tt.Advance(time.Second)
+				tt.Frame()
+			}
 			f, err := os.Create(filepath.Join(dir, "desktop-"+mode+"-"+scene+".png"))
 			if err != nil {
 				t.Fatal(err)

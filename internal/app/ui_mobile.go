@@ -510,7 +510,7 @@ func (a *app) phoneNowPlaying(c *ui.Context) {
 					ui.Text(c, tr.Name).FontSize(21).FontWeight(700).LetterSpacing(-0.4).SingleLine()
 					a.artistLinks(c, tr, white.Alpha(0.55), white, true).FontSize(13).SingleLine()
 				})
-				a.likeButton(c.Key("np-like"), tr, 22, white.Alpha(0.6))
+				a.likeHeart(c.Key("np-like"), tr, 22, white.Alpha(0.6))
 			})
 			a.npControls(c, accent, 28)
 		})

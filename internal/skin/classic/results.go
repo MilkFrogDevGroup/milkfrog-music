@@ -148,9 +148,6 @@ func songResults(e *skin.Env, d scene.Results) ui.Element {
 			tr := d.Songs[at]
 			rowEnv := *e
 			rowEnv.Context = e.Context.Key(at)
-			if e.TrackLike != nil {
-				rowEnv.Like = func(c *ui.Context) ui.Element { return e.TrackLike(c, at) }
-			}
 			row := s.TrackRow(&rowEnv, skin.Track{
 				Number:   tr.Number,
 				Title:    tr.Title,
@@ -162,12 +159,12 @@ func songResults(e *skin.Env, d scene.Results) ui.Element {
 				Length:   tr.Length,
 				Playing:  tr.Playing,
 				Playable: tr.Playable,
-				Liked:    tr.Liked,
+				Like:     heart(tr.Like),
 				Reason:   tr.Reason,
 				Wide:     wide,
 			})
-			if e.TrackMenu != nil {
-				row.ContextMenu(e.TrackMenu(at))
+			if len(tr.Menu.Items) > 0 {
+				row.ContextMenu(func(m *ui.Menu) { e.Style.Menu(e, m, tr.Menu) })
 			}
 			if row.Clicked() && tr.Playable {
 				do(e, tr.Play)

@@ -112,7 +112,7 @@ type PhoneLyrics struct {
 	Playing     bool
 	Moving      bool
 	Artwork     func(*ui.Context, float32, float32) ui.Element
-	Like        func(*ui.Context) ui.Element
+	Like        scene.Like
 	Lyrics      func(*ui.Context)
 	Progress    func(*ui.Context, bool)
 	Mode        func(*ui.Context) ui.Element

@@ -6,6 +6,18 @@ import (
 	"milkfrog-music/internal/skin"
 )
 
+// phoneLikeHeart is the bare heart beside the song on a phone's lyrics page:
+// no burst, since the page is mostly words.
+func phoneLikeHeart(e *skin.Env, l skin.Like) ui.Element {
+	color, icon := white.Alpha(.65), skin.IconHeart
+	if l.On {
+		color, icon = ui.RGB(234, 89, 91), skin.IconHeartFill
+	}
+	return ui.ButtonBase(e.Context.Key("like")).Size(44, 44).Shrink(0).Radius(22).Label("喜欢歌曲").TextColor(color).Center().Children(func() {
+		ui.Icon(e.Context, e.Icon(icon)).Size(22, 22)
+	}).OnClick(func() { e.Do(l.Toggle.Action) }).Checked(l.On)
+}
+
 // phoneLyricsPage draws the lyrics page of a phone's Now Playing: the song
 // above the lyrics, and the progress and controls below them. The lyrics
 // keep the app's scroll, follow and word sweep, so they arrive as the body
@@ -21,8 +33,8 @@ func phoneLyricsPage(e *skin.Env, p skin.PhoneLyrics) ui.Element {
 				ui.Text(c, p.Title).FontSize(16).FontWeight(600).SingleLine()
 				coverArtists(e, p.Artists, "", skin.Link{}, white.Alpha(.60), white).FontSize(12).SingleLine()
 			})
-			if p.Like != nil {
-				p.Like(c)
+			if p.Like.Valid() {
+				phoneLikeHeart(e, heart(p.Like))
 			}
 		})
 		ui.Box(c).Height(18).Shrink(0)

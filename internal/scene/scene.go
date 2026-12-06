@@ -3,7 +3,11 @@
 // network; a skin draws it.
 package scene
 
-import "time"
+import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // Page names a page an action can open.
 type Page string
@@ -32,6 +36,26 @@ type Target struct {
 	Query string
 	// Index is where in a list the action starts: the episode of a podcast.
 	Index int
+	// Program says ID names an episode of a podcast, not a song.
+	Program bool
+	// Song is the song a playlist action works on: the one to add, or take
+	// out of the playlist Target.ID names.
+	Song int64
+}
+
+// ScrubberBands is how many bands the smoke of a playhead reads.
+const ScrubberBands = 24
+
+// Progress is how far what plays has come: where the playhead is, how much
+// of it has downloaded, and what the smoke over it follows. Levels is live,
+// read as the skin draws, so the smoke moves between scenes.
+type Progress struct {
+	Position, Duration time.Duration
+	Downloaded         float64
+	HasDownloaded      bool
+	Playing, Loading   bool
+	Smoke              bool
+	Levels             func() ([ScrubberBands]float32, bool)
 }
 
 // Kind is what an action asks for.
@@ -91,6 +115,33 @@ const (
 	// ShowCover and ShowLyrics turn a phone's Now Playing to that page.
 	ShowCover
 	ShowLyrics
+	// ToggleLike likes a song or an episode, or takes the like back.
+	ToggleLike
+	// CopyText puts Target's Query on the clipboard.
+	CopyText
+	// PlayNext puts Target's song after the one playing.
+	PlayNext
+	// NewPlaylist makes a playlist, then puts Target's Song in it.
+	NewPlaylist
+	// AddToPlaylist puts Target's Song in the playlist Target.ID names, and
+	// RemoveFromPlaylist takes it out.
+	AddToPlaylist
+	RemoveFromPlaylist
+	// SetVolume sets the player's volume to Value, and ToggleMute turns
+	// its sound off, or back on where it was.
+	SetVolume
+	ToggleMute
+	// SetSetting changes the setting Target's query names to Value, and
+	// PressSetting presses the button it names.
+	SetSetting
+	PressSetting
+	// SetSkin switches to the skin Target's query names.
+	SetSkin
+	// MoveSetting moves the setting Target's query names from Target's ID
+	// to Value.
+	MoveSetting
+	// ExitRadio leaves the radio playing, playing on the song.
+	ExitRadio
 )
 
 // PhoneNowPlaying is what a phone's Now Playing shows beyond the song itself:
@@ -110,10 +161,44 @@ type Action struct {
 	Revision uint64
 	// At is where an action seeks to, for Seek.
 	At time.Duration
+	// Value is how loud an action sets the volume, for SetVolume.
+	Value float64
 }
 
 // Valid reports whether a is set: the zero Action asks for nothing.
 func (a Action) Valid() bool { return a.Target.Page != "" || a.Kind != Open }
+
+// Command is an action the app may take a while over, or fail at: the
+// action itself, whether the app is still doing it, and what went wrong
+// when it did.
+type Command struct {
+	Action  Action
+	Pending bool
+	Error   string
+}
+
+// Valid reports whether c asks for anything.
+func (c Command) Valid() bool { return c.Action.Valid() }
+
+// Receipt is what came of an action: whether it is still going, what went
+// wrong, and what would undo it once done.
+type Receipt struct {
+	Action  Action
+	Pending bool
+	Error   string
+	Undo    *Action
+}
+
+// Like is a heart on a song or an episode: whether the listener likes it,
+// whether they may change that here, and what a press asks for.
+type Like struct {
+	On      bool
+	Enabled bool
+	Toggle  Command
+}
+
+// Valid reports whether l is a heart with something to ask for.
+func (l Like) Valid() bool { return l.Toggle.Valid() }
 
 // Repeat is how the player goes on after a song: no further, through the
 // queue, or the same song again.
@@ -134,7 +219,7 @@ type Player struct {
 	Artists  []Link
 	Album    Link
 	Picture  Picture
-	Liked    bool
+	Like     Like
 	Playing  bool
 	Loading  bool
 	Position string
@@ -154,6 +239,10 @@ type Player struct {
 	Open           Action // the cover and what plays
 	Comments       Action
 	Queue          Action
+	Menu           Menu
+	Progress       Progress
+	Volume         float64
+	Muted          bool
 }
 
 // Phone is the frame a phone's page sits in: the bar along its top, the
@@ -298,7 +387,7 @@ type PodcastHeader struct {
 	Desc       string
 	Subscribed bool
 	Play       Action
-	Subscribe  Action
+	Subscribe  Command
 }
 
 // Program is an episode in its podcast's list: when it aired, and how long
@@ -311,7 +400,7 @@ type Program struct {
 	Picture  Picture
 	Playing  bool
 	Playable bool
-	Liked    bool
+	Like     Like
 	Play     Action
 }
 
@@ -406,9 +495,10 @@ type Track struct {
 	Length   string
 	Playing  bool
 	Playable bool // VIP songs a guest cannot start
-	Liked    bool
+	Like     Like
 	Reason   string // why NetEase offered it, when it says
 	Play     Action
+	Menu     Menu // what can be done with it, when a right click asks
 }
 
 // Tab is one kind a search may look for, and what choosing it asks.
@@ -432,24 +522,29 @@ type NowPlaying struct {
 	Title      string
 	Artists    []Link
 	Album      Link
-	Liked      bool
+	Like       Like
 	// Source is where the lyrics came from, empty for an episode.
 	Source    string
 	Position  string
 	Remaining string
 	// Quality is the stream's badge, empty when it has none.
-	Quality string
-	Loading bool
-	Playing bool
-	Shuffle bool
-	Repeat  Repeat
-	Tabs    []Tab
-	Active  int
+	Quality  string
+	Loading  bool
+	Playing  bool
+	Shuffle  bool
+	Repeat   Repeat
+	Tabs     []Tab
+	Active   int
+	Menu     Menu
+	Progress Progress
+	Volume   float64
+	Muted    bool
 }
 
 // Lyrics are the words of what plays, timed: the line at Active lights as
 // it is sung, its words lighting one by one when the source times them.
 type Lyrics struct {
+	Track    int64
 	Lines    []LyricLine
 	Loaded   bool
 	Position time.Duration
@@ -460,6 +555,20 @@ type Lyrics struct {
 	Size   float32
 	Center bool
 	Height float32
+	// Quiet is the hot comment shown through the quiet parts of the song,
+	// if one shows now.
+	Quiet *HotComment
+}
+
+// HotComment is one of a song's hot comments, shown while its words are
+// quiet: what it says, who wrote it, and where a press on it goes.
+type HotComment struct {
+	ID     int64
+	Text   string
+	Author string
+	Avatar string
+	Likes  string
+	Open   Action
 }
 
 // LyricLine is a line of lyrics, its translation if it has one, and when it
@@ -484,6 +593,7 @@ func (l LyricLine) Duration() time.Duration {
 // bar under them: unsettled words, one line at a time. Style names how the
 // line is set out, and Sparks whether a word throws sparks as it lands.
 type Stage struct {
+	Track    int64
 	Lines    []LyricLine
 	Loaded   bool
 	Position time.Duration
@@ -492,6 +602,12 @@ type Stage struct {
 	Style    string
 	Sparks   bool
 	Player   Player
+	// Light is the colour the stage lights its words, sparks and guides
+	// with.
+	Light ui.Color
+	// Quiet is the hot comment shown through the quiet parts of the song,
+	// if one shows now.
+	Quiet *HotComment
 }
 
 // LyricWord is a word of a line that times it, from Start to End.
@@ -519,6 +635,7 @@ type QueueRow struct {
 	Length   string
 	Playable bool
 	Current  bool
+	Menu     Menu
 }
 
 // Wall is the queue as a wall of its covers, under the song playing: where
@@ -536,6 +653,16 @@ type Wall struct {
 	Lines    []LyricLine
 	Active   int
 	Position time.Duration
+	// Radio is the radio playing, if one is, over the song's name.
+	Radio *Radio
+}
+
+// Radio is the radio a song plays from: its name, whether it is the heart
+// radio, and what leaving it asks for.
+type Radio struct {
+	Name  string
+	Heart bool
+	Exit  Action
 }
 
 // Results is a page of search results: what was looked for, the kinds it may
@@ -600,10 +727,12 @@ type SettingsGroup struct {
 }
 
 // Settings is the phone's settings: the places they may go, or the one open,
-// whose rows the app draws inside the page.
+// whose rows are drawn by the skin from Body.
 type Settings struct {
 	Section int64
 	// Back says the section was left, so the page slides the other way.
 	Back   bool
 	Groups []SettingsGroup
+	// Body is the open section's rows.
+	Body SettingsBody
 }

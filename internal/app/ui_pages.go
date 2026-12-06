@@ -270,6 +270,13 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 	// Rows out of view are not built, their marks with them: a list
 	// scrolled away from its start or end has content under the bars.
 	a.underTop, a.underBottom = true, true
+	var programIDs []int64
+	for i := range tracks {
+		if tracks[i].ProgramID != 0 {
+			programIDs = append(programIDs, tracks[i].ProgramID)
+		}
+	}
+	a.askProgramLikes(programIDs)
 	rows := len(tracks) + 1 + len(footer)
 	compact := phone && (a.route.page == pagePlaylist || a.route.page == pageArtist || a.route.page == pageAlbum)
 	inset, gap := a.pageInset(), float32(pageGap)
@@ -301,8 +308,7 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 		e := a.env(c.Key(i))
 		e.Do = a.do
 		e.Bars = func(c *ui.Context) { a.nowPlayingBars(c) }
-		e.Like = func(c *ui.Context) ui.Element { return a.likeButton(c, tr, 15, a.palette(c).Muted) }
-		row := a.styleOf().TrackRow(e, trackOf(tr, i+1, covers, wide, playing, a.canPlay(tr), a.liked[tr.ID]))
+		row := a.styleOf().TrackRow(e, trackOf(tr, i+1, covers, wide, playing, a.canPlay(tr), a.likeOf(tr)))
 		row.ContextMenu(a.songItems(tr, pid))
 		if row.Clicked() && a.canPlay(tr) {
 			a.pl.PlayQueueTrack(tracks, i)

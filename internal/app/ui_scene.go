@@ -88,7 +88,7 @@ func (a *app) chartsScene() scene.Charts {
 // trackOf describes a song as the row that lists it: its cover, its credits,
 // and the pages its artists and album open. An episode's hosts and podcast
 // open the podcast's page.
-func trackOf(tr *netease.Track, number int, covers, wide, playing, playable, liked bool) skin.Track {
+func trackOf(tr *netease.Track, number int, covers, wide, playing, playable bool, like scene.Like) skin.Track {
 	artists := make([]skin.Link, len(tr.Artists))
 	for i, ar := range tr.Artists {
 		artists[i] = skin.Link{Name: ar.Name, Page: scene.PageArtist, ID: ar.ID}
@@ -115,7 +115,7 @@ func trackOf(tr *netease.Track, number int, covers, wide, playing, playable, lik
 		Length:   clock(tr.Length()),
 		Playing:  playing,
 		Playable: playable,
-		Liked:    liked,
+		Like:     skinLike(like),
 		Reason:   tr.Reason,
 		Wide:     wide,
 	}
@@ -219,9 +219,10 @@ func podcastCards(pods []netease.Podcast) []scene.Card {
 }
 
 // do runs what a scene asks for.
-func (a *app) do(act scene.Action) {
+func (a *app) do(act scene.Action) scene.Receipt {
+	r := scene.Receipt{Action: act}
 	if !act.Valid() {
-		return
+		return r
 	}
 	switch act.Kind {
 	case scene.Retry:
@@ -244,7 +245,7 @@ func (a *app) do(act scene.Action) {
 		}
 	case scene.PickTab:
 		if act.Target.Index < 0 || act.Target.Index >= len(searchKinds) {
-			return
+			return r
 		}
 		a.show(route{page: pageSearch, query: act.Target.Query, kind: searchKinds[act.Target.Index].kind})
 	case scene.PlayTrack:
@@ -255,6 +256,8 @@ func (a *app) do(act scene.Action) {
 	case scene.Subscribe:
 		if d := a.podcasts[act.Target.ID]; d != nil {
 			a.toggleSubscribe(d)
+			r.Pending, r.Error = d.subscribing, d.subErr
+			r.Undo = &act
 		}
 	case scene.TogglePlay:
 		a.pl.TogglePlay()
@@ -281,7 +284,7 @@ func (a *app) do(act scene.Action) {
 		// pane inside it.
 		if phone {
 			a.queueSheet = true
-			return
+			return r
 		}
 		a.nowPlaying, a.npPane = true, paneQueue
 	case scene.ShowCover:
@@ -299,7 +302,7 @@ func (a *app) do(act scene.Action) {
 		}
 	case scene.QueueJump:
 		if a.pl.QueueRevision() != act.Revision {
-			return
+			return r
 		}
 		if tr, ok := a.queueTrack(act.Entry); ok && a.canPlay(&tr) {
 			a.pl.JumpEntry(act.Entry)
@@ -314,17 +317,102 @@ func (a *app) do(act scene.Action) {
 		}
 	case scene.Seek:
 		a.pl.Seek(act.At)
+	case scene.SetSetting:
+		a.setSetting(act.Target.Query, act.Value)
+	case scene.PressSetting:
+		a.pressSetting(act.Target.Query)
+	case scene.SetSkin:
+		if phone {
+			a.settings.MobileTheme = act.Target.Query
+		} else {
+			a.settings.DesktopTheme = act.Target.Query
+		}
+		a.themeChanged()
+	case scene.MoveSetting:
+		a.moveSetting(int(act.Target.ID), int(act.Value))
+	case scene.ExitRadio:
+		a.exitRadio()
+	case scene.SetVolume:
+		a.volume = min(1, max(0, act.Value))
+		a.pl.SetVolume(a.volume)
+	case scene.ToggleMute:
+		if a.volume > 0 {
+			a.mutedFrom, a.volume = a.volume, 0
+		} else {
+			a.volume = max(a.mutedFrom, 0.5)
+		}
+		a.pl.SetVolume(a.volume)
+	case scene.ToggleLike:
+		a.toggleLikeID(act.Target.ID, act.Target.Program)
+		r.Pending = a.likePending(likeKey{act.Target.ID, act.Target.Program})
+		r.Undo = &act
+	case scene.CopyText:
+		if act.Target.Query != "" {
+			_ = copyText(act.Target.Query)
+		}
+	case scene.PlayNext:
+		if tr, ok := a.trackByID(act.Target.ID); ok && a.canPlay(&tr) {
+			a.pl.PlayNext(tr)
+			a.toast = "已添加到下一首播放"
+		}
+	case scene.NewPlaylist:
+		if tr, ok := a.trackByID(act.Target.Song); ok {
+			a.newPlaylist(&tr)
+		}
+	case scene.AddToPlaylist:
+		if tr, ok := a.trackByID(act.Target.Song); ok {
+			a.addTo(act.Target.ID, &tr)
+		}
+	case scene.RemoveFromPlaylist:
+		if tr, ok := a.trackByID(act.Target.Song); ok {
+			a.removeFrom(act.Target.ID, &tr)
+		}
 	case scene.Open:
 		if phone && act.Target.Page == scene.PageSettings && act.Target.ID == 0 {
 			a.openSettings()
-			return
+			return r
 		}
 		page, ok := pageOf(act.Target.Page)
 		if !ok {
-			return
+			return r
 		}
 		a.open(route{page: page, id: act.Target.ID, query: act.Target.Query})
 	}
+	return r
+}
+
+// trackByID finds the song with id among what the app holds: the song
+// playing, the queue, a search's results, a playlist's songs or the daily
+// list.
+func (a *app) trackByID(id int64) (netease.Track, bool) {
+	if tr := a.pl.Current(); tr != nil && tr.ID == id {
+		return *tr, true
+	}
+	for _, tr := range a.pl.Queue() {
+		if tr.ID == id {
+			return tr, true
+		}
+	}
+	for _, d := range a.searches {
+		for _, tr := range d.res.Songs {
+			if tr.ID == id {
+				return tr, true
+			}
+		}
+	}
+	for _, pl := range a.playlists {
+		for _, tr := range pl.Tracks {
+			if tr.ID == id {
+				return tr, true
+			}
+		}
+	}
+	for _, tr := range a.daily {
+		if tr.ID == id {
+			return tr, true
+		}
+	}
+	return netease.Track{}, false
 }
 
 // pageOf names the route a scene's page means.

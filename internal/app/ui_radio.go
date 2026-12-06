@@ -358,7 +358,7 @@ func (a *app) fmInfo(c *ui.Context, pl *player.Player, tr *netease.Track, onFM b
 					a.trashFM()
 				}
 			}
-			a.likeButton(c.Key("like"), tr, 20, white.Alpha(0.8))
+			a.likeHeart(c.Key("like"), tr, 20, white.Alpha(0.8))
 			play := ui.ButtonBase(c.Key("play")).Size(56, 56).Center().Radius(999).Background(white).TextColor(ui.Hex("#1d1d1f")).Label("播放/暂停")
 			pose := ui.Pose{}
 			if play.Pressed() {

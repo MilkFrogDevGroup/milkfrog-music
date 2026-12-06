@@ -12,7 +12,6 @@ import (
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
 	"milkfrog-music/internal/scene"
-	"milkfrog-music/internal/skin"
 )
 
 var white = ui.RGB(255, 255, 255)
@@ -219,20 +218,6 @@ func (a *app) nowPlayingView(c *ui.Context) {
 			a.radioChip(c, r)
 		}
 	}
-	e.NowPlayingLike = func(c *ui.Context, size float32, color ui.Color) ui.Element {
-		return a.likeButton(c.Key("like"), tr, size, color)
-	}
-	e.NowPlayingMenu = func(c *ui.Context, size float32, color ui.Color) ui.Element {
-		return a.songMenu(c.Key("more"), tr, size, color)
-	}
-	e.NowPlayingScrubber = func(c *ui.Context, s skin.Scrubber) ui.Element {
-		return a.scrubber(c.Key(s.Key), &a.npScrub, s.Track, s.Fill, s.Height, s.Smoke)
-	}
-	e.NowPlayingVolume = func(c *ui.Context, color ui.Color) ui.Element {
-		box := ui.Box(c)
-		box.Children(func() { a.volumeSlider(c, color, white.Alpha(0.18), 180) })
-		return box
-	}
 	e.NowPlayingWindowControls = func(c *ui.Context, color ui.Color) {
 		if a.drawsWindowControls() && !a.fullscreen {
 			a.windowControlButtons(c, color)
@@ -273,12 +258,16 @@ func (a *app) nowPlayingScene(c *ui.Context, tr *netease.Track) scene.NowPlaying
 		Title:      tr.Name,
 		Artists:    sceneLinks(tr, tr.Artists),
 		Album:      sceneAlbum(tr),
-		Liked:      a.isLiked(tr),
+		Like:       a.askLikeOf(tr),
 		Position:   clock(a.pl.Position()),
 		Playing:    a.pl.Playing(),
 		Loading:    a.pl.Loading(),
 		Shuffle:    a.pl.Shuffle(),
 		Active:     a.npPane,
+		Menu:       a.songSceneMenu(tr, 0),
+		Progress:   a.progressScene(),
+		Volume:     a.volume,
+		Muted:      a.volume == 0,
 	}
 	if tr.ProgramID == 0 {
 		p.Source = a.lyricSourceLabel()
@@ -422,7 +411,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *netease.Track, art *artwork, acc
 							ui.Text(c.Key("lyric-source"), a.lyricSourceLabel()).FontSize(12).TextColor(white.Alpha(0.6)).SingleLine()
 						}
 					})
-					a.likeButton(c.Key("like"), tr, 22, white.Alpha(0.7))
+					a.likeHeart(c.Key("like"), tr, 22, white.Alpha(0.7))
 					a.songMenu(c.Key("more"), tr, 22, white.Alpha(0.7)).Margin(0, -8, 0, 0)
 				})
 				a.scrubber(c.Key("np-scrub"), &a.npScrub, white.Alpha(0.18), white.Alpha(0.9), 16, accent.Mix(white, 0.35))
@@ -674,65 +663,23 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *netease.Track, h, size float32)
 func (a *app) lyricsPaneStyled(c *ui.Context, tr *netease.Track, h, size float32, center bool) {
 	pl := a.pl
 	lines, loaded := pl.Lyrics()
-	if len(lines) == 0 {
-		col := ui.Column(c).Grow(1)
-		if loaded {
-			col.Center()
-		}
-		dim, _ := a.quietShown(c, col, tr, lines, loaded)
-		quietUnder(col, dim)
-		col.Children(func() {
-			if !loaded {
-				lyricsSkeleton(c, npShimmer(c))
-				return
-			}
-			ui.Text(c, "纯音乐，请欣赏").FontSize(24).FontWeight(700).TextColor(white.Alpha(0.4))
-		})
-		a.quietCard(c, dim, h*0.18)
-		return
-	}
 	pos := pl.Position()
 	cur := lyrics.Index(lines, pos)
 	// Redraw as the next line begins.
 	if pl.Playing() && cur+1 < len(lines) {
 		c.After(lines[cur+1].At - pos + 20*time.Millisecond)
 	}
-	if a.lyricTrack != tr.ID {
-		a.lyricTrack, a.lyricAt = tr.ID, -2
-		a.lyricScroll, a.lyricGlide = ui.ScrollState{}, lyricGlide{}
-	}
-	lag := a.lyricGlide.step(c, &a.lyricScroll)
-
 	e := a.env(c)
 	e.Do = a.do
-	e.LyricsScroll = &a.lyricScroll
-	e.LyricsLag = lag
-	e.LyricsQuiet = func(c *ui.Context, el ui.Element) (float32, bool) {
-		return a.quietShown(c, el, tr, lines, loaded)
-	}
-	e.LyricsCard = func(c *ui.Context, dim float32) { a.quietCard(c, dim, h*0.18) }
-	e.LyricsReveal = func(active ui.Element, box ui.Rect) {
-		if cur == a.lyricAt {
-			return
-		}
-		target := float32(0)
-		if active.Valid() {
-			// Where the glide is going, without where it still is.
-			if lb := active.LayoutBounds(); lb.H > 0 && box.H > 0 {
-				target = lb.Y - box.Y + a.lyricScroll.Y - box.H*0.3
-			} else {
-				return // not laid out yet: the next frame scrolls
-			}
-		}
-		a.lyricAt = cur
-		a.lyricGlide.to(c, &a.lyricScroll, min(max(0, target), a.lyricScroll.MaxY))
-	}
-	a.styleOf().Lyrics(e, lyricsScene(lines, pos, cur, size, center, h))
+	e.LyricsView = &a.lyricsView
+	d := lyricsScene(lines, loaded, tr.ID, pos, cur, size, center, h)
+	d.Quiet = a.hotComment(c, tr, lines, loaded, pos)
+	a.styleOf().Lyrics(e, d)
 }
 
 // lyricsScene converts the words of a song into what a skin draws.
-func lyricsScene(lines []lyrics.Line, pos time.Duration, cur int, size float32, center bool, h float32) scene.Lyrics {
-	l := scene.Lyrics{Loaded: true, Position: pos, Active: cur, Size: size, Center: center, Height: h}
+func lyricsScene(lines []lyrics.Line, loaded bool, track int64, pos time.Duration, cur int, size float32, center bool, h float32) scene.Lyrics {
+	l := scene.Lyrics{Track: track, Loaded: loaded, Position: pos, Active: cur, Size: size, Center: center, Height: h}
 	l.Lines = make([]scene.LyricLine, 0, len(lines))
 	for _, line := range lines {
 		row := scene.LyricLine{Text: line.Text, Translation: line.Translation, At: line.At, End: line.End}

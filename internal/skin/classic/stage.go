@@ -25,7 +25,7 @@ type stageView struct {
 
 // stagePane is the stage as the whole of what shows, its bar along the foot.
 func stagePane(e *skin.Env, s scene.Stage) ui.Element {
-	v := stageView{e: e, accent: e.StageLight, style: s.Style, sparks: s.Sparks}
+	v := stageView{e: e, accent: s.Light, style: s.Style, sparks: s.Sparks}
 	return ui.Column(e.Context).Grow(1).MinHeight(0).Children(func() {
 		v.stage(s)
 		v.stageBar(s.Player)
@@ -38,10 +38,7 @@ func (v *stageView) stage(s scene.Stage) {
 	w, h := c.Size()
 	f := s.Size
 	box := ui.Box(c.Key("stage")).Grow(1)
-	dim, quiet := float32(0), false
-	if e.StageQuiet != nil {
-		dim, quiet = e.StageQuiet(c, box)
-	}
+	hs, dim := quietDim(c, box, s.Track, s.Quiet)
 	if len(s.Lines) == 0 {
 		box.Children(func() {
 			inner := ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center()
@@ -52,16 +49,12 @@ func (v *stageView) stage(s scene.Stage) {
 			}
 			inner.Children(func() {
 				if !s.Loaded {
-					if e.StageSkeleton != nil {
-						e.StageSkeleton(c, f, w)
-					}
+					stageSkeleton(c, f, w)
 					return
 				}
 				ui.Text(c, "纯音乐，请欣赏").FontSize(28).FontWeight(800).TextColor(white.Alpha(0.4))
 			})
-			if e.StageCard != nil {
-				e.StageCard(c, dim, f, w)
-			}
+			stageQuiet(e, hs, dim, f, w)
 		})
 		return
 	}
@@ -69,7 +62,7 @@ func (v *stageView) stage(s scene.Stage) {
 	cur := s.Active
 	// Under a hot comment there is nothing to move: the quiet asks for
 	// the frame where it ends.
-	if s.Player.Playing && !(quiet && dim > 0.98) {
+	if s.Player.Playing && !(s.Quiet != nil && dim > 0.98) {
 		// 倾诉 shows a part of a line a little before it is sung.
 		lead := 80 * time.Millisecond
 		if s.Style == "tilt" {
@@ -117,9 +110,15 @@ func (v *stageView) stage(s scene.Stage) {
 			})
 		})
 	})
-	box.Children(func() {
-		if e.StageCard != nil {
-			e.StageCard(c, dim, f, w)
+	stageQuiet(e, hs, dim, f, w)
+}
+
+// stageSkeleton is stageLine's words while the lyrics load.
+func stageSkeleton(c *ui.Context, f, w float32) {
+	s := newBones(c)
+	ui.Row(c).Wrap().Justify(ui.Center).AlignItems(ui.Center).Padding(0, w*0.1).Gap(f * 0.35).Children(func() {
+		for i, n := range []float32{2.2, 1.3, 3.1, 1.8} {
+			s.bone(c.Key(i), f*0.22).Size(f*n, f*0.85)
 		}
 	})
 }
@@ -128,8 +127,8 @@ func (v *stageView) stage(s scene.Stage) {
 func (v *stageView) stageBar(p scene.Player) {
 	e, c := v.e, v.e.Context
 	ui.Column(c).Padding(0, 48, 28, 48).Gap(10).Children(func() {
-		if e.PlayerScrubber != nil {
-			e.PlayerScrubber(c.Key("stage-scrub"), skin.Scrubber{Key: "stage-scrub", Height: 14, Track: white.Alpha(0.18), Fill: white.Alpha(0.9), Smoke: v.accent.Mix(white, 0.35)})
+		if e.Style.Scrubber != nil {
+			e.Style.Scrubber(e, skin.Scrubber{Key: "stage-scrub", Height: 14, Track: white.Alpha(0.18), Fill: white.Alpha(0.9), Smoke: v.accent.Mix(white, 0.35), Progress: p.Progress})
 		}
 		ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
 			ui.Row(c).Grow(1).Basis(0).MinWidth(0).Gap(12).AlignItems(ui.Center).Children(func() {
@@ -140,11 +139,11 @@ func (v *stageView) stageBar(p scene.Player) {
 					ui.Text(c, p.Title).FontSize(14).FontWeight(700).SingleLine()
 					stageArtists(e, p.Artists, white.Alpha(0.55), white)
 				})
-				if e.PlayerLike != nil {
-					e.PlayerLike(c.Key("like"), 17, white.Alpha(0.6))
+				if p.Like.Valid() {
+					e.Style.Like(e, skin.Like{On: p.Like.On, Enabled: p.Like.Enabled, Size: 17, Color: white.Alpha(0.6), Toggle: p.Like.Toggle})
 				}
-				if e.NowPlayingMenu != nil {
-					e.NowPlayingMenu(c.Key("more"), 17, white.Alpha(0.6)).Margin(0, 0, 0, -10)
+				if len(p.Menu.Items) > 0 {
+					moreButton(e, 17, white.Alpha(0.6), p.Menu).Margin(0, 0, 0, -10)
 				}
 			})
 			playerControls(e, p, white, white.Alpha(0.45), white, 22)

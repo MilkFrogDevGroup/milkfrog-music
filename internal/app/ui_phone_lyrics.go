@@ -32,7 +32,7 @@ func (a *app) phoneLyricsScene(tr *netease.Track, art *artwork, moving, visible 
 		Artwork: func(c *ui.Context, size, radius float32) ui.Element {
 			return phonePlayerArtwork(c, art, size, radius)
 		},
-		Like:        func(c *ui.Context) ui.Element { return a.phoneLike(c, tr) },
+		Like:        a.askLikeOf(tr),
 		Lyrics:      func(c *ui.Context) { a.phoneLyrics(c, moving, visible) },
 		Progress:    func(c *ui.Context, moving bool) { a.phoneProgress(c.Key("progress"), moving) },
 		Mode:        func(c *ui.Context) ui.Element { return a.phoneMode(c.Key("mode")) },
@@ -42,16 +42,6 @@ func (a *app) phoneLyricsScene(tr *netease.Track, art *artwork, moving, visible 
 		Previous:    scene.Action{Kind: scene.Previous},
 		Next:        scene.Action{Kind: scene.Next},
 	}
-}
-
-// phoneLike draws the heart beside the song on the lyrics page.
-func (a *app) phoneLike(c *ui.Context, tr *netease.Track) ui.Element {
-	liked := a.isLiked(tr)
-	icon, color := iconHeart, white.Alpha(.65)
-	if liked {
-		icon, color = iconHeartFill, ui.RGB(234, 89, 91)
-	}
-	return phoneNPIcon(c.Key("like"), icon, "喜欢歌曲", 22, color, func() { a.toggleLike(tr) }).Checked(liked)
 }
 
 func (a *app) phoneTranslation(c *ui.Context) ui.Element {

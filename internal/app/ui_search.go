@@ -140,18 +140,6 @@ func (a *app) searchPage(c *ui.Context) {
 	e.Foot = func(c *ui.Context) { a.pageFoot(c, &d.page, more) }
 	e.SkeletonCards = func(c *ui.Context) { a.playlistCardsSkeleton(c, a.pageShimmer(c), a.columns(c, 156), 156, false) }
 	e.Bars = func(c *ui.Context) { a.nowPlayingBars(c) }
-	e.TrackLike = func(c *ui.Context, i int) ui.Element {
-		if i < 0 || i >= len(d.res.Songs) {
-			return ui.Box(c)
-		}
-		return a.likeButton(c, &d.res.Songs[i], 15, a.palette(c).Muted)
-	}
-	e.TrackMenu = func(i int) func(*ui.Menu) {
-		if i < 0 || i >= len(d.res.Songs) {
-			return nil
-		}
-		return a.songItems(&d.res.Songs[i], 0)
-	}
 	q := a.resultsScene(r, d)
 	if q.SongsShown {
 		// A list builds only the rows it can see, so its marks disappear
@@ -200,11 +188,12 @@ func (a *app) resultsScene(r route, d *searchData) scene.Results {
 				Length:   clock(tr.Length()),
 				Playing:  cur != nil && cur.ID == tr.ID,
 				Playable: a.canPlay(tr),
-				Liked:    a.liked[tr.ID],
+				Like:     a.likeOf(tr),
 				Reason:   tr.Reason,
 				Play: scene.Action{Kind: scene.PlayTrack, Target: scene.Target{
 					Page: scene.PageSearch, Query: r.query, Index: i,
 				}},
+				Menu: a.songSceneMenu(tr, 0),
 			})
 		}
 		return q

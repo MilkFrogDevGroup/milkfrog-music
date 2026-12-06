@@ -31,6 +31,21 @@ var (
 		OnAccent:  ui.Hex("#483608"),
 		CardShade: ui.RGBA(0, 0, 0, 0.16),
 		Selected:  ui.Hex("#526c3c"),
+
+		Danger:      ui.Hex("#b4432f"),
+		Warning:     ui.Hex("#a86b12"),
+		Success:     ui.Hex("#526c3c"),
+		Inverse:     ui.Hex("#423520"),
+		InverseText: ui.Hex("#faf6e9"),
+		Scrim:       ui.RGBA(26, 20, 8, 0.45),
+		HoverAlpha:  0.06,
+		PressAlpha:  0.1,
+
+		Radius:          6,
+		Spacing:         4,
+		FocusRingWidth:  2,
+		FocusRingOffset: 1,
+		ScrollbarWidth:  6,
 	}
 	dark = skin.Tokens{
 		Dark:      true,
@@ -45,12 +60,28 @@ var (
 		OnAccent:  ui.Hex("#382b05"),
 		CardShade: ui.RGBA(0, 0, 0, 0.45),
 		Selected:  ui.Hex("#b6cf91"),
+
+		Danger:      ui.Hex("#e4775f"),
+		Warning:     ui.Hex("#d9a441"),
+		Success:     ui.Hex("#b6cf91"),
+		Inverse:     ui.Hex("#f5ecd7"),
+		InverseText: ui.Hex("#1f1c13"),
+		Scrim:       ui.RGBA(0, 0, 0, 0.6),
+		HoverAlpha:  0.08,
+		PressAlpha:  0.14,
+
+		Radius:          6,
+		Spacing:         4,
+		FocusRingWidth:  2,
+		FocusRingOffset: 1,
+		ScrollbarWidth:  6,
 	}
 )
 
 func init() {
 	for _, p := range []*skin.Tokens{&light, &dark} {
 		p.Faint, p.Hairline = p.Muted.Alpha(.72), p.Muted.Alpha(.18)
+		p.Scrollbar = p.Muted.Alpha(.32)
 	}
 	skin.Register(skin.Skin{
 		ID:      ID,

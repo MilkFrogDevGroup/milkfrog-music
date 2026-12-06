@@ -9,26 +9,27 @@ import (
 	"milkfrog-music/internal/skin"
 )
 
-// quietFaded is how much of the lyrics shows under a hot comment.
-const quietFaded = 0.06
-
 // lyricsPane draws the timed words of what plays, lit as they are sung, and
 // scrolls the line being sung a third of the way down. A hot comment, when
-// the app has one, rises over them and dims them out.
+// the scene has one, rises over them and dims them out.
 func lyricsPane(e *skin.Env, l scene.Lyrics) ui.Element {
 	ctx := e.Context
-	white := ui.RGB(255, 255, 255)
+	if len(l.Lines) == 0 {
+		return emptyLyrics(e, l)
+	}
 	// A song with few lines leaves the page half empty: they sit in the
 	// middle of it rather than at its top, as a screen of them would.
 	top := float32(0)
 	if est := float32(len(l.Lines)) * (l.Size*1.25 + 26); est < l.Height {
 		top = (l.Height - est) * 0.58
 	}
-	scroll := ui.Scroll(ctx.Key("lyrics")).Grow(1).TrackScroll(e.LyricsScroll).Padding(top, 8, l.Height*0.5, 0)
-	dim, quiet := float32(0), false
-	if e.LyricsQuiet != nil {
-		dim, quiet = e.LyricsQuiet(ctx, scroll)
+	st := e.LyricsView
+	if st == nil {
+		st = &skin.LyricsState{}
 	}
+	lag := st.Frame(ctx, l.Track)
+	scroll := ui.Scroll(ctx.Key("lyrics")).Grow(1).TrackScroll(&st.Scroll).Padding(top, 8, l.Height*0.5, 0)
+	hs, dim := quietDim(ctx, scroll, l.Track, l.Quiet)
 	if dim > 0.98 {
 		// Under the hot comment, gone, not drawn faint.
 		scroll.Invisible()
@@ -37,7 +38,7 @@ func lyricsPane(e *skin.Env, l scene.Lyrics) ui.Element {
 	}
 	var active ui.Element
 	scroll.Children(func() {
-		col := ui.Column(ctx).Gap(6).Translate(0, -e.LyricsLag)
+		col := ui.Column(ctx).Gap(6).Translate(0, -lag)
 		if l.Center {
 			col.AlignItems(ui.Center)
 		}
@@ -54,7 +55,7 @@ func lyricsPane(e *skin.Env, l scene.Lyrics) ui.Element {
 				} else if b.Hovered() {
 					alpha = 0.55
 				}
-				if quiet {
+				if l.Quiet != nil {
 					alpha *= quietFaded
 				}
 				if b.Hovered() {
@@ -99,15 +100,46 @@ func lyricsPane(e *skin.Env, l scene.Lyrics) ui.Element {
 			}
 		})
 	})
-	if e.LyricsReveal != nil {
-		e.LyricsReveal(active, scroll.Bounds())
-	}
-	if e.LyricsCard != nil {
-		e.LyricsCard(ctx, dim)
-	}
+	st.Reveal(ctx, l.Active, active, scroll.Bounds())
+	lyricsQuiet(e, hs, dim, l.Height*0.18)
 	return scroll
 }
 
-func clamp01(v float32) float32 {
-	return min(1, max(0, v))
+// emptyLyrics stands in for the words of a song without any: a skeleton
+// while they load, and a note once they have.
+func emptyLyrics(e *skin.Env, l scene.Lyrics) ui.Element {
+	ctx := e.Context
+	col := ui.Column(ctx).Grow(1)
+	if l.Loaded {
+		col.Center()
+	}
+	hs, dim := quietDim(ctx, col, l.Track, l.Quiet)
+	if dim > 0.98 {
+		col.Invisible()
+	} else if dim > 0.01 {
+		col.Opacity(1 - (1-quietFaded)*dim)
+	}
+	col.Children(func() {
+		if !l.Loaded {
+			lyricsSkeleton(ctx)
+			return
+		}
+		ui.Text(ctx, "纯音乐，请欣赏").FontSize(24).FontWeight(700).TextColor(white.Alpha(0.4))
+	})
+	lyricsQuiet(e, hs, dim, l.Height*0.18)
+	return col
 }
+
+// lyricsSkeleton is lyricsPane's lines while they load.
+func lyricsSkeleton(c *ui.Context) {
+	s := newBones(c)
+	ui.Column(c).Gap(6).Padding(0, 8, 0, 0).Children(func() {
+		for i := range 7 {
+			ui.Box(c.Key(i)).Padding(10, 12).Children(func() {
+				s.text(c, 30, 1.25).WidthPercent(boneWidth(i+1) * 0.9)
+			})
+		}
+	})
+}
+
+func clamp01(v float32) float32 { return min(1, max(0, v)) }

@@ -73,7 +73,7 @@ func program(d scene.Program) skin.Program {
 		Cover:    skin.Cover{URL: d.Picture.URL, PX: d.Picture.PX},
 		Playing:  d.Playing,
 		Playable: d.Playable,
-		Liked:    d.Liked,
+		Like:     heart(d.Like),
 		Play:     d.Play,
 	}
 }
@@ -110,8 +110,16 @@ func podcastHead(e *skin.Env, d skin.PodcastHeader) ui.Element {
 				if d.Subscribed {
 					icon, label = skin.IconCheck, "已订阅"
 				}
-				if pillButton(e, "subscribe", icon, label, p.Hover.Over(p.BG), p.Text).Clicked() {
-					do(e, d.Subscribe)
+				fg := p.Text
+				if d.Subscribe.Error != "" {
+					fg = p.Danger
+				}
+				sub := pillButton(e, "subscribe", icon, label, p.Hover.Over(p.BG), fg)
+				if d.Subscribe.Pending {
+					sub.Opacity(0.55)
+				}
+				if sub.Clicked() {
+					do(e, d.Subscribe.Action)
 				}
 			})
 		})
@@ -146,8 +154,16 @@ func podcastHeadPhone(e *skin.Env, d skin.PodcastHeader) ui.Element {
 			if d.Subscribed {
 				icon, label = skin.IconCheck, "已订阅"
 			}
-			if pillButton(e, "subscribe", icon, label, p.Hover.Over(p.BG), p.Text).Clicked() {
-				do(e, d.Subscribe)
+			fg := p.Text
+			if d.Subscribe.Error != "" {
+				fg = p.Danger
+			}
+			sub := pillButton(e, "subscribe", icon, label, p.Hover.Over(p.BG), fg)
+			if d.Subscribe.Pending {
+				sub.Opacity(0.55)
+			}
+			if sub.Clicked() {
+				do(e, d.Subscribe.Action)
 			}
 		})
 	})
@@ -179,8 +195,8 @@ func programRow(e *skin.Env, d skin.Program) ui.Element {
 		}
 		// Keep hearts directly available on phones without requiring a touch first.
 		ui.Box(e.Context).Size(32, 32).Center().Children(func() {
-			if e.LikeProgram != nil && (e.Platform == skin.Phone || d.Liked || hovered) {
-				e.LikeProgram(e.Context, d.ID)
+			if d.Like.Valid() && (e.Platform == skin.Phone || d.Like.On || hovered) {
+				e.Style.Like(e, skin.Like{On: d.Like.On, Enabled: d.Like.Enabled, Size: 15, Color: p.Muted, Toggle: d.Like.Toggle})
 			}
 		})
 		ui.Text(e.Context, d.Length).FontSize(12).FontFeatures("tnum").TextColor(p.Muted)

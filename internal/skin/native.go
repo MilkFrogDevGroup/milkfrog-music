@@ -22,6 +22,22 @@ var native = Skin{
 		Accent:    ui.Oklch(0.6, 0.21, 24),
 		OnAccent:  ui.Hex("#ffffff"),
 		CardShade: ui.RGBA(0, 0, 0, 0.16),
+
+		Danger:      ui.Hex("#dc2626"),
+		Warning:     ui.Hex("#d97706"),
+		Success:     ui.Hex("#16a34a"),
+		Inverse:     ui.Hex("#1d1d1f"),
+		InverseText: ui.Hex("#ffffff"),
+		Scrim:       ui.RGBA(0, 0, 0, 0.36),
+		Scrollbar:   ui.RGBA(0, 0, 0, 0.32),
+		HoverAlpha:  0.04,
+		PressAlpha:  0.08,
+
+		Radius:          6,
+		Spacing:         4,
+		FocusRingWidth:  2,
+		FocusRingOffset: 1,
+		ScrollbarWidth:  6,
 	},
 	Dark: Tokens{
 		Dark:      true,
@@ -37,6 +53,22 @@ var native = Skin{
 		Accent:    ui.Oklch(0.66, 0.2, 22),
 		OnAccent:  ui.Hex("#ffffff"),
 		CardShade: ui.RGBA(0, 0, 0, 0.45),
+
+		Danger:      ui.Hex("#ef4444"),
+		Warning:     ui.Hex("#f59e0b"),
+		Success:     ui.Hex("#22c55e"),
+		Inverse:     ui.Hex("#f5f5f7"),
+		InverseText: ui.Hex("#141416"),
+		Scrim:       ui.RGBA(0, 0, 0, 0.6),
+		Scrollbar:   ui.RGBA(255, 255, 255, 0.35),
+		HoverAlpha:  0.06,
+		PressAlpha:  0.1,
+
+		Radius:          6,
+		Spacing:         4,
+		FocusRingWidth:  2,
+		FocusRingOffset: 1,
+		ScrollbarWidth:  6,
 	},
 }
 

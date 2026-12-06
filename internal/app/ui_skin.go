@@ -26,13 +26,14 @@ func (a *app) env(c *ui.Context) *skin.Env {
 		platform = skin.Phone
 	}
 	return &skin.Env{
-		Context:  c,
-		Tokens:   a.tokens(c.Theme()),
-		Platform: platform,
-		Style:    a.styleOf(),
-		Icon:     appIcon,
-		PlayIcon: playPause,
-		Cover:    func(c *ui.Context, cov skin.Cover, radius ...float32) { a.coverFill(c, cov.URL, cov.PX, radius...) },
+		Context:        c,
+		Tokens:         a.tokens(c.Theme()),
+		Platform:       platform,
+		PaintsSurfaces: a.skinOf().PaintsSurfaces(),
+		Style:          a.styleOf(),
+		Icon:           appIcon,
+		PlayIcon:       playPause,
+		Cover:          func(c *ui.Context, cov skin.Cover, radius ...float32) { a.coverFill(c, cov.URL, cov.PX, radius...) },
 		Thumb: func(c *ui.Context, cov skin.Cover, size, radius float32) ui.Element {
 			return a.cover(c, cov.URL, cov.PX, size, radius)
 		},
@@ -111,6 +112,20 @@ func appIcon(i skin.Icon) *ui.SVG {
 		return iconGrip
 	case skin.IconBack:
 		return iconBack
+	case skin.IconHeart:
+		return iconHeart
+	case skin.IconHeartFill:
+		return iconHeartFill
+	case skin.IconVolume:
+		return iconVolume
+	case skin.IconVolumeLow:
+		return iconVolumeLow
+	case skin.IconMute:
+		return iconMute
+	case skin.IconX:
+		return iconX
+	case skin.IconThumb:
+		return iconThumb
 	}
 	return nil
 }

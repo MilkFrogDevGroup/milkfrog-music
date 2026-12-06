@@ -300,26 +300,6 @@ func commentSkeleton(c *ui.Context, s shimmer, n int) {
 	}
 }
 
-// lyricsSkeleton is lyricsPane's lines while they load.
-func lyricsSkeleton(c *ui.Context, s shimmer) {
-	ui.Column(c).Gap(6).Padding(0, 8, 0, 0).Children(func() {
-		for i := range 7 {
-			ui.Box(c.Key(i)).Padding(10, 12).Children(func() {
-				s.text(c, 30, 1.25).WidthPercent(boneWidth(i+1) * 0.9)
-			})
-		}
-	})
-}
-
-// stageSkeleton is stageLine's words while the lyrics load.
-func stageSkeleton(c *ui.Context, s shimmer, f, w float32) {
-	ui.Row(c).Wrap().Justify(ui.Center).AlignItems(ui.Center).Padding(0, w*0.1).Gap(f * 0.35).Children(func() {
-		for i, n := range []float32{2.2, 1.3, 3.1, 1.8} {
-			s.bone(c.Key(i), f*0.22).Size(f*n, f*0.85)
-		}
-	})
-}
-
 // qrSkeleton fills a QR code's room with what looks like one, at its
 // size, its quiet zone pad: three finders, and modules between them.
 func qrSkeleton(c *ui.Context, s shimmer, pad float32) ui.Element {

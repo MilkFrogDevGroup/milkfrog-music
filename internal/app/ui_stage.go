@@ -9,7 +9,6 @@ import (
 	"milkfrog-music/internal/lyrics"
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/scene"
-	"milkfrog-music/internal/skin"
 )
 
 // The stage shows lyrics as Folia's classic visualizer does: one line at a
@@ -35,22 +34,10 @@ func (a *app) stagePane(c *ui.Context, tr *netease.Track, art *artwork, accent u
 	f := min(64, max(36, w*0.045))
 	e := a.env(c)
 	e.Do = a.do
-	e.StageLight = stageLight(art, accent)
-	e.StageQuiet = func(c *ui.Context, el ui.Element) (float32, bool) {
-		return a.quietShown(c, el, tr, lines, loaded)
-	}
-	e.StageCard = func(c *ui.Context, dim, f, w float32) { a.stageQuiet(c, dim, f, w) }
-	e.StageSkeleton = func(c *ui.Context, f, w float32) { stageSkeleton(c, npShimmer(c), f, w) }
-	e.PlayerLike = func(c *ui.Context, size float32, color ui.Color) ui.Element {
-		return a.likeButton(c.Key("like"), tr, size, color)
-	}
-	e.NowPlayingMenu = func(c *ui.Context, size float32, color ui.Color) ui.Element {
-		return a.songMenu(c.Key("more"), tr, size, color)
-	}
-	e.PlayerScrubber = func(c *ui.Context, s skin.Scrubber) ui.Element {
-		return a.scrubber(c.Key(s.Key), &a.npScrub, s.Track, s.Fill, s.Height, s.Smoke)
-	}
-	a.styleOf().Stage(e, a.stageScene(tr, lines, loaded, f))
+	s := a.stageScene(tr, lines, loaded, f)
+	s.Light = stageLight(art, accent)
+	s.Quiet = a.hotComment(c, tr, lines, loaded, a.pl.Position())
+	a.styleOf().Stage(e, s)
 }
 
 // stageScene converts what plays and its words into what a skin draws.
@@ -58,7 +45,8 @@ func (a *app) stageScene(tr *netease.Track, lines []lyrics.Line, loaded bool, f 
 	pos := a.pl.Position()
 	cur := lyrics.Index(lines, pos)
 	return scene.Stage{
-		Lines:    lyricsScene(lines, pos, cur, f, false, 0).Lines,
+		Track:    tr.ID,
+		Lines:    lyricsScene(lines, loaded, tr.ID, pos, cur, f, false, 0).Lines,
 		Loaded:   loaded,
 		Position: pos,
 		Active:   cur,

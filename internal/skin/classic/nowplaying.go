@@ -102,18 +102,18 @@ func nowPlayingBody(e *skin.Env, p scene.NowPlaying, white ui.Color, pointerIn b
 						ui.Text(ctx.Key("lyric-source"), p.Source).FontSize(12).TextColor(white.Alpha(0.6)).SingleLine()
 					}
 				})
-				if e.NowPlayingLike != nil {
-					e.NowPlayingLike(ctx, 22, white.Alpha(0.7))
+				if p.Like.Valid() {
+					e.Style.Like(e, skin.Like{On: p.Like.On, Enabled: p.Like.Enabled, Size: 22, Color: white.Alpha(0.7), Toggle: p.Like.Toggle})
 				}
-				if e.NowPlayingMenu != nil {
-					e.NowPlayingMenu(ctx, 22, white.Alpha(0.7)).Margin(0, -8, 0, 0)
+				if len(p.Menu.Items) > 0 {
+					moreButton(e, 22, white.Alpha(0.7), p.Menu).Margin(0, -8, 0, 0)
 				}
 			})
-			if e.NowPlayingScrubber != nil {
-				e.NowPlayingScrubber(ctx, skin.Scrubber{
+			if e.Style.Scrubber != nil {
+				e.Style.Scrubber(e, skin.Scrubber{
 					Key: "np-scrub", Height: 16,
 					Track: white.Alpha(0.18), Fill: white.Alpha(0.9),
-					Smoke: accent.Mix(white, 0.35),
+					Smoke: accent.Mix(white, 0.35), Progress: p.Progress,
 				})
 			}
 			// As tall with the quality's badge as without it: the badge goes
@@ -134,8 +134,11 @@ func nowPlayingBody(e *skin.Env, p scene.NowPlaying, white ui.Color, pointerIn b
 					white, white.Alpha(0.45), accent, 28)
 			})
 			ui.Row(ctx).Justify(ui.Center).Children(func() {
-				if e.NowPlayingVolume != nil {
-					e.NowPlayingVolume(ctx, white.Alpha(0.7))
+				if e.Style.NowPlayingVolume != nil {
+					e.Style.NowPlayingVolume(e, skin.Volume{
+						Key: "np-volume", Value: p.Volume, Muted: p.Muted, Width: 180,
+						Color: white.Alpha(0.7), Track: white.Alpha(0.18), AccessLabel: "音量",
+					})
 				}
 			})
 		})

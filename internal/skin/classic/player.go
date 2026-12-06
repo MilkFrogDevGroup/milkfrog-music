@@ -68,8 +68,8 @@ func playerBar(e *skin.Env, p scene.Player) ui.Element {
 				if info.Clicked() && p.Open.Valid() {
 					e.Do(p.Open)
 				}
-				if e.PlayerLike != nil {
-					e.PlayerLike(ctx.Key("like"), 16, t.Muted).Margin(0, 0, 0, 4).Shrink(0)
+				if p.Like.Valid() {
+					e.Style.Like(e, skin.Like{On: p.Like.On, Enabled: p.Like.Enabled, Size: 16, Color: t.Muted, Toggle: p.Like.Toggle}).Margin(0, 0, 0, 4).Shrink(0)
 				}
 			})
 
@@ -78,8 +78,8 @@ func playerBar(e *skin.Env, p scene.Player) ui.Element {
 				playerControls(e, p, t.Text, t.Muted, t.Selected, 18)
 				ui.Row(ctx).Gap(10).AlignItems(ui.Center).Margin(-4, 0, 0, 0).Children(func() {
 					ui.Text(ctx, p.Position).FontSize(10.5).FontFeatures("tnum").TextColor(t.Faint).Width(34).TextAlign(ui.End)
-					if e.PlayerScrubber != nil {
-						e.PlayerScrubber(ctx.Key("bar-scrub"), skin.Scrubber{Key: "bar-scrub", Height: 14, Track: t.Press, Fill: t.Text.Alpha(0.75), Smoke: t.Accent}).Grow(1)
+					if e.Style.Scrubber != nil {
+						e.Style.Scrubber(e, skin.Scrubber{Key: "bar-scrub", Height: 14, Track: t.Press, Fill: t.Text.Alpha(0.75), Smoke: t.Accent, Progress: p.Progress}).Grow(1)
 					}
 					ui.Text(ctx, p.Duration).FontSize(10.5).FontFeatures("tnum").TextColor(t.Faint).Width(34)
 				})
@@ -99,8 +99,8 @@ func playerBar(e *skin.Env, p scene.Player) ui.Element {
 				if playerIconButton(e, "queue", skin.IconQueue, 16, t.Muted, "播放队列").Clicked() && p.Queue.Valid() {
 					e.Do(p.Queue)
 				}
-				if e.PlayerVolume != nil {
-					e.PlayerVolume(ctx, t.Text.Alpha(0.75))
+				if e.Style.PlayerVolume != nil {
+					e.Style.PlayerVolume(e, skin.Volume{Key: "volume-button", Value: p.Volume, Muted: p.Muted, Color: t.Text.Alpha(0.75), Track: t.Press, AccessLabel: "音量"})
 				}
 			})
 		})

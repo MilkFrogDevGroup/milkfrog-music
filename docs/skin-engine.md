@@ -228,7 +228,7 @@ type Env struct {
 
 - 场景：`scene.Settings{Section, Back, Groups}`，新类型 `scene.SettingsGroup{Title, Links}` 与 `scene.SettingsLink{ID, Title, Value, Open}`。列表与某一节共用一份页面描述；`Back` 只决定滑入方向，回去时反向滑。
 - 样式：`Style` 加 `SettingsGroup`（一张带标题的卡，手机上是一段圆角行）、`SettingsRow`（名称、说明、行尾控件）与 `SettingsLink`（设置列表里的一行，带当前值与箭头）；`skin.Icon` 补 `IconForward`。`Pages` 加 `Settings`；`classic/settings.go` 按原像素复刻：240ms 滑动、列表分组、节的滚动区。
-- 设置控件仍是 app 的：各节的行由 `settingsSectionBody` 生成，渲染器通过 `Env.SettingsBody(Context, id)` 把节的滚动区交给 app 填；列表的摘要仍由 `settingsSummary` 算。窗口里的设置页（侧栏 + pane）这轮没动，只换了它用的分组与行部件。
+- 设置控件仍是 app 的：各节的行由 `settingsSectionBody` 生成，渲染器通过 `Env.SettingsBody(Context, id)` 把节的滚动区交给 app 填；列表的摘要仍由 `settingsSummary` 算。窗口里的设置页（侧栏 + pane）这轮没动，只换了它用的分组与行部件。（P0 第六切片已把正文迁成 `scene.SettingsBody` + `Style.SettingsBody`，此段是当时的记录。）
 - 验收：设置相关的桌面与手机帧（含 phone-settings、settings 明暗、segmented）与 HEAD 逐像素一致；`phone-np-comments` 两次运行彼此也不同（评论滚动条随真实时钟淡出），与本次改动无关。新增 `TestPhoneSettingsNavigation`（点「缓存」进节、返回列表并标记反向滑）`-count=5` 通过；契约测试补 `SettingsGroup`、`SettingsRow`、`SettingsLink` 与 `Settings` 页。
 
 **C3 —— 我的页已迁（2026-12-05，第六批）**
@@ -376,6 +376,36 @@ type Env struct {
 - `TestSkinPackageIsolation` 没有单写：skin 包若 import app 会形成编译期循环，`go build` 已经挡住，写一个跑 `go list` 的测试只是重复编译器。
 
 **完成定义**：`grep -rn 'milkTheme\|skinLabel' internal/app` 为 0；`grep -rn '"milk"' internal/app` 只出现在测试里。两项都满足，测试仍用真实 id 点选皮肤。
+
+### P0 —— 令牌 v2（2026-12-06）
+
+**目的**：令牌不止是颜色，还是一套设计语言里所有可换的语义角色；皮肤只补数据，`Apply` 负责把每个角色写进 `ui.Theme`。
+
+**已落地**
+
+- `skin.Tokens` 从 16 个字段扩到 28 个：20 个颜色（原有 13 个 + `Danger`、`Warning`、`Success`、`Inverse`、`InverseText`、`Scrim`、`Scrollbar`）、`HoverAlpha`/`PressAlpha` 两个状态层透明度、`Radius`/`Spacing`/`FocusRingWidth`/`FocusRingOffset`/`ScrollbarWidth` 五个度量，以及 `Dark`。`Hairline` 继续承担 outline，`CardShade` 继续承担阴影，不再增加重复字段。
+- `Apply` 写 25 个 `ui.Theme` 字段：原有 14 个，加 `Danger`、`Warning`、`Success`、`Inverse`、`InverseText`、`Scrollbar` 六个颜色，以及 `ScrollbarWidth`、`Radius`、`Spacing`、`FocusRingWidth`、`FocusRingOffset` 五个度量。`Tint` 仍只改 accent 组，平台材质不被整块覆盖。
+- 原生皮肤取 MyGo 默认同值（Danger `#dc2626/#ef4444`、Warning `#d97706/#f59e0b`、Success `#16a34a/#22c55e`、Scrollbar `rgba(0,0,0,.32)`/`rgba(255,255,255,.35)`，半径 6、间距 4、焦点环 2/1、滚动条 6）；奶蛙皮肤给暖色语义值（Danger `#b4432f/#e4775f`、Warning `#a86b12/#d9a441`、Success `#526c3c/#b6cf91`），滚动条由 `Muted` 派生。
+- 契约测试 `TestTokensApplyPaintsTheme`：给每个令牌填互不相同的值，逐项断言 `Apply` 后对应的 `ui.Theme` 字段；新增角色若忘写会直接失败。它测的是映射，不测默认值。
+- `internal/app` 里可语义化的错误色改读 `Danger`（字幕模型下载失败，在深色卡片上向白色提亮以保证可读）；二维码墨色、macOS 窗口交通灯、深色封面上的白字等固定色保留常量，因为它们不属于皮肤语义。
+
+**验收**：`scripts/with-mygo-fix.sh go test ./internal/... -count=1` 全绿（app 144.771s、skin 0.512s、classic 0.496s）；17 个视觉测试、144 张帧与基线 `bedf832` 逐像素一致（PNG 字节不同来自编码元数据，PIL 比较所有像素差为 0）。
+
+### P0 —— 命令与回执（2026-12-06）
+
+**目的**：动作不只是一次调用，还能说「正在做」「失败了」「怎么撤回」。皮肤读状态自己画，app 只管执行与记账。
+
+**已落地**
+
+- `scene.Command{Action, Pending, Error}`：一个可能要等、可能失败的动作。`scene.Like.Toggle` 与 `PodcastHeader.Subscribe` 从 `Action` 升级为 `Command`；`Like.Valid` / `Command.Valid` 仍按内部 `Action` 判断。
+- `scene.Receipt{Action, Pending, Error, Undo}`：`app.do` 的返回值，`skin.Env.Do` 随之改为 `func(scene.Action) scene.Receipt`。现有皮肤把返回值当语句丢弃也能编译，需要时再取。
+- 喜欢：app 用 `liking map[likeKey]int` 计仍在路上的喜欢/取消，`likeErrs` 记失败；`likeOf` 把它们填进 `Toggle.Pending/Error`。同键并发点击不会让先回来的响应清掉后一次的状态。
+- 订阅：`podcastData` 增加 `subErr`，`subscribing` 与 `subErr` 填进 `Subscribe.Pending/Error`；失败时按钮转 `Danger`，重试时清空。
+- classic 的 `likeHeart` 在 pending 时降到 55% 不透明度，失败时用 `Tokens.Danger`；播客订阅胶囊同样处理。点击仍可继续，不锁输入。
+- `do` 对 `ToggleLike` 与 `Subscribe` 返回 `Undo`（反向的同一个动作）。队列删除还没有恢复接口，先不返回撤销；等 `player` 能按条目恢复时再补。
+- 不变量测试 `TestLikeCommandCarriesItsState`：命令回执带 pending 与 undo；心跳状态能读到命令；失败写入 error；两次并发喜欢只由最后一个结束清掉。
+
+**验收**：`scripts/with-mygo-fix.sh go test ./internal/... -count=1` 全绿（app 119.915s）；17 个视觉测试、144 张帧与基线 `bedf832` 逐像素一致。
 
 ## 测试与不变量
 

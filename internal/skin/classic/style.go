@@ -12,11 +12,12 @@ import (
 
 // Default is the style the app draws by itself.
 func Default() skin.Style {
-	return skin.Style{SearchField: searchField, NavItem: navItem, Heading: heading, Section: section, PlayButton: playButton, PlaylistCard: card, ChartCard: chartCard, TrackRow: trackRow, Collection: collection, TrackHeading: trackHeading,
-		Segmented: segmented, ArtistCard: artistCard, AlbumCard: albumCard,
+	return skin.Style{SearchField: searchField, NavItem: navItem, Heading: heading, Section: section, PlayButton: playButton, PlaylistCard: card, ChartCard: chartCard, TrackRow: trackRow, Like: likeHeart, Collection: collection, TrackHeading: trackHeading,
+		Segmented: segmented, ArtistCard: artistCard, AlbumCard: albumCard, Menu: menu,
 		UserRow: userRow, PodcastRow: podcastRow, PodcastHeader: podcastHead, Program: programRow, UserHeader: userHead,
 		MineRow: mineRow, PlaylistRow: playlistRow,
-		SettingsGroup: settingsGroup, SettingsRow: settingsRow, SettingsLink: settingsLink, PlayerBar: playerBar, NowPlaying: nowPlaying, Queue: queuePane, Lyrics: lyricsPane, Stage: stagePane, Wall: wallPane, Empty: empty, PhoneSheet: phoneSheet}
+		SettingsBody: settingsBody, SettingsGroup: settingsGroup, SettingsRow: settingsRow, SettingsLink: settingsLink, PlayerBar: playerBar, NowPlaying: nowPlaying, Queue: queuePane, Lyrics: lyricsPane, Stage: stagePane, Wall: wallPane, Empty: empty, PhoneSheet: phoneSheet,
+		Scrubber: scrubber, PlayerVolume: playerVolume, NowPlayingVolume: nowPlayingVolume}
 }
 
 // section names a run of a page: plain type on the desktop, a note in a

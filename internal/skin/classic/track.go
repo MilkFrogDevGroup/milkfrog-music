@@ -87,8 +87,8 @@ func trackRow(e *skin.Env, d skin.Track) ui.Element {
 		}
 		// Keep hearts directly available on phones without requiring a touch first.
 		ui.Box(e.Context).Size(32, 32).Center().Children(func() {
-			if e.Like != nil && (e.Platform == skin.Phone || d.Liked || hovered) {
-				e.Like(e.Context.Key("like"))
+			if d.Like.Valid() && (e.Platform == skin.Phone || d.Like.On || hovered) {
+				e.Style.Like(e, skin.Like{On: d.Like.On, Enabled: d.Like.Enabled, Size: 15, Color: p.Muted, Toggle: d.Like.Toggle})
 			}
 		})
 		ui.Text(e.Context, d.Length).FontSize(12.5).FontFeatures("tnum").TextColor(p.Faint).Width(44).TextAlign(ui.End)

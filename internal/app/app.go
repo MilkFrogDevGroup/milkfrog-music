@@ -79,8 +79,11 @@ type app struct {
 	picked       pickedUp       // the song a login picked up, waiting to play
 
 	// The episodes the listener likes, and doesn't, as far as NetEase has
-	// answered, and those asked about: see ui_like.go.
+	// answered, and those asked about: see ui_like.go. liking counts the
+	// likes and unlikes still on their way, and likeErrs says which failed.
 	likedPrograms, askedPrograms map[int64]bool
+	liking                       map[likeKey]int
+	likeErrs                     map[likeKey]string
 
 	daily       []netease.Track
 	dailySpin   spinState // the record on the daily card
@@ -131,18 +134,18 @@ type app struct {
 	lyricGlide        lyricGlide
 	lyricAt           int
 	lyricTrack        int64
-	queueView         skin.QueueState // the queue pane's scroll and rows, -1 row while hidden
+	lyricsView        skin.LyricsState // the lyric pane's scroll and glide
+	queueView         skin.QueueState  // the queue pane's scroll and rows, -1 row while hidden
 	comments          commentState
 	tabCount          rollState // the count on the comments' tab, as it rolls
 
 	fmMode        int    // the FM mode chosen, in fmModes
 	radioStarting string // the radio asked for its first songs, or ""
 
-	scrub      float64
-	scrubbing  bool
-	volume     float64
-	volumeOpen bool // the volume popover of the player bar shows
-	mutedFrom  float64
+	scrub     float64
+	scrubbing bool
+	volume    float64
+	mutedFrom float64
 
 	rowBars barState
 	// underTop and underBottom say whether the page has content under its

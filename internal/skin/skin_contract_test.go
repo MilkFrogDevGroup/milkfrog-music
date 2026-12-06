@@ -53,6 +53,7 @@ func TestStyleMergesEveryPart(t *testing.T) {
 			{"Heading", m.Heading == nil}, {"Section", m.Section == nil},
 			{"PlayButton", m.PlayButton == nil}, {"PlaylistCard", m.PlaylistCard == nil},
 			{"ChartCard", m.ChartCard == nil}, {"TrackRow", m.TrackRow == nil},
+			{"Like", m.Like == nil},
 			{"Collection", m.Collection == nil}, {"TrackHeading", m.TrackHeading == nil},
 			{"Segmented", m.Segmented == nil}, {"ArtistCard", m.ArtistCard == nil},
 			{"AlbumCard", m.AlbumCard == nil}, {"UserRow", m.UserRow == nil},

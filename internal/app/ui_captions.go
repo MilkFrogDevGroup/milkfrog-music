@@ -87,7 +87,7 @@ func (a *app) captionsNote(c *ui.Context, text, button string, act func()) {
 // modelCard offers to download the model that writes captions, and shows
 // how far its download is.
 func (a *app) modelCard(c *ui.Context) {
-	m := &a.captions.model
+	m, p := &a.captions.model, a.palette(c)
 	ui.Column(c).Grow(1).Justify(ui.Center).Gap(14).Padding(0, 12, 48, 12).MaxWidth(440).Children(func() {
 		ui.Text(c, "为播客生成字幕").FontSize(24).FontWeight(800).LetterSpacing(-0.3)
 		ui.Text(c, fmt.Sprintf("下载语音识别模型（约 %s）后，节目会在本机边播边转写成字幕，像歌词一样随播放滚动，点一句即可跳到那里。音频不会上传。", megabytes(speech.ModelSize()))).
@@ -110,7 +110,9 @@ func (a *app) modelCard(c *ui.Context) {
 			return
 		}
 		if m.err != "" {
-			ui.Text(c, m.err).FontSize(13).TextColor(ui.Hex("#ff8a80"))
+			// Danger on the card's dark backdrop: the light theme's danger is
+			// too dark to read there, so lift it toward white.
+			ui.Text(c, m.err).FontSize(13).TextColor(p.Danger.Mix(white, 0.45))
 		}
 		label := "下载模型"
 		if m.err != "" {
@@ -131,41 +133,4 @@ func megabytes(n int64) string {
 	}
 	// Rounded, not cut short: the 25,928,940-byte font is one of 25 MB.
 	return fmt.Sprintf("%d MB", (n+(1<<19))>>20)
-}
-
-// captionSettings are the settings' rows for captions.
-func (a *app) captionSettings(row func(label, desc string, control func()), c *ui.Context) {
-	m := &a.captions.model
-	s := &a.settings
-	row("播客字幕", "播放节目时在本机转写语音，生成可滚动的字幕；转写时会多用一些电量", func() {
-		if ui.Switch(c.Key("captions"), &s.Captions).Label("播客字幕").Disabled(!a.modelReady()).Changed() {
-			a.changed()
-			a.syncCaptions()
-		}
-	})
-	var desc string
-	switch {
-	case m.downloading:
-		desc = fmt.Sprintf("正在下载 %s / %s", megabytes(m.done), megabytes(m.total))
-	case a.modelReady():
-		desc = "Qwen3-ASR，已下载，占用 " + megabytes(speech.ModelSize())
-	default:
-		desc = "Qwen3-ASR，约 " + megabytes(speech.ModelSize()) + "，下载后才能生成字幕"
-	}
-	row("语音识别模型", desc, func() {
-		switch {
-		case m.downloading:
-			if ui.Button(c.Key("model"), "取消").Clicked() {
-				a.cancelModelDownload()
-			}
-		case a.modelReady():
-			if ui.Button(c.Key("model"), "删除").Clicked() {
-				a.deleteModel()
-			}
-		default:
-			if ui.Button(c.Key("model"), "下载").Clicked() {
-				a.startModelDownload()
-			}
-		}
-	})
 }

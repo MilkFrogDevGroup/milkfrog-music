@@ -14,8 +14,6 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-
-	"milkfrog-music/internal/skin"
 )
 
 // A phone has no updater of its own: mygo's replaces an app installed as a
@@ -341,57 +339,6 @@ func releaseNotes(body string) string {
 		text = strings.TrimSpace(string(r[:600])) + "…"
 	}
 	return text
-}
-
-// releaseGroup is the settings' 关于 group on a phone: the version, a check
-// of the newest release, and the APK it installs from.
-func (a *app) releaseGroup(c *ui.Context, p skin.Tokens, group func(string, func()), row func(string, string, func())) {
-	s := &a.release
-	group("关于", func() {
-		row("自动检查更新", "打开应用时检查新版本，发现后提醒", func() {
-			if ui.Switch(c.Key("phone-auto-check"), &a.settings.CheckUpdates).Label("自动检查更新").Changed() {
-				a.settings.save()
-			}
-		})
-		// The desktop's updater has the same row: on a phone the check reads
-		// the releases itself, and takes the highest version among them.
-		row("阿尔法更新渠道", "跟随 main 的构建，比正式版新但不保证稳定；关闭后会停留在当前阿尔法版，直到下一个正式版", func() {
-			on := a.settings.AlphaUpdates
-			if ui.Switch(c.Key("phone-alpha"), &on).Label("阿尔法更新渠道").Changed() {
-				a.settings.AlphaUpdates = on
-				a.settings.save()
-				// Answer the choice now rather than at the next start.
-				a.startReleaseCheck(false)
-			}
-		})
-		desc := ""
-		switch {
-		case s.checking:
-			desc = "正在检查新版本…"
-		case s.err != "":
-			desc = s.err
-		case s.url != "":
-			desc = "发现新版本 " + s.version
-		case s.checked:
-			desc = "已是最新版本"
-		}
-		row("当前版本 "+appVersion(), desc, func() {
-			switch {
-			case s.checking:
-				ui.Text(c, "检查中…").FontSize(12).TextColor(p.Muted)
-			case s.url != "":
-				// The settings ask about a release through the same dialog a
-				// start does, so both places offer 更新, 晚点提醒 and 跳过此版本.
-				if ui.Button(c.Key("phone-download"), "更新到 "+s.version).Clicked() {
-					a.showReleasePrompt()
-				}
-			default:
-				if ui.Button(c.Key("phone-check-update"), "检查更新").Clicked() {
-					a.startReleaseCheck(false)
-				}
-			}
-		})
-	})
 }
 
 // showReleasePrompt asks about the release the last check found. The settings

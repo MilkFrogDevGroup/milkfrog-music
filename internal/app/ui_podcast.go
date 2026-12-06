@@ -35,8 +35,9 @@ type podcastData struct {
 	err         string
 	programs    []netease.Program
 	page        paged
-	subscribing bool // a subscription or its end is on its way
-	thenPlay    bool // its card's play button waits for it to load
+	subscribing bool   // a subscription or its end is on its way
+	subErr      string // why the last subscription failed
+	thenPlay    bool   // its card's play button waits for it to load
 }
 
 func (a *app) loadPodcast(id int64) {
@@ -145,7 +146,7 @@ func (a *app) toggleSubscribe(d *podcastData) {
 	pod := d.podcast
 	tab := a.podcastTab
 	sub := !pod.Subed
-	pod.Subed, d.subscribing = sub, true
+	pod.Subed, d.subscribing, d.subErr = sub, true, ""
 	if sub {
 		pod.SubCount++
 	} else {
@@ -158,6 +159,7 @@ func (a *app) toggleSubscribe(d *podcastData) {
 			switch {
 			case err != nil:
 				pod.Subed = !sub
+				d.subErr = "操作失败，请稍后再试"
 				if sub {
 					pod.SubCount--
 				} else {
@@ -192,15 +194,6 @@ func (a *app) podcastPage(c *ui.Context) {
 	}
 	e := a.pageEnv(c)
 	e.Bars = a.nowPlayingBars
-	e.LikeProgram = func(c *ui.Context, pid int64) ui.Element {
-		for i := range d.programs {
-			if d.programs[i].ID == pid {
-				tr := d.programs[i].Track(d.podcast)
-				return a.likeButton(c.Key("like"), &tr, 15, a.palette(c).Muted)
-			}
-		}
-		return ui.Element{}
-	}
 	e.Foot = func(c *ui.Context) { a.pageFoot(c, &d.page, func() { a.loadPrograms(id) }) }
 	a.pages().Podcast(e, a.podcastScene(id))
 }
@@ -234,12 +227,22 @@ func (a *app) podcastScene(id int64) scene.Podcast {
 		Desc:       strings.ReplaceAll(desc, "\n", " "),
 		Subscribed: pod.Subed,
 		Play:       scene.Action{Kind: scene.Play, Target: scene.Target{Page: scene.PagePodcast, ID: id}},
-		Subscribe:  scene.Action{Kind: scene.Subscribe, Target: scene.Target{Page: scene.PagePodcast, ID: id}},
+		Subscribe: scene.Command{
+			Action:  scene.Action{Kind: scene.Subscribe, Target: scene.Target{Page: scene.PagePodcast, ID: id}},
+			Pending: d.subscribing,
+			Error:   d.subErr,
+		},
 	}
+	ids := make([]int64, len(d.programs))
+	for i := range d.programs {
+		ids[i] = d.programs[i].ID
+	}
+	a.askProgramLikes(ids)
 	cur := a.pl.Current()
 	out.Programs = make([]scene.Program, len(d.programs))
 	for i := range d.programs {
 		pr := &d.programs[i]
+		tr := pr.Track(pod)
 		cover := pr.CoverURL
 		if cover == "" {
 			cover = pod.PicURL
@@ -252,7 +255,7 @@ func (a *app) podcastScene(id int64) scene.Podcast {
 			Picture:  scene.Picture{URL: cover, PX: 96},
 			Playing:  cur != nil && cur.ProgramID == pr.ID,
 			Playable: pr.MainSong.ID != 0,
-			Liked:    a.likedPrograms[pr.ID],
+			Like:     a.likeOf(&tr),
 			Play:     scene.Action{Kind: scene.PlayProgram, Target: scene.Target{Page: scene.PagePodcast, ID: id, Index: i}},
 		}
 	}

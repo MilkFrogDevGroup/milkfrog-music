@@ -65,15 +65,13 @@ func settingsList(e *skin.Env, d scene.Settings) {
 }
 
 // settingsDetail is one section of the settings, opened over the list; its
-// rows are the app's own, drawn by the hook it leaves here.
+// rows come from the scene and the skin draws them.
 func settingsDetail(e *skin.Env, d scene.Settings) {
 	p := e.Page
 	scroll := ui.Scroll(e.Context).TrackScroll(p.Scroll).Fill().Padding(6, 14, 28+p.Bottom, 14)
 	scroll.Scrollbars(false)
 	scroll.Children(func() {
-		if e.SettingsBody != nil {
-			e.SettingsBody(e.Context, d.Section)
-		}
+		e.Style.SettingsBody(e, d.Body)
 	})
 }
 

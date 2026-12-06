@@ -93,7 +93,7 @@ func queuePane(e *skin.Env, q scene.Queue) ui.Element {
 		}
 		ui.Box(c).Height(58).Bind(st.Anchor(row.Entry)).Children(func() {
 			btn := ui.ButtonBase(c.Key(row.Entry)).Fill().PaddingX(10).Gap(12).Radius(12).AlignItems(ui.Center).FocusRing(false).Label(row.Title).
-				ContextMenu(queueMenu(e, row.Entry, q.Revision))
+				ContextMenu(func(m *ui.Menu) { e.Style.Menu(e, m, row.Menu) })
 			if e.Platform != skin.Phone {
 				btn.Drag(queueDrag{q.Revision, row.Entry})
 			}
@@ -145,13 +145,6 @@ func queuePane(e *skin.Env, q scene.Queue) ui.Element {
 		})
 	}
 	return list
-}
-
-func queueMenu(e *skin.Env, entry, revision uint64) func(*ui.Menu) {
-	if e.QueueMenu == nil {
-		return nil
-	}
-	return e.QueueMenu(entry, revision)
 }
 
 func queueArtists(e *skin.Env, artists []scene.Link, color, hover ui.Color) ui.Element {

@@ -47,6 +47,13 @@ const (
 	IconTrash
 	IconGrip
 	IconBack
+	IconHeart
+	IconHeartFill
+	IconVolume
+	IconVolumeLow
+	IconMute
+	IconX
+	IconThumb
 )
 
 // Env is what a style draws with: where it draws, in whose colours, and the
@@ -55,6 +62,9 @@ type Env struct {
 	*ui.Context
 	Tokens   Tokens
 	Platform Platform
+	// PaintsSurfaces reports whether the skin paints its own surfaces, so a
+	// popover takes the skin's colors rather than the platform's.
+	PaintsSurfaces bool
 	// Style is the skin's drawing of the view's parts, merged over the
 	// classic one.
 	Style Style
@@ -69,21 +79,10 @@ type Env struct {
 	// Thumb draws cov as a square of size beside a row's words, with the
 	// placeholder the app shows while it loads.
 	Thumb func(c *ui.Context, cov Cover, size, radius float32) ui.Element
-	// Do runs what the scene asks for.
-	Do func(scene.Action)
+	// Do runs what the scene asks for, and reports what came of it.
+	Do func(scene.Action) scene.Receipt
 	// Bars draws the bars that dance in the row of the track playing.
 	Bars func(*ui.Context)
-	// Like draws the heart that likes a track, in the row's own colours.
-	// Its nil leaves the cell empty.
-	Like func(*ui.Context) ui.Element
-	// LikeProgram draws the heart of the episode with id, in the row's own
-	// colours. Its nil leaves the cell empty.
-	LikeProgram func(*ui.Context, int64) ui.Element
-	// TrackLike draws the heart of the song at index in the list being
-	// drawn, and TrackMenu builds the menu of that song. The app sets them
-	// for a page whose rows it no longer builds itself.
-	TrackLike func(*ui.Context, int) ui.Element
-	TrackMenu func(int) func(*ui.Menu)
 	// DailyCard and Skeleton draw the parts of a page the app still owns,
 	// until their own page moves with them. SkeletonCards stands in for a
 	// grid of cards that is still coming, under a header already drawn.
@@ -95,15 +94,6 @@ type Env struct {
 	// Account draws who is signed in, under the listener's own page; nil
 	// leaves it out.
 	Account func(*ui.Context)
-	// SettingsBody draws the rows of the settings section with id, which the
-	// app owns because they change its state; nil leaves the page empty.
-	SettingsBody func(*ui.Context, int64)
-	// PlayerLike, PlayerVolume and PlayerScrubber draw the parts of the
-	// player bar that hold the app's own state: the heart, the volume
-	// popover, and the progress bar.
-	PlayerLike     func(*ui.Context, float32, ui.Color) ui.Element
-	PlayerVolume   func(*ui.Context, ui.Color) ui.Element
-	PlayerScrubber func(*ui.Context, Scrubber) ui.Element
 	// NowPlayingAccent is the colour of Now Playing's accent; the rest of
 	// its parts hold state only the app has, and are drawn here.
 	NowPlayingAccent   ui.Color
@@ -115,42 +105,18 @@ type Env struct {
 	NowPlayingPaneTop        func(b ui.Rect, coverTop float32) float32
 	NowPlayingCount          func(*ui.Context, int, string, ui.Color)
 	NowPlayingRadio          func(*ui.Context)
-	NowPlayingLike           func(*ui.Context, float32, ui.Color) ui.Element
-	NowPlayingMenu           func(*ui.Context, float32, ui.Color) ui.Element
-	NowPlayingScrubber       func(*ui.Context, Scrubber) ui.Element
-	NowPlayingVolume         func(*ui.Context, ui.Color) ui.Element
 	NowPlayingWindowControls func(*ui.Context, ui.Color)
 	// QueueView is the scroll and rows of the queue pane, kept from one
-	// frame to the next; QueueMenu builds the menu of an entry.
+	// frame to the next.
 	QueueView *QueueState
-	QueueMenu func(entry, revision uint64) func(*ui.Menu)
-	// LyricsScroll is where the lyrics pane keeps its scroll, LyricsLag how
-	// far the lines are held back while it glides to the line sung.
-	LyricsScroll *ui.ScrollState
-	LyricsLag    float32
-	// LyricsQuiet animates the hot comment into el, the lyrics, and reports
-	// how far in it is and whether it shows; LyricsCard draws it, and
-	// LyricsReveal scrolls the line sung into view, given that line and the
-	// pane's box. LyricsSkeleton stands in while the words load.
-	LyricsQuiet    func(c *ui.Context, el ui.Element) (float32, bool)
-	LyricsCard     func(*ui.Context, float32)
-	LyricsReveal   func(active ui.Element, box ui.Rect)
-	LyricsSkeleton func(*ui.Context)
-	// StageLight is the color the stage lights its words, sparks and guides
-	// with; StageQuiet animates the quiet card into the stage and reports how
-	// far in it is and whether it shows; StageCard draws it; StageSkeleton
-	// stands in while the words load.
-	StageLight    ui.Color
-	StageQuiet    func(c *ui.Context, el ui.Element) (float32, bool)
-	StageCard     func(*ui.Context, float32, float32, float32)
-	StageSkeleton func(*ui.Context, float32, float32)
+	// LyricsView is where the lyrics pane keeps its scroll and the glide to
+	// the line sung, kept from one frame to the next.
+	LyricsView *LyricsState
 	// WallView is the wall as the pointer and the trackpad moved it, kept
 	// from one frame to the next. WallBackdrop paints the backdrop again
-	// over a band of the wall, faded by alpha; WallRadio draws the chip of
-	// the radio playing, if one is.
+	// over a band of the wall, faded by alpha.
 	WallView     *WallState
 	WallBackdrop func(p *ui.Painter, full, band ui.Rect, alpha func(float32) float32)
-	WallRadio    func(*ui.Context)
 	// WallCover draws the artwork of the song over the wall, as the app has
 	// it, at size.
 	WallCover func(*ui.Context, float32) ui.Element
@@ -217,14 +183,28 @@ func (s *QueueState) Sync(revision uint64, current int, currentEntry uint64) {
 	}
 }
 
-// Scrubber is a progress bar the app owns: where to keep its state, how
-// tall it is, and the colours of its track, its played part and its smoke.
+// Scrubber is a progress bar: how tall it is, the colours of its track, its
+// played part and its smoke, and how far what plays has come.
 type Scrubber struct {
-	Key    string
-	Height float32
-	Track  ui.Color
-	Fill   ui.Color
-	Smoke  ui.Color
+	Key      string
+	Height   float32
+	Track    ui.Color
+	Fill     ui.Color
+	Smoke    ui.Color
+	Progress scene.Progress
+}
+
+// Volume is the player's loudness as a control draws it: how loud, whether
+// it is silent, and the colours of its track and its filled part.
+type Volume struct {
+	Key         string
+	Value       float64
+	Muted       bool
+	Width       float32
+	Color       ui.Color
+	Track       ui.Color
+	Vertical    bool
+	AccessLabel string
 }
 
 // Section is a run of a page, named above what it holds.
@@ -313,10 +293,25 @@ type Track struct {
 	Length   string
 	Playing  bool
 	Playable bool // VIP songs a guest cannot start
-	Liked    bool
+	Like     Like
 	Reason   string // why NetEase offered it, when it says
 	Wide     bool   // room for the album column
 }
+
+// Like is a heart a style draws: whether it is filled, whether the listener
+// may change it, and the command a press sends. A zero Color uses the muted
+// text colour and a zero OnColor the accent.
+type Like struct {
+	On      bool
+	Enabled bool
+	Toggle  scene.Command
+	Size    float32
+	Color   ui.Color
+	OnColor ui.Color
+}
+
+// Valid reports whether l has something to ask for.
+func (l Like) Valid() bool { return l.Toggle.Valid() }
 
 // UserHeader is the head of a user's page: their photo over the name on a
 // phone, beside it on the desktop.
@@ -339,7 +334,7 @@ type PodcastHeader struct {
 	Desc       string
 	Subscribed bool
 	Play       scene.Action
-	Subscribe  scene.Action
+	Subscribe  scene.Command
 }
 
 // Program is an episode in its podcast's list: its cover, its name, when it
@@ -352,7 +347,7 @@ type Program struct {
 	Cover    Cover
 	Playing  bool
 	Playable bool
-	Liked    bool
+	Like     Like
 	Play     scene.Action
 }
 
@@ -501,37 +496,47 @@ type PhoneSheet struct {
 // Style is a skin's drawing of a view's parts. A nil part falls back to the
 // classic one, so a skin overrides only what it changes.
 type Style struct {
-	Brand         func(*Env, Brand) ui.Element
-	SearchField   func(*Env, Search) ui.Element
-	NavItem       func(*Env, Nav) ui.Element
-	Heading       func(*Env, Heading) ui.Element
-	Section       func(*Env, Section) ui.Element
-	PlayButton    func(*Env, PlayButton) ui.Element
-	PlaylistCard  func(*Env, Card) ui.Element
-	ChartCard     func(*Env, Chart) ui.Element
-	TrackRow      func(*Env, Track) ui.Element
-	Collection    func(*Env, Collection) ui.Element
-	TrackHeading  func(*Env, TrackHeading) ui.Element
-	Segmented     func(*Env, Segmented) ui.Element
-	ArtistCard    func(*Env, ArtistCard) ui.Element
-	AlbumCard     func(*Env, AlbumCard) ui.Element
-	UserRow       func(*Env, UserRow) ui.Element
-	PodcastRow    func(*Env, PodcastRow) ui.Element
-	PodcastHeader func(*Env, PodcastHeader) ui.Element
-	Program       func(*Env, Program) ui.Element
-	UserHeader    func(*Env, UserHeader) ui.Element
-	MineRow       func(*Env, MineRow) ui.Element
-	PlaylistRow   func(*Env, PlaylistRow) ui.Element
-	SettingsGroup func(*Env, SettingsGroup) ui.Element
-	SettingsRow   func(*Env, SettingsRow) ui.Element
-	SettingsLink  func(*Env, SettingsLink) ui.Element
-	PlayerBar     func(*Env, scene.Player) ui.Element
-	NowPlaying    func(*Env, scene.NowPlaying) ui.Element
-	Queue         func(*Env, scene.Queue) ui.Element
-	Lyrics        func(*Env, scene.Lyrics) ui.Element
-	Stage         func(*Env, scene.Stage) ui.Element
-	Wall          func(*Env, scene.Wall) ui.Element
-	Empty         func(*Env, string) ui.Element
+	Brand        func(*Env, Brand) ui.Element
+	SearchField  func(*Env, Search) ui.Element
+	NavItem      func(*Env, Nav) ui.Element
+	Heading      func(*Env, Heading) ui.Element
+	Section      func(*Env, Section) ui.Element
+	PlayButton   func(*Env, PlayButton) ui.Element
+	PlaylistCard func(*Env, Card) ui.Element
+	ChartCard    func(*Env, Chart) ui.Element
+	TrackRow     func(*Env, Track) ui.Element
+	Like         func(*Env, Like) ui.Element
+	// Menu fills a native menu with what a scene's menu holds, running the
+	// action of the item chosen.
+	Menu func(*Env, *ui.Menu, scene.Menu)
+	// Scrubber draws a progress bar, and PlayerVolume and NowPlayingVolume
+	// the bar's volume popover and Now Playing's volume slider.
+	Scrubber         func(*Env, Scrubber) ui.Element
+	PlayerVolume     func(*Env, Volume) ui.Element
+	NowPlayingVolume func(*Env, Volume) ui.Element
+	Collection       func(*Env, Collection) ui.Element
+	TrackHeading     func(*Env, TrackHeading) ui.Element
+	Segmented        func(*Env, Segmented) ui.Element
+	ArtistCard       func(*Env, ArtistCard) ui.Element
+	AlbumCard        func(*Env, AlbumCard) ui.Element
+	UserRow          func(*Env, UserRow) ui.Element
+	PodcastRow       func(*Env, PodcastRow) ui.Element
+	PodcastHeader    func(*Env, PodcastHeader) ui.Element
+	Program          func(*Env, Program) ui.Element
+	UserHeader       func(*Env, UserHeader) ui.Element
+	MineRow          func(*Env, MineRow) ui.Element
+	PlaylistRow      func(*Env, PlaylistRow) ui.Element
+	SettingsBody     func(*Env, scene.SettingsBody) ui.Element
+	SettingsGroup    func(*Env, SettingsGroup) ui.Element
+	SettingsRow      func(*Env, SettingsRow) ui.Element
+	SettingsLink     func(*Env, SettingsLink) ui.Element
+	PlayerBar        func(*Env, scene.Player) ui.Element
+	NowPlaying       func(*Env, scene.NowPlaying) ui.Element
+	Queue            func(*Env, scene.Queue) ui.Element
+	Lyrics           func(*Env, scene.Lyrics) ui.Element
+	Stage            func(*Env, scene.Stage) ui.Element
+	Wall             func(*Env, scene.Wall) ui.Element
+	Empty            func(*Env, string) ui.Element
 	// PhoneSheet draws over the window rather than in the flow, so it
 	// returns nothing.
 	PhoneSheet func(*Env, PhoneSheet)
@@ -565,6 +570,21 @@ func Merge(base, over Style) Style {
 	}
 	if over.TrackRow != nil {
 		base.TrackRow = over.TrackRow
+	}
+	if over.Like != nil {
+		base.Like = over.Like
+	}
+	if over.Menu != nil {
+		base.Menu = over.Menu
+	}
+	if over.Scrubber != nil {
+		base.Scrubber = over.Scrubber
+	}
+	if over.PlayerVolume != nil {
+		base.PlayerVolume = over.PlayerVolume
+	}
+	if over.NowPlayingVolume != nil {
+		base.NowPlayingVolume = over.NowPlayingVolume
 	}
 	if over.Collection != nil {
 		base.Collection = over.Collection
@@ -601,6 +621,9 @@ func Merge(base, over Style) Style {
 	}
 	if over.PlaylistRow != nil {
 		base.PlaylistRow = over.PlaylistRow
+	}
+	if over.SettingsBody != nil {
+		base.SettingsBody = over.SettingsBody
 	}
 	if over.SettingsGroup != nil {
 		base.SettingsGroup = over.SettingsGroup

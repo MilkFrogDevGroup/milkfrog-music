@@ -1,0 +1,180 @@
+package app
+
+import "strings"
+
+// setSetting applies the value a settings control chose. The key says which
+// setting; the value is the switch's 0 or 1, or the index of the choice.
+func (a *app) setSetting(key string, v float64) {
+	s := &a.settings
+	switch key {
+	case "appearance":
+		s.Appearance = []string{"system", "light", "dark"}[clampIndex(int(v), 3)]
+		a.appearanceChanged()
+	case "app-icon":
+		i := clampIndex(int(v), len(appIcons))
+		s.AppIcon = appIcons[i].id
+		a.changed()
+		a.changeAppIcon()
+	case "app-font":
+		options := []string{"跟随系统字体"}
+		for _, f := range availableFontFamilies() {
+			options = append(options, f.Name)
+		}
+		i := clampIndex(int(v), len(options))
+		if i == 0 {
+			s.FontFamily = ""
+		} else {
+			s.FontFamily = options[i]
+		}
+		s.save()
+		a.redraw()
+		a.invalidateSettings()
+	case "quality":
+		s.Quality = qualityLevels[clampIndex(int(v), len(qualityLevels))].level
+		a.pl.PlaybackSettingsChanged()
+		a.changed()
+	case "hot-comments":
+		s.HotComments = v != 0
+		a.changed()
+	case "normalize":
+		s.Normalize = v != 0
+		a.pl.PlaybackSettingsChanged()
+		a.changed()
+	case "automix":
+		s.AutoMix = v != 0
+		a.pl.PlaybackSettingsChanged()
+		a.changed()
+	case "unlock":
+		s.Unlock = v != 0
+		a.pl.PlaybackSettingsChanged()
+		a.changed()
+	case "youtube":
+		s.YouTube = v != 0
+		a.pl.PlaybackSettingsChanged()
+		a.changed()
+	case "source-order":
+		s.SourceOrder = ""
+		if v != 0 {
+			s.SourceOrder = "youtube"
+		}
+		a.pl.PlaybackSettingsChanged()
+		a.changed()
+	case "cache":
+		s.CacheMB = cacheLimits[clampIndex(int(v), len(cacheLimits))].mb
+		a.changed()
+		a.applyCacheLimit()
+	case "notch":
+		s.Notch = v != 0
+		a.changed()
+	case "notch-lyrics":
+		s.NotchLyrics = v != 0
+		a.changed()
+	case "island-font":
+		s.IslandFont = []string{"", "system", "wenkai"}[clampIndex(int(v), 3)]
+		// Not a.changed: the font changes nothing the windows are themed by.
+		s.save()
+		a.applyIslandFont()
+		a.redraw()
+	case "activity":
+		s.NotchActivity = v != 0
+		a.changed()
+	case "virtual":
+		s.NotchVirtual = v != 0
+		a.changed()
+	case "captions":
+		s.Captions = v != 0
+		a.changed()
+		a.syncCaptions()
+	case "smoke":
+		s.Smoke = v != 0
+		a.changed()
+	case "fog":
+		s.Fog = v != 0
+		a.changed()
+	case "update-alpha":
+		s.AlphaUpdates = v != 0
+		a.applyUpdateChannel()
+		s.save()
+		if s.AlphaUpdates {
+			// Answer the choice now rather than at the next check.
+			checkForUpdates()
+		}
+	case "update-checks":
+		setUpdateChecks(v != 0)
+	case "update-downloads":
+		setUpdateDownloads(v != 0)
+	case "phone-auto-check":
+		s.CheckUpdates = v != 0
+		s.save()
+	case "phone-alpha":
+		s.AlphaUpdates = v != 0
+		s.save()
+		// Answer the choice now rather than at the next start.
+		a.startReleaseCheck(false)
+	default:
+		if id, ok := strings.CutPrefix(key, "lyric-source:"); ok {
+			for i := range s.LyricsSources {
+				if s.LyricsSources[i].ID == id {
+					s.LyricsSources[i].Enabled = v != 0
+					a.lyricSourcesChanged()
+					return
+				}
+			}
+		}
+	}
+}
+
+// pressSetting runs the action behind a settings button.
+func (a *app) pressSetting(key string) {
+	switch key {
+	case "clear-cache":
+		a.clearCache()
+	case "login":
+		a.showMain()
+		a.openLogin()
+		a.win.Invalidate()
+	case "logout":
+		a.signOut()
+	case "check-updates":
+		checkForUpdates()
+	case "island-font-cancel":
+		a.cancelIslandFontDownload()
+	case "island-font-delete":
+		a.deleteIslandFont()
+	case "island-font-retry":
+		a.startIslandFontDownload()
+	case "model":
+		switch {
+		case a.captions.model.downloading:
+			a.cancelModelDownload()
+		case a.modelReady():
+			a.deleteModel()
+		default:
+			a.startModelDownload()
+		}
+	case "phone-download":
+		a.showReleasePrompt()
+	case "phone-check-update":
+		a.startReleaseCheck(false)
+	}
+}
+
+// moveSetting moves a lyric source to another place in the order.
+func (a *app) moveSetting(from, to int) {
+	if from == to {
+		return
+	}
+	moveLyricSource(a.settings.LyricsSources, from, to)
+	a.lyricSourcesChanged()
+}
+
+// clampIndex keeps a choice inside a list.
+func clampIndex(i, n int) int {
+	if i < 0 {
+		return 0
+	}
+	if i >= n {
+		return n - 1
+	}
+	return i
+}

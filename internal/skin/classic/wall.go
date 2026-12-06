@@ -146,16 +146,16 @@ func wallSong(e *skin.Env, s scene.Wall, songH float32) {
 			}
 		})
 		ui.Column(e.Context).Width(440).Shrink(1).MinWidth(0).Gap(4).Children(func() {
-			if e.WallRadio != nil {
-				e.WallRadio(e.Context)
+			if s.Radio != nil {
+				radioChip(e, *s.Radio)
 			}
 			ui.Row(e.Context).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(e.Context, body.Title).FontSize(26).FontWeight(800).LetterSpacing(-0.4).SingleLine().Shrink(1).MinWidth(0)
-				if e.PlayerLike != nil {
-					e.PlayerLike(e.Context.Key("like"), 20, white.Alpha(0.7))
+				if body.Like.Valid() {
+					e.Style.Like(e, skin.Like{On: body.Like.On, Enabled: body.Like.Enabled, Size: 20, Color: white.Alpha(0.7), Toggle: body.Like.Toggle})
 				}
-				if e.NowPlayingMenu != nil {
-					e.NowPlayingMenu(e.Context.Key("more"), 20, white.Alpha(0.7)).Margin(0, -8, 0, 0)
+				if len(body.Menu.Items) > 0 {
+					moreButton(e, 20, white.Alpha(0.7), body.Menu).Margin(0, -8, 0, 0)
 				}
 			})
 			nowPlayingArtists(e, body.Artists, body.Album, white.Alpha(0.6), white).FontSize(14).SingleLine()
@@ -177,6 +177,31 @@ func wallSong(e *skin.Env, s scene.Wall, songH float32) {
 			}
 		})
 	})
+}
+
+// radioChip says which radio plays, over the title: a click on it leaves
+// the radio, playing on the song.
+func radioChip(e *skin.Env, r scene.Radio) {
+	icon, exit := skin.IconRadio, "退出私人 FM"
+	if r.Heart {
+		icon, exit = skin.IconHeartFill, "退出心动模式"
+	}
+	c := e.Context
+	chip := ui.ButtonBase(c.Key("radio-chip")).Gap(5).Padding(3, 6, 3, 8).Margin(0, 0, 4, -8).Radius(999).
+		AlignItems(ui.Center).AlignSelf(ui.Start).FocusRing(false).Label(exit).Tooltip(exit)
+	bg, fg, cross := ui.Transparent, white.Alpha(0.6), float32(0.5)
+	if chip.Hovered() {
+		bg, fg, cross = white.Alpha(0.12), white.Alpha(0.85), 1
+	}
+	chip.Background(chip.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond})).TextColor(fg)
+	chip.Children(func() {
+		ui.Icon(c, e.Icon(icon)).Size(12, 12)
+		ui.Text(c, r.Name).FontSize(11.5).FontWeight(700).LetterSpacing(0.3)
+		ui.Icon(c, e.Icon(skin.IconX)).Size(11, 11).Opacity(cross)
+	})
+	if chip.Clicked() && r.Exit.Valid() {
+		e.Do(r.Exit)
+	}
 }
 
 // wall lays the queue's covers out in an area from y down to the window's
@@ -336,8 +361,8 @@ func wallTileOf(e *skin.Env, s scene.Wall, i int, x float32, playing, hovered bo
 	ctx := e.Context
 	row := s.Queue.Rows[i]
 	tile := ui.Box(ctx.Key(i)).Absolute().Left(x).Top(0).Size(wallTile, wallTile).Radius(12).Label(row.Title)
-	if e.QueueMenu != nil {
-		tile.ContextMenu(e.QueueMenu(row.Entry, s.Queue.Revision))
+	if len(row.Menu.Items) > 0 {
+		tile.ContextMenu(func(m *ui.Menu) { e.Style.Menu(e, m, row.Menu) })
 	}
 	tile.AnimatePose(ui.Pose{Scale: lift}, ui.Animation{Spring: ui.SpringOptions{Duration: 400 * time.Millisecond, Bounce: 0.2}})
 	if !row.Playable {
@@ -384,11 +409,11 @@ func wallBar(e *skin.Env, s scene.Wall) {
 	p := s.Player
 	accent := e.NowPlayingAccent
 	ui.Column(ctx.Key("wall-bar")).Absolute().Left(0).Right(0).Bottom(0).Padding(0, 48, 24, 48).Gap(10).Children(func() {
-		if e.PlayerScrubber != nil {
-			e.PlayerScrubber(ctx.Key("wall-scrub"), skin.Scrubber{
+		if e.Style.Scrubber != nil {
+			e.Style.Scrubber(e, skin.Scrubber{
 				Key: "wall-scrub", Height: 14,
 				Track: white.Alpha(0.18), Fill: white.Alpha(0.9),
-				Smoke: accent.Mix(white, 0.35),
+				Smoke: accent.Mix(white, 0.35), Progress: p.Progress,
 			})
 		}
 		ui.Row(ctx).Gap(14).AlignItems(ui.Center).Children(func() {
