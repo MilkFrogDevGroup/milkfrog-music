@@ -163,6 +163,51 @@ func TestCmdNumberChoosesTab(t *testing.T) {
 	}
 }
 
+// The tab Now Playing fills is the one of the pane it shows: the tabs put
+// the stage before the queue and the wall before the comments, so a pane's
+// own number is not its tab's. Choosing comments used to fill the wall's
+// tab, and the queue the stage's.
+func TestNowPlayingActiveTabFollowsPane(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		track netease.Track
+		panes []int
+	}{
+		{"song", netease.Track{ID: 1, Name: "宝船", Duration: 200000}, []int{paneLyrics, paneStage, paneQueue, paneWall, paneComments}},
+		{"episode", netease.Track{ID: 2, Name: "节目", ProgramID: 9, Duration: 200000}, []int{paneProgram, paneQueue, paneComments}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a := newTestApp()
+			a.pl.Cue([]netease.Track{c.track})
+			a.nowPlaying = true
+			var shown, target int
+			var ok bool
+			tt := ui.NewTester(func(ctx *ui.Context) {
+				ok = false
+				tr := a.pl.Current()
+				if tr == nil {
+					return
+				}
+				p := a.nowPlayingScene(ctx, tr)
+				if p.Active < 0 || p.Active >= len(p.Tabs) {
+					return
+				}
+				shown, target, ok = p.Active, p.Tabs[p.Active].Open.Target.Index, true
+			}, 1200, 800)
+			for _, pane := range c.panes {
+				a.npPane = pane
+				tt.Frame()
+				if !ok {
+					t.Fatalf("pane %d: no tab is active", pane)
+				}
+				if target != pane {
+					t.Errorf("pane %d fills tab %d, which shows pane %d", pane, shown, target)
+				}
+			}
+		})
+	}
+}
+
 // Now Playing's tabs stay where they are going from one pane to another,
 // and as the comments' count changes: the lyrics, the queue and the
 // comments had them over the pane, and the stage and the wall at the top

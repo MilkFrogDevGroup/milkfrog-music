@@ -679,11 +679,13 @@ type NowPlaying struct {
 	Position  string
 	Remaining string
 	// Quality is the stream's badge, empty when it has none.
-	Quality  string
-	Loading  bool
-	Playing  bool
-	Shuffle  bool
-	Repeat   Repeat
+	Quality string
+	Loading bool
+	Playing bool
+	Shuffle bool
+	Repeat  Repeat
+	// Tabs are what Now Playing can show, Active the index in Tabs of the
+	// pane that shows.
 	Tabs     []Tab
 	Active   int
 	Menu     Menu

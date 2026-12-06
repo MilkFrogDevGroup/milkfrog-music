@@ -263,7 +263,6 @@ func (a *app) nowPlayingScene(c *ui.Context, tr *netease.Track) scene.NowPlaying
 		Playing:    a.pl.Playing(),
 		Loading:    a.pl.Loading(),
 		Shuffle:    a.pl.Shuffle(),
-		Active:     a.npPane,
 		Menu:       a.songSceneMenu(tr, 0),
 		Progress:   a.progressScene(),
 		Volume:     a.volume,
@@ -285,7 +284,11 @@ func (a *app) nowPlayingScene(c *ui.Context, tr *netease.Track) scene.NowPlaying
 	case player.RepeatOne:
 		p.Repeat = scene.RepeatOne
 	}
-	for _, t := range a.npTabs() {
+	tabs := a.npTabs()
+	// Active is the tab's place in Tabs, not the pane's number: the tabs
+	// put the stage before the queue and the wall before the comments.
+	p.Active = npTabIndex(tabs, a.npPane)
+	for _, t := range tabs {
 		tab := scene.Tab{
 			Label: t.label,
 			Open:  scene.Action{Kind: scene.ShowPane, Target: scene.Target{Index: t.pane}},
@@ -525,6 +528,16 @@ const (
 type npTab struct {
 	pane  int
 	label string
+}
+
+// npTabIndex is the place in tabs of pane, and the tab Now Playing fills.
+func npTabIndex(tabs []npTab, pane int) int {
+	for i, t := range tabs {
+		if t.pane == pane {
+			return i
+		}
+	}
+	return 0
 }
 
 // npTabs returns the tabs of Now Playing, in order, for what plays: ⌘1
