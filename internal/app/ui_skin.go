@@ -10,17 +10,27 @@ import (
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/skin"
 	"milkfrog-music/internal/skin/classic"
-	// The built-in skins register themselves as their packages load.
-	_ "milkfrog-music/internal/skin/milk"
+	// The MilkFrog skin registers itself as its package loads, and its id is
+	// the default both layouts start with.
+	"milkfrog-music/internal/skin/milk"
 )
 
+// defaultSkin is the look both layouts show until the listener picks another:
+// the MilkFrog skin the app ships with.
+const defaultSkin = milk.ID
+
 // skinOf is the skin this platform shows: the desktop and the phone each
-// keep their own choice.
+// keep their own choice, and a settings file that never chose holds the
+// default.
 func (a *app) skinOf() skin.Skin {
+	id := a.settings.DesktopTheme
 	if phone {
-		return skin.Lookup(a.settings.MobileTheme)
+		id = a.settings.MobileTheme
 	}
-	return skin.Lookup(a.settings.DesktopTheme)
+	if id == "" {
+		id = defaultSkin
+	}
+	return skin.Lookup(id)
 }
 
 // shell is the frame the chosen skin draws the pages in, merged over the
