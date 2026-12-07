@@ -429,9 +429,9 @@ func Register(s Skin) {
 	skins = append(skins, s)
 }
 
-// Lookup returns the skin with id, and Native for the values an older
-// settings file holds ("system", and nothing at all) and for an id no skin
-// registered, which is what a skin since removed reads as.
+// Lookup returns the skin with id, and Native for "system" and for an id no
+// skin registered, which is what a skin since removed reads as. An empty id
+// reads as Native too; the app picks its own default before asking.
 func Lookup(id string) Skin {
 	if s, ok := byID[id]; ok {
 		return s

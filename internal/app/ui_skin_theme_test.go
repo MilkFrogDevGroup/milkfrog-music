@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
+	"milkfrog-music/internal/skin"
 )
 
 // A phone with the native skin keeps the platform's accent. The role must
@@ -14,6 +16,8 @@ func TestPhoneNativeKeepsPlatformAccent(t *testing.T) {
 	defer func() { phone = was }()
 
 	a := newTestApp()
+	// The MilkFrog skin is the default now, so ask for the native one here.
+	a.settings.MobileTheme = skin.Native
 	th := ui.LightTheme()
 	got := *th
 	a.paintTheme(&got)
