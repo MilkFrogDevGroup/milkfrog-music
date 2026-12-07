@@ -77,6 +77,7 @@ var (
 var settingsIcons = map[int64]*ui.SVG{
 	settingsAppearance:   strokeIcon(`<circle cx="12" cy="12" r="7.9"/><path d="M12 4.1a7.9 7.9 0 0 1 0 15.8z" fill="currentColor" stroke="none"/>`),
 	settingsFont:         strokeIcon(`<path d="M4.8 19.2 10.1 4.8h1.7l5.3 14.4"/><path d="M7.6 13.5h6.5"/>`),
+	settingsStart:        strokeIcon(`<path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/>`),
 	settingsPlayback:     strokeIcon(`<circle cx="12" cy="12" r="7.9"/><path d="M10.1 8.5l5.3 3.5-5.3 3.5z" fill="currentColor" stroke="none"/>`),
 	settingsLyrics:       strokeIcon(`<path d="M4.8 7.4h14.4"/><path d="M4.8 12h10.2"/><path d="M4.8 16.6h12"/>`),
 	settingsSources:      strokeIcon(`<path d="M3.6 7.8h16.8"/><path d="M3.6 12h16.8"/><path d="M3.6 16.2h16.8"/><circle cx="9.4" cy="7.8" r="2.1" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2.1" fill="currentColor" stroke="none"/><circle cx="8.2" cy="16.2" r="2.1" fill="currentColor" stroke="none"/>`),

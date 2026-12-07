@@ -47,12 +47,16 @@ func (a *app) boot() {
 // signedIn shows what is personal to prof, or to nobody.
 func (a *app) signedIn(prof *netease.Profile) {
 	a.profile = prof
+	opening := !a.restored
 	// Playback picks up where it was left, once the session that lets
 	// the listener play their songs is back.
 	a.restoreSession()
 	// A screen the window state remembered waited for that song: it plays it
 	// now, or gives the window back when the session brought none.
 	a.settleFullscreen()
+	if opening {
+		a.openStartPage()
+	}
 	a.mine, a.saved, a.recPlaylists, a.liked = nil, nil, nil, nil
 	a.likedPrograms, a.askedPrograms = nil, nil
 	// What the listener may play, and follows, changed: load the pages
@@ -69,6 +73,17 @@ func (a *app) signedIn(prof *netease.Profile) {
 	}
 	a.loadLiked(prof.UserID)
 	a.loadMine(prof.UserID)
+}
+
+// openStartPage opens the page the settings chose for a launch, once, when
+// the session brought its song back: a start on the player with nothing to
+// play stays on the page the app shows anyway.
+func (a *app) openStartPage() {
+	if a.settings.startPage() != startPagePlayer || a.pl == nil || a.pl.Current() == nil {
+		return
+	}
+	a.nowPlaying = true
+	a.redraw()
 }
 
 func (a *app) openLogin() {

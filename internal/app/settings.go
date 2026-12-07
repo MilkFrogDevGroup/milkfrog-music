@@ -13,6 +13,21 @@ import (
 // A settings file still holding it never chose it, so it rises to full once.
 const legacyVolume = 0.8
 
+// The pages the app may open into, as StartPage keeps them.
+const (
+	startPageHome   = "home"
+	startPagePlayer = "player"
+)
+
+// startPage is the page the app opens into: home unless the listener chose
+// the player.
+func (s settings) startPage() string {
+	if s.StartPage == startPagePlayer {
+		return startPagePlayer
+	}
+	return startPageHome
+}
+
 // settings are the listener's choices, kept in settings.json in the user
 // data directory.
 type lyricSourceSetting struct {
@@ -53,6 +68,9 @@ type settings struct {
 	SourceOrder string `json:"sourceOrder,omitempty"`
 	// Appearance is light, dark, or system to follow the system.
 	Appearance string `json:"appearance"`
+	// StartPage is the page the app opens into: startPageHome, or
+	// startPagePlayer for Now Playing. Empty is home.
+	StartPage string `json:"startPage,omitempty"`
 	// MobileTheme changes phone styling independently of light/dark appearance.
 	MobileTheme string `json:"mobileTheme,omitempty"`
 	// DesktopTheme selects the desktop skin independently of the phone and appearance.

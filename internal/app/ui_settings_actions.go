@@ -29,6 +29,10 @@ func (a *app) setSetting(key string, v float64) {
 		s.save()
 		a.redraw()
 		a.invalidateSettings()
+	case "start-page":
+		s.StartPage = []string{startPageHome, startPagePlayer}[clampIndex(int(v), 2)]
+		a.changed()
+		a.invalidateSettings()
 	case "quality":
 		s.Quality = qualityLevels[clampIndex(int(v), len(qualityLevels))].level
 		a.pl.PlaybackSettingsChanged()
