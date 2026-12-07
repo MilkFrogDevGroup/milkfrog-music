@@ -59,6 +59,16 @@ func (a *app) toggleFullscreen() {
 	a.enterFullscreen()
 }
 
+// restoredWindowScreen takes a window state that remembered full screen back
+// to it, on a desktop. A phone's window reports itself full screen whatever it
+// shows, so following that would open every launch on the player.
+func (a *app) restoredWindowScreen(fullScreen bool) {
+	if phone || !fullScreen {
+		return
+	}
+	a.restoredFullScreen()
+}
+
 // restoredFullScreen comes back to the screen a window state remembered in
 // full screen. The song it was left playing comes back with the session,
 // later than the window state: settleFullscreen takes the screen to it.

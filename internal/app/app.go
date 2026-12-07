@@ -375,9 +375,7 @@ func Run() error {
 		})
 		// The window state remembers full screen: it comes back playing the
 		// whole screen, as it was left.
-		if a.win.IsFullScreen() {
-			a.restoredFullScreen()
-		}
+		a.restoredWindowScreen(a.win.IsFullScreen())
 		if !phone {
 			a.applyTray()
 		}

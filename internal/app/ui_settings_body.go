@@ -94,6 +94,13 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 		}
 		group("字体", row("全局字体", "主界面、设置与歌词统一使用；词岛可单独覆盖，缺少的字形自动回退", selectOf("app-font", "全局字体", options, choice, 200)))
 
+	case settingsStart:
+		choice := 0
+		if s.startPage() == startPagePlayer {
+			choice = 1
+		}
+		group("启动", row("打开应用时", "选播放页时，从上次播放的歌继续。", segment("start-page", []string{"首页", "播放页"}, choice)))
+
 	case settingsPlayback:
 		labels := make([]string, len(qualityLevels))
 		choice := 0

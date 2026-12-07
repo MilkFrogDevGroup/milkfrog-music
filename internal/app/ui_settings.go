@@ -131,6 +131,7 @@ func (a *app) settingsView(c *ui.Context) {
 const (
 	settingsAppearance = iota + 1
 	settingsFont
+	settingsStart
 	settingsPlayback
 	settingsLyrics
 	settingsSources
@@ -158,6 +159,7 @@ func (a *app) settingsSections() []settingsSectionInfo {
 	all := []settingsSectionInfo{
 		{settingsAppearance, "外观", "皮肤与颜色模式，桌面和手机各存一份。", "通用"},
 		{settingsFont, "字体", "主界面、设置与歌词共用的字体。", "通用"},
+		{settingsStart, "启动", "打开应用时先看到哪个页面。", "通用"},
 		{settingsPlayback, "播放", "音质、热评与切歌方式。", "播放"},
 		{settingsLyrics, "歌词来源", "按顺序使用第一个可用的词源。", "播放"},
 		{settingsSources, "音源", "灰色歌曲的补源。", "播放"},
@@ -338,6 +340,11 @@ func (a *app) settingsSummary(id int64) string {
 			return s.FontFamily
 		}
 		return "系统默认"
+	case settingsStart:
+		if s.startPage() == startPagePlayer {
+			return "播放页"
+		}
+		return "首页"
 	case settingsPlayback:
 		for _, q := range qualityLevels {
 			if q.level == s.Quality {
