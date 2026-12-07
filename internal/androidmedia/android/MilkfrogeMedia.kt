@@ -355,9 +355,12 @@ class MilkfrogePlaybackService : Service() {
             it.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
-        return Notification.Builder(this, CHANNEL)
-            // Follow the packaged app icon; album art stays the current song's cover.
-            .setSmallIcon(applicationInfo.icon).setContentTitle(state.optString("title"))
+        val builder = Notification.Builder(this, CHANNEL)
+        // The slot is monochrome, so it takes the launcher icon's silhouette
+        // rather than the icon itself; album art stays the song's cover.
+        val icon = notificationIcon(this)
+        if (icon != null) builder.setSmallIcon(icon) else builder.setSmallIcon(applicationInfo.icon)
+        return builder.setContentTitle(state.optString("title"))
             .setContentText(state.optString("artist")).setLargeIcon(artwork).setContentIntent(launch)
             .setCategory(Notification.CATEGORY_TRANSPORT).setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOnlyAlertOnce(true).setShowWhen(false).setOngoing(playing)
