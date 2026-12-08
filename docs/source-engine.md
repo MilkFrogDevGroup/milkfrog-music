@@ -139,7 +139,7 @@ EAPI 被用于登录、用户歌单、喜欢、最近播放、每日推荐、歌
 | 播客 | 详情、节目分页、推荐、热门、订阅、节目喜欢 | `internal/netease/podcast.go:10-143`、`internal/netease/subscriptions.go:11-90` |
 | 评论 | 热评 + 最新分页、评论点赞 | `internal/netease/radio.go:90-142` |
 | 扫码登录 | 只实现二维码 key、轮询、确认、登出；没有手机号/密码登录 | `internal/netease/auth.go:131-175` |
-| 播放上报/听歌打卡 | **未实现写入**。只有读取最近播放 `RecentPlays` | `internal/netease/auth.go:231-274` |
+| 播放上报/听歌打卡 | 适配器已实现 `PlaybackReporter`，走 `/weapi/feedback/weblog`；播放器尚无触发点，未接入 | `internal/netease/report.go`、`internal/source/netease/source.go` |
 | MV | **未实现**。歌手动态里只标记“有 MV/视频”，界面明确显示不支持观看 | `internal/netease/artist_events.go:27-36`、`internal/app/ui_events.go:69` |
 | 下载 | 没有独立“下载到本地”功能；只有播放缓存 | `internal/player/cache.go:25-30`、`internal/app/ui_settings_body.go:158-164` |
 
@@ -700,9 +700,10 @@ sourceID / trackID / quality / format
 - `CapLogin*` 能力位控制设置/账号页显示哪种入口。
 - “我的音乐”统一为 `LibraryService`：喜欢、歌单 CRUD、关注歌手、订阅播客。
   本地源可以返回 nil。
-- 播放上报是可选 `PlaybackReporter`。当前网易云只读取最近播放，没有
-  打卡写入，因此 `CapPlaybackReport` 不置位；播放器完成播放时只调用
-  存在的 reporter，不能假设每个源都有。
+- 播放上报是可选 `PlaybackReporter`。网易云适配器已声明
+  `CapPlaybackReport` 并实现写入，但播放器目前没有上报触发点，因此尚未
+  接入；接入后只能在播放流程明确“一次播放”时调用存在的 reporter，
+  不能假设每个源都有。
 - 评论、播客、私人 FM 都是可选服务；不支持时页面按能力位隐藏，而不是
   显示一个永远报错的入口。
 

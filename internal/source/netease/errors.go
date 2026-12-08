@@ -90,6 +90,11 @@ func mapError(op string, err error) error {
 		code, retryable := codeForAPI(songStatus.Code)
 		return sourceErr(op, code, retryable, err)
 	}
+	var reportStatus *ncm.ReportStatusError
+	if errors.As(err, &reportStatus) {
+		code, retryable := codeForAPI(reportStatus.Code)
+		return sourceErr(op, code, retryable, err)
+	}
 	var ncmHTTP *ncm.HTTPStatusError
 	if errors.As(err, &ncmHTTP) {
 		code, retryable := codeForHTTP(ncmHTTP.Status)

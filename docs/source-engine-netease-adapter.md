@@ -28,18 +28,19 @@
 - 歌曲详情、取流、歌词、逐字歌词、歌词翻译。
 - 专辑、歌手、歌手热门/最新作品、歌手专辑、歌单、排行榜。
 - 首页推荐、每日推荐。
+- 播放上报（`CapPlaybackReport`，需要登录会话）。
 
 不声明，且对应子服务返回 `nil`：
 
-- 登录、喜欢/歌单编辑、私人 FM/心动模式、评论、播客详情、MV、目录浏览、
-  播放上报。
+- 登录、喜欢/歌单编辑、私人 FM/心动模式、评论、播客详情、MV、目录浏览。
 
 目录请求会复用 `internal/netease` 已恢复的登录会话，但适配器仍不实现
 `AuthService`：扫码/账号界面保留在 app 与旧包，适配器只读会话，因此不
 声明 `CapLogin*`。
 
 `Auth()`、`Library()`、`Podcasts()`、`Comments()`、`Radio()`、
-`Videos()`、`Browse()`、`Reporter()` 都返回 `nil`。调用方应先看能力位。
+`Videos()`、`Browse()` 都返回 `nil`；`Reporter()` 返回适配器自身。调用方
+应先看能力位。
 
 ## 会话边界
 
@@ -52,6 +53,17 @@
   `internal/netease.SessionCookieHeader()` 读取一份只读快照，并把它作为
   `Cookie` 头发给目录请求；因此登录后的搜索、每日推荐和“我的”目录与
   取流、歌词使用同一个账号。登录流程本身仍留在 app 和旧包。
+
+## 播放上报
+
+- `ReportPlayback` 走 `internal/netease.ReportPlayContext`，由旧包使用
+  已有 WEAPI 加密向 `/weapi/feedback/weblog` 发送一条 `action=play` 日志。
+- `Played` 按整秒写入，`Completed` 为真时带 `end=playend`。
+- 没有会话时直接返回 `CodeUnauthorized`；网易云返回 301、403、-460
+  时分别映射为 `CodeUnauthorized`、`CodeForbidden`、`CodeRateLimited`，
+  不静默吞掉。
+- 播放器目前没有调用它：现有流程没有播放上报触发点。接口和适配器先
+  落地，等确定“何时算一次播放”后再接入。
 
 ## 音质协商
 

@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"time"
 
 	ncm "milkfrog-music/internal/netease"
 	"milkfrog-music/internal/source"
@@ -25,14 +26,16 @@ type lyricFunc func(context.Context, int64) (lrc, translation, yrc string, err e
 // Its fields are immutable after construction, so one instance is safe to use
 // from the player and several pages at once.
 type Source struct {
-	client  *apiClient
-	songURL streamFunc
-	lyrics  lyricFunc
+	client     *apiClient
+	songURL    streamFunc
+	lyrics     lyricFunc
+	reportPlay func(context.Context, int64, time.Duration, bool) error
 }
 
 var (
-	_ source.MusicSource    = (*Source)(nil)
-	_ source.StreamResolver = (*Source)(nil)
+	_ source.MusicSource      = (*Source)(nil)
+	_ source.StreamResolver   = (*Source)(nil)
+	_ source.PlaybackReporter = (*Source)(nil)
 )
 
 // New returns a read-only NetEase source. Catalogue requests, streams and
@@ -45,9 +48,10 @@ func New() *Source {
 
 func newSource(baseURL string, hc *http.Client) *Source {
 	return &Source{
-		client:  newAPIClient(baseURL, hc),
-		songURL: ncm.SongURLOnceContext,
-		lyrics:  ncm.LyricsContext,
+		client:     newAPIClient(baseURL, hc),
+		songURL:    ncm.SongURLOnceContext,
+		lyrics:     ncm.LyricsContext,
+		reportPlay: ncm.ReportPlayContext,
 	}
 }
 
@@ -73,7 +77,8 @@ const features = source.CapSearchTracks |
 	source.CapPlaylist |
 	source.CapCharts |
 	source.CapRecommend |
-	source.CapDailyRecommend
+	source.CapDailyRecommend |
+	source.CapPlaybackReport
 
 func (s *Source) Capabilities() source.Capabilities {
 	return source.Capabilities{
@@ -391,7 +396,32 @@ func (s *Source) Comments() source.CommentService   { return nil }
 func (s *Source) Radio() source.RadioService        { return nil }
 func (s *Source) Videos() source.MVService          { return nil }
 func (s *Source) Browse() source.BrowseService      { return nil }
-func (s *Source) Reporter() source.PlaybackReporter { return nil }
+func (s *Source) Reporter() source.PlaybackReporter { return s }
+
+// ReportPlayback sends one play through NetEase's scrobble endpoint. It is
+// deliberately not called from playback yet: the app has no play-report
+// trigger, and inventing one here would report plays the listener did not
+// finish.
+func (s *Source) ReportPlayback(ctx context.Context, report source.PlaybackReport) error {
+	const op = "ReportPlayback"
+	if report.Track.Source != "" && report.Track.Source != source.SourceNetEase {
+		return unsupportedErr(op, "reporting "+string(report.Track.Source)+" playback")
+	}
+	id, err := trackID(report.Track, op)
+	if err != nil {
+		return err
+	}
+	if s.client.session == nil || s.client.session() == "" {
+		return sourceErr(op, source.CodeUnauthorized, false, errors.New("netease: no signed-in session"))
+	}
+	if s.reportPlay == nil {
+		return unsupportedErr(op, "play reports")
+	}
+	if err := s.reportPlay(ctx, id, report.Played, report.Completed); err != nil {
+		return mapError(op, err)
+	}
+	return nil
+}
 
 func (s *Source) recommendHome(ctx context.Context, req source.RecommendRequest) (*source.Recommendation, error) {
 	const op = "GetRecommend"
