@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"milkfrog-music/internal/netease"
@@ -26,7 +27,7 @@ func TestCatalogSearchMapsKind(t *testing.T) {
 	}
 }
 
-// A ref of another source returns nothing and leaves the NetEase call alone.
+// A ref of another source is a contract error and leaves the NetEase call alone.
 func TestCatalogUnsupportedSource(t *testing.T) {
 	old := playlistDetail
 	defer func() { playlistDetail = old }()
@@ -37,8 +38,19 @@ func TestCatalogUnsupportedSource(t *testing.T) {
 	}
 	c := neteaseCatalog{source: source.SourceNetEase}
 	pl, err := c.Playlist(context.Background(), source.Ref{Source: source.SourceLocal, ID: "42"})
-	if err != nil || pl == nil || pl.ID != 0 || called {
+	var sourceErr *source.SourceError
+	if !errors.As(err, &sourceErr) || sourceErr.Code != source.CodeUnsupported || pl != nil || called {
 		t.Fatalf("playlist %+v, error %v, called %v", pl, err, called)
+	}
+}
+
+// A ref whose id is not decimal is a contract error, not an empty result.
+func TestCatalogBadID(t *testing.T) {
+	c := neteaseCatalog{source: source.SourceNetEase}
+	_, err := c.Playlist(context.Background(), source.Ref{Source: source.SourceNetEase, ID: "not-an-id"})
+	var sourceErr *source.SourceError
+	if !errors.As(err, &sourceErr) || sourceErr.Code != source.CodeConfig {
+		t.Fatalf("error %v", err)
 	}
 }
 

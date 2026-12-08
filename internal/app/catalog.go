@@ -60,14 +60,10 @@ const (
 	catalogSearchPodcasts  = netease.SearchPodcasts
 )
 
-// catalogSource is the source this v0 facade talks to. Replacing the facade
-// implementation, or pointing it at a registry, is the only change a new
-// source needs here.
-var catalogSource = source.SourceNetEase
-
-// catalogService is the facade the pages use. Tests and a future runtime
-// wiring can replace it.
-var catalogService Catalog = neteaseCatalog{}
+// catalogService is the facade the pages use. It reads the active source from
+// the registry on every call; the NetEase path below stays byte-compatible
+// with the old hard-coded implementation.
+var catalogService Catalog = registryCatalog{}
 
 // The NetEase functions behind the facade. Tests replace these, as they did
 // when the pages called them directly.
@@ -86,8 +82,11 @@ var (
 	accountEvents        = netease.Events
 )
 
-// neteaseCatalog forwards the facade to the existing NetEase functions. It is
-// the current active source, hard-coded until the registry is wired.
+// neteaseCatalog forwards the facade to the existing NetEase functions. The
+// registry sends NetEase to this compatibility path because it preserves the
+// exact requests, results and errors of the old facade until the models are
+// migrated. It is the only caller of these NetEase functions through the
+// facade.
 type neteaseCatalog struct {
 	source source.SourceID
 }
@@ -96,27 +95,20 @@ func (c neteaseCatalog) active() source.SourceID {
 	if c.source != "" {
 		return c.source
 	}
-	return catalogSource
+	return source.SourceNetEase
 }
 
-func (c neteaseCatalog) supports(ref source.Ref) bool {
-	return ref.Source == "" || ref.Source == c.active()
-}
-
-// id converts a source.Ref to the numeric id the NetEase API uses. A source
-// this facade cannot serve yields no data and a log line, as the app keeps
-// its current empty state instead of inventing a new one.
-func (c neteaseCatalog) id(op string, ref source.Ref) (int64, bool) {
-	if !c.supports(ref) {
-		log.Printf("catalog: %s: source %q is not supported by %q", op, ref.Source, c.active())
-		return 0, false
-	}
-	id, err := strconv.ParseInt(ref.ID, 10, 64)
+// id converts a source.Ref to the numeric id the NetEase API uses. A ref from
+// another source, or an id that is not a decimal integer, is a contract error:
+// callers already have load-failure states, and returning an error stops a bad
+// ref from looking like an empty result.
+func (c neteaseCatalog) id(op string, ref source.Ref) (int64, error) {
+	id, err := catalogRefID(op, c.active(), ref)
 	if err != nil {
-		log.Printf("catalog: %s: bad id %q: %v", op, ref.ID, err)
-		return 0, false
+		log.Printf("catalog: %s: %v", op, err)
+		return 0, err
 	}
-	return id, true
+	return id, nil
 }
 
 func (c neteaseCatalog) Search(_ context.Context, query string, kind source.SearchKind, limit, offset int) (catalogSearchResult, error) {
@@ -149,49 +141,49 @@ func (c neteaseCatalog) RecommendedPlaylists(_ context.Context) ([]catalogPlayli
 }
 
 func (c neteaseCatalog) Playlist(_ context.Context, ref source.Ref) (*catalogPlaylist, error) {
-	id, ok := c.id("Playlist", ref)
-	if !ok {
-		return &catalogPlaylist{}, nil
+	id, err := c.id("Playlist", ref)
+	if err != nil {
+		return nil, err
 	}
 	return playlistDetail(id)
 }
 
 func (c neteaseCatalog) Album(_ context.Context, ref source.Ref) (*catalogAlbumProfile, error) {
-	id, ok := c.id("Album", ref)
-	if !ok {
-		return &catalogAlbumProfile{}, nil
+	id, err := c.id("Album", ref)
+	if err != nil {
+		return nil, err
 	}
 	return albumDetail(id)
 }
 
 func (c neteaseCatalog) Artist(_ context.Context, ref source.Ref) (*catalogArtistProfile, error) {
-	id, ok := c.id("Artist", ref)
-	if !ok {
-		return &catalogArtistProfile{}, nil
+	id, err := c.id("Artist", ref)
+	if err != nil {
+		return nil, err
 	}
 	return artistDetail(id)
 }
 
 func (c neteaseCatalog) ArtistLatestSongs(_ context.Context, ref source.Ref, limit int) ([]catalogTrack, error) {
-	id, ok := c.id("ArtistLatestSongs", ref)
-	if !ok {
-		return nil, nil
+	id, err := c.id("ArtistLatestSongs", ref)
+	if err != nil {
+		return nil, err
 	}
 	return artistLatestSongs(id, limit)
 }
 
 func (c neteaseCatalog) ArtistAlbums(_ context.Context, ref source.Ref, limit, offset int) ([]catalogAlbumProfile, bool, error) {
-	id, ok := c.id("ArtistAlbums", ref)
-	if !ok {
-		return nil, false, nil
+	id, err := c.id("ArtistAlbums", ref)
+	if err != nil {
+		return nil, false, err
 	}
 	return albumsBy(id, limit, offset)
 }
 
 func (c neteaseCatalog) ArtistEvents(_ context.Context, account source.Ref, limit int, before int64) ([]catalogEvent, int64, bool, error) {
-	id, ok := c.id("ArtistEvents", account)
-	if !ok {
-		return nil, 0, false, nil
+	id, err := c.id("ArtistEvents", account)
+	if err != nil {
+		return nil, 0, false, err
 	}
 	return accountEvents(id, limit, before)
 }
@@ -199,7 +191,17 @@ func (c neteaseCatalog) ArtistEvents(_ context.Context, account source.Ref, limi
 // catalogRef names a track, album, artist, playlist or account of the active
 // source by its source-local id.
 func catalogRef(id int64) source.Ref {
-	return source.Ref{Source: catalogSource, ID: strconv.FormatInt(id, 10)}
+	return source.Ref{Source: catalogActiveSourceID(), ID: strconv.FormatInt(id, 10)}
+}
+
+// catalogActiveSourceID is the source new refs belong to. It follows the same
+// registry the facade reads, so switching the active source also changes what
+// the pages name.
+func catalogActiveSourceID() source.SourceID {
+	if c, ok := catalogService.(interface{ ActiveSourceID() source.SourceID }); ok {
+		return c.ActiveSourceID()
+	}
+	return source.DefaultActiveSource
 }
 
 // sourceSearchKind names a NetEase search tab in the source engine's terms.
