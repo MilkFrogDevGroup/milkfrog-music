@@ -1,0 +1,46 @@
+{
+  "code": 200,
+  "result": {
+    "songs": [
+      {
+        "id": 186016,
+        "name": "晴天",
+        "ar": [
+          {"id": 6452, "name": "周杰伦"}
+        ],
+        "al": {
+          "id": 18916,
+          "name": "叶惠美",
+          "picUrl": "https://p1.music.126.net/cover.jpg"
+        },
+        "dt": 269000,
+        "fee": 0,
+        "alia": ["Sunny Day"],
+        "reason": "每日推荐",
+        "privilege": {"id": 186016, "st": 0, "pl": 320000}
+      },
+      {
+        "id": 1002,
+        "name": "合唱",
+        "ar": [
+          {"id": 1, "name": "甲"},
+          {"id": 2, "name": "乙"}
+        ],
+        "al": {"id": 0, "name": "", "picUrl": ""},
+        "dt": 0,
+        "fee": 1,
+        "alia": null,
+        "privilege": {"id": 1002, "st": 0, "pl": 0}
+      },
+      {
+        "id": 1003,
+        "name": "字段缺失",
+        "ar": [],
+        "al": {},
+        "dt": null,
+        "fee": 8
+      }
+    ],
+    "songCount": 3
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "code": 200,
+  "data": [
+    {
+      "id": 186016,
+      "url": "https://example.invalid/song.mp3",
+      "size": 4300000,
+      "type": "mp3",
+      "level": "exhigh",
+      "encodeType": "mp3",
+      "fee": 0,
+      "gain": 0,
+      "peak": null
+    }
+  ]
+}
