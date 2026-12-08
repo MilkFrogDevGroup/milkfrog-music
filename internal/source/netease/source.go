@@ -1,8 +1,8 @@
 // Package netease adapts NetEase Cloud Music to the source engine.
 //
-// This adapter is read-only: it covers search, catalogue, stream URLs and
-// lyrics. Login, library writes, radio, comments, podcasts detail and MV
-// playback are deliberately not declared as capabilities in this slice.
+// It covers search, catalogue, stream URLs, lyrics, recommendations and the
+// personal FM. Login, library writes, comments, podcasts and MV playback are
+// deliberately not declared as capabilities in this slice.
 package netease
 
 import (
@@ -21,6 +21,8 @@ import (
 
 type streamFunc func(context.Context, int64, string) (*ncm.Stream, error)
 type lyricFunc func(context.Context, int64) (lrc, translation, yrc string, err error)
+type personalFMFunc func(context.Context, string) ([]ncm.Track, error)
+type fmTrashFunc func(context.Context, int64) error
 
 // Source implements source.MusicSource and source.StreamResolver for NetEase.
 // Its fields are immutable after construction, so one instance is safe to use
@@ -30,6 +32,8 @@ type Source struct {
 	songURL    streamFunc
 	lyrics     lyricFunc
 	reportPlay func(context.Context, int64, time.Duration, bool) error
+	personalFM personalFMFunc
+	fmTrash    fmTrashFunc
 }
 
 var (
@@ -52,12 +56,47 @@ func newSource(baseURL string, hc *http.Client) *Source {
 		songURL:    ncm.SongURLOnceContext,
 		lyrics:     ncm.LyricsContext,
 		reportPlay: ncm.ReportPlayContext,
+		personalFM: func(ctx context.Context, mode string) ([]ncm.Track, error) {
+			return inContext(ctx, func() ([]ncm.Track, error) { return ncm.PersonalFM(mode) })
+		},
+		fmTrash: func(ctx context.Context, id int64) error {
+			_, err := inContext(ctx, func() (struct{}, error) { return struct{}{}, ncm.FMTrash(id) })
+			return err
+		},
 	}
+}
+
+// inContext runs a call that internal/netease does not accept a context for,
+// stopping around it when the caller cancels.
+func inContext[T any](ctx context.Context, call func() (T, error)) (T, error) {
+	var zero T
+	if err := ctx.Err(); err != nil {
+		return zero, err
+	}
+	out, err := call()
+	if err != nil {
+		if ctx.Err() != nil {
+			return zero, ctx.Err()
+		}
+		return zero, err
+	}
+	if err := ctx.Err(); err != nil {
+		return zero, err
+	}
+	return out, nil
 }
 
 func (s *Source) ID() source.SourceID { return source.SourceNetEase }
 
 func (s *Source) DisplayName() string { return "网易云音乐" }
+
+func (s *Source) signedIn() bool {
+	return s.client != nil && s.client.session != nil && s.client.session() != ""
+}
+
+func noSessionErr(op string) error {
+	return sourceErr(op, source.CodeUnauthorized, false, errors.New("netease: no signed-in session"))
+}
 
 const features = source.CapSearchTracks |
 	source.CapSearchAlbums |
@@ -80,6 +119,7 @@ const features = source.CapSearchTracks |
 	source.CapCharts |
 	source.CapRecommend |
 	source.CapDailyRecommend |
+	source.CapRadio |
 	source.CapPlaybackReport
 
 func (s *Source) Capabilities() source.Capabilities {
@@ -395,7 +435,7 @@ func (s *Source) Auth() source.AuthService          { return nil }
 func (s *Source) Library() source.LibraryService    { return nil }
 func (s *Source) Podcasts() source.PodcastService   { return nil }
 func (s *Source) Comments() source.CommentService   { return nil }
-func (s *Source) Radio() source.RadioService        { return nil }
+func (s *Source) Radio() source.RadioService        { return s }
 func (s *Source) Videos() source.MVService          { return nil }
 func (s *Source) Reporter() source.PlaybackReporter { return s }
 
@@ -412,8 +452,8 @@ func (s *Source) ReportPlayback(ctx context.Context, report source.PlaybackRepor
 	if err != nil {
 		return err
 	}
-	if s.client.session == nil || s.client.session() == "" {
-		return sourceErr(op, source.CodeUnauthorized, false, errors.New("netease: no signed-in session"))
+	if !s.signedIn() {
+		return noSessionErr(op)
 	}
 	if s.reportPlay == nil {
 		return unsupportedErr(op, "play reports")
