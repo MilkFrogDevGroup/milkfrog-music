@@ -57,6 +57,15 @@ func TestSourcePillsSwitchAndFallBack(t *testing.T) {
 	if !ok || !local.Checked || netease.Checked {
 		t.Fatalf("checked after switching: local=%v, NetEase=%v", local.Checked, netease.Checked)
 	}
+
+	a.show(route{page: pageRecent})
+	tt.Frame()
+	if err := tt.Click("本地音乐"); err != nil {
+		t.Fatal(err)
+	}
+	if a.route.page != pageLocal {
+		t.Fatalf("clicking the active local pill opened %v, want local", a.route.page)
+	}
 }
 
 // A source switched off in settings has no pill and leaves no fixed local

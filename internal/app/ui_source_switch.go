@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -11,8 +12,39 @@ import (
 	"milkfrog-music/internal/source"
 )
 
-// sourceSwitcher shows the enabled music sources as pills, in the listener's
-// order, and switches the active one.
+// Source marks drawn in the sidebar. SourceInfo has no artwork field yet, so
+// the app owns these marks and falls back to the source's first character.
+var (
+	iconSourceNetease = strokeIcon(`<path d="M6.9 17.7h9.6a3.9 3.9 0 0 0 .6-7.7 5.8 5.8 0 0 0-11 .8 3.6 3.6 0 0 0 .8 6.9z"/><path d="M13.3 10v4.3"/><circle cx="11.9" cy="14.8" r="1.5"/>`)
+	iconSourceLocal   = strokeIcon(`<path d="M3.8 7.8a2 2 0 0 1 2-2H10l1.5 2h6.7a2 2 0 0 1 2 2v7.1a2 2 0 0 1-2 2H5.8a2 2 0 0 1-2-2z"/><path d="M13.6 10.3v5.1"/><circle cx="12" cy="16" r="1.6"/>`)
+	iconSourceQQ      = strokeIcon(`<path d="M8.8 5.2v9.9"/><path d="M8.8 5.2l8.3-1.4v3.2L8.8 8.3"/><path d="M17.1 6.8v8.1"/><circle cx="6.8" cy="16.4" r="2.2"/><circle cx="15.1" cy="16.1" r="2.2"/>`)
+)
+
+// sourceLogo returns the app's mark for a source, or nil when it has none
+// and the pill should show the source's initial.
+func sourceLogo(id source.SourceID) *ui.SVG {
+	switch strings.ToLower(string(id)) {
+	case string(source.SourceNetEase), "neteasecloudmusic":
+		return iconSourceNetease
+	case string(source.SourceLocal):
+		return iconSourceLocal
+	case "qq", "qqmusic":
+		return iconSourceQQ
+	}
+	return nil
+}
+
+// sourceInitial is the one-character fallback for a source without a mark.
+func sourceInitial(name string) string {
+	for _, r := range strings.TrimSpace(name) {
+		return string(r)
+	}
+	return "?"
+}
+
+// sourceSwitcher shows the enabled music sources as logo pills, in the
+// listener's order, and switches the active one. The sidebar is narrow, so
+// the name is the tooltip and the accessible label rather than drawn text.
 func (a *app) sourceSwitcher(c *ui.Context) {
 	infos := source.DefaultRegistry().EnabledSources()
 	if len(infos) == 0 {
@@ -27,8 +59,8 @@ func (a *app) sourceSwitcher(c *ui.Context) {
 				name = string(info.ID)
 			}
 			on := info.ID == active
-			b := ui.ButtonBase(c.Key("source:" + string(info.ID))).Label(name).Checked(on).
-				Height(28).PaddingX(11).Radius(999).AlignItems(ui.Center).FocusRing(false)
+			b := ui.ButtonBase(c.Key("source:"+string(info.ID))).Label(name).Tooltip(name).Checked(on).
+				Size(28, 28).Radius(999).Center().FocusRing(false)
 			bg := ui.Transparent
 			switch {
 			case on:
@@ -42,11 +74,15 @@ func (a *app) sourceSwitcher(c *ui.Context) {
 				fg = p.Selected
 			}
 			b.TextColor(fg).Children(func() {
-				weight := 500
-				if on {
-					weight = 600
+				if icon := sourceLogo(info.ID); icon != nil {
+					ui.Icon(c, icon).Size(16, 16).TextColor(fg)
+				} else {
+					weight := 500
+					if on {
+						weight = 600
+					}
+					ui.Text(c, sourceInitial(name)).FontSize(12).FontWeight(weight).TextColor(fg).SingleLine()
 				}
-				ui.Text(c, name).FontSize(12.5).FontWeight(weight).TextColor(fg).SingleLine()
 			})
 			if b.Clicked() {
 				a.switchMusicSource(info.ID)
@@ -61,6 +97,9 @@ func (a *app) switchMusicSource(id source.SourceID) {
 	reg := source.DefaultRegistry()
 	previous := reg.ActiveID()
 	if id == previous {
+		// The active pill is also the source's home entry, so it still gives
+		// a way back from a shared page such as Recently Played.
+		a.open(sourceDefaultPage(id))
 		return
 	}
 	if err := reg.SetActive(context.Background(), id); err != nil {
