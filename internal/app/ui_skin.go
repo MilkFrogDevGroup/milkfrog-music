@@ -9,6 +9,7 @@ import (
 
 	"milkfrog-music/internal/skin"
 	"milkfrog-music/internal/skin/classic"
+	"milkfrog-music/internal/source"
 	// The MilkFrog skin registers itself as its package loads, and its id is
 	// the default both layouts start with.
 	"milkfrog-music/internal/skin/milk"
@@ -102,8 +103,11 @@ func (a *app) env(c *ui.Context) *skin.Env {
 		Style:          a.styleOf(),
 		Shell:          a.shell(),
 		Icon:           func(i skin.Icon) *ui.SVG { return iconFor(s, i) },
-		PlayIcon:       playPause,
-		Cover:          func(c *ui.Context, cov skin.Cover, radius ...float32) { a.coverFill(c, cov.URL, cov.PX, radius...) },
+		SourceMark: func(c *ui.Context, id, name string, size float32) ui.Element {
+			return sourceMark(c, source.SourceID(id), name, size, a.palette(c).Text, 1)
+		},
+		PlayIcon: playPause,
+		Cover:    func(c *ui.Context, cov skin.Cover, radius ...float32) { a.coverFill(c, cov.URL, cov.PX, radius...) },
 		Backdrop: func(c *ui.Context, box ui.Element, url string) float32 {
 			return artIn(box, backdrop(a.art.get(artworkSize(url, 600), true)))
 		},

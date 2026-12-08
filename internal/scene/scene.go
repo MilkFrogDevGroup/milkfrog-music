@@ -130,6 +130,8 @@ const (
 	PhoneHome
 	// OpenMiniQueue shows the queue over the mini player.
 	OpenMiniQueue
+	// OpenSourceSheet opens the phone's source chooser over the page.
+	OpenSourceSheet
 	// ShowCover and ShowLyrics turn a phone's Now Playing to that page.
 	ShowCover
 	ShowLyrics
@@ -281,9 +283,12 @@ type Player struct {
 // content under it, and the mini player over its foot. The content itself
 // stays the app's, drawn into the frame.
 type Phone struct {
-	Page     Page
-	Home     bool // the page greets instead of naming itself
-	Greet    string
+	Page  Page
+	Home  bool // the page greets instead of naming itself
+	Greet string
+	// Source is the active music source's mark beside the greeting. It is
+	// nil when only one source is on, so there is nothing to choose.
+	Source   *SourceMark
 	Title    string
 	Back     bool // a back arrow, popping the stack
 	ToHome   bool // a home arrow, clearing the stack
@@ -292,6 +297,13 @@ type Phone struct {
 	Caption  string // a word at the end of the bar
 	HideMini bool   // the keyboard covers where the player would sit
 	Mini     PhoneMini
+}
+
+// SourceMark is a music source as a phone's home shows it: the identifier
+// that chooses its artwork, and the name assistive technology reads.
+type SourceMark struct {
+	ID   string
+	Name string
 }
 
 // PhoneMini is the player over a phone's foot: what plays, and the controls

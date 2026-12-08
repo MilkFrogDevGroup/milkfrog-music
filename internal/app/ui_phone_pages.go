@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
+	"milkfrog-music/internal/source"
 )
 
 const (
@@ -40,6 +41,13 @@ func (a *app) phoneScene(c *ui.Context) scene.Phone {
 			s.Greet = "中午好"
 		}
 		s.Search, s.Settings = true, true
+		if infos := source.DefaultRegistry().EnabledSources(); len(infos) > 1 {
+			info, ok := sourceInfo(infos, source.DefaultRegistry().ActiveID())
+			if !ok {
+				info = infos[0]
+			}
+			s.Source = &scene.SourceMark{ID: string(info.ID), Name: sourceDisplayName(info)}
+		}
 	} else {
 		s.Title = a.pageTitle()
 		switch a.route.page {

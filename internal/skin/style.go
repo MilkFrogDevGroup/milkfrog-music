@@ -85,6 +85,9 @@ type Env struct {
 	Shell Shell
 	// Icon returns the app's artwork for a glyph.
 	Icon func(Icon) *ui.SVG
+	// SourceMark draws a music source's artwork at size, in the current text
+	// colour for a monochrome source. The app owns the artwork.
+	SourceMark func(c *ui.Context, id, name string, size float32) ui.Element
 	// PlayIcon draws the turn from play to pause inside b, sized to size.
 	PlayIcon func(c *ui.Context, b ui.Element, playing bool, size float32)
 	// Cover fills its parent with cov's artwork, its corners rounded.
