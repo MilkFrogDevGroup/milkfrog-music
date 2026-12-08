@@ -1,0 +1,55 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"log"
+
+	"milkfrog-music/internal/source"
+)
+
+// setMusicSourceEnabled turns a music source on or off and saves the order with it.
+func (a *app) setMusicSourceEnabled(id source.SourceID, enabled bool) {
+	if err := source.DefaultRegistry().SetSourceEnabled(context.Background(), id, enabled); err != nil {
+		log.Printf("source settings: %v", err)
+		var se *source.SourceError
+		if errors.As(err, &se) && se.Code == source.CodeConfig {
+			a.toast = "至少保留一个音源"
+		} else {
+			a.toast = "音源设置保存失败"
+		}
+	}
+	a.invalidateSettings()
+	a.redraw()
+}
+
+// moveMusicSource moves a source one place in the listener's order.
+func (a *app) moveMusicSource(id source.SourceID, delta int) {
+	reg := source.DefaultRegistry()
+	all := reg.OrderedSources()
+	from := -1
+	for i, info := range all {
+		if info.ID == id {
+			from = i
+			break
+		}
+	}
+	if from < 0 {
+		return
+	}
+	to := from + delta
+	if to < 0 || to >= len(all) {
+		return
+	}
+	if err := reg.MoveSource(context.Background(), from, to); err != nil {
+		log.Printf("source settings: %v", err)
+		a.toast = "音源顺序保存失败"
+	}
+	a.invalidateSettings()
+	a.redraw()
+}
+
+// enabledSourceCount says how many music sources the settings page has on.
+func enabledSourceCount() int {
+	return len(source.DefaultRegistry().EnabledSources())
+}
