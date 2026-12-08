@@ -36,9 +36,9 @@ optdepends=(
 source=(
   '@slug@' '@slug@.desktop' '@slug@.png' 'LICENSE'
   'Desktop-Audio-Notices.md' 'go-aac-Go-license.txt' 'go-aac-LGPL-2.1.txt'
-  'go-m4a-MIT.txt' 'simd-MIT.txt'
+  'go-m4a-MIT.txt' 'go-mp3-MIT.txt' 'simd-MIT.txt'
 )
-sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
 
 # `mygo build` already strips the binary. Stripping an aarch64 binary with
 # the x86_64 toolchain, or the other way around, would fail.
@@ -51,5 +51,5 @@ package() {
   install -Dm644 "$srcdir/@slug@.png" \
     "$pkgdir/usr/share/icons/hicolor/1024x1024/apps/@slug@.png"
   install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" \
-    "$srcdir/"{LICENSE,Desktop-Audio-Notices.md,go-aac-*.txt,go-m4a-MIT.txt,simd-MIT.txt}
+    "$srcdir/"{LICENSE,Desktop-Audio-Notices.md,go-aac-*.txt,go-m4a-MIT.txt,go-mp3-MIT.txt,simd-MIT.txt}
 }

@@ -1,6 +1,7 @@
 package netease
 
 import (
+	"context"
 	"net/url"
 	"strconv"
 )
@@ -158,4 +159,11 @@ func (r *SearchResult) Append(next SearchResult) {
 	r.Users = append(r.Users, next.Users...)
 	r.Podcasts = append(r.Podcasts, next.Podcasts...)
 	r.Total = next.Total
+}
+
+// MatchCandidates requests catalogue metadata only; matching a file does not need account privileges.
+func MatchCandidates(ctx context.Context, query string) ([]Track, error) {
+	var res struct{ Result struct{ Songs []Track } }
+	err := getContext(ctx, "/api/cloudsearch/pc", url.Values{"s": {query}, "type": {"1"}, "limit": {"12"}}, &res)
+	return res.Result.Songs, err
 }

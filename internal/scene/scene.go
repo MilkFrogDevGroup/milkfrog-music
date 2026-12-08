@@ -24,6 +24,8 @@ const (
 	PageUser     Page = "user"
 	PagePodcast  Page = "podcast"
 	PagePodcasts Page = "podcasts"
+	PageRecent   Page = "recent"
+	PageLocal    Page = "local"
 	PageMine     Page = "mine"
 	PageSettings Page = "settings"
 	PageRadio    Page = "radio"
@@ -167,6 +169,11 @@ const (
 	// TrashFM skips the song playing on the personal FM, which plays it no
 	// more.
 	TrashFM
+	DownloadSong
+	DeleteAudio
+	ForgetAudio
+	PickDirectory
+	SelectSongs
 )
 
 // PhoneNowPlaying is what a phone's Now Playing shows beyond the song itself:

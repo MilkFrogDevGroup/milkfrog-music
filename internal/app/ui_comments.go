@@ -39,7 +39,7 @@ const commentPage = 30
 // pane's tab.
 func (a *app) commentsFor(tr *netease.Track) *commentState {
 	cs := &a.comments
-	if cs.track != tr.ID {
+	if cs.track != tr.ID || (tr.ID < 0 && cs.thread != tr.Thread()) {
 		*cs = commentState{track: tr.ID, thread: tr.Thread()}
 		a.loadComments()
 	}
@@ -49,6 +49,10 @@ func (a *app) commentsFor(tr *netease.Track) *commentState {
 // loadComments loads the next page of comments.
 func (a *app) loadComments() {
 	cs := &a.comments
+	if cs.thread == "" {
+		cs.loaded = true
+		return
+	}
 	if cs.loading {
 		return
 	}
@@ -184,6 +188,8 @@ func (a *app) commentsPane(c *ui.Context, tr *netease.Track) {
 		}
 		ui.Column(c).Grow(1).Center().Gap(14).Children(func() {
 			switch {
+			case cs.thread == "":
+				ui.Text(c, "未匹配到网易云歌曲，暂无评论").TextColor(white.Alpha(.5))
 			case cs.err != "":
 				ui.Text(c, cs.err).FontSize(15).TextColor(white.Alpha(0.5))
 				if pillButton(c.Key("retry"), iconComment, "重试", white.Alpha(0.14), white).Clicked() {

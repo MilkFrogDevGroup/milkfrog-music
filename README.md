@@ -25,6 +25,9 @@
 - 扫码登录，登录态保存在系统凭据存储
 - 边下边播，标准 / 较高 / 极高 / 无损（FLAC）/ Hi-Res 音质
 - 听过的歌曲缓存在本机，再次播放不用等
+- 桌面侧栏和安卓「我的」可查看本机最近播放的 300 首歌曲，重播置顶，不同步到账号。
+- 歌曲菜单 → 下载；在「本地歌曲」查看进度、重试或离线播放。默认保存至系统「音乐」目录，可在设置 → 缓存与下载中更换；「打开本地目录」始终打开当前下载目录。下载文件命名为 `歌名 - 歌手.mp3`，保留已有封面和专辑标签，缺少时使用曲目信息补齐。换目录不移动旧文件，清缓存也不会删除下载。
+- 「本地歌曲」自动收录系统音乐目录及子目录中的 MP3、FLAC、M4A（AAC），桌面启动时在后台扫描，安卓首次进入本地歌曲页时请求音乐读取权限。停留在本地歌曲页也会自动刷新。根据文件标签、文件名和时长尝试匹配网易云；匹配成功后可看封面、歌词与评论。匹配失败也可播放原文件。只发送搜索信息，不上传音频。从列表移除扫描记录不会删除原文件，未更改的文件不会被自动加回。
 - 音量均衡：按整首响度在播放前校准（目标 −16 LUFS，真峰值 −1 dBTP）
 - 智能过渡：在小节线上按速度与调性把下一首混进来，像 DJ 换碟
 - 暂停与继续淡入淡出，拖动进度无杂音
@@ -111,19 +114,12 @@ Android 换过包名，所以不是老应用的升级：0.2.x 的 `com.rookie.mu
 需要 Go 1.27.3 或更新（以 `go.mod` 为准）。
 
 ```bash
-go tool mygo dev         # 开发模式运行
-go tool mygo build       # 打包到 build/
-go test ./internal/...   # 测试
+scripts/with-mygo-fix.sh go tool mygo dev         # 开发模式运行
+scripts/with-mygo-fix.sh go tool mygo build       # 打包到 build/
+scripts/with-mygo-fix.sh go test ./internal/...   # 测试
 ```
 
-`patches/` 里还剩一个 MyGo 触摸修复（滚动时指针跟随手指），`v0.11.1` 还没含它，所以触摸相关测试和 Android 发布构建要走包装脚本。它把锁定的 MyGo 复制到临时目录、打上补丁再跑，不碰模块缓存和 `go.mod`。fling 续滑与 Android 分包压缩上游已经有：前者进了 0.11，后者用 `mygo.json` 的 `android.extractNativeLibs` 与自动的 `abiFilters` 代替：
-
-```bash
-scripts/with-mygo-fix.sh go test ./internal/...
-scripts/android.sh build -platform android/arm64
-```
-
-直接 `go test` 跑的是没打补丁的上游，触摸回归会故意失败；细节见 [patches/README.md](patches/README.md)。
+桌面和 Android 构建、测试都需要锁定版本的 MyGo 补丁（触摸、音频输出、首帧混音通知及 Android 旧版存储权限）。包装脚本在临时目录打补丁，不改模块缓存和 `go.mod`；Nix 构建使用同一套补丁。详见 [patches/README.md](patches/README.md)。
 
 ### Android
 

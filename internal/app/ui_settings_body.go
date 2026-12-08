@@ -151,6 +151,11 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 		group("音源", rows...)
 
 	case settingsCache:
+		dest := s.DownloadDir
+		if dest == "" {
+			dest = "系统音乐目录"
+		}
+		group("歌曲下载", row("保存目录", dest, button("download-dir", "选择目录", false, false)), row("恢复默认目录", "更换目录只影响新任务，不移动已下载歌曲。", button("download-default", "恢复默认", false, s.DownloadDir == "")))
 		labels := make([]string, len(cacheLimits))
 		choice := 0
 		for i, l := range cacheLimits {
@@ -161,7 +166,7 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 		}
 		group("缓存",
 			row("歌曲缓存", "听过的歌曲保存在本机，再次播放无需等待，也不耗流量；"+a.cacheUsage(), selectOf("cache", "歌曲缓存", labels, choice, 150)),
-			row("清除缓存", "删除保存在本机的全部歌曲", button("clear-cache", "清除", false, a.cacheUsed <= 0)),
+			row("清除缓存", "只删除播放缓存，保留已下载歌曲", button("clear-cache", "清除", false, a.cacheUsed <= 0)),
 		)
 
 	case settingsNotch:

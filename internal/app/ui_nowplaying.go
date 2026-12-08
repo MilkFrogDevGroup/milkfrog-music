@@ -652,6 +652,8 @@ func (a *app) lyricSourceLabel() string {
 		return "歌词来源：暂无歌词"
 	}
 	switch a.pl.LyricsSource() {
+	case lyricsource.Local:
+		return "歌词来源：本地文件"
 	case lyricsource.NetEase:
 		return "歌词来源：网易云音乐"
 	case lyricsource.QQMusic:

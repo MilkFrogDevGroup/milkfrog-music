@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"milkfrog-music/internal/localart"
 )
 
 // The public NetEase Cloud Music API, as the web player calls it, without
@@ -35,13 +37,14 @@ type Album struct {
 }
 
 type Track struct {
-	ID       int64    `json:"id"`
-	Name     string   `json:"name"`
-	Artists  []Artist `json:"ar"`
-	Album    Album    `json:"al"`
-	Duration int64    `json:"dt"` // milliseconds
-	Fee      int      `json:"fee"`
-	Alias    []string `json:"alia"`
+	MatchedID int64    `json:"localMatchedId,omitempty"` // For imported files ID is a stable negative local identity.
+	ID        int64    `json:"id"`
+	Name      string   `json:"name"`
+	Artists   []Artist `json:"ar"`
+	Album     Album    `json:"al"`
+	Duration  int64    `json:"dt"` // milliseconds
+	Fee       int      `json:"fee"`
+	Alias     []string `json:"alia"`
 	// Reason says why a daily recommendation was picked.
 	Reason string `json:"reason"`
 	// Privilege is what the listener may do with the track, if known.
@@ -51,6 +54,14 @@ type Track struct {
 	ProgramID   int64  `json:"programId,omitempty"`
 	PodcastID   int64  `json:"podcastId,omitempty"`
 	Description string `json:"description,omitempty"`
+}
+
+// CatalogID is zero if an imported file has no verified online counterpart.
+func (t *Track) CatalogID() int64 {
+	if t.ID < 0 {
+		return max(0, t.MatchedID)
+	}
+	return t.ID
 }
 
 // Privilege is what NetEase lets the listener signed in, or nobody, do
@@ -116,7 +127,10 @@ func (t *Track) URL() string {
 	if t.ProgramID > 0 {
 		return apiBase + "/program?id=" + strconv.FormatInt(t.ProgramID, 10)
 	}
-	return apiBase + "/song?id=" + strconv.FormatInt(t.ID, 10)
+	if t.CatalogID() <= 0 {
+		return ""
+	}
+	return apiBase + "/song?id=" + strconv.FormatInt(t.CatalogID(), 10)
 }
 
 // Thread names the track's comments, and what NetEase likes it by, for an
@@ -125,7 +139,10 @@ func (t *Track) Thread() string {
 	if t.ProgramID > 0 {
 		return programThread(t.ProgramID)
 	}
-	return "R_SO_4_" + strconv.FormatInt(t.ID, 10)
+	if t.CatalogID() <= 0 {
+		return ""
+	}
+	return "R_SO_4_" + strconv.FormatInt(t.CatalogID(), 10)
 }
 
 type Playlist struct {
@@ -563,12 +580,18 @@ func Sized(pic string, n int) string {
 	if pic == "" {
 		return ""
 	}
+	if strings.HasPrefix(pic, localart.Prefix) {
+		return pic
+	}
 	pic = strings.Replace(pic, "http://", "https://", 1)
 	return fmt.Sprintf("%s?param=%dy%d", pic, n, n)
 }
 
 // Fetch returns what is at url, as a cover the image CDN serves.
 func Fetch(url string) ([]byte, error) {
+	if strings.HasPrefix(url, localart.Prefix) {
+		return localart.Read(url)
+	}
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
 		return nil, err

@@ -36,13 +36,21 @@ in
 
       # Updated with `nix build` after a dependency change; every platform
       # asks for the same module set, so one hash covers them all.
-      vendorHash = "sha256-nrgITzENApXXRGiABl2XO1X+OoLIirRr6RHG9UD3CKU=";
+      vendorHash = "sha256-rCLYMl6/UjeMGau8+cMRwel5oOudpaWCRakwxZJzpJg=";
+
+      # Patch the vendored source after configurePhase has copied goModules.
+      preBuild = ''
+        chmod -R u+w vendor/github.com/egoist/mygo
+        for fix in patches/*.patch; do
+          patch --batch --fuzz=0 -d vendor/github.com/egoist/mygo -p1 < "$fix"
+        done
+      '';
 
       env.CGO_ENABLED = "0";
 
       postInstall = ''
         mkdir -p $out/share/licenses/${pname}
-        install -m644 ${source}/resources/{Desktop-Audio-Notices.md,go-aac-*.txt,go-m4a-MIT.txt,simd-MIT.txt} \
+        install -m644 ${source}/resources/{Desktop-Audio-Notices.md,go-aac-*.txt,go-m4a-MIT.txt,go-mp3-MIT.txt,simd-MIT.txt} \
           $out/share/licenses/${pname}/
       '' + lib.optionalString stdenv.hostPlatform.isLinux ''
         test -x $out/bin/${pname}

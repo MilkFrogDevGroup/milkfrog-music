@@ -212,6 +212,10 @@ func (a *app) phoneCoverScene(tr *netease.Track, art *artwork, moving bool) skin
 		Artwork:   func(c *ui.Context, size, radius float32) ui.Element { return phonePlayerArtwork(c, art, size, radius) },
 		Add: func(c *ui.Context) ui.Element {
 			return phoneNPIcon(c.Key("add"), phoneNPPlus, "添加到歌单", 29, white, func() {
+				if tr.CatalogID() == 0 && tr.ProgramID == 0 {
+					a.toast = "未匹配到网易云歌曲"
+					return
+				}
 				if a.profile == nil {
 					a.openLogin()
 					return

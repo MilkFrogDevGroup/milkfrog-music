@@ -32,11 +32,11 @@ func (a *app) phoneCollectionSong(c *ui.Context, tracks []netease.Track, i int, 
 		bg = p.Accent.Alpha(.09)
 		fg = a.selectedText(c)
 	}
-	menu := a.songItems(tr, pid)
+	menu := a.collectionItems(tr, pid)
 	ui.Row(c).FillWidth().Height(65).PaddingX(12).AlignItems(ui.Center).Gap(6).Background(bg).Children(func() {
 		song := ui.ButtonBase(c.Key("song")).Label(tr.Name).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(11).ContextMenu(menu).OnClick(func() {
-			if a.canPlay(tr) {
-				a.pl.PlayQueueTrack(tracks, i)
+			if a.canPlay(tr) || a.route.page == pageLocal {
+				a.playLibraryRow(tracks, i)
 			}
 		})
 		if !a.canPlay(tr) {

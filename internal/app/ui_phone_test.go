@@ -65,7 +65,7 @@ func TestPhoneSettingsNavigation(t *testing.T) {
 	tt := phoneFrame(a)
 	a.open(route{page: pageSettings})
 	tt.Frame()
-	if err := tt.Click("缓存"); err != nil {
+	if err := tt.Click("缓存与下载"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

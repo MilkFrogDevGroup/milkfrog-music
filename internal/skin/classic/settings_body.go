@@ -42,15 +42,14 @@ func settingsControl(e *skin.Env, label string, d scene.SettingsControl) {
 	switch d.Kind {
 	case scene.SettingsControlSwitch:
 		on := d.On
-		sw := ui.Switch(c.Key(d.Key), &on).Label(label).Disabled(d.Disabled)
-		if sw.Changed() {
+		ui.Switch(c.Key(d.Key), &on).Label("切换：" + label).Disabled(d.Disabled).OnClick(func() {
 			act := d.Action
 			act.Value = 0
 			if on {
 				act.Value = 1
 			}
 			e.Do(act)
-		}
+		})
 	case scene.SettingsControlSelect:
 		chosen := ""
 		if d.Choice >= 0 && d.Choice < len(d.Options) {

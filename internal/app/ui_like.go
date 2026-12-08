@@ -44,7 +44,7 @@ func (a *app) toggleLike(tr *netease.Track) {
 		a.toggleLikeID(tr.ProgramID, true)
 		return
 	}
-	a.toggleLikeID(tr.ID, false)
+	a.toggleLikeID(tr.CatalogID(), false)
 }
 
 // likeKey names one song or episode a like is about: a program's like is
@@ -86,6 +86,10 @@ func (a *app) likePending(key likeKey) bool { return a.liking[key] > 0 }
 
 // toggleLikeID likes one song or episode, knowing which id it is.
 func (a *app) toggleLikeID(id int64, program bool) {
+	if id <= 0 {
+		a.toast = "未匹配到网易云歌曲"
+		return
+	}
 	if a.profile == nil {
 		a.showMain()
 		a.openLogin()
@@ -144,7 +148,7 @@ func (a *app) isLiked(tr *netease.Track) bool {
 	if tr.ProgramID != 0 {
 		return a.likedPrograms[tr.ProgramID]
 	}
-	return a.liked[tr.ID]
+	return a.liked[tr.CatalogID()]
 }
 
 // likeCurrent likes the song or episode playing, or unlikes it, from the
@@ -155,6 +159,9 @@ func (a *app) likeCurrent() {
 		return
 	}
 	a.toggleLike(tr)
+	if tr.ID < 0 && tr.CatalogID() == 0 {
+		return
+	}
 	switch {
 	case a.profile == nil:
 		return // asked to sign in
@@ -234,14 +241,14 @@ func (a *app) programLikesAnswered(uid int64, asked []int64, liked map[int64]boo
 // listener may change it, and the command a press sends.
 func (a *app) likeOf(tr *netease.Track) scene.Like {
 	program := tr.ProgramID != 0
-	id := tr.ID
+	id := tr.CatalogID()
 	if program {
 		id = tr.ProgramID
 	}
 	key := likeKey{id, program}
 	return scene.Like{
 		On:      a.isLiked(tr),
-		Enabled: a.profile != nil,
+		Enabled: a.profile != nil && id > 0,
 		Toggle: scene.Command{
 			Action: scene.Action{
 				Kind:   scene.ToggleLike,

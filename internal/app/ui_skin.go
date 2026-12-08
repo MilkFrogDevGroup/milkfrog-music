@@ -163,6 +163,8 @@ func appIcon(i skin.Icon) *ui.SVG {
 		return iconPlus
 	case skin.IconCheck:
 		return iconCheck
+	case skin.IconDownload:
+		return iconDownload
 	case skin.IconDaily:
 		return iconDaily
 	case skin.IconRadio:

@@ -36,6 +36,7 @@ type lyricSourceSetting struct {
 }
 
 type settings struct {
+	DownloadDir string `json:"download_dir,omitempty"`
 	// Notch shows the quick player around the notch: the listener turns
 	// it on.
 	Notch bool `json:"notch"`

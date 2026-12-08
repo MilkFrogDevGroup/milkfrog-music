@@ -402,11 +402,12 @@ func mp3Frames(ctx context.Context, dl *download) (int64, error) {
 	dl.mu.Lock()
 	end := dl.n
 	dl.mu.Unlock()
+	w := window{dl: dl}
 	for off < end {
 		if err := ctx.Err(); err != nil {
 			return 0, err
 		}
-		b := dl.peek(off, 4)
+		b := w.at(off, 4)
 		if end-off == 128 && len(b) >= 3 && string(b[:3]) == "TAG" {
 			break
 		}

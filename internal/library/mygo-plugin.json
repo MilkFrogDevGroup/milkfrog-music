@@ -1,0 +1,1 @@
+{"mobile":{"id":"milkfrogDownloads","android":{"sources":["android/*.kt"],"class":"MilkfrogDownloadsPlugin","permissions":["WRITE_EXTERNAL_STORAGE","READ_EXTERNAL_STORAGE","READ_MEDIA_AUDIO"]}}}

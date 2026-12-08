@@ -68,6 +68,8 @@ func minePlaylistRow(e *skin.Env, s skin.Style, d scene.PlaylistRow) {
 // mineIcon is the glyph of a destination: the page it opens says which.
 func mineIcon(a scene.Action) skin.Icon {
 	switch a.Target.Page {
+	case scene.PageLocal:
+		return skin.IconDownload
 	case scene.PageDaily:
 		return skin.IconDaily
 	case scene.PageFM:

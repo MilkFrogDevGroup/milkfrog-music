@@ -27,6 +27,11 @@ type loginState struct {
 // home page for whoever is listening.
 func (a *app) boot() {
 	a.homeLoading = true
+	a.restoreSessionIf(true)
+	if a.restored {
+		a.settleFullscreen()
+		a.openStartPage()
+	}
 	go func() {
 		var prof *netease.Profile
 		if netease.RestoreSession() {
@@ -46,6 +51,7 @@ func (a *app) boot() {
 
 // signedIn shows what is personal to prof, or to nobody.
 func (a *app) signedIn(prof *netease.Profile) {
+	a.selection = nil
 	a.profile = prof
 	opening := !a.restored
 	// Playback picks up where it was left, once the session that lets

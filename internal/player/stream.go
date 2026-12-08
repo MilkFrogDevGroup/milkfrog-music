@@ -28,6 +28,9 @@ import (
 // app's memory, as much again as the song. Songs the cache would not keep
 // come into memory.
 type download struct {
+	imported    bool  // read-only system Music file
+	savedFrames int64 // an indexed download; never owned by a cache
+
 	traceOp  uint64 // immutable diagnostic identity; no URL or credentials
 	mu       sync.Mutex
 	cond     sync.Cond
@@ -389,6 +392,9 @@ func openStream(dl *download, durationMs int64) (stream, error) {
 }
 
 func openDecoder(dl *download, durationMs int64, shared bool) (stream, error) {
+	if dl.savedFrames > 0 {
+		return openSavedMP3(dl, shared)
+	}
 	if dl.localM4A {
 		return openM4AStream(dl, shared)
 	}

@@ -131,7 +131,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
-        run: go tool mygo build -platform "${{ matrix.platform }}" -sign - -upload
+        run: scripts/with-mygo-fix.sh go tool mygo build -platform "${{ matrix.platform }}" -sign - -upload
       # mygo build uploads an installer or an update, and a phone has
       # neither: the APK and the bundle go up as they are, an APK per ABI
       # for people who sideload it and the bundle for Play, which splits it

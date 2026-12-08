@@ -1,0 +1,18 @@
+--- a/cmd/mygo/android.go
++++ b/cmd/mygo/android.go
+@@ -274,7 +274,14 @@
+ 	var b strings.Builder
+ 	b.WriteString(`<manifest xmlns:android="http://schemas.android.com/apk/res/android">` + "\n")
+ 	for _, p := range perms {
+-		fmt.Fprintf(&b, "    <uses-permission android:name=%q />\n", p)
++		switch p {
++		case "android.permission.WRITE_EXTERNAL_STORAGE":
++			fmt.Fprintf(&b, "    <uses-permission android:name=%q android:maxSdkVersion=\"28\" />\n", p)
++		case "android.permission.READ_EXTERNAL_STORAGE":
++			fmt.Fprintf(&b, "    <uses-permission android:name=%q android:maxSdkVersion=\"32\" />\n", p)
++		default:
++			fmt.Fprintf(&b, "    <uses-permission android:name=%q />\n", p)
++		}
+ 	}
+ 	theme := "Theme.MyGo"
+ 	if c.Android.Splash != "" {

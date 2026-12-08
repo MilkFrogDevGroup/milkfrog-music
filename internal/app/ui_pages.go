@@ -166,7 +166,7 @@ func (a *app) playlistScene(id int64, pl *netease.Playlist) scene.Playlist {
 			Length: clock(tr.Length()), Playing: cur != nil && cur.ID == tr.ID,
 			Playable: a.canPlay(tr), Like: a.likeOf(tr), Reason: tr.Reason,
 			Play: scene.Action{Kind: scene.PlayAt, Target: scene.Target{Page: scene.PagePlaylist, ID: id, Index: i}},
-			Menu: a.songSceneMenu(tr, id),
+			Menu: a.collectionMenu(tr, id),
 		}
 	}
 	return scene.Playlist{
@@ -343,7 +343,7 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 	}
 	a.askProgramLikes(programIDs)
 	rows := len(tracks) + 1 + len(footer)
-	compact := phone && (a.route.page == pagePlaylist || a.route.page == pageArtist || a.route.page == pageAlbum)
+	compact := phone && (a.route.page == pagePlaylist || a.route.page == pageArtist || a.route.page == pageAlbum || a.route.page == pageLocal || a.route.page == pageRecent)
 	inset, gap := a.pageInset(), a.shell().PageGap
 	if compact {
 		inset, gap = 0, 0
@@ -366,6 +366,9 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 		i--
 		tr := &tracks[i]
 		playing := cur != nil && cur.ID == tr.ID
+		if a.route.page == pageLocal || a.route.page == pageRecent {
+			defer func() { ui.Box(c.Key("song-gap")).Height(4) }()
+		}
 		if compact {
 			a.phoneCollectionSong(c.Key(i), tracks, i, pid, playing)
 			return
@@ -374,9 +377,9 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 		e.Do = a.do
 		e.Bars = func(c *ui.Context) { a.nowPlayingBars(c) }
 		row := a.styleOf().TrackRow(e, trackOf(tr, i+1, covers, wide, playing, a.canPlay(tr), a.likeOf(tr)))
-		row.ContextMenu(a.songItems(tr, pid))
-		if row.Clicked() && a.canPlay(tr) {
-			a.pl.PlayQueueTrack(tracks, i)
+		row.ContextMenu(a.collectionItems(tr, pid))
+		if row.Clicked() && (a.canPlay(tr) || a.route.page == pageLocal) {
+			a.playLibraryRow(tracks, i)
 		}
 	}).Grow(1).Padding(top+gap, inset, bottom+32, inset).ScrollbarInsets(top, 0, bottom, 0)
 	if phone {

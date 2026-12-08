@@ -131,6 +131,10 @@ func (a *app) setSetting(key string, v float64) {
 // pressSetting runs the action behind a settings button.
 func (a *app) pressSetting(key string) {
 	switch key {
+	case "download-dir":
+		a.pickDownloadDirectory()
+	case "download-default":
+		a.setDownloadDirectory("")
 	case "clear-cache":
 		a.clearCache()
 	case "login":

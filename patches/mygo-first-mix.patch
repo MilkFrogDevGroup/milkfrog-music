@@ -1,0 +1,108 @@
+--- a/audio/audio.go
++++ b/audio/audio.go
+@@ -284,6 +284,22 @@
+ 	return &Player{v}
+ }
+ 
++// FirstMix reports the first frame from a logical play that enters the mixer.
++// A ticket may be shared across replacement voices for an interrupted stream.
++// The callback receives the mix time and runs asynchronously, never on the mixer.
++type FirstMix struct {
++	notify func(time.Time) // under the mixer lock after registration
++}
++
++func NewFirstMix(notify func(time.Time)) *FirstMix { return &FirstMix{notify: notify} }
++
++// WatchFirstMix replaces the current ticket, for example after looping to the start.
++func (p *Player) WatchFirstMix(ticket *FirstMix) {
++	mu.Lock()
++	p.v.firstMix = ticket
++	mu.Unlock()
++}
++
+ // Play plays from where the player is, or from the start if it ended.
+ func (p *Player) Play() {
+ 	mu.Lock()
+--- a/audio/mixer.go
++++ b/audio/mixer.go
+@@ -3,6 +3,7 @@
+ import (
+ 	"math"
+ 	"slices"
++	"time"
+ )
+ 
+ // voices are the voices playing, or fading out, under mu.
+@@ -64,8 +65,9 @@
+ 	orphan  bool // its Player is gone: close at the end
+ 	atEnd   bool // played to its end, for mix to tell the OnEnd listeners
+ 
+-	onEnd   []endListener
+-	nextEnd uint64
++	firstMix *FirstMix
++	onEnd    []endListener
++	nextEnd  uint64
+ 
+ 	volume, pan, speed float64
+ 	pitch              bool // preserves pitch at its speed: stretched by st
+@@ -386,6 +388,15 @@
+ 		}
+ 		out[i] += l*v.gain[0] + r*v.gain[2]
+ 		out[i+1] += l*v.gain[1] + r*v.gain[3]
++		if ticket := v.firstMix; ticket != nil && v.playing {
++			v.firstMix = nil
++			if fn := ticket.notify; fn != nil {
++				ticket.notify = nil
++				// Capture the mix time before dispatch; the receiver can clear
++				// its history without a queued callback resurrecting old plays.
++				go fn(time.Now())
++			}
++		}
+ 		v.phase += step
+ 	}
+ 	return len(out) / 2, true
+--- /dev/null
++++ b/audio/first_mix_test.go
+@@ -0,0 +1,42 @@
++package audio
++
++import (
++	"testing"
++	"time"
++)
++
++// A logical play is consumed by a mixed frame, never by preparing, seeking, or replacing its voice.
++func TestFirstMixTicket(t *testing.T) {
++	setup(t)
++	sound := NewSound(sampleRate, 1, ramp(10000))
++	p := sound.NewPlayer()
++	defer p.Close()
++	events := make(chan time.Time, 3)
++	ticket := NewFirstMix(func(at time.Time) { events <- at })
++	p.WatchFirstMix(ticket)
++	p.Seek(time.Millisecond)
++	render(20)
++	if ticket.notify == nil {
++		t.Fatal("preparing or seeking a paused voice consumed ticket")
++	}
++	p.Play()
++	render(20)
++	if (<-events).IsZero() || ticket.notify != nil {
++		t.Fatal("first frame did not consume ticket")
++	}
++	p.Pause()
++	p.Play()
++	q := sound.NewPlayer()
++	defer q.Close()
++	q.WatchFirstMix(ticket)
++	q.Play()
++	render(30)
++	again := NewFirstMix(func(at time.Time) { events <- at })
++	p.WatchFirstMix(again)
++	p.Seek(0)
++	render(30)
++	<-events
++	if again.notify != nil {
++		t.Fatal("replay not accounted for")
++	}
++}

@@ -56,6 +56,7 @@ const (
 	IconMute
 	IconX
 	IconThumb
+	IconDownload
 )
 
 // Env is what a style draws with: where it draws, in whose colours, and the

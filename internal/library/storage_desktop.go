@@ -1,0 +1,63 @@
+//go:build !android
+
+package library
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+
+	"github.com/egoist/mygo"
+)
+
+type PlatformStorage struct{ diskStorage }
+
+// Both the download worker and the folder button resolve the same destination.
+func downloadDirectory(dir string) (string, error) {
+	if dir == "" {
+		p, err := systemMusicRoot()
+		if err != nil {
+			return "", err
+		}
+		return p, os.MkdirAll(p, 0755)
+	}
+	if !filepath.IsAbs(dir) {
+		return "", errors.New("请选择有效的下载目录")
+	}
+	st, err := os.Stat(dir)
+	if err != nil {
+		return "", err
+	}
+	if !st.IsDir() {
+		return "", errors.New("保存位置不是目录")
+	}
+	return dir, nil
+}
+func (PlatformStorage) Create(dir, name string) (string, error) {
+	p, err := downloadDirectory(dir)
+	if err != nil {
+		return "", err
+	}
+	return diskStorage{}.Create(p, name)
+}
+func OpenDownloadDirectory(dir string) error {
+	p, err := downloadDirectory(dir)
+	if err != nil {
+		return err
+	}
+	return mygo.Shell.OpenPath(p)
+}
+func defaultRecoveryDir(old bool) (string, error) {
+	if old {
+		return legacyDownloadDir()
+	}
+	return systemMusicRoot()
+}
+
+func PickDirectory(parent *mygo.Window) (string, error) {
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: parent, Title: "选择歌曲下载目录", Directory: true, CreateDirectories: true})
+	if err != nil || len(paths) == 0 {
+		return "", err
+	}
+	return paths[0], nil
+}

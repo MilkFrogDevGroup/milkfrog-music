@@ -451,6 +451,16 @@ func (a *app) do(act scene.Action) scene.Receipt {
 		if act.Target.Query != "" {
 			_ = copyText(act.Target.Query)
 		}
+	case scene.PickDirectory:
+		a.pickDownloadDirectory()
+	case scene.DeleteAudio, scene.ForgetAudio:
+		a.confirmRemoveAudio(act.Target.ID, act.Kind == scene.DeleteAudio)
+	case scene.SelectSongs:
+		a.beginSelection(act.Target)
+	case scene.DownloadSong:
+		if t, ok := a.trackByID(act.Target.ID); ok {
+			a.enqueue(t)
+		}
 	case scene.PlayNext:
 		if tr, ok := a.trackByID(act.Target.ID); ok && a.canPlay(&tr) {
 			a.pl.PlayNext(tr)
@@ -513,6 +523,31 @@ func (a *app) trackByID(id int64) (netease.Track, bool) {
 			return tr, true
 		}
 	}
+	for _, d := range a.albums {
+		if d != nil && d.album != nil {
+			for _, t := range d.album.Songs {
+				if t.ID == id {
+					return t, true
+				}
+			}
+		}
+	}
+	for _, d := range a.artists {
+		if d != nil && d.profile != nil {
+			for _, t := range a.artistSongs(d) {
+				if t.ID == id {
+					return t, true
+				}
+			}
+		}
+	}
+	for _, local := range []bool{true, false} {
+		for _, tr := range a.libraryTracks(local) {
+			if tr.ID == id {
+				return tr, true
+			}
+		}
+	}
 	return netease.Track{}, false
 }
 
@@ -521,6 +556,10 @@ func pageOf(p scene.Page) (pageKind, bool) {
 	switch p {
 	case scene.PageHome:
 		return pageHome, true
+	case scene.PageLocal:
+		return pageLocal, true
+	case scene.PageRecent:
+		return pageRecent, true
 	case scene.PageDaily:
 		return pageDaily, true
 	case scene.PageCharts:

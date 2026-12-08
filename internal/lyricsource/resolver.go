@@ -16,6 +16,7 @@ import (
 )
 
 const (
+	Local   = "local"
 	NetEase = "netease"
 	QQMusic = "qqmusic"
 	budget  = 10 * time.Second

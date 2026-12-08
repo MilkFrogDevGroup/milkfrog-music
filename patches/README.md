@@ -18,6 +18,8 @@ backoff. No previously mixed samples are replayed after reopening, so a pause,
 seek or song change during recovery takes effect. Other platforms keep the
 original behavior.
 
+`mygo-first-mix.patch` provides a single-use playback ticket for actual audio frames (not URL lookup or preloading). `mygo-legacy-storage-permission.patch` limits legacy Android public-download write permission to API 28 and below.
+
 Run patched builds/tests through:
 
 ```sh
@@ -32,10 +34,9 @@ The wrapper copies the pinned module into a temporary directory and creates an
 isolated Go workspace for the command and its subprocesses. It never edits the
 Go module cache, `go.mod`, or a sibling checkout; it removes its workspace on exit.
 Go, Bash, and `patch` are required. An existing workspace/replacement is rejected
-instead of silently changing which source is built. Android release CI uses this
-wrapper too. Plain `go test` still tests the unpatched upstream dependency and the
-touch regression intentionally fails; use the wrapper until the pinned dependency
-contains the fix.
+instead of silently changing which source is built. Desktop and Android CI use this wrapper; Nix patches the vendored copy instead.
+Plain `go test` does not have the first-mix API. Use the wrapper until the pinned
+dependency includes the patches.
 
 When upgrading MyGo, re-check both regressions and remove each patch once the
 new pin contains its fix. Remove the wrapper once the patch list is empty.

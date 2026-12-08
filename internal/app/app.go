@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui/mobile"
 
 	"milkfrog-music/internal/androidmedia"
+	"milkfrog-music/internal/library"
 	"milkfrog-music/internal/lyricsource"
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
@@ -35,6 +36,8 @@ const (
 	pageMine
 	pageSettings
 	pagePhoneRadio
+	pageRecent
+	pageLocal
 )
 
 type route struct {
@@ -49,6 +52,21 @@ type route struct {
 // app is the state both windows show. Everything in it is read and changed
 // on the main thread: by the views, and by goroutines through post.
 type app struct {
+	selection      *songSelection
+	queueExpanded  bool
+	recent         *library.History
+	music          *library.Music
+	scanCancel     context.CancelFunc
+	scanStatus     string
+	lastMusicScan  time.Time
+	musicTimer     *time.Timer
+	downloads      *library.Downloads
+	libraryIssue   string
+	libraryConfirm struct {
+		open        bool
+		title, body string
+		apply       func()
+	}
 	androidMedia   *androidmedia.Session
 	win            *mygo.Window
 	thumbSet       bool          // whether the window's thumbnail toolbar shows thumbShown
@@ -201,7 +219,7 @@ type app struct {
 // canPlay reports whether the listener may play t: as NetEase lets them,
 // or else as another platform has it, when unlocking is on.
 func (a *app) canPlay(t *netease.Track) bool {
-	return t.Playable() || (a.settings.Unlock && t.Unlockable())
+	return (a.music != nil && a.music.Has(t.ID)) || (a.downloads != nil && a.downloads.Has(t.ID)) || t.Playable() || (a.settings.Unlock && t.Unlockable())
 }
 
 // post runs fn on the main thread and redraws both windows. Without a
@@ -326,6 +344,10 @@ func Run() error {
 		if !phone {
 			a.setMenu()
 		}
+		a.initLibrary()
+		if !phone {
+			a.scanMusic()
+		}
 		a.boot()
 		if phone {
 			// A phone has nothing that updates it by itself: the app looks
@@ -342,7 +364,12 @@ func Run() error {
 		a.win.OnShow(a.syncDock)
 		a.win.OnHide(a.syncDock)
 		// Shown or switched to the morning after, it shows the new day's.
-		a.win.OnFocus(a.freshenHome)
+		a.win.OnFocus(func() {
+			a.freshenHome()
+			if a.route.page == pageLocal {
+				a.scanMusic()
+			}
+		})
 		// The window's buttons are the app's off macOS: they follow it as it
 		// is maximized or snapped, which the pointer never tells them of.
 		a.win.OnMaximize(a.redraw)
@@ -403,6 +430,18 @@ func Run() error {
 	})
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
+		if a.musicTimer != nil {
+			a.musicTimer.Stop()
+		}
+		if a.scanCancel != nil {
+			a.scanCancel()
+		}
+		if a.recent != nil {
+			_ = a.recent.Close()
+		}
+		if a.downloads != nil {
+			a.downloads.Stop()
+		}
 		if a.androidMedia != nil {
 			a.androidMedia.Close()
 		}
@@ -441,7 +480,12 @@ func (a *app) configureLyricSources() {
 		}
 	}
 	a.pl.ResolveLyrics = func(ctx context.Context, t netease.Track) (lyricsource.Result, error) {
-		meta := lyricsource.Metadata{ID: t.ID, Title: t.Name, Album: t.Album.Name, Duration: t.Length()}
+		if t.ID < 0 && a.music != nil {
+			if lines := a.music.Lyrics(ctx, t.ID); len(lines) > 0 {
+				return lyricsource.Result{Source: lyricsource.Local, Lines: lines}, nil
+			}
+		}
+		meta := lyricsource.Metadata{ID: t.CatalogID(), Title: t.Name, Album: t.Album.Name, Duration: t.Length()}
 		for _, ar := range t.Artists {
 			meta.Artists = append(meta.Artists, ar.Name)
 		}

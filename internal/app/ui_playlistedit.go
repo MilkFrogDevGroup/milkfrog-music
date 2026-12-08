@@ -264,7 +264,11 @@ func (a *app) setPlaylistName(id int64, name string) {
 
 // addTo adds tr to the listener's playlist pid; a toast says how it went.
 func (a *app) addTo(pid int64, tr *netease.Track) {
-	id := tr.ID
+	id := tr.CatalogID()
+	if id <= 0 {
+		a.toast = "未匹配到网易云歌曲"
+		return
+	}
 	go func() {
 		err := addToPlaylist(pid, id)
 		a.post(func() {

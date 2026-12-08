@@ -86,11 +86,18 @@ var sessionAfter = func(d time.Duration, fn func()) {
 
 // restoreSession picks up playback where it was left, paused, once the
 // listener's session is back: the songs they may play depend on it.
-func (a *app) restoreSession() {
+func (a *app) restoreSession() { a.restoreSessionIf(false) }
+func (a *app) restoreSessionIf(localOnly bool) {
 	if a.restored {
 		return
 	}
-	a.restored = true
+	if !localOnly {
+		a.restored = true
+		// A user may already have started a local queue while the account check was pending.
+		if a.pl.QueueRevision() != 0 {
+			return
+		}
+	}
 	path, err := sessionPath()
 	if err != nil {
 		return
@@ -103,6 +110,10 @@ func (a *app) restoreSession() {
 	if json.Unmarshal(b, &s) != nil {
 		return
 	}
+	if localOnly && !s.LocalOnly {
+		return
+	}
+	a.restored = true
 	a.savedSession = string(b)
 	a.pl.Restore(s)
 	if s.Radio != "" && a.pl.Current() != nil {

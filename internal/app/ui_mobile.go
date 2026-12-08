@@ -257,7 +257,7 @@ func (a *app) stack() *[]route {
 // canBack reports whether back on a phone has somewhere to go, rather than
 // the system closing the app.
 func (a *app) canBack() bool {
-	return a.miniQueueSheet || a.nowPlaying || a.tab < len(a.stacks) && len(a.stacks[a.tab]) > 0
+	return a.selection != nil || a.miniQueueSheet || a.nowPlaying || a.tab < len(a.stacks) && len(a.stacks[a.tab]) > 0
 }
 
 // tabOfPage is the tab a page belongs to, if it is one of them.
@@ -292,6 +292,10 @@ func (a *app) pageTitle() string {
 	switch r := a.route; r.page {
 	case pageHome:
 		return "发现"
+	case pageLocal:
+		return "本地歌曲"
+	case pageRecent:
+		return "最近播放"
 	case pageDaily:
 		return "每日推荐"
 	case pageCharts:
@@ -371,6 +375,7 @@ func (a *app) mineScene() scene.Mine {
 		label string
 		page  scene.Page
 	}{
+		{"最近播放", scene.PageRecent}, {"本地歌曲", scene.PageLocal},
 		{"每日推荐", scene.PageDaily},
 		{"私人 FM", scene.PageFM},
 		{"排行榜", scene.PageCharts},

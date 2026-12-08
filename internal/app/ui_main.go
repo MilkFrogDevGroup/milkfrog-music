@@ -54,6 +54,7 @@ func (a *app) view(c *ui.Context) {
 		a.loginDialog(c)
 		a.playlistNameDialog(c)
 		a.deletePlaylistDialog(c)
+		a.libraryDialog(c)
 		a.releasePrompt(c)
 		a.toastLayer(c)
 		a.syncWindows()
@@ -94,6 +95,7 @@ func (a *app) view(c *ui.Context) {
 	a.loginDialog(c)
 	a.playlistNameDialog(c)
 	a.deletePlaylistDialog(c)
+	a.libraryDialog(c)
 	a.toastLayer(c)
 	a.syncWindows()
 }
@@ -164,9 +166,12 @@ func (a *app) open(r route) {
 
 // show shows the page of r.
 func (a *app) show(r route) {
+	a.selection = nil
+	a.queueExpanded = false
 	a.collectionExpanded = false
 	a.phoneSearchDue = time.Time{}
 	a.route = r
+	a.resetMusicWatch()
 	if r.page == pageSearch {
 		a.query, a.searched = r.query, r
 	}
@@ -176,6 +181,10 @@ func (a *app) show(r route) {
 // load loads what the page of r shows, unless it has.
 func (a *app) load(r route) {
 	switch r.page {
+	case pageLocal:
+		if a.downloads != nil {
+			go a.downloads.Refresh()
+		}
 	case pageHome:
 		a.freshenHome()
 	case pagePlaylist:
@@ -214,6 +223,10 @@ func (a *app) back() {
 		a.nowPlaying = false
 		return
 	}
+	if a.selection != nil {
+		a.selection = nil
+		return
+	}
 	if a.route.page == pageSettings && a.route.id != 0 {
 		a.settingsBack = true
 	}
@@ -250,6 +263,8 @@ func (a *app) sidebar(c *ui.Context) {
 			if a.searched.query != "" {
 				a.navItem(c, iconSearch, "搜索结果", a.searched)
 			}
+			a.navItem(c, iconRecent, "最近播放", route{page: pageRecent})
+			a.navItem(c, iconDownload, "本地歌曲", route{page: pageLocal})
 			a.myPlaylists(c, "我的歌单", a.mine, true, &a.mineCollapsed)
 			a.myPlaylists(c, "收藏的歌单", a.saved, false, &a.savedCollapsed)
 		})
@@ -385,6 +400,10 @@ func (a *app) content(c *ui.Context) {
 	}
 	// Pages mark where their content is, as they scroll.
 	a.underTop, a.underBottom = false, false
+	if a.selection != nil && a.selection.route == a.route {
+		a.selectionPage(c)
+		return
+	}
 	switch a.route.page {
 	case pageHome:
 		if phone {
@@ -392,6 +411,8 @@ func (a *app) content(c *ui.Context) {
 		} else {
 			a.homePage(c)
 		}
+	case pageLocal, pageRecent:
+		a.libraryPage(c)
 	case pageDaily:
 		a.dailyPage(c)
 	case pageCharts:

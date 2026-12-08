@@ -46,12 +46,10 @@ func TestSettingsSwitchSaves(t *testing.T) {
 	tt.Frame()
 	tt.Advance(250 * time.Millisecond)
 	tt.Frame()
-	// The row's text and its switch share the label; the switch sits past it.
-	if r, ok := tt.Find("间奏时显示热评"); ok {
-		tt.ClickAt(r.X+r.W+30, r.Y+r.H/2)
-	} else {
-		t.Fatal("the switch is missing")
+	if err := tt.Click("切换：间奏时显示热评"); err != nil {
+		t.Fatal(err)
 	}
+	tt.Frame()
 	if a.settings.HotComments != want {
 		t.Fatal("the switch did not change the setting")
 	}

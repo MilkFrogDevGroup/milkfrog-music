@@ -29,6 +29,20 @@ func (a *app) songItems(tr *netease.Track, pid int64) func(m *ui.Menu) {
 	}
 }
 
+// Row-only actions belong to this collection, never the player's or queue's menu.
+func (a *app) collectionMenu(tr *netease.Track, pid int64) scene.Menu {
+	menu := a.songSceneMenu(tr, pid)
+	if tr.ProgramID == 0 && a.canSelectSongs() {
+		menu.Items = append([]scene.MenuItem{{Label: "多选", Action: scene.Action{Kind: scene.SelectSongs, Target: scene.Target{Page: phoneScenePage(a.route.page), ID: pid, Song: tr.ID}}}}, menu.Items...)
+	}
+	return menu
+}
+
+func (a *app) collectionItems(tr *netease.Track, pid int64) func(*ui.Menu) {
+	menu := a.collectionMenu(tr, pid)
+	return func(m *ui.Menu) { a.styleOf().Menu(&skin.Env{Do: a.do}, m, menu) }
+}
+
 // songSceneMenu describes what can be done with tr, behind its dots or a
 // right click on its row: copying its title, its title with its artists, or
 // the link to its page, opening its artists' or album's, and, signed in,
@@ -45,7 +59,7 @@ func (a *app) songSceneMenu(tr *netease.Track, pid int64) scene.Menu {
 	if tr.ProgramID != 0 {
 		items = append(items,
 			scene.MenuItem{Label: "复制节目名", Action: copyAction(tr.Name)},
-			scene.MenuItem{Label: "复制链接", Action: copyAction(tr.URL())},
+			scene.MenuItem{Label: "复制链接", Disabled: tr.URL() == "", Action: copyAction(tr.URL())},
 			scene.MenuItem{Separator: true},
 			scene.MenuItem{Label: "查看播客", Action: scene.Action{
 				Kind: scene.Open, Target: scene.Target{Page: scene.PagePodcast, ID: tr.PodcastID},
@@ -53,11 +67,22 @@ func (a *app) songSceneMenu(tr *netease.Track, pid int64) scene.Menu {
 		)
 		return scene.Menu{Items: items}
 	}
+	if tr.ID > 0 {
+		items = append(items, scene.MenuItem{Label: "下载", Action: scene.Action{Kind: scene.DownloadSong, Target: scene.Target{ID: tr.ID}}, Disabled: a.downloads != nil && a.downloads.Has(tr.ID)})
+	}
+	if a.route.page == pageLocal && tr.ID < 0 {
+		items = append(items, scene.MenuItem{Label: "从本地列表移除…", Action: scene.Action{Kind: scene.ForgetAudio, Target: scene.Target{ID: tr.ID}}})
+	} else if a.route.page == pageLocal {
+		items = append(items, scene.MenuItem{Label: "删除音频文件…", Action: scene.Action{Kind: scene.DeleteAudio, Target: scene.Target{ID: tr.ID}}})
+		if a.downloads != nil && !a.downloads.Has(tr.ID) {
+			items = append(items, scene.MenuItem{Label: "重新授权目录", Action: scene.Action{Kind: scene.PickDirectory}}, scene.MenuItem{Label: "仅移除失效记录…", Action: scene.Action{Kind: scene.ForgetAudio, Target: scene.Target{ID: tr.ID}}})
+		}
+	}
 	items = append(items,
 		scene.MenuItem{Label: "复制歌名", Action: copyAction(tr.Name)},
 		scene.MenuItem{Label: "复制歌名和歌手", Action: copyAction(tr.Name + " - " + tr.ArtistNames())},
 		scene.MenuItem{Separator: true},
-		scene.MenuItem{Label: "复制链接", Action: copyAction(tr.URL())},
+		scene.MenuItem{Label: "复制链接", Disabled: tr.URL() == "", Action: copyAction(tr.URL())},
 	)
 	// Its artists' and album's pages, those NetEase has.
 	linked := tr.Album.ID != 0
@@ -90,7 +115,7 @@ func copyAction(text string) scene.Action {
 // playlistItems are the items of a song's menu that put it in the listener's
 // playlists, or take it out of pid, the one it is listed in, if set.
 func (a *app) playlistItems(tr *netease.Track, pid int64) []scene.MenuItem {
-	if a.profile == nil {
+	if a.profile == nil || tr.CatalogID() == 0 {
 		return nil
 	}
 	sub := []scene.MenuItem{{Label: "新建歌单…", Action: scene.Action{

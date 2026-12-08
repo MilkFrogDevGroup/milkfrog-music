@@ -12,7 +12,7 @@ func (p *Player) PlayQueueTrack(tracks []netease.Track, start int) {
 		return
 	}
 	start = min(max(start, 0), len(tracks)-1)
-	if !sameTracks(p.source, tracks) || len(p.sourceIDs) != len(tracks) {
+	if p.localOnly || !sameTracks(p.source, tracks) || len(p.sourceIDs) != len(tracks) {
 		p.PlayQueue(tracks, start)
 		return
 	}
@@ -260,6 +260,7 @@ func (p *Player) removeFinalQueue() {
 	p.endRadio()
 	p.queue, p.queueIDs, p.source, p.sourceIDs, p.round = nil, nil, nil, nil, nil
 	p.history = nil
+	p.localOnly, p.firstMix = false, nil
 	p.track, p.at = nil, -1
 	p.loading, p.playing, p.pending, p.err = false, false, 0, ""
 	p.lyrics, p.lyricsLoaded, p.lyricSource = nil, false, ""
