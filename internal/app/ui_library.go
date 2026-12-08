@@ -202,11 +202,13 @@ func (a *app) libraryPage(c *ui.Context) {
 		}
 		ui.Column(c).FillWidth().Padding(0, inset, 18, inset).Gap(12).Children(func() {
 			p := a.palette(c)
-			title, hint := "最近播放", "按最近播放时间排序，最多 300 首"
+			title := "最近播放"
 			if local {
-				title, hint = "本地歌曲", "奶蛙下载与系统音乐目录，可离线播放"
+				title = "本地歌曲"
 			}
-			a.styleOf().Heading(a.env(c), skin.Heading{Title: title, Sub: fmt.Sprintf("%d 首 · %s", len(ts), hint), Size: a.m().heading, Compact: phone}).Margin(0)
+			if !phone {
+				a.styleOf().Heading(a.env(c), skin.Heading{Title: title, Size: a.m().heading}).Margin(0)
+			}
 			if local && a.downloads != nil {
 				a.downloadQueue(c, a.downloads.Tasks())
 			}
