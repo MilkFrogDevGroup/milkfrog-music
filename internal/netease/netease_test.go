@@ -75,7 +75,8 @@ func TestMissingIDsStopsAt1000(t *testing.T) {
 }
 
 // A refused song URL call answers a code, as -460 for a risk check, which is
-// not the song being unplayable: only a 200 answer with no URL says that.
+// not the song being unplayable. A 200 answer with no URL either names a
+// per-song reason or, with no reason, deserves a retry rather than a skip.
 func TestSongURLCodeIsNotUnavailable(t *testing.T) {
 	for _, code := range []int{-460, 301} {
 		var a songURL
@@ -91,11 +92,42 @@ func TestSongURLCodeIsNotUnavailable(t *testing.T) {
 			t.Errorf("code %d: %v", code, err)
 		}
 	}
-	var empty songURL
-	if err := json.Unmarshal([]byte(`{"code":200,"data":[{"url":""}]}`), &empty); err != nil {
-		t.Fatal(err)
+	for _, tc := range []struct {
+		name string
+		body string
+		want error
+	}{
+		{"no copyright", `{"code":200,"data":[{"url":"","code":404}]}`, ErrNoCopyright},
+		{"region", `{"code":200,"data":[{"url":"","code":403}]}`, ErrRegionRestricted},
+		{"taken down", `{"code":200,"data":[{"url":"","code":410}]}`, ErrTakenDown},
+		{"other reason", `{"code":200,"data":[{"url":"","code":-1}]}`, ErrUnavailableOther},
+		{"no reason", `{"code":200,"data":[{"url":"","code":200}]}`, ErrSongURLRetry},
+		{"preview", `{"code":200,"data":[{"url":"https://example.invalid/a.mp3","type":"mp3","level":"exhigh","freeTrialInfo":{"start":0,"end":45}}]}`, ErrNeedsPayment},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var a songURL
+			if err := json.Unmarshal([]byte(tc.body), &a); err != nil {
+				t.Fatal(err)
+			}
+			_, err := a.stream("exhigh")
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("error %v, want %v", err, tc.want)
+			}
+			if tc.want != ErrSongURLRetry && !errors.Is(err, ErrUnavailable) {
+				t.Fatalf("%v lost ErrUnavailable", err)
+			}
+		})
 	}
-	if _, err := empty.stream("exhigh"); !errors.Is(err, ErrUnavailable) {
-		t.Errorf("no url: %v", err)
+}
+
+// Every named unavailable reason still satisfies the old ErrUnavailable check.
+func TestUnavailableReasonsKeepUmbrella(t *testing.T) {
+	for _, err := range []error{ErrNoCopyright, ErrRegionRestricted, ErrNeedsPayment, ErrTakenDown, ErrUnavailableOther} {
+		if !errors.Is(err, ErrUnavailable) {
+			t.Fatalf("%v does not wrap ErrUnavailable", err)
+		}
+	}
+	if errors.Is(ErrNoCopyright, ErrRegionRestricted) || errors.Is(ErrRegionRestricted, ErrNeedsPayment) {
+		t.Fatal("unavailable reasons are not distinct")
 	}
 }

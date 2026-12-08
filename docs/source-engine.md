@@ -658,7 +658,7 @@ sourceID / trackID / quality / format
 
 #### 错误模型
 
-统一错误用 `SourceError{Source, Op, Code, Retryable, Err}`：
+统一错误用 `SourceError{Source, Op, Code, Retryable, UnavailableKind, Err}`：
 
 | Code | UI/播放器行为 |
 | --- | --- |
@@ -672,6 +672,19 @@ sourceID / trackID / quality / format
 | `CodeCanceled` | 静默丢弃，不弹错误 |
 | `CodeConfig` | 设置页提示配置错误 |
 | `CodeDecode` | 解码失败，不能当作“歌曲不存在” |
+
+`CodeUnavailable` 保留为粗类；需要细分时读 `UnavailableKind`：
+`no_copyright`、`region_restricted`、`needs_payment`、`taken_down`、`other`。
+网易云的原因通过 `errors.Is(err, netease.ErrNoCopyright)` 等判断，
+这些 sentinel 都 `%w` 包装 `ErrUnavailable`，旧调用方不受影响。
+
+播放器只调用一个判据 `source.ClassifyStreamError(err) StreamVerdict`：
+
+- `Retry`：网络、超时、限流、解码或未知临时失败。只重试当前源，
+  **绝不跳歌、绝不自动换源**。
+- `ChangeSource`：当前源永久放不了这首歌，且别的源可能有时才置位。
+- `Skip`：只在 `ErrNoPlayableSource` 时置位，表示所有已启用源都明确
+  回答“放不了”。没有这个标记，队列不会自动跳歌。
 
 #### 隔离与取消
 

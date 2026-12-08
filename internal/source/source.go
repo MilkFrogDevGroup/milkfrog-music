@@ -353,7 +353,11 @@ type SourceError struct {
 	Op        string
 	Code      ErrorCode
 	Retryable bool
-	Err       error
+	// UnavailableKind splits CodeUnavailable into the reason a track cannot
+	// play. It is empty for other codes and for a reason the source did not
+	// name.
+	UnavailableKind UnavailableKind
+	Err             error
 }
 
 func (e *SourceError) Error() string {

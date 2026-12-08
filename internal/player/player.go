@@ -1230,10 +1230,11 @@ func (p *Player) loadPlay(at, skipped int, play bool, from time.Duration, manual
 						p.err = "这首歌需要 VIP 才能播放"
 					}
 				}
-				// A manual selection must never silently play a different song. Network,
-				// API and decoder failures are not evidence that a song is unavailable.
-				unavailable := errors.Is(err, netease.ErrUnavailable) || errors.Is(err, unlock.ErrNotFound)
-				if !key.localOnly && !manual && !p.retried && unavailable && len(p.queue) > 1 {
+				// A manual selection must never silently play a different song. Only the
+				// single source verdict may skip: network, API and decoder failures are not
+				// evidence that a song is unavailable.
+				verdict := sourcepkg.ClassifyStreamError(err)
+				if !key.localOnly && !manual && !p.retried && verdict.Skip && len(p.queue) > 1 {
 					p.queueTrace("load-failure-skip", entryID, t.ID)
 					p.rememberCurrent()
 					p.dropQueueHead()

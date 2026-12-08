@@ -431,6 +431,28 @@ func ArtistLatestSongs(id int64, limit int) ([]Track, error) {
 
 var ErrUnavailable = errors.New("this song isn't available to stream")
 
+// ErrUnavailable says the service will not stream the whole song. The
+// sentinels below split the reason while keeping errors.Is(ErrUnavailable)
+// true for callers that only care that the song cannot play:
+//
+//	ErrNoCopyright      the service has no rights to the song
+//	ErrRegionRestricted the service refuses this listener's region
+//	ErrNeedsPayment     only a preview, or the song is bought/VIP only
+//	ErrTakenDown        the service removed the song
+//	ErrUnavailableOther a reason the service did not name
+var (
+	ErrNoCopyright      = fmt.Errorf("%w: no copyright", ErrUnavailable)
+	ErrRegionRestricted = fmt.Errorf("%w: region restricted", ErrUnavailable)
+	ErrNeedsPayment     = fmt.Errorf("%w: needs a purchase or subscription", ErrUnavailable)
+	ErrTakenDown        = fmt.Errorf("%w: taken down", ErrUnavailable)
+	ErrUnavailableOther = fmt.Errorf("%w: for another reason", ErrUnavailable)
+)
+
+// ErrSongURLRetry says the answer had no address and no reason: unlike
+// ErrUnavailable it may be a transient service response, so playback should
+// retry it before concluding anything about the song.
+var ErrSongURLRetry = errors.New("netease: song url answered with no address")
+
 // Stream is where a track streams from, and what it is.
 type Stream struct {
 	URL string `json:"-"`
@@ -465,6 +487,9 @@ type songURL struct {
 		URL           string          `json:"url"`
 		Peak          *float64        `json:"peak"`
 		FreeTrialInfo json.RawMessage `json:"freeTrialInfo"`
+		// Code and Fee are NetEase's per-song markers, not the call's code.
+		Code int `json:"code"`
+		Fee  int `json:"fee"`
 	} `json:"data"`
 }
 
@@ -476,13 +501,34 @@ func (a *songURL) stream(level string) (*Stream, error) {
 	if a.Code != 200 {
 		return nil, &SongURLStatusError{Code: a.Code}
 	}
-	if len(a.Data) == 0 || a.Data[0].URL == "" {
-		return nil, ErrUnavailable
+	if len(a.Data) == 0 {
+		return nil, ErrUnavailableOther
 	}
 	d := a.Data[0]
 	// A preview of a VIP song is no song.
 	if len(d.FreeTrialInfo) > 0 && string(d.FreeTrialInfo) != "null" {
-		return nil, ErrUnavailable
+		return nil, ErrNeedsPayment
+	}
+	if d.URL == "" {
+		switch d.Code {
+		case 404:
+			// NetEase's own "grey" answer: it has no rights to stream the song.
+			return nil, ErrNoCopyright
+		case 403:
+			// A permission refusal rather than a missing song: in practice this
+			// is how a region block reaches the player.
+			return nil, ErrRegionRestricted
+		case http.StatusGone:
+			return nil, ErrTakenDown
+		case 0, 200:
+			// It answered for the song without an address or a reason. A retry
+			// may get one; this is not evidence that the song is unplayable.
+			return nil, ErrSongURLRetry
+		}
+		if d.Fee == 1 || d.Fee == 4 {
+			return nil, ErrNeedsPayment
+		}
+		return nil, ErrUnavailableOther
 	}
 	s := d.Stream
 	s.Type = strings.ToLower(s.Type)

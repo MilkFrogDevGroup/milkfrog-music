@@ -96,8 +96,10 @@ func streamResolveError(provider sourcepkg.SourceID, err error) error {
 	if provider == "" {
 		provider = sourcepkg.SourceNetEase
 	}
-	var already *sourcepkg.SourceError
-	if errors.As(err, &already) {
+	// A bare SourceError is already the answer. A wrapped one, such as the
+	// terminal ErrNoPlayableSource, keeps its wrapper so the verdict survives
+	// the boundary; copying the fields keeps the coarse classification.
+	if already, ok := err.(*sourcepkg.SourceError); ok {
 		if already.Source == "" || already.Source == provider {
 			return already
 		}
@@ -105,8 +107,17 @@ func streamResolveError(provider sourcepkg.SourceID, err error) error {
 		copied.Source = provider
 		return &copied
 	}
+	var inner *sourcepkg.SourceError
+	if errors.As(err, &inner) {
+		return &sourcepkg.SourceError{
+			Source: provider, Op: "GetStreamURL",
+			Code: inner.Code, Retryable: inner.Retryable,
+			UnavailableKind: inner.UnavailableKind, Err: err,
+		}
+	}
 	code := sourcepkg.CodeInternal
 	retryable := false
+	kind := sourcepkg.UnavailableKind("")
 	switch {
 	case errors.Is(err, context.Canceled):
 		code = sourcepkg.CodeCanceled
@@ -116,21 +127,40 @@ func streamResolveError(provider sourcepkg.SourceID, err error) error {
 		code = sourcepkg.CodeUnavailable
 	case errors.Is(err, unlock.ErrNotFound):
 		code = sourcepkg.CodeNotFound
+	case errors.Is(err, netease.ErrNoCopyright):
+		code, kind = sourcepkg.CodeUnavailable, sourcepkg.UnavailableNoCopyright
+	case errors.Is(err, netease.ErrRegionRestricted):
+		code, kind = sourcepkg.CodeUnavailable, sourcepkg.UnavailableRegionRestricted
+	case errors.Is(err, netease.ErrNeedsPayment):
+		code, kind = sourcepkg.CodeUnavailable, sourcepkg.UnavailableNeedsPayment
+	case errors.Is(err, netease.ErrTakenDown):
+		code, kind = sourcepkg.CodeUnavailable, sourcepkg.UnavailableTakenDown
 	case errors.Is(err, netease.ErrUnavailable):
-		code = sourcepkg.CodeUnavailable
+		code, kind = sourcepkg.CodeUnavailable, sourcepkg.UnavailableOther
+	case errors.Is(err, netease.ErrSongURLRetry):
+		code, retryable = sourcepkg.CodeTemporary, true
 	case isSongURLTemporary(err):
 		code, retryable = sourcepkg.CodeTemporary, true
+		var status *netease.SongURLStatusError
+		if errors.As(err, &status) && (status.Code == -460 || status.Code == 429) {
+			code = sourcepkg.CodeRateLimited
+		}
 	default:
 		var httpStatus *netease.HTTPStatusError
 		var netErr net.Error
 		switch {
-		case errors.As(err, &httpStatus) && (httpStatus.Status == 429 || httpStatus.Status >= 500):
+		case errors.As(err, &httpStatus) && httpStatus.Status == 429:
+			code, retryable = sourcepkg.CodeRateLimited, true
+		case errors.As(err, &httpStatus) && httpStatus.Status >= 500:
 			code, retryable = sourcepkg.CodeTemporary, true
 		case errors.As(err, &netErr):
 			code, retryable = sourcepkg.CodeTemporary, true
 		}
 	}
-	return &sourcepkg.SourceError{Source: provider, Op: "GetStreamURL", Code: code, Retryable: retryable, Err: err}
+	return &sourcepkg.SourceError{
+		Source: provider, Op: "GetStreamURL", Code: code, Retryable: retryable,
+		UnavailableKind: kind, Err: err,
+	}
 }
 
 // streamResolverFactory is the one replaceable seam. It snapshots all settings

@@ -47,7 +47,18 @@ func (e *decodeError) Error() string { return fmt.Sprintf("netease: %s: %v", e.P
 func (e *decodeError) Unwrap() error { return e.Err }
 
 func sourceErr(op string, code source.ErrorCode, retryable bool, err error) *source.SourceError {
-	return &source.SourceError{Source: source.SourceNetEase, Op: op, Code: code, Retryable: retryable, Err: err}
+	return sourceErrKind(op, code, retryable, "", err)
+}
+
+func sourceErrKind(op string, code source.ErrorCode, retryable bool, kind source.UnavailableKind, err error) *source.SourceError {
+	return &source.SourceError{
+		Source: source.SourceNetEase, Op: op, Code: code, Retryable: retryable,
+		UnavailableKind: kind, Err: err,
+	}
+}
+
+func unavailableErrKind(op string, kind source.UnavailableKind, err error) *source.SourceError {
+	return sourceErrKind(op, source.CodeUnavailable, false, kind, err)
 }
 
 func unsupportedErr(op, what string) error {
@@ -62,7 +73,7 @@ func unavailableErr(op string, err error) error {
 	if err == nil {
 		err = errors.New("no stream available")
 	}
-	return sourceErr(op, source.CodeUnavailable, false, err)
+	return unavailableErrKind(op, source.UnavailableOther, err)
 }
 
 // mapError turns a NetEase or transport error into the unified error kind.
@@ -82,11 +93,28 @@ func mapError(op string, err error) error {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return sourceErr(op, source.CodeTemporary, true, err)
 	}
-	if errors.Is(err, ncm.ErrUnavailable) {
-		return sourceErr(op, source.CodeUnavailable, false, err)
+	switch {
+	case errors.Is(err, ncm.ErrNoCopyright):
+		return unavailableErrKind(op, source.UnavailableNoCopyright, err)
+	case errors.Is(err, ncm.ErrRegionRestricted):
+		return unavailableErrKind(op, source.UnavailableRegionRestricted, err)
+	case errors.Is(err, ncm.ErrNeedsPayment):
+		return unavailableErrKind(op, source.UnavailableNeedsPayment, err)
+	case errors.Is(err, ncm.ErrTakenDown):
+		return unavailableErrKind(op, source.UnavailableTakenDown, err)
+	case errors.Is(err, ncm.ErrUnavailable):
+		return unavailableErrKind(op, source.UnavailableOther, err)
+	case errors.Is(err, ncm.ErrSongURLRetry):
+		return sourceErr(op, source.CodeTemporary, true, err)
 	}
 	var songStatus *ncm.SongURLStatusError
 	if errors.As(err, &songStatus) {
+		if op == "GetStreamURL" && songStatus.Code == http.StatusForbidden {
+			// A song-URL permission refusal is how a region block reaches us;
+			// keep the original status in the chain as well.
+			return unavailableErrKind(op, source.UnavailableRegionRestricted,
+				fmt.Errorf("%w: %w", ncm.ErrRegionRestricted, err))
+		}
 		code, retryable := codeForAPI(songStatus.Code)
 		return sourceErr(op, code, retryable, err)
 	}

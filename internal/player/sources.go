@@ -3,6 +3,7 @@ package player
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"time"
 
@@ -67,12 +68,13 @@ func queryFromLegacyTrack(t netease.Track) unlock.Query {
 	return unlock.Query{Name: t.Name, Artists: artists, Duration: t.Length()}
 }
 
-// resolveWithSource rotates providers, rather than exhausting NetEase retries
-// before looking elsewhere. A round is one lookup per enabled, available
-// provider. Kuwo and YouTube are stream-only fallbacks: they never become
-// catalogue sources, never join the source registry, and only appear in
-// StreamInfo.Source. The function also reports which provider served the
-// stream so the boundary can fill that field.
+// resolveWithSource asks NetEase, and the supplemental providers only when
+// NetEase permanently cannot play the track. A network, timeout or rate-limit
+// failure is retried against NetEase alone and never sent elsewhere. Kuwo and
+// YouTube are stream-only fallbacks: they never become catalogue sources,
+// never join the source registry, and only appear in StreamInfo.Source. The
+// function also reports which provider served the stream so the boundary can
+// fill that field.
 func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id int64, query unlock.Query, level string, enabled, youtube bool, op uint64, report func(string)) (*sourcepkg.StreamInfo, sourcepkg.SourceID, error) {
 	opts := unlock.Options{Dir: p.Cache.Dir(), YouTube: youtube}
 	if lookup.order != nil {
@@ -93,111 +95,187 @@ func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id 
 			}
 		}
 	}
-	names := []string{"netease"}
+	var fallbacks []string
+	youtubeSkipped := false
 	if enabled {
 		for _, name := range lookup.names(opts) {
-			// A network that cannot reach YouTube is asked no further.
+			// A network that cannot reach YouTube is asked no further, and
+			// its absence never proves that no source has the song.
 			if name == unlock.SourceYouTube && p.youtubeDown.Load() >= youtubeDownLimit {
+				youtubeSkipped = true
 				continue
 			}
-			names = append(names, name)
+			fallbacks = append(fallbacks, name)
 		}
 	}
-	var primary, failure error
-	youtubeExhausted := false
-	for round := 1; round <= 3; round++ {
-		for _, name := range names {
-			if name == unlock.SourceYouTube && (youtubeExhausted || p.youtubeDown.Load() >= youtubeDownLimit) {
-				continue
+
+	try := func(name string) (*sourcepkg.StreamInfo, error) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		started := time.Now()
+		playbackLog("source op=%d track=%d stage=provider-start provider=%s", op, id, name)
+		var info *sourcepkg.StreamInfo
+		var err error
+		if name == "netease" {
+			if report != nil {
+				report("正在查找网易云音源…")
 			}
-			if err := ctx.Err(); err != nil {
-				return nil, "", err
+			info, err = lookup.url(ctx, id, level)
+		} else {
+			if name == unlock.SourceKuwo && report != nil {
+				report("正在查找酷我音源…")
 			}
-			started := time.Now()
-			playbackLog("source op=%d track=%d stage=provider-start provider=%s round=%d", op, id, name, round)
-			var info *sourcepkg.StreamInfo
-			var err error
-			if name == "netease" {
-				if report != nil {
-					report("正在查找网易云音源…")
-				}
-				info, err = lookup.url(ctx, id, level)
-			} else {
-				if name == unlock.SourceKuwo && report != nil {
-					report("正在查找酷我音源…")
-				}
-				opts.Source = name
-				if queueDebug {
-					opts.Trace = func(format string, args ...any) {
-						playbackLog("source op=%d track=%d provider=%s round=%d "+format, append([]any{op, id, name, round}, args...)...)
-					}
-				}
-				var st *unlock.Stream
-				st, err = lookup.fallback(ctx, query, level, opts)
-				if st != nil {
-					info = streamInfoFromUnlock(st, level, name)
+			opts.Source = name
+			if queueDebug {
+				opts.Trace = func(format string, args ...any) {
+					playbackLog("source op=%d track=%d provider=%s "+format, append([]any{op, id, name}, args...)...)
 				}
 			}
-			if ctx.Err() != nil {
-				if info != nil && info.LocalPath != "" {
-					os.Remove(info.LocalPath)
-				}
-				err = ctx.Err()
-			} else if err == nil && (info == nil || info.URL == "" && info.LocalPath == "") {
-				err = errors.New("empty source response")
+			var st *unlock.Stream
+			st, err = lookup.fallback(ctx, query, level, opts)
+			if st != nil {
+				info = streamInfoFromUnlock(st, level, name)
 			}
-			playbackLog("source op=%d track=%d stage=provider-result provider=%s round=%d elapsed_ms=%d %s", op, id, name, round, time.Since(started).Milliseconds(), safePlaybackError(err))
-			if ctx.Err() != nil {
-				return nil, "", ctx.Err()
-			}
-			if err == nil {
-				if name == unlock.SourceYouTube {
-					p.youtubeDown.Store(0)
-				}
-				return info, streamSourceID(name), nil
-			}
+		}
+		if ctx.Err() != nil {
 			if info != nil && info.LocalPath != "" {
 				os.Remove(info.LocalPath)
 			}
-			switch {
-			case name == "netease":
-				primary = err
-				if !errors.Is(err, netease.ErrUnavailable) {
-					failure = err
+			err = ctx.Err()
+		} else if err == nil && (info == nil || info.URL == "" && info.LocalPath == "") {
+			err = errors.New("empty source response")
+		}
+		playbackLog("source op=%d track=%d stage=provider-result provider=%s elapsed_ms=%d %s", op, id, name, time.Since(started).Milliseconds(), safePlaybackError(err))
+		if err == nil {
+			if name == unlock.SourceYouTube {
+				p.youtubeDown.Store(0)
+			}
+			return info, nil
+		}
+		if info != nil && info.LocalPath != "" {
+			os.Remove(info.LocalPath)
+		}
+		return nil, err
+	}
+
+	var primary, last, noAAC, transient error
+	var primaryPermanent, downSkipped bool
+	attempts := 0
+	allFallbacksAnswered := len(fallbacks) > 0
+	for round := 1; round <= 3; round++ {
+		if err := ctx.Err(); err != nil {
+			return nil, "", err
+		}
+		transient, downSkipped = nil, youtubeSkipped
+		allFallbacksAnswered = len(fallbacks) > 0 && !youtubeSkipped
+		attempts++
+		info, err := try("netease")
+		if err == nil {
+			return info, sourcepkg.SourceNetEase, nil
+		}
+		if ctx.Err() != nil {
+			return nil, "", ctx.Err()
+		}
+		primary = err
+		verdict := sourcepkg.ClassifyStreamError(streamResolveError(sourcepkg.SourceNetEase, err))
+		primaryPermanent = verdict.Permanent
+		if !verdict.ChangeSource {
+			// A failed connection, timeout or rate limit must not send the
+			// listener through the queue: retry this source, never a provider.
+			last = err
+			if verdict.Retry {
+				transient = err
+				continue
+			}
+			break
+		}
+		if len(fallbacks) == 0 {
+			allFallbacksAnswered = false
+			break
+		}
+		retryRound := false
+		for _, name := range fallbacks {
+			if name == unlock.SourceYouTube && p.youtubeDown.Load() >= youtubeDownLimit {
+				allFallbacksAnswered, downSkipped = false, true
+				continue
+			}
+			info, err := try(name)
+			if err == nil {
+				return info, streamSourceID(name), nil
+			}
+			if ctx.Err() != nil {
+				return nil, "", ctx.Err()
+			}
+			last = err
+			if name == unlock.SourceYouTube && errors.Is(err, unlock.ErrNoAAC) {
+				noAAC = err
+			}
+			provider := streamSourceID(name)
+			miss := sourcepkg.ClassifyStreamError(streamResolveError(provider, err))
+			if miss.ChangeSource {
+				allFallbacksAnswered = allFallbacksAnswered && miss.Permanent
+			}
+			if !miss.ChangeSource {
+				// This provider's failure says nothing about the song's other
+				// providers. Retry the same chain; never fan out or skip.
+				if miss.Retry {
+					transient, retryRound = err, true
+					if name == unlock.SourceYouTube {
+						p.youtubeDown.Add(1)
+					}
+					break
 				}
-			case name == unlock.SourceYouTube:
-				switch {
-				case errors.Is(err, unlock.ErrNoAAC):
-					// Worth naming: the song exists, only its YouTube audio is Opus.
-					primary = err
-				case errors.Is(err, unlock.ErrYouTubeNoMatch):
-					youtubeExhausted = true
-				case errors.Is(err, unlock.ErrNotFound):
-					// It answered: nothing to play, try again next round.
-				default:
-					// The search or the download never reached YouTube. Count it,
-					// so a network that cannot reach it stops being asked after a
-					// few tries, and leave the song skippable meanwhile.
-					p.youtubeDown.Add(1)
-				}
-			default:
-				if !errors.Is(err, unlock.ErrNotFound) && !errors.Is(err, netease.ErrUnavailable) {
-					failure = err
-				}
+				return nil, "", err
 			}
 		}
+		if retryRound {
+			continue
+		}
+		break
 	}
-	// A network failure is not proof that a song is unavailable: preserve it
-	// rather than triggering the queue's automatic unavailable-song skip.
-	if errors.Is(primary, unlock.ErrNoAAC) {
-		return nil, "", primary
+
+	if transient != nil {
+		if primaryPermanent {
+			return nil, "", transient
+		}
+		return nil, "", &netease.SongURLRetryError{Attempts: attempts, Err: primary}
 	}
-	if failure != nil {
-		primary = failure
-	} else if errors.Is(primary, netease.ErrUnavailable) && len(names) > 1 {
-		return nil, "", unlock.ErrNotFound
+	if downSkipped {
+		return nil, "", &sourcepkg.SourceError{
+			Source: sourcepkg.SourceYouTube, Op: "GetStreamURL",
+			Code: sourcepkg.CodeTemporary, Retryable: true,
+			Err: errors.New("player: a source is temporarily unreachable"),
+		}
 	}
-	return nil, "", &netease.SongURLRetryError{Attempts: 3, Err: primary}
+	if primaryPermanent {
+		if len(fallbacks) == 0 || allFallbacksAnswered {
+			if noAAC != nil && !errors.Is(last, unlock.ErrNoAAC) {
+				last = fmt.Errorf("%w: %w", last, noAAC)
+			}
+			return nil, "", exhaustedError(primary, last, allFallbacksAnswered)
+		}
+		// A fallback that did not give a permanent answer, such as one that
+		// does not support streaming, is not proof that the song is gone.
+		if last != nil {
+			primary = last
+		}
+	}
+	return nil, "", &netease.SongURLRetryError{Attempts: attempts, Err: primary}
+}
+
+// exhaustedError says every enabled source was tried and none can play the
+// track. The fallback chain adds unlock.ErrNotFound so the existing UI keeps
+// saying the song could not be found on another platform.
+func exhaustedError(primary, last error, searched bool) error {
+	err := fmt.Errorf("%w: %w", sourcepkg.ErrNoPlayableSource, primary)
+	if last != nil && !errors.Is(err, last) {
+		err = fmt.Errorf("%w: %w", err, last)
+	}
+	if searched {
+		err = fmt.Errorf("%w: %w", err, unlock.ErrNotFound)
+	}
+	return err
 }
 
 // streamInfoFromUnlock presents a supplemental source in the stable model.

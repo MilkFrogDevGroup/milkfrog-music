@@ -83,7 +83,7 @@ func SongURLContext(ctx context.Context, id int64, level string) (*Stream, error
 			info.URLAttempts = attempt
 			return info, nil
 		}
-		if attempt >= attempts || !errors.Is(err, context.DeadlineExceeded) && !temporarySongURL(err) {
+		if attempt >= attempts || !errors.Is(err, context.DeadlineExceeded) && !temporarySongURL(err) && !errors.Is(err, ErrSongURLRetry) {
 			return nil, &SongURLRetryError{Attempts: attempt, Err: err}
 		}
 	}
