@@ -10,6 +10,7 @@ import (
 
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
+	"milkfrog-music/internal/source"
 )
 
 // phone is where the window is a phone's: the view lays it out as one
@@ -360,7 +361,14 @@ func (a *app) pageInset() float32 {
 // playlists they made and saved.
 func (a *app) minePage(c *ui.Context) {
 	e := a.pageEnv(c)
-	a.pages().Mine(e, a.mineScene())
+	ui.Column(c).Grow(1).MinHeight(0).Children(func() {
+		// The phone has no sidebar to switch sources in, so its personal tab
+		// carries the same logo row above what belongs to this source.
+		ui.Row(c.Key("phone-sources")).Padding(8, a.m().pad, 0, a.m().pad).Children(func() {
+			a.sourceSwitcher(c)
+		})
+		a.pages().Mine(e, a.mineScene())
+	})
 }
 
 // mineScene describes the listener's own page: their name, the places they
@@ -370,16 +378,21 @@ func (a *app) mineScene() scene.Mine {
 	if a.profile != nil {
 		d.Hello = a.profile.Nickname
 	}
+	active := source.DefaultRegistry().ActiveID()
 	for _, en := range []struct {
 		label string
 		page  scene.Page
 	}{
-		{"最近播放", scene.PageRecent}, {"本地歌曲", scene.PageLocal},
+		{"最近播放", scene.PageRecent},
 		{"每日推荐", scene.PageDaily},
 		{"私人 FM", scene.PageFM},
 		{"排行榜", scene.PageCharts},
 		{"设置", scene.PageSettings},
 	} {
+		page, ok := pageOf(en.page)
+		if !ok || !sourceSupportsPage(active, route{page: page}) {
+			continue
+		}
 		d.Entries = append(d.Entries, scene.MineEntry{
 			Label: en.label,
 			Open:  scene.Action{Kind: scene.Open, Target: scene.Target{Page: en.page}},

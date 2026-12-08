@@ -42,14 +42,15 @@ func TestLibraryClearFromSidebar(t *testing.T) {
 	}
 }
 
-// The phone's personal tab opens its download list without an account or a cloud playlist.
+// The phone's personal tab opens the offline library from the local source
+// tile, without an account or a cloud playlist.
 func TestLibraryPhoneEntry(t *testing.T) {
 	asPhone(t)
-	a := newTestApp()
+	a, _ := sourceSwitchTestApp(t)
 	a.route = route{page: pageMine}
 	tt := ui.NewTester(a.view, 420, 870)
 	tt.Frame()
-	if err := tt.Click("本地歌曲"); err != nil {
+	if err := tt.Click("本地音乐"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
