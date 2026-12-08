@@ -176,7 +176,7 @@ func TestLikeEpisodeRow(t *testing.T) {
 	a := catalogApp()
 	a.profile = &netease.Profile{UserID: 1}
 	a.setProgramLiked(40, true)
-	a.open(route{page: pagePodcast, id: 5})
+	a.open(route{page: pagePodcast, ref: catalogRef(5)})
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
 	if _, ok := tt.Find("取消喜欢"); !ok {
@@ -185,7 +185,7 @@ func TestLikeEpisodeRow(t *testing.T) {
 	if _, ok := tt.Find("喜欢"); ok {
 		t.Fatal("a heart shows with the pointer on no episode")
 	}
-	r, _ := tt.Find(a.podcasts[5].programs[2].Name)
+	r, _ := tt.Find(a.podcasts[catalogRef(5)].programs[2].Name)
 	tt.Move(r.X+r.W/2, r.Y+r.H/2)
 	tt.Frame()
 	if err := tt.Click("喜欢"); err != nil {
@@ -224,11 +224,11 @@ func TestPhoneListLikeWithoutHover(t *testing.T) {
 				a.settings.MobileTheme = theme
 				var id int64
 				if program {
-					d := a.podcasts[5]
+					d := a.podcasts[catalogRef(5)]
 					d.programs = d.programs[:1]
 					id = d.programs[0].ID
 					a.setProgramLiked(id, false)
-					a.open(route{page: pagePodcast, id: 5})
+					a.open(route{page: pagePodcast, ref: catalogRef(5)})
 				} else {
 					a.daily = a.daily[:1]
 					id = a.daily[0].ID

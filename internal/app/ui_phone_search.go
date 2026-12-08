@@ -246,15 +246,15 @@ func (a *app) phoneSearchResult(c *ui.Context, res *catalogSearchResult, kind ca
 			art = ar.PicURL
 		}
 		radius = 21
-		open = func() { a.open(route{page: pageArtist, id: ar.ID}) }
+		open = func() { a.open(route{page: pageArtist, ref: catalogRef(ar.ID)}) }
 	case catalogSearchAlbums:
 		al := res.Albums[i]
 		title, sub, art = al.Name, al.ArtistNames(), al.PicURL
-		open = func() { a.open(route{page: pageAlbum, id: al.ID}) }
+		open = func() { a.open(route{page: pageAlbum, ref: catalogRef(al.ID)}) }
 	case catalogSearchPlaylists:
 		pl := res.Playlists[i]
 		title, sub, art = pl.Name, fmt.Sprintf("%s · %d 首", pl.Creator.Nickname, pl.TrackCount), pl.Cover()
-		open = func() { a.open(route{page: pagePlaylist, id: pl.ID}) }
+		open = func() { a.open(route{page: pagePlaylist, ref: catalogRef(pl.ID)}) }
 	default:
 		return
 	}

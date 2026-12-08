@@ -234,18 +234,18 @@ func (a *app) do(act scene.Action) scene.Receipt {
 		case scene.PagePodcasts:
 			a.loadPodcastTab()
 		case scene.PageArtist:
-			a.loadLatest(act.Target.ID)
+			a.loadLatest(refFromID(act.Target.ID))
 		default:
 			a.loadHome()
 		}
 	case scene.Play:
 		switch act.Target.Page {
 		case scene.PagePlaylist:
-			a.loadPlaylist(act.Target.ID, true)
+			a.loadPlaylist(refFromID(act.Target.ID), true)
 		case scene.PagePodcast:
-			a.playPodcast(act.Target.ID)
+			a.playPodcast(refFromID(act.Target.ID))
 		case scene.PageAlbum:
-			if d := a.albums[act.Target.ID]; d != nil && d.album != nil {
+			if d := a.albums[refFromID(act.Target.ID)]; d != nil && d.album != nil {
 				if a.pl.Shuffle() {
 					a.pl.ToggleShuffle()
 				}
@@ -253,7 +253,7 @@ func (a *app) do(act scene.Action) scene.Receipt {
 			}
 		}
 	case scene.PlayProgram:
-		if d := a.podcasts[act.Target.ID]; d != nil {
+		if d := a.podcasts[refFromID(act.Target.ID)]; d != nil {
 			a.playProgram(d, act.Target.Index)
 		}
 	case scene.PickTab:
@@ -267,7 +267,7 @@ func (a *app) do(act scene.Action) scene.Receipt {
 		}
 		a.artistTab = act.Target.Index
 		if act.Target.ID != 0 {
-			a.loadArtist(act.Target.ID)
+			a.loadArtist(refFromID(act.Target.ID))
 		}
 	case scene.PlayTrack:
 		r := route{page: pageSearch, query: act.Target.Query, kind: catalogSearchSongs}
@@ -277,7 +277,7 @@ func (a *app) do(act scene.Action) scene.Receipt {
 	case scene.PlayAt:
 		switch act.Target.Page {
 		case scene.PageArtist:
-			if d := a.artists[act.Target.ID]; d != nil && d.profile != nil {
+			if d := a.artists[refFromID(act.Target.ID)]; d != nil && d.profile != nil {
 				songs := a.artistSongs(d)
 				if act.Target.Index >= 0 && act.Target.Index < len(songs) {
 					a.pl.PlayQueueTrack(songs, act.Target.Index)
@@ -288,11 +288,11 @@ func (a *app) do(act scene.Action) scene.Receipt {
 				a.pl.PlayQueueTrack(a.daily, act.Target.Index)
 			}
 		case scene.PageAlbum:
-			if d := a.albums[act.Target.ID]; d != nil && d.album != nil && act.Target.Index >= 0 && act.Target.Index < len(d.album.Songs) {
+			if d := a.albums[refFromID(act.Target.ID)]; d != nil && d.album != nil && act.Target.Index >= 0 && act.Target.Index < len(d.album.Songs) {
 				a.pl.PlayQueueTrack(d.album.Songs, act.Target.Index)
 			}
 		case scene.PagePlaylist:
-			if pl := a.playlists[act.Target.ID]; pl != nil && act.Target.Index >= 0 && act.Target.Index < len(pl.Tracks) {
+			if pl := a.playlists[refFromID(act.Target.ID)]; pl != nil && act.Target.Index >= 0 && act.Target.Index < len(pl.Tracks) {
 				a.pl.PlayQueueTrack(pl.Tracks, act.Target.Index)
 			}
 		}
@@ -300,7 +300,7 @@ func (a *app) do(act scene.Action) scene.Receipt {
 		want := act.Kind == scene.ShuffleList
 		switch act.Target.Page {
 		case scene.PageArtist:
-			if d := a.artists[act.Target.ID]; d != nil && d.profile != nil {
+			if d := a.artists[refFromID(act.Target.ID)]; d != nil && d.profile != nil {
 				if songs := a.artistSongs(d); len(songs) > 0 {
 					if a.pl.Shuffle() != want {
 						a.pl.ToggleShuffle()
@@ -316,7 +316,7 @@ func (a *app) do(act scene.Action) scene.Receipt {
 				a.playQueue(a.daily)
 			}
 		default:
-			if pl := a.playlists[act.Target.ID]; pl != nil {
+			if pl := a.playlists[refFromID(act.Target.ID)]; pl != nil {
 				if a.pl.Shuffle() != want {
 					a.pl.ToggleShuffle()
 				}
@@ -324,7 +324,7 @@ func (a *app) do(act scene.Action) scene.Receipt {
 			}
 		}
 	case scene.SavePlaylist:
-		if pl := a.playlists[act.Target.ID]; pl != nil {
+		if pl := a.playlists[refFromID(act.Target.ID)]; pl != nil {
 			a.toggleSaved(*pl)
 		}
 	case scene.HeartRadio:
@@ -342,7 +342,7 @@ func (a *app) do(act scene.Action) scene.Receipt {
 			a.confirmDelete(mine)
 		}
 	case scene.Subscribe:
-		if d := a.podcasts[act.Target.ID]; d != nil {
+		if d := a.podcasts[refFromID(act.Target.ID)]; d != nil {
 			a.toggleSubscribe(d)
 			r.Pending, r.Error = d.subscribing, d.subErr
 			r.Undo = &act
@@ -487,7 +487,13 @@ func (a *app) do(act scene.Action) scene.Receipt {
 		if !ok {
 			return r
 		}
-		a.open(route{page: page, id: act.Target.ID, query: act.Target.Query})
+		r := route{page: page, query: act.Target.Query}
+		if page == pageSettings {
+			r.section = act.Target.ID
+		} else if act.Target.ID != 0 {
+			r.ref = refFromID(act.Target.ID)
+		}
+		a.open(r)
 	}
 	return r
 }

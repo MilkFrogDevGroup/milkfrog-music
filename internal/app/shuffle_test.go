@@ -19,13 +19,13 @@ func TestShuffleStartsAnywhere(t *testing.T) {
 
 	a := newTestApp()
 	a.settings = defaultSettings()
-	a.playlists[7] = &netease.Playlist{ID: 7, Name: "歌单", Tracks: []netease.Track{
+	a.playlists[catalogRef(7)] = &netease.Playlist{ID: 7, Name: "歌单", Tracks: []netease.Track{
 		{ID: 1, Name: "一", Duration: 200000},
 		{ID: 2, Name: "二", Duration: 200000},
 		// Taken down: a shuffle doesn't start there.
 		{ID: 3, Name: "三", Duration: 200000, Privilege: &netease.Privilege{St: -200}},
 	}}
-	a.open(route{page: pagePlaylist, id: 7})
+	a.open(route{page: pagePlaylist, ref: catalogRef(7)})
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
 
@@ -52,12 +52,12 @@ func TestPlayFromTheTopTurnsShuffleOff(t *testing.T) {
 
 	a := newTestApp()
 	a.settings = defaultSettings()
-	a.playlists[7] = &netease.Playlist{ID: 7, Name: "歌单", Tracks: []netease.Track{
+	a.playlists[catalogRef(7)] = &netease.Playlist{ID: 7, Name: "歌单", Tracks: []netease.Track{
 		{ID: 1, Name: "一", Duration: 200000},
 		{ID: 2, Name: "二", Duration: 200000},
 	}}
 	a.pl.ToggleShuffle()
-	a.open(route{page: pagePlaylist, id: 7})
+	a.open(route{page: pagePlaylist, ref: catalogRef(7)})
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
 
@@ -84,7 +84,7 @@ func TestShufflePlaylistSelectionKeepsOrder(t *testing.T) {
 			a := newTestApp()
 			a.settings = defaultSettings()
 			tracks := []netease.Track{{ID: 1, Name: "第一首", Duration: 200000}, {ID: 2, Name: "第二首", Duration: 200000}, {ID: 3, Name: "第三首", Duration: 200000}}
-			a.playlists[7] = &netease.Playlist{ID: 7, Name: "歌单", Tracks: tracks}
+			a.playlists[catalogRef(7)] = &netease.Playlist{ID: 7, Name: "歌单", Tracks: tracks}
 			if sameQueue {
 				a.pl.Cue(tracks)
 			} else {
@@ -94,7 +94,7 @@ func TestShufflePlaylistSelectionKeepsOrder(t *testing.T) {
 			before, _ := a.pl.PlayOrder()
 			before = append([]int(nil), before...)
 			revision := a.pl.QueueRevision()
-			a.open(route{page: pagePlaylist, id: 7})
+			a.open(route{page: pagePlaylist, ref: catalogRef(7)})
 			tt := ui.NewTester(a.view, 1200, 800)
 			tt.Frame()
 			var firstLoad int
@@ -158,10 +158,10 @@ func TestShufflePlaylistLongScrollSelectsClickedOccurrence(t *testing.T) {
 		}
 		tracks[i] = netease.Track{ID: id, Name: fmt.Sprintf("长列表第%03d首", i+1), Duration: 200000}
 	}
-	a.playlists[8] = &netease.Playlist{ID: 8, Name: "长歌单", Tracks: tracks}
+	a.playlists[catalogRef(8)] = &netease.Playlist{ID: 8, Name: "长歌单", Tracks: tracks}
 	a.pl.PlayQueue(tracks, 0)
 	a.pl.ToggleShuffle()
-	a.open(route{page: pagePlaylist, id: 8})
+	a.open(route{page: pagePlaylist, ref: catalogRef(8)})
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
 	// Move the virtual list past many rows before selecting a song.

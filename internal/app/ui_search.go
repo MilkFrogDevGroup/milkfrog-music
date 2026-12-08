@@ -329,7 +329,7 @@ func (a *app) artistCard(c *ui.Context, ar *catalogArtistProfile) {
 	}
 	d := skin.ArtistCard{Name: ar.Name, Cover: skin.Cover{URL: photo, PX: 400}}
 	if a.styleOf().ArtistCard(a.env(c), d).Clicked() {
-		a.open(route{page: pageArtist, id: ar.ID})
+		a.open(route{page: pageArtist, ref: catalogRef(ar.ID)})
 	}
 }
 
@@ -341,7 +341,7 @@ func (a *app) foundPlaylistCard(c *ui.Context, pl *catalogPlaylist) {
 	if pl.Creator.Nickname != "" {
 		sub += " · " + pl.Creator.Nickname
 	}
-	if a.coverCard(c, pl.Name, pl.Cover(), pl.PlayCount, sub, func() { a.loadPlaylist(pl.ID, true) }) {
-		a.open(route{page: pagePlaylist, id: pl.ID})
+	if a.coverCard(c, pl.Name, pl.Cover(), pl.PlayCount, sub, func() { a.loadPlaylist(catalogRef(pl.ID), true) }) {
+		a.open(route{page: pagePlaylist, ref: catalogRef(pl.ID)})
 	}
 }

@@ -300,7 +300,7 @@ func (a *app) pageTitle() string {
 	case pageCharts:
 		return "排行榜"
 	case pagePlaylist:
-		if pl := a.playlists[r.id]; pl != nil {
+		if pl := a.playlists[r.ref]; pl != nil {
 			return pl.Name
 		}
 		return "歌单"
@@ -314,17 +314,17 @@ func (a *app) pageTitle() string {
 	case pageFM:
 		return "私人 FM"
 	case pageArtist:
-		if ar := a.artists[r.id]; ar != nil && ar.profile != nil && ar.profile.Name != "" {
+		if ar := a.artists[r.ref]; ar != nil && ar.profile != nil && ar.profile.Name != "" {
 			return ar.profile.Name
 		}
 		return "歌手"
 	case pageAlbum:
-		if al := a.albums[r.id]; al != nil && al.album != nil && al.album.Name != "" {
+		if al := a.albums[r.ref]; al != nil && al.album != nil && al.album.Name != "" {
 			return al.album.Name
 		}
 		return "专辑"
 	case pageUser:
-		if u := a.users[r.id]; u != nil && u.user != nil && u.user.Nickname != "" {
+		if u := a.users[r.ref]; u != nil && u.user != nil && u.user.Nickname != "" {
 			return u.user.Nickname
 		}
 		return "用户"
@@ -335,8 +335,8 @@ func (a *app) pageTitle() string {
 	case pageMine:
 		return "我的"
 	case pageSettings:
-		if r.id != 0 {
-			return a.settingsSectionFor(r.id).title
+		if r.section != 0 {
+			return a.settingsSectionFor(r.section).title
 		}
 		return "设置"
 	}

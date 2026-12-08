@@ -3,13 +3,14 @@ package app
 import (
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
+	"milkfrog-music/internal/source"
 )
 
 func newTestApp() *app {
 	a := &app{
-		playlists: map[int64]*netease.Playlist{}, loadingPl: map[int64]bool{}, plErr: map[int64]string{},
-		artists: map[int64]*artistData{}, albums: map[int64]*albumData{}, users: map[int64]*userData{},
-		podcasts: map[int64]*podcastData{}, podcastTab: &podcastTab{}, searches: map[route]*searchData{},
+		playlists: map[source.Ref]*netease.Playlist{}, loadingPl: map[source.Ref]bool{}, plErr: map[source.Ref]string{},
+		artists: map[source.Ref]*artistData{}, albums: map[source.Ref]*albumData{}, users: map[source.Ref]*userData{},
+		podcasts: map[source.Ref]*podcastData{}, podcastTab: &podcastTab{}, searches: map[route]*searchData{},
 		lyricAt: -1,
 	}
 	a.art = newArtCache(func(func()) {})

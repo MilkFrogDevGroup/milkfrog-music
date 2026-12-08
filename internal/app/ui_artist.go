@@ -12,6 +12,7 @@ import (
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
+	"milkfrog-music/internal/source"
 )
 
 // artistLinks shows a track's artists as its credits read, each a link to
@@ -21,7 +22,7 @@ import (
 // in its artists' and album's place, link to the podcast's page.
 func (a *app) artistLinks(c *ui.Context, tr *catalogTrack, color, hover ui.Color, album ...bool) ui.Element {
 	podcastID := podcastIDOf(tr)
-	podcast := route{page: pagePodcast, id: podcastID}
+	podcast := route{page: pagePodcast, ref: catalogRef(podcastID)}
 	return ui.RichText(c).TextColor(color).Children(func() {
 		for i, ar := range tr.Artists {
 			if i > 0 {
@@ -31,7 +32,7 @@ func (a *app) artistLinks(c *ui.Context, tr *catalogTrack, color, hover ui.Color
 			case podcastID != 0:
 				a.link(c.Key(i), ar.Name, color, hover, podcast)
 			case ar.ID != 0:
-				a.link(c.Key(i), ar.Name, color, hover, route{page: pageArtist, id: ar.ID})
+				a.link(c.Key(i), ar.Name, color, hover, route{page: pageArtist, ref: catalogRef(ar.ID)})
 			default:
 				ui.Text(c, ar.Name)
 			}
@@ -42,7 +43,7 @@ func (a *app) artistLinks(c *ui.Context, tr *catalogTrack, color, hover ui.Color
 			case podcastID != 0:
 				a.link(c.Key("album"), tr.Album.Name, color, hover, podcast)
 			case tr.Album.ID != 0:
-				a.link(c.Key("album"), tr.Album.Name, color, hover, route{page: pageAlbum, id: tr.Album.ID})
+				a.link(c.Key("album"), tr.Album.Name, color, hover, route{page: pageAlbum, ref: catalogRef(tr.Album.ID)})
 			default:
 				ui.Text(c, tr.Album.Name)
 			}
@@ -69,7 +70,7 @@ func (a *app) openPage(r route) {
 }
 
 // openArtist opens an artist's page in the main window.
-func (a *app) openArtist(id int64) { a.openPage(route{page: pageArtist, id: id}) }
+func (a *app) openArtist(id int64) { a.openPage(route{page: pageArtist, ref: catalogRef(id)}) }
 
 // followArtist follows an artist; tests replace it.
 var followArtist = netease.FollowArtist
@@ -109,35 +110,35 @@ const (
 	eventsPage  = 20
 )
 
-func (a *app) artist(id int64) *artistData {
-	d := a.artists[id]
+func (a *app) artist(ref source.Ref) *artistData {
+	d := a.artists[ref]
 	if d == nil {
 		d = &artistData{}
-		a.artists[id] = d
+		a.artists[ref] = d
 	}
 	return d
 }
 
 // loadArtist loads an artist's page, and what it lists.
-func (a *app) loadArtist(id int64) {
-	d := a.artist(id)
+func (a *app) loadArtist(ref source.Ref) {
+	d := a.artist(ref)
 	switch a.artistTab {
 	case artistLatest:
-		a.loadLatest(id)
+		a.loadLatest(ref)
 	case artistAlbums:
 		if !d.albumsPage.loaded {
-			a.loadAlbums(id)
+			a.loadAlbums(ref)
 		}
 	}
 	if d.profile != nil || d.loading {
 		if a.artistTab == artistEvents && !d.eventsPage.loaded {
-			a.loadEvents(id)
+			a.loadEvents(ref)
 		}
 		return
 	}
 	d.loading, d.err = true, ""
 	go func() {
-		ar, err := catalogService.Artist(context.Background(), catalogRef(id))
+		ar, err := catalogService.Artist(context.Background(), ref)
 		a.post(func() {
 			d.loading = false
 			if err != nil {
@@ -146,21 +147,21 @@ func (a *app) loadArtist(id int64) {
 			}
 			d.profile = ar
 			// Their events are their account's, which their profile names.
-			if a.artistTab == artistEvents && a.route == (route{page: pageArtist, id: id}) {
-				a.loadEvents(id)
+			if a.artistTab == artistEvents && a.route == (route{page: pageArtist, ref: ref}) {
+				a.loadEvents(ref)
 			}
 		})
 	}()
 }
 
-func (a *app) loadLatest(id int64) {
-	d := a.artist(id)
+func (a *app) loadLatest(ref source.Ref) {
+	d := a.artist(ref)
 	if d.latest != nil || d.latestLoading {
 		return
 	}
 	d.latestLoading, d.latestErr = true, ""
 	go func() {
-		songs, err := catalogService.ArtistLatestSongs(context.Background(), catalogRef(id), latestCount)
+		songs, err := catalogService.ArtistLatestSongs(context.Background(), ref, latestCount)
 		a.post(func() {
 			d.latestLoading = false
 			if err != nil {
@@ -173,15 +174,15 @@ func (a *app) loadLatest(id int64) {
 }
 
 // loadAlbums loads the next page of an artist's albums.
-func (a *app) loadAlbums(id int64) {
-	d := a.artist(id)
+func (a *app) loadAlbums(ref source.Ref) {
+	d := a.artist(ref)
 	if d.albumsPage.loading {
 		return
 	}
 	d.albumsPage.loading, d.albumsPage.err = true, ""
 	offset := len(d.albums)
 	go func() {
-		albums, more, err := catalogService.ArtistAlbums(context.Background(), catalogRef(id), albumsPage, offset)
+		albums, more, err := catalogService.ArtistAlbums(context.Background(), ref, albumsPage, offset)
 		a.post(func() {
 			d.albumsPage.loading = false
 			if err != nil {
@@ -196,8 +197,8 @@ func (a *app) loadAlbums(id int64) {
 
 // loadEvents loads the next page of an artist's events, once their profile
 // says whose they are.
-func (a *app) loadEvents(id int64) {
-	d := a.artist(id)
+func (a *app) loadEvents(ref source.Ref) {
+	d := a.artist(ref)
 	if d.profile == nil || d.profile.AccountID == 0 || d.eventsPage.loading {
 		return
 	}
@@ -226,7 +227,7 @@ func (a *app) loadEvents(id int64) {
 // toggleFollow follows an artist, or unfollows them, at once, going back if
 // NetEase refuses. Signed out, it asks the listener to sign in.
 func (a *app) toggleFollow(id int64) {
-	d := a.artist(id)
+	d := a.artist(catalogRef(id))
 	if d.profile == nil || d.following {
 		return
 	}
@@ -257,11 +258,11 @@ func (a *app) toggleFollow(id int64) {
 // artistPage shows who an artist is over their songs, the most popular or
 // the newest, their albums or their events.
 func (a *app) artistPage(c *ui.Context) {
-	id := a.route.id
-	d := a.artist(id)
+	ref := a.route.ref
+	d := a.artist(ref)
 	if d.profile == nil {
 		if !d.loading {
-			a.centered(c, d.err, func() { a.loadArtist(id) })
+			a.centered(c, d.err, func() { a.loadArtist(ref) })
 			return
 		}
 		s := a.pageShimmer(c)
@@ -273,14 +274,14 @@ func (a *app) artistPage(c *ui.Context) {
 	case artistAlbums:
 		if !phone {
 			env := a.pageEnv(c)
-			env.Foot = func(c *ui.Context) { a.pageFoot(c, &d.albumsPage, func() { a.loadAlbums(id) }) }
+			env.Foot = func(c *ui.Context) { a.pageFoot(c, &d.albumsPage, func() { a.loadAlbums(ref) }) }
 			a.pages().Artist(env, a.artistScene(d))
 			return
 		}
 		a.scrollPage(c, func() {
 			header(c)
 			a.albumGrid(c, d.albums)
-			a.pageFoot(c, &d.albumsPage, func() { a.loadAlbums(id) })
+			a.pageFoot(c, &d.albumsPage, func() { a.loadAlbums(ref) })
 			if d.albumsPage.loaded && len(d.albums) == 0 {
 				a.empty(c, "暂无专辑")
 			}
@@ -308,7 +309,7 @@ func (a *app) artistPage(c *ui.Context) {
 				ui.Column(c).Padding(40, 0).Gap(12).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, d.latestErr).TextColor(a.palette(c).Muted).FontSize(13)
 					if ui.Button(c.Key("retry"), "重试").Clicked() {
-						a.loadLatest(d.profile.ID)
+						a.loadLatest(ref)
 					}
 				})
 			}
@@ -476,16 +477,11 @@ func (a *app) artistHeader(c *ui.Context, d *artistData) {
 
 // artistTabs is what an artist's page lists, under their name.
 func (a *app) artistTabs(c *ui.Context) {
-	ar := a.artists[a.route.id]
-	id := int64(0)
-	if ar != nil && ar.profile != nil {
-		id = ar.profile.ID
-	}
 	ui.Row(c).AlignItems(ui.Center).Margin(34, 0, 14, 0).Children(func() {
 		ui.Text(c, artistTabTitles[a.artistTab]).FontSize(19).FontWeight(700).LetterSpacing(-0.3)
 		ui.Spacer(c)
 		if a.segmented(c.Key("tab"), &a.artistTab, "热门", "最新", "专辑", "动态") {
-			a.loadArtist(id)
+			a.loadArtist(a.route.ref)
 		}
 	})
 }
@@ -535,7 +531,7 @@ func (a *app) artistHeaderPhone(c *ui.Context, ar *catalogArtistProfile, songs [
 			if tab != a.artistTab && m.Item(label).Chosen() {
 				a.artistTab = tab
 				a.trackList = ui.ListState{}
-				a.loadArtist(ar.ID)
+				a.loadArtist(catalogRef(ar.ID))
 			}
 		}
 	})
@@ -563,12 +559,12 @@ func (a *app) phoneArtistAlbums(c *ui.Context, d *artistData) {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 			a.phoneSectionTitle(c, "专辑精选")
 			ui.Spacer(c)
-			ui.ButtonBase(c.Key("all-albums")).Label("全部专辑").Padding(8, 0).OnClick(func() { a.artistTab = artistAlbums; a.trackList = ui.ListState{}; a.loadArtist(d.profile.ID) }).Children(func() { ui.Text(c, "查看全部  ›").FontSize(11).TextColor(p.Muted) })
+			ui.ButtonBase(c.Key("all-albums")).Label("全部专辑").Padding(8, 0).OnClick(func() { a.artistTab = artistAlbums; a.trackList = ui.ListState{}; a.loadArtist(a.route.ref) }).Children(func() { ui.Text(c, "查看全部  ›").FontSize(11).TextColor(p.Muted) })
 		})
 		if album.ID == 0 {
 			return
 		}
-		ui.ButtonBase(c.Key(album.ID)).Label("打开专辑 " + album.Name).FillWidth().Gap(13).AlignItems(ui.Center).OnClick(func() { a.open(route{page: pageAlbum, id: album.ID}) }).Children(func() {
+		ui.ButtonBase(c.Key(album.ID)).Label("打开专辑 " + album.Name).FillWidth().Gap(13).AlignItems(ui.Center).OnClick(func() { a.open(route{page: pageAlbum, ref: catalogRef(album.ID)}) }).Children(func() {
 			a.cover(c, album.PicURL, 200, 72, 7).Shrink(0)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(7).Children(func() {
 				ui.Text(c, album.Name).FontSize(15).FontWeight(650).SingleLine()

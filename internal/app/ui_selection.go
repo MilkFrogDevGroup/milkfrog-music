@@ -21,7 +21,8 @@ type songSelection struct {
 func (a *app) canSelectSongs() bool {
 	switch a.route.page {
 	case pagePlaylist:
-		return a.profile != nil && a.route.id > 0 && (a.editable(a.route.id) != nil || a.likedPlaylist() == a.route.id)
+		pid := routeLegacyID(a.route)
+		return a.profile != nil && pid > 0 && (a.editable(pid) != nil || a.likedPlaylist() == pid)
 	case pageLocal:
 		return a.downloads != nil
 	case pageRecent:
@@ -32,7 +33,7 @@ func (a *app) canSelectSongs() bool {
 
 func (a *app) selectionTracks() []catalogTrack {
 	if a.route.page == pagePlaylist {
-		if pl := a.playlists[a.route.id]; pl != nil {
+		if pl := a.playlists[a.route.ref]; pl != nil {
 			return pl.Tracks
 		}
 		return nil
@@ -41,7 +42,7 @@ func (a *app) selectionTracks() []catalogTrack {
 }
 
 func (a *app) beginSelection(t scene.Target) {
-	if !a.canSelectSongs() || t.Page != phoneScenePage(a.route.page) || t.ID != a.route.id {
+	if !a.canSelectSongs() || t.Page != phoneScenePage(a.route.page) || t.ID != routeLegacyID(a.route) {
 		return
 	}
 	i := slices.IndexFunc(a.selectionTracks(), func(tr catalogTrack) bool { return tr.ID == t.Song && !isEpisode(&tr) })
@@ -103,7 +104,7 @@ func (a *app) selectionPage(c *ui.Context) {
 				remove = "删除音频"
 			case a.route.page == pageRecent:
 				remove = "移除记录"
-			case a.route.id == a.likedPlaylist():
+			case routeLegacyID(a.route) == a.likedPlaylist():
 				remove = "取消喜欢"
 			}
 			ui.Button(c, remove).Disabled(len(selected) == 0).OnClick(func() { a.confirmSelected(s, selected, remove) })
@@ -188,7 +189,7 @@ func (a *app) confirmSelected(s *songSelection, ts []catalogTrack, label string)
 			}()
 			return
 		}
-		pid := s.route.id
+		pid := routeLegacyID(s.route)
 		prof := a.profile
 		if pid == a.likedPlaylist() {
 			a.unlikeSelected(prof, pid, ids, 0, 0)

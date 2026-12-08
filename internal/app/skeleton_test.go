@@ -21,8 +21,8 @@ var skeletonScenes = []struct {
 	{"charts", func(a *app) { a.route = route{page: pageCharts} }},
 	{"daily", func(a *app) { a.route = route{page: pageDaily} }},
 	{"playlist", func(a *app) {
-		a.route = route{page: pagePlaylist, id: 7}
-		a.loadingPl[7] = true
+		a.route = route{page: pagePlaylist, ref: catalogRef(7)}
+		a.loadingPl[catalogRef(7)] = true
 	}},
 	{"search", func(a *app) {
 		a.route = route{page: pageSearch, query: "春日影", kind: netease.SearchSongs}
@@ -92,20 +92,20 @@ func TestPhoneSkeletonFrames(t *testing.T) {
 		set  func(a *app)
 	}{
 		{"playlist", func(a *app) {
-			a.route = route{page: pagePlaylist, id: 7}
-			a.loadingPl[7] = true
+			a.route = route{page: pagePlaylist, ref: catalogRef(7)}
+			a.loadingPl[catalogRef(7)] = true
 		}},
 		{"album", func(a *app) {
-			a.route = route{page: pageAlbum, id: 7}
-			a.albums[7] = &albumData{loading: true}
+			a.route = route{page: pageAlbum, ref: catalogRef(7)}
+			a.albums[catalogRef(7)] = &albumData{loading: true}
 		}},
 		{"artist", func(a *app) {
-			a.route = route{page: pageArtist, id: 7}
-			a.artists[7] = &artistData{loading: true}
+			a.route = route{page: pageArtist, ref: catalogRef(7)}
+			a.artists[catalogRef(7)] = &artistData{loading: true}
 		}},
 		{"podcast", func(a *app) {
-			a.route = route{page: pagePodcast, id: 7}
-			a.podcasts[7] = &podcastData{loading: true}
+			a.route = route{page: pagePodcast, ref: catalogRef(7)}
+			a.podcasts[catalogRef(7)] = &podcastData{loading: true}
 		}},
 	} {
 		for _, dark := range []bool{false, true} {

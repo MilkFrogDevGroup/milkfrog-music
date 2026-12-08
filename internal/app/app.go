@@ -15,6 +15,7 @@ import (
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
 	"milkfrog-music/internal/skin"
+	"milkfrog-music/internal/source"
 	sourcebuiltin "milkfrog-music/internal/source/builtin"
 )
 
@@ -43,8 +44,12 @@ const (
 
 type route struct {
 	page pageKind
-	// id is the playlist, artist, album, user or podcast the page shows.
-	id int64
+	// ref names the playlist, artist, album, user or podcast the page shows.
+	// It carries the source, so a local file and a NetEase object with the
+	// same source-local id never share a page.
+	ref source.Ref
+	// section is the settings section a settings page shows.
+	section int64
 	// query and kind are what a search page searched for.
 	query string
 	kind  netease.SearchType
@@ -115,14 +120,14 @@ type app struct {
 	homeLoading bool
 	homeAt      time.Time // when what the home page shows was asked for
 
-	playlists  map[int64]*netease.Playlist
-	loadingPl  map[int64]bool
-	plErr      map[int64]string
-	artists    map[int64]*artistData
+	playlists  map[source.Ref]*netease.Playlist
+	loadingPl  map[source.Ref]bool
+	plErr      map[source.Ref]string
+	artists    map[source.Ref]*artistData
 	artistTab  int // what an artist's page lists: artistHot, artistLatest, artistAlbums or artistEvents
-	albums     map[int64]*albumData
-	users      map[int64]*userData
-	podcasts   map[int64]*podcastData
+	albums     map[source.Ref]*albumData
+	users      map[source.Ref]*userData
+	podcasts   map[source.Ref]*podcastData
 	podcastTab *podcastTab // the podcasts tab's lists
 	trackList  ui.ListState
 	// Where the page and the sidebar are scrolled, kept while Now Playing
@@ -273,13 +278,13 @@ func Run() error {
 		return err
 	}
 	a := &app{
-		playlists:  map[int64]*netease.Playlist{},
-		loadingPl:  map[int64]bool{},
-		plErr:      map[int64]string{},
-		artists:    map[int64]*artistData{},
-		albums:     map[int64]*albumData{},
-		users:      map[int64]*userData{},
-		podcasts:   map[int64]*podcastData{},
+		playlists:  map[source.Ref]*netease.Playlist{},
+		loadingPl:  map[source.Ref]bool{},
+		plErr:      map[source.Ref]string{},
+		artists:    map[source.Ref]*artistData{},
+		albums:     map[source.Ref]*albumData{},
+		users:      map[source.Ref]*userData{},
+		podcasts:   map[source.Ref]*podcastData{},
 		podcastTab: &podcastTab{},
 		searches:   map[route]*searchData{},
 		lyricAt:    -1,

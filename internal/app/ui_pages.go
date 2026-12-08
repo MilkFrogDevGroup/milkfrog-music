@@ -91,8 +91,8 @@ func (a *app) chartsSkeleton(c *ui.Context) {
 // playlistCard is a square cover with the playlist's name below: it lifts
 // under the pointer, where a play button shows on it.
 func (a *app) playlistCard(c *ui.Context, pl *catalogPlaylist) {
-	if a.coverCard(c, pl.Name, pl.Cover(), pl.PlayCount, pl.UpdateFreq, func() { a.loadPlaylist(pl.ID, true) }) {
-		a.open(route{page: pagePlaylist, id: pl.ID})
+	if a.coverCard(c, pl.Name, pl.Cover(), pl.PlayCount, pl.UpdateFreq, func() { a.loadPlaylist(catalogRef(pl.ID), true) }) {
+		a.open(route{page: pagePlaylist, ref: catalogRef(pl.ID)})
 	}
 }
 
@@ -122,11 +122,11 @@ func (a *app) coverFill(c *ui.Context, url string, px int, radius ...float32) {
 }
 
 func (a *app) playlistPage(c *ui.Context) {
-	id := a.route.id
-	pl := a.playlists[id]
+	ref := a.route.ref
+	pl := a.playlists[ref]
 	if pl == nil {
-		if !a.loadingPl[id] {
-			a.centered(c, a.plErr[id], func() { a.loadPlaylist(id, false) })
+		if !a.loadingPl[ref] {
+			a.centered(c, a.plErr[ref], func() { a.loadPlaylist(ref, false) })
 			return
 		}
 		s := a.pageShimmer(c)
@@ -137,7 +137,7 @@ func (a *app) playlistPage(c *ui.Context) {
 		a.trackRows(c, pl.Tracks, true, func(c *ui.Context) { a.playlistHeader(c, pl) })
 		return
 	}
-	a.pages().Playlist(a.pageEnv(c), a.playlistScene(id, pl))
+	a.pages().Playlist(a.pageEnv(c), a.playlistScene(routeLegacyID(a.route), pl))
 }
 
 // playlistScene describes a playlist's page as the skin draws it.
@@ -325,7 +325,7 @@ func (a *app) trackRows(c *ui.Context, tracks []catalogTrack, covers bool, heade
 	// A song's menu can take it out of the playlist it is listed in.
 	var pid int64
 	if a.route.page == pagePlaylist {
-		pid = a.route.id
+		pid = routeLegacyID(a.route)
 	}
 	w, _ := c.Size()
 	// An album's page has no column of the album its songs are on.

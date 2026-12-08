@@ -118,9 +118,10 @@ func (a *app) toggleLikeID(id int64, program bool) {
 			// The liked songs' playlist changed: load it anew when shown.
 			for _, pl := range a.mine {
 				if pl.SpecialType == 5 {
-					delete(a.playlists, pl.ID)
-					if a.route.page == pagePlaylist && a.route.id == pl.ID {
-						a.loadPlaylist(pl.ID, false)
+					ref := catalogRef(pl.ID)
+					delete(a.playlists, ref)
+					if a.route.page == pagePlaylist && a.route.ref == ref {
+						a.loadPlaylist(ref, false)
 					}
 				}
 			}

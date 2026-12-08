@@ -43,12 +43,12 @@ func phoneApp() *app {
 	}
 	a.featured = []netease.Playlist{{ID: 80, Name: "今日推荐", TrackCount: 20}}
 	a.charts = []netease.Playlist{{ID: 81, Name: "飙升榜", TrackCount: 100}}
-	a.daily = a.artists[7].profile.Songs
-	a.playlists[30] = &netease.Playlist{
+	a.daily = a.artists[catalogRef(7)].profile.Songs
+	a.playlists[catalogRef(30)] = &netease.Playlist{
 		ID: 30, Name: "通勤路上", TrackCount: 40, Creator: a.mine[0].Creator,
 	}
-	a.playlists[30].Tracks = append([]netease.Track(nil), a.artists[7].profile.Songs...)
-	a.pl.Cue(a.artists[7].profile.Songs)
+	a.playlists[catalogRef(30)].Tracks = append([]netease.Track(nil), a.artists[catalogRef(7)].profile.Songs...)
+	a.pl.Cue(a.artists[catalogRef(7)].profile.Songs)
 	a.pl.Hold(42 * time.Second)
 	a.pl.SetLyrics([]lyrics.Line{
 		{At: 0, End: 20 * time.Second, Text: "まっすぐに 歩いてきた"},
@@ -80,7 +80,7 @@ func TestPhoneFrames(t *testing.T) {
 	}{
 		{"home", func(a *app) {}},
 		{"mine", func(a *app) { a.tab = 2; a.open(route{page: pageMine}) }},
-		{"artist", func(a *app) { a.open(route{page: pageArtist, id: 7}) }},
+		{"artist", func(a *app) { a.open(route{page: pageArtist, ref: catalogRef(7)}) }},
 		{"search", func(a *app) { a.phoneSearch = true }},
 		{"nowplaying", func(a *app) { a.nowPlaying = true }},
 		{"lyrics", func(a *app) { a.nowPlaying, a.npPane = true, paneLyrics }},
@@ -95,9 +95,9 @@ func TestPhoneFrames(t *testing.T) {
 			a.npOpen, a.nowPlaying, a.commentsSheet = true, true, true
 		}},
 		{"queue", func(a *app) { a.nowPlaying, a.npPane = true, paneQueue }},
-		{"album", func(a *app) { a.open(route{page: pageAlbum, id: 8}) }},
-		{"user", func(a *app) { a.open(route{page: pageUser, id: 9}) }},
-		{"podcast", func(a *app) { a.open(route{page: pagePodcast, id: 5}) }},
+		{"album", func(a *app) { a.open(route{page: pageAlbum, ref: catalogRef(8)}) }},
+		{"user", func(a *app) { a.open(route{page: pageUser, ref: catalogRef(9)}) }},
+		{"podcast", func(a *app) { a.open(route{page: pagePodcast, ref: catalogRef(5)}) }},
 		{"podcasts", func(a *app) { a.tab = 1; a.open(route{page: pagePodcasts}) }},
 		{"daily", func(a *app) { a.open(route{page: pageDaily}) }},
 		{"charts", func(a *app) { a.open(route{page: pageCharts}) }},
@@ -118,7 +118,7 @@ func TestPhoneFrames(t *testing.T) {
 			a.nowPlaying = true
 			a.choosePane(paneProgram)
 		}},
-		{"playlist", func(a *app) { a.open(route{page: pagePlaylist, id: 30}) }},
+		{"playlist", func(a *app) { a.open(route{page: pagePlaylist, ref: catalogRef(30)}) }},
 		{"fm", func(a *app) { a.open(route{page: pageFM}) }},
 		{"search-results", func(a *app) {
 			a.open(route{page: pageSearch, query: "MyGO", kind: netease.SearchSongs})
@@ -160,7 +160,7 @@ func TestPhoneMineNavigation(t *testing.T) {
 	if err := tt.Click("通勤路上"); err != nil {
 		t.Fatal(err)
 	}
-	if a.route.page != pagePlaylist || a.route.id != 30 {
+	if a.route.page != pagePlaylist || routeLegacyID(a.route) != 30 {
 		t.Fatalf("opened %+v", a.route)
 	}
 }
@@ -207,7 +207,7 @@ func TestPhoneBack(t *testing.T) {
 	asPhone(t)
 	a := phoneApp()
 	tt := phoneFrame(a)
-	a.open(route{page: pageArtist, id: 7})
+	a.open(route{page: pageArtist, ref: catalogRef(7)})
 	tt.Frame()
 	a.nowPlaying = true
 	tt.Frame()

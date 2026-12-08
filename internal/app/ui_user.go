@@ -9,6 +9,7 @@ import (
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
+	"milkfrog-music/internal/source"
 )
 
 // userDetail and userPlaylists load a user and their playlists from
@@ -38,12 +39,13 @@ type userData struct {
 	subsLoading   int
 }
 
-func (a *app) loadUser(id int64) {
-	d := a.users[id]
+func (a *app) loadUser(ref source.Ref) {
+	d := a.users[ref]
 	if d == nil {
 		d = &userData{}
-		a.users[id] = d
+		a.users[ref] = d
 	}
+	id, _ := legacyID(ref)
 	if a.profile != nil && a.profile.UserID == id {
 		a.loadSubscriptions(d)
 	}
@@ -116,14 +118,14 @@ func publicPlaylists(lists []netease.Playlist, uid int64) []netease.Playlist {
 }
 
 func (a *app) userPage(c *ui.Context) {
-	id := a.route.id
-	d := a.users[id]
+	ref := a.route.ref
+	d := a.users[ref]
 	if d == nil {
 		d = &userData{}
 	}
 	if d.user == nil {
 		if d.loading == 0 {
-			a.centered(c, d.err, func() { a.loadUser(id) })
+			a.centered(c, d.err, func() { a.loadUser(ref) })
 			return
 		}
 		s := a.pageShimmer(c)
@@ -137,14 +139,15 @@ func (a *app) userPage(c *ui.Context) {
 	e.SkeletonCards = func(c *ui.Context) {
 		a.playlistCardsSkeleton(c, a.pageShimmer(c), a.columns(c, 168), 168, false)
 	}
-	a.pages().User(e, a.userScene(id))
+	a.pages().User(e, a.userScene(ref))
 }
 
 // userScene describes a user's page: who they are, the playlists they made,
 // and, on the listener's own page, the podcasts they subscribe to and the
 // artists they follow.
-func (a *app) userScene(id int64) scene.User {
-	d := a.users[id]
+func (a *app) userScene(ref source.Ref) scene.User {
+	d := a.users[ref]
+	uid, _ := legacyID(ref)
 	out := scene.User{}
 	if d == nil || d.user == nil {
 		return out
@@ -159,7 +162,7 @@ func (a *app) userScene(id int64) scene.User {
 	}
 	out.PlaylistsLoading = d.loading > 0
 	out.Playlists = playlistCards(d.playlists)
-	if a.profile == nil || a.profile.UserID != id {
+	if a.profile == nil || a.profile.UserID != uid {
 		return out
 	}
 	out.PodcastsShown = d.podcastsShown
@@ -201,6 +204,6 @@ func (a *app) userScene(id int64) scene.User {
 func (a *app) userRow(c *ui.Context, u *netease.User) {
 	d := skin.UserRow{Name: u.Nickname, Signature: u.Signature, Cover: skin.Cover{URL: u.AvatarURL, PX: 120}}
 	if a.styleOf().UserRow(a.env(c), d).Clicked() {
-		a.open(route{page: pageUser, id: u.UserID})
+		a.open(route{page: pageUser, ref: catalogRef(u.UserID)})
 	}
 }

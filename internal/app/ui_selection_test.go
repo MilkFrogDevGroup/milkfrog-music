@@ -16,8 +16,8 @@ func TestSongSelectionDesktop(t *testing.T) {
 	a.profile = &netease.Profile{UserID: 7}
 	pl := netease.Playlist{ID: 42, Name: "歌单", Tracks: []netease.Track{{ID: 1, Name: "First"}, {ID: 2, Name: "Second"}, {ID: 3, Name: "Third"}}}
 	a.mine = []netease.Playlist{pl}
-	a.playlists[42] = &pl
-	a.route = route{page: pagePlaylist, id: 42}
+	a.playlists[catalogRef(42)] = &pl
+	a.route = route{page: pagePlaylist, ref: catalogRef(42)}
 	got := make(chan []int64, 1)
 	old := removeFromPlaylist
 	removeFromPlaylist = func(pid int64, ids ...int64) error { got <- append([]int64{pid}, ids...); return nil }
@@ -58,8 +58,8 @@ func TestSongSelectionPhoneDownloads(t *testing.T) {
 	a.profile = &netease.Profile{UserID: 7}
 	pl := netease.Playlist{ID: 42, SpecialType: 5, Name: "我喜欢", Tracks: []netease.Track{{ID: 1, Name: "First"}, {ID: 2, Name: "Second"}}}
 	a.mine = []netease.Playlist{pl}
-	a.playlists[42] = &pl
-	a.route = route{page: pagePlaylist, id: 42}
+	a.playlists[catalogRef(42)] = &pl
+	a.route = route{page: pagePlaylist, ref: catalogRef(42)}
 	a.liked = map[int64]bool{1: true, 2: true}
 	var err error
 	a.downloads, err = library.OpenDownloads(t.TempDir(), library.PlatformStorage{}, func(ctx context.Context, _ netease.Track, _ player.ExportOptions, _ string, _ func(string)) (player.Exported, error) {

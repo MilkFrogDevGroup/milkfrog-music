@@ -10,6 +10,7 @@ import (
 
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
+	"milkfrog-music/internal/source"
 )
 
 // albumData is what the app has of an album.
@@ -19,18 +20,18 @@ type albumData struct {
 	err     string
 }
 
-func (a *app) loadAlbum(id int64) {
-	d := a.albums[id]
+func (a *app) loadAlbum(ref source.Ref) {
+	d := a.albums[ref]
 	if d == nil {
 		d = &albumData{}
-		a.albums[id] = d
+		a.albums[ref] = d
 	}
 	if d.album != nil || d.loading {
 		return
 	}
 	d.loading, d.err = true, ""
 	go func() {
-		al, err := catalogService.Album(context.Background(), catalogRef(id))
+		al, err := catalogService.Album(context.Background(), ref)
 		a.post(func() {
 			d.loading = false
 			if err != nil {
@@ -43,11 +44,11 @@ func (a *app) loadAlbum(id int64) {
 }
 
 func (a *app) albumPage(c *ui.Context) {
-	id := a.route.id
-	d := a.albums[id]
+	ref := a.route.ref
+	d := a.albums[ref]
 	if d.album == nil {
 		if !d.loading {
-			a.centered(c, d.err, func() { a.loadAlbum(id) })
+			a.centered(c, d.err, func() { a.loadAlbum(ref) })
 			return
 		}
 		s := a.pageShimmer(c)
@@ -58,7 +59,7 @@ func (a *app) albumPage(c *ui.Context) {
 		a.trackRows(c, d.album.Songs, phone, func(c *ui.Context) { a.albumHeader(c, d.album) })
 		return
 	}
-	a.pages().Album(a.pageEnv(c), a.albumScene(id, d.album))
+	a.pages().Album(a.pageEnv(c), a.albumScene(routeLegacyID(a.route), d.album))
 }
 
 // albumScene describes an album's page as the skin draws it.
@@ -106,7 +107,7 @@ func (a *app) albumHeader(c *ui.Context, al *catalogAlbumProfile) {
 					if i > 0 {
 						ui.Text(c, ", ")
 					}
-					a.link(c.Key(i), ar.Name, p.Muted, p.Text, route{page: pageArtist, id: ar.ID})
+					a.link(c.Key(i), ar.Name, p.Muted, p.Text, route{page: pageArtist, ref: catalogRef(ar.ID)})
 				}
 				meta := fmt.Sprintf(" · %d 首", len(al.Songs))
 				if al.PublishTime > 0 {
@@ -140,7 +141,7 @@ func (a *app) albumHeaderPhone(c *ui.Context, al *catalogAlbumProfile) {
 					if i > 0 {
 						ui.Text(c, ", ")
 					}
-					a.link(c.Key(i), ar.Name, p.Muted, p.Text, route{page: pageArtist, id: ar.ID})
+					a.link(c.Key(i), ar.Name, p.Muted, p.Text, route{page: pageArtist, ref: catalogRef(ar.ID)})
 				}
 				meta := fmt.Sprintf(" · %d 首", len(al.Songs))
 				if al.PublishTime > 0 {
@@ -174,6 +175,6 @@ func (a *app) albumCard(c *ui.Context, al *catalogAlbumProfile) {
 	}
 	d := skin.AlbumCard{Name: al.Name, Meta: strings.Join(meta, " · "), Cover: skin.Cover{URL: al.PicURL, PX: 400}}
 	if a.styleOf().AlbumCard(a.env(c), d).Clicked() {
-		a.open(route{page: pageAlbum, id: al.ID})
+		a.open(route{page: pageAlbum, ref: catalogRef(al.ID)})
 	}
 }

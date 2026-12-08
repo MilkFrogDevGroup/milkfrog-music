@@ -112,10 +112,10 @@ func TestSkinMatrixCatalog(t *testing.T) {
 		tab  int
 	}{
 		{"search", route{page: pageSearch, query: "MyGO", kind: netease.SearchSongs}, 0},
-		{"artist", route{page: pageArtist, id: 7}, artistHot},
-		{"album", route{page: pageAlbum, id: 8}, 0},
-		{"user", route{page: pageUser, id: 9}, 0},
-		{"podcast", route{page: pagePodcast, id: 5}, 0},
+		{"artist", route{page: pageArtist, ref: catalogRef(7)}, artistHot},
+		{"album", route{page: pageAlbum, ref: catalogRef(8)}, 0},
+		{"user", route{page: pageUser, ref: catalogRef(9)}, 0},
+		{"podcast", route{page: pagePodcast, ref: catalogRef(5)}, 0},
 		{"podcasts", route{page: pagePodcasts}, 0},
 	}
 	for _, s := range skin.All() {
@@ -183,7 +183,7 @@ func TestSkinMatrixPages(t *testing.T) {
 				case "fm":
 					a.open(route{page: pageFM})
 				case "playlist":
-					a.open(route{page: pagePlaylist, id: 30})
+					a.open(route{page: pagePlaylist, ref: catalogRef(30)})
 				case "mine":
 					a.open(route{page: pageMine})
 				case "settings":

@@ -302,7 +302,7 @@ func (a *app) settingsPane(c *ui.Context, p skin.Tokens) {
 // settingsPage shows the settings as a page of the phone: the sections as a
 // list, or the one opened as a page of its own.
 func (a *app) settingsPage(c *ui.Context) {
-	if a.route.id == 0 && a.cacheUsed < 0 {
+	if a.route.section == 0 && a.cacheUsed < 0 {
 		a.measureCache()
 	}
 	a.pages().Settings(a.pageEnv(c), a.settingsScene())
@@ -311,7 +311,7 @@ func (a *app) settingsPage(c *ui.Context) {
 // settingsScene describes the settings page: the sections grouped as the
 // window groups them, with what each holds now.
 func (a *app) settingsScene() scene.Settings {
-	d := scene.Settings{Section: a.route.id, Back: a.settingsBack}
+	d := scene.Settings{Section: a.route.section, Back: a.settingsBack}
 	if d.Section != 0 {
 		d.Body = a.settingsBody(d.Section, true)
 		return d

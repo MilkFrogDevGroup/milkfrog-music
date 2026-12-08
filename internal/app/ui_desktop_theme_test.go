@@ -126,7 +126,7 @@ func TestDesktopThemeControls(t *testing.T) {
 			a := phoneApp()
 			a.settings.DesktopTheme = skin
 			a.mine[0].SpecialType = 5
-			a.playlists[30].SpecialType = 5
+			a.playlists[catalogRef(30)].SpecialType = 5
 			a.pl.SetLyrics(nil)
 			out := audio.NewPlayer(&silence{})
 			out.SetVolume(0)
@@ -138,7 +138,7 @@ func TestDesktopThemeControls(t *testing.T) {
 			if err := tt.Click(a.mine[0].Name); err != nil {
 				t.Fatal(err)
 			}
-			if a.route != (route{page: pagePlaylist, id: 30}) || a.pl.Current().ID != current {
+			if a.route != (route{page: pagePlaylist, ref: catalogRef(30)}) || a.pl.Current().ID != current {
 				t.Fatal("favorite entry changed the queue or opened another page")
 			}
 			if err := tt.Click("播放/暂停"); err != nil {
@@ -177,8 +177,8 @@ func TestDesktopMilkFavoritePlaylistCover(t *testing.T) {
 	pl := &netease.Playlist{ID: 30, Name: "我喜欢的音乐", SpecialType: 5, CoverURL: url}
 	pl.Creator.Nickname = "听歌的人"
 	pl.Tracks = []netease.Track{{ID: 1, Name: "春日影", Duration: 200000}}
-	a.playlists[pl.ID] = pl
-	a.route = route{page: pagePlaylist, id: pl.ID}
+	a.playlists[catalogRef(pl.ID)] = pl
+	a.route = route{page: pagePlaylist, ref: catalogRef(pl.ID)}
 	cover := image.NewRGBA(image.Rect(0, 0, 240, 240))
 	draw.Draw(cover, cover.Bounds(), image.NewUniform(color.RGBA{200, 24, 200, 255}), image.Point{}, draw.Src)
 	a.art.art[netease.Sized(url, 600)] = &artwork{bmp: ui.NewBitmap(cover)}
@@ -219,12 +219,12 @@ func TestDesktopMilkFrames(t *testing.T) {
 			case "charts":
 				a.open(route{page: pageCharts})
 			case "playlist":
-				a.playlists[30].SpecialType = 5
-				a.open(route{page: pagePlaylist, id: 30})
+				a.playlists[catalogRef(30)].SpecialType = 5
+				a.open(route{page: pagePlaylist, ref: catalogRef(30)})
 			case "album":
-				a.open(route{page: pageAlbum, id: 8})
+				a.open(route{page: pageAlbum, ref: catalogRef(8)})
 			case "artist":
-				a.open(route{page: pageArtist, id: 7})
+				a.open(route{page: pageArtist, ref: catalogRef(7)})
 			case "daily":
 				a.open(route{page: pageDaily})
 			case "fm":

@@ -155,13 +155,13 @@ func TestSearchPlaylists(t *testing.T) {
 		res:  netease.SearchResult{Playlists: []netease.Playlist{{ID: 42, Name: "迷途人偶", TrackCount: 52}}, Total: 1},
 		page: paged{loaded: true},
 	}
-	a.playlists[42] = &netease.Playlist{ID: 42, Name: "迷途人偶"} // so its page loads nothing
+	a.playlists[catalogRef(42)] = &netease.Playlist{ID: 42, Name: "迷途人偶"} // so its page loads nothing
 	tt.Frame()
 	if err := tt.Click("迷途人偶"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.route != (route{page: pagePlaylist, id: 42}) {
+	if a.route != (route{page: pagePlaylist, ref: catalogRef(42)}) {
 		t.Errorf("clicked through to %+v", a.route)
 	}
 }
@@ -249,7 +249,7 @@ func TestSuggestionOpensPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.route != (route{page: pageAlbum, id: 8}) || !slices.Equal(a.settings.SearchHistory, []string{"迷跡"}) {
+	if a.route != (route{page: pageAlbum, ref: catalogRef(8)}) || !slices.Equal(a.settings.SearchHistory, []string{"迷跡"}) {
 		t.Fatalf("opened %+v, history %q", a.route, a.settings.SearchHistory)
 	}
 }
@@ -273,8 +273,8 @@ func TestArtistAlbumsAndEvents(t *testing.T) {
 	a := newTestApp()
 	a.settings = defaultSettings()
 	d := &artistData{profile: &netease.ArtistProfile{Artist: netease.Artist{ID: 12, Name: "乙"}, AccountID: 99}}
-	a.artists[12] = d
-	a.open(route{page: pageArtist, id: 12})
+	a.artists[catalogRef(12)] = d
+	a.open(route{page: pageArtist, ref: catalogRef(12)})
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
 
@@ -291,7 +291,7 @@ func TestArtistAlbumsAndEvents(t *testing.T) {
 	if err := tt.Click("迷跡波"); err != nil {
 		t.Fatal(err)
 	}
-	if a.route != (route{page: pageAlbum, id: 8}) {
+	if a.route != (route{page: pageAlbum, ref: catalogRef(8)}) {
 		t.Fatalf("the album opened %+v", a.route)
 	}
 
@@ -318,19 +318,19 @@ func TestFollowArtist(t *testing.T) {
 	a := newTestApp()
 	a.settings = defaultSettings()
 	a.profile = &netease.Profile{UserID: 1}
-	a.artists[12] = &artistData{profile: &netease.ArtistProfile{Artist: netease.Artist{ID: 12, Name: "乙"}}}
-	a.open(route{page: pageArtist, id: 12})
+	a.artists[catalogRef(12)] = &artistData{profile: &netease.ArtistProfile{Artist: netease.Artist{ID: 12, Name: "乙"}}}
+	a.open(route{page: pageArtist, ref: catalogRef(12)})
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("关注"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.artists[12].profile.Followed || !wait(t, asked, "the follow") {
+	if !a.artists[catalogRef(12)].profile.Followed || !wait(t, asked, "the follow") {
 		t.Fatal("not followed")
 	}
 	tt.Click("已关注")
-	if len(asked) > 0 || !a.artists[12].profile.Followed {
+	if len(asked) > 0 || !a.artists[catalogRef(12)].profile.Followed {
 		t.Error("unfollowed before the follow landed")
 	}
 }
@@ -346,8 +346,8 @@ func TestPlayEpisode(t *testing.T) {
 		p.MainSong.ID = audio
 		return p
 	}
-	a.podcasts[5] = &podcastData{podcast: pod, programs: []netease.Program{ep(1, 11, "第三期"), ep(2, 0, "第二期"), ep(3, 13, "第一期")}, page: paged{loaded: true}}
-	a.open(route{page: pagePodcast, id: 5})
+	a.podcasts[catalogRef(5)] = &podcastData{podcast: pod, programs: []netease.Program{ep(1, 11, "第三期"), ep(2, 0, "第二期"), ep(3, 13, "第一期")}, page: paged{loaded: true}}
+	a.open(route{page: pagePodcast, ref: catalogRef(5)})
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("第一期"); err != nil {
@@ -375,8 +375,8 @@ func TestPlayEpisode(t *testing.T) {
 // was open.
 func TestEpisodeOpensPodcast(t *testing.T) {
 	a := catalogApp()
-	a.open(route{page: pagePodcast, id: 5})
-	d := a.podcasts[5]
+	a.open(route{page: pagePodcast, ref: catalogRef(5)})
+	d := a.podcasts[catalogRef(5)]
 	a.playProgram(d, 0)
 	a.pl.SetLyrics(nil)
 	a.nowPlaying, a.npPane = true, paneProgram
@@ -390,7 +390,7 @@ func TestEpisodeOpensPodcast(t *testing.T) {
 	}
 	tt.ClickAt(r.X+4, r.Y+r.H/2)
 	tt.Frame()
-	if a.nowPlaying || a.route != (route{page: pagePodcast, id: 5}) {
+	if a.nowPlaying || a.route != (route{page: pagePodcast, ref: catalogRef(5)}) {
 		t.Fatalf("Now Playing open %v over %+v", a.nowPlaying, a.route)
 	}
 }
@@ -445,7 +445,7 @@ func TestPodcastCard(t *testing.T) {
 	}
 	tt.ClickAt(r.X+r.W/2, r.Y+r.W/2)
 	tt.Frame()
-	if a.route != (route{page: pagePodcast, id: 5}) {
+	if a.route != (route{page: pagePodcast, ref: catalogRef(5)}) {
 		t.Fatalf("opened %+v", a.route)
 	}
 }
@@ -481,8 +481,8 @@ func TestAlbumLinkInRow(t *testing.T) {
 	a := newTestApp()
 	a.settings = defaultSettings()
 	song := netease.Track{ID: 2, Name: "起风了", Artists: []netease.Artist{{ID: 13, Name: "丙"}}, Album: netease.Album{ID: 8, Name: "迷跡波"}, Duration: 200000}
-	a.artists[13] = &artistData{profile: &netease.ArtistProfile{Artist: netease.Artist{ID: 13, Name: "丙"}, Songs: []netease.Track{song}}}
-	a.open(route{page: pageArtist, id: 13})
+	a.artists[catalogRef(13)] = &artistData{profile: &netease.ArtistProfile{Artist: netease.Artist{ID: 13, Name: "丙"}, Songs: []netease.Track{song}}}
+	a.open(route{page: pageArtist, ref: catalogRef(13)})
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
 	// Its name, at the start of the column it fills.
@@ -492,7 +492,7 @@ func TestAlbumLinkInRow(t *testing.T) {
 	}
 	tt.ClickAt(r.X+8, r.Y+r.H/2)
 	tt.Frame()
-	if a.route != (route{page: pageAlbum, id: 8}) || a.pl.Current() != nil {
+	if a.route != (route{page: pageAlbum, ref: catalogRef(8)}) || a.pl.Current() != nil {
 		t.Fatalf("opened %+v, playing %+v", a.route, a.pl.Current())
 	}
 }
@@ -501,7 +501,7 @@ func TestAlbumLinkInRow(t *testing.T) {
 // names rather than the album from its first track.
 func TestAlbumPagePlays(t *testing.T) {
 	a := catalogApp()
-	a.open(route{page: pageAlbum, id: 8})
+	a.open(route{page: pageAlbum, ref: catalogRef(8)})
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
 	play, ok := tt.Find("播放")
@@ -533,8 +533,8 @@ func TestPlaylistPagePlays(t *testing.T) {
 	for i, name := range []string{"第一首", "第二首"} {
 		songs = append(songs, netease.Track{ID: int64(i + 1), Name: name, Duration: 200000})
 	}
-	a.playlists[30] = &netease.Playlist{ID: 30, Name: "通勤路上", Tracks: songs}
-	a.open(route{page: pagePlaylist, id: 30})
+	a.playlists[catalogRef(30)] = &netease.Playlist{ID: 30, Name: "通勤路上", Tracks: songs}
+	a.open(route{page: pagePlaylist, ref: catalogRef(30)})
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
 	a.pl.ToggleShuffle()
@@ -624,7 +624,7 @@ func catalogApp() *app {
 	for i, name := range []string{"迷跡波", "跡暖空", "壱雫空", "音一会", "迷星叫", "焚音打"} {
 		albums = append(albums, netease.AlbumProfile{Album: netease.Album{ID: int64(20 + i), Name: name}, Artists: []netease.Artist{band}, PublishTime: day})
 	}
-	a.artists[7] = &artistData{
+	a.artists[catalogRef(7)] = &artistData{
 		profile: &netease.ArtistProfile{Artist: band, Alias: []string{"マイゴ"}, MusicSize: 38, AlbumSize: 9, BriefDesc: "迷いながらでも、前へ。", AccountID: 70, Songs: songs},
 		albums:  albums, albumsPage: paged{loaded: true},
 		events: []netease.Event{
@@ -633,9 +633,9 @@ func catalogApp() *app {
 		},
 		eventsPage: paged{loaded: true},
 	}
-	a.albums[8] = &albumData{album: &netease.AlbumProfile{Album: al, Artists: []netease.Artist{band}, PublishTime: day, Description: "MyGO!!!!! 的第一张专辑。", Songs: songs}}
+	a.albums[catalogRef(8)] = &albumData{album: &netease.AlbumProfile{Album: al, Artists: []netease.Artist{band}, PublishTime: day, Description: "MyGO!!!!! 的第一张专辑。", Songs: songs}}
 	user := netease.User{UserID: 9, Nickname: "听歌的人", Signature: "在音乐里，寻找同路的人。", Follows: 12, Followeds: 24}
-	a.users[9] = &userData{user: &user, playlists: []netease.Playlist{{ID: 30, Name: "通勤路上", TrackCount: 40}, {ID: 31, Name: "睡前", TrackCount: 12}}}
+	a.users[catalogRef(9)] = &userData{user: &user, playlists: []netease.Playlist{{ID: 30, Name: "通勤路上", TrackCount: 40}, {ID: 31, Name: "睡前", TrackCount: 12}}}
 	pod := &netease.Podcast{ID: 5, Name: "夜航电台", Category: "情感", DJ: user, ProgramCount: 120, SubCount: 34000, Description: "每晚陪你说说话。"}
 	var programs []netease.Program
 	for i := range 4 {
@@ -643,7 +643,7 @@ func catalogApp() *app {
 		p.MainSong.ID = int64(50 + i)
 		programs = append(programs, p)
 	}
-	a.podcasts[5] = &podcastData{podcast: pod, programs: programs, page: paged{loaded: true}}
+	a.podcasts[catalogRef(5)] = &podcastData{podcast: pod, programs: programs, page: paged{loaded: true}}
 	var hot []netease.Podcast
 	for i, name := range []string{"深夜书店", "城市漫游", "慢慢说", "周末早餐", "通勤十分钟", "老唱片"} {
 		hot = append(hot, netease.Podcast{ID: int64(60 + i), Name: name, DJ: netease.User{Nickname: "主播"}, RcmdText: "陪你度过每个夜晚", PlayCount: float64(1e6 * (i + 1))})
@@ -656,7 +656,7 @@ func catalogApp() *app {
 		res  netease.SearchResult
 	}{
 		{netease.SearchSongs, netease.SearchResult{Songs: songs, Total: 38}},
-		{netease.SearchArtists, netease.SearchResult{Artists: []netease.ArtistProfile{*a.artists[7].profile, {Artist: netease.Artist{ID: 10, Name: "Ave Mujica"}}}, Total: 2}},
+		{netease.SearchArtists, netease.SearchResult{Artists: []netease.ArtistProfile{*a.artists[catalogRef(7)].profile, {Artist: netease.Artist{ID: 10, Name: "Ave Mujica"}}}, Total: 2}},
 		{netease.SearchAlbums, netease.SearchResult{Albums: albums, Total: 6}},
 		{netease.SearchUsers, netease.SearchResult{Users: []netease.User{user, {UserID: 10, Nickname: "夏日来信"}}, Total: 2}},
 		{netease.SearchPodcasts, netease.SearchResult{Podcasts: []netease.Podcast{*pod}, Total: 1}},
@@ -677,12 +677,12 @@ var catalogScenes = []struct {
 	{"search-albums", route{page: pageSearch, query: "MyGO", kind: netease.SearchAlbums}, 0},
 	{"search-users", route{page: pageSearch, query: "MyGO", kind: netease.SearchUsers}, 0},
 	{"search-podcasts", route{page: pageSearch, query: "MyGO", kind: netease.SearchPodcasts}, 0},
-	{"artist", route{page: pageArtist, id: 7}, artistHot},
-	{"artist-albums", route{page: pageArtist, id: 7}, artistAlbums},
-	{"artist-events", route{page: pageArtist, id: 7}, artistEvents},
-	{"album", route{page: pageAlbum, id: 8}, 0},
-	{"user", route{page: pageUser, id: 9}, 0},
-	{"podcast", route{page: pagePodcast, id: 5}, 0},
+	{"artist", route{page: pageArtist, ref: catalogRef(7)}, artistHot},
+	{"artist-albums", route{page: pageArtist, ref: catalogRef(7)}, artistAlbums},
+	{"artist-events", route{page: pageArtist, ref: catalogRef(7)}, artistEvents},
+	{"album", route{page: pageAlbum, ref: catalogRef(8)}, 0},
+	{"user", route{page: pageUser, ref: catalogRef(9)}, 0},
+	{"podcast", route{page: pagePodcast, ref: catalogRef(5)}, 0},
 	{"podcasts", route{page: pagePodcasts}, 0},
 }
 

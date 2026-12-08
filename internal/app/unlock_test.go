@@ -12,7 +12,7 @@ import (
 // A VIP song is clickable when unlocking is on, and not when it is off.
 func TestUnlockMakesVIPRowsPlayable(t *testing.T) {
 	a := editTestApp()
-	a.playlists[10].Tracks[0].Fee = 1
+	a.playlists[catalogRef(10)].Tracks[0].Fee = 1
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
 

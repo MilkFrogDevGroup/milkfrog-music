@@ -230,13 +230,15 @@ func TestCatalogDeclaredCapabilityCanAnswerUnsupported(t *testing.T) {
 	}
 }
 
-// A ref from another source, or an unparseable id, returns a recognisable
-// error instead of silently looking like an empty catalog result.
+// A ref from another source is rejected before it reaches the active source.
+// A non-numeric id reaches the source unchanged, which owns its format and
+// reports a recognisable error rather than the facade turning it into 0.
 func TestCatalogRejectsForeignAndBadRefs(t *testing.T) {
 	fake := &catalogFakeSource{id: source.SourceLocal, capabilities: source.Capabilities{Features: source.CapPlaylist}}
-	fake.playlist = func(context.Context, source.Ref, source.PageRequest) (*source.PlaylistDetail, error) {
-		t.Fatal("an invalid ref reached the source")
-		return nil, nil
+	var reached source.Ref
+	fake.playlist = func(_ context.Context, ref source.Ref, _ source.PageRequest) (*source.PlaylistDetail, error) {
+		reached = ref
+		return nil, &source.SourceError{Source: source.SourceLocal, Op: "GetPlaylist", Code: source.CodeConfig}
 	}
 	registry := source.NewRegistry()
 	registerCatalogFake(t, registry, fake)
@@ -253,6 +255,41 @@ func TestCatalogRejectsForeignAndBadRefs(t *testing.T) {
 	_, err = catalogService.Playlist(context.Background(), source.Ref{Source: source.SourceLocal, ID: "seven"})
 	if !errors.As(err, &sourceErr) || sourceErr.Code != source.CodeConfig {
 		t.Fatalf("bad id error %v", err)
+	}
+	if reached != (source.Ref{Source: source.SourceLocal, ID: "seven"}) {
+		t.Fatalf("source saw %+v, want the id unchanged", reached)
+	}
+}
+
+// A local file ref reaches both the page route and the facade unchanged,
+// so a non-numeric source id never becomes NetEase id 0.
+func TestLocalFileRefFlowsThroughRouteAndFacade(t *testing.T) {
+	asked := make(chan source.Ref, 1)
+	fake := &catalogFakeSource{id: source.SourceLocal, capabilities: source.Capabilities{Features: source.CapPlaylist}}
+	fake.playlist = func(_ context.Context, ref source.Ref, _ source.PageRequest) (*source.PlaylistDetail, error) {
+		asked <- ref
+		return &source.PlaylistDetail{Playlist: source.Playlist{Ref: ref, Title: "local"}}, nil
+	}
+	registry := source.NewRegistry()
+	registerCatalogFake(t, registry, fake)
+	if err := registry.SetActive(context.Background(), source.SourceLocal); err != nil {
+		t.Fatal(err)
+	}
+	useCatalogRegistry(t, registry)
+
+	a := newTestApp()
+	a.open(route{page: pagePlaylist, ref: source.Ref{Source: source.SourceLocal, ID: "file:-42"}})
+	if got := wait(t, asked, "the local playlist"); got != (source.Ref{Source: source.SourceLocal, ID: "file:-42"}) {
+		t.Fatalf("facade saw %+v", got)
+	}
+}
+
+// A local file's compatibility id is the library id after file:, not zero.
+func TestLocalFileRefKeepsItsLibraryID(t *testing.T) {
+	ids := &catalogIDs{}
+	tracks := catalogTracksFromSource(ids, []source.Track{{Ref: source.Ref{Source: source.SourceLocal, ID: "file:-7"}, Title: "local"}})
+	if ids.err != nil || len(tracks) != 1 || tracks[0].ID != -7 {
+		t.Fatalf("tracks %+v, error %v", tracks, ids.err)
 	}
 }
 

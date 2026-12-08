@@ -78,7 +78,8 @@ func (c registryCatalog) Search(ctx context.Context, query string, kind source.S
 		}
 		return catalogSearchResult{}, err
 	}
-	return catalogSearchResultFromSource(res), nil
+	out, err := catalogSearchResultFromSource(res)
+	return out, err
 }
 
 func (c registryCatalog) SearchSuggest(ctx context.Context, query string) (catalogSuggestions, error) {
@@ -101,7 +102,8 @@ func (c registryCatalog) SearchSuggest(ctx context.Context, query string) (catal
 		}
 		return catalogSuggestions{}, err
 	}
-	return catalogSuggestionsFromSource(res), nil
+	out, err := catalogSuggestionsFromSource(res)
+	return out, err
 }
 
 func (c registryCatalog) FeaturedPlaylists(ctx context.Context, limit int) ([]catalogPlaylist, error) {
@@ -131,7 +133,9 @@ func (c registryCatalog) FeaturedPlaylists(ctx context.Context, limit int) ([]ca
 	if rec == nil {
 		return nil, nil
 	}
-	return catalogPlaylistsFromSource(rec.Playlists), nil
+	ids := &catalogIDs{}
+	out := catalogPlaylistsFromSource(ids, rec.Playlists)
+	return out, ids.err
 }
 
 func (c registryCatalog) Charts(ctx context.Context) ([]catalogPlaylist, error) {
@@ -154,7 +158,8 @@ func (c registryCatalog) Charts(ctx context.Context) ([]catalogPlaylist, error) 
 		}
 		return nil, err
 	}
-	return catalogChartsFromSource(charts), nil
+	out, err := catalogChartsFromSource(charts)
+	return out, err
 }
 
 func (c registryCatalog) DailySongs(ctx context.Context) ([]catalogTrack, error) {
@@ -180,7 +185,9 @@ func (c registryCatalog) DailySongs(ctx context.Context) ([]catalogTrack, error)
 	if rec == nil {
 		return nil, nil
 	}
-	return catalogTracksFromSource(rec.Tracks), nil
+	ids := &catalogIDs{}
+	out := catalogTracksFromSource(ids, rec.Tracks)
+	return out, ids.err
 }
 
 func (c registryCatalog) RecommendedPlaylists(ctx context.Context) ([]catalogPlaylist, error) {
@@ -210,7 +217,9 @@ func (c registryCatalog) RecommendedPlaylists(ctx context.Context) ([]catalogPla
 	if rec == nil {
 		return nil, nil
 	}
-	return catalogPlaylistsFromSource(rec.Playlists), nil
+	ids := &catalogIDs{}
+	out := catalogPlaylistsFromSource(ids, rec.Playlists)
+	return out, ids.err
 }
 
 func (c registryCatalog) Playlist(ctx context.Context, ref source.Ref) (*catalogPlaylist, error) {
@@ -222,7 +231,7 @@ func (c registryCatalog) Playlist(ctx context.Context, ref source.Ref) (*catalog
 	if src == nil {
 		return neteaseCatalog{source: id}.Playlist(ctx, ref)
 	}
-	if _, err := catalogRefID(op, id, ref); err != nil {
+	if err := catalogCheckRef(op, id, ref); err != nil {
 		return nil, err
 	}
 	if !catalogSupports(src, op, source.CapPlaylist, "playlists") {
@@ -239,7 +248,8 @@ func (c registryCatalog) Playlist(ctx context.Context, ref source.Ref) (*catalog
 	if detail == nil {
 		return &catalogPlaylist{}, nil
 	}
-	return catalogPlaylistFromDetail(detail), nil
+	out, err := catalogPlaylistFromDetail(detail)
+	return out, err
 }
 
 func (c registryCatalog) Album(ctx context.Context, ref source.Ref) (*catalogAlbumProfile, error) {
@@ -251,7 +261,7 @@ func (c registryCatalog) Album(ctx context.Context, ref source.Ref) (*catalogAlb
 	if src == nil {
 		return neteaseCatalog{source: id}.Album(ctx, ref)
 	}
-	if _, err := catalogRefID(op, id, ref); err != nil {
+	if err := catalogCheckRef(op, id, ref); err != nil {
 		return nil, err
 	}
 	if !catalogSupports(src, op, source.CapAlbum, "albums") {
@@ -268,7 +278,8 @@ func (c registryCatalog) Album(ctx context.Context, ref source.Ref) (*catalogAlb
 	if detail == nil {
 		return &catalogAlbumProfile{}, nil
 	}
-	return catalogAlbumFromDetail(detail), nil
+	out, err := catalogAlbumFromDetail(detail)
+	return out, err
 }
 
 func (c registryCatalog) Artist(ctx context.Context, ref source.Ref) (*catalogArtistProfile, error) {
@@ -280,7 +291,7 @@ func (c registryCatalog) Artist(ctx context.Context, ref source.Ref) (*catalogAr
 	if src == nil {
 		return neteaseCatalog{source: id}.Artist(ctx, ref)
 	}
-	if _, err := catalogRefID(op, id, ref); err != nil {
+	if err := catalogCheckRef(op, id, ref); err != nil {
 		return nil, err
 	}
 	if !catalogSupports(src, op, source.CapArtist, "artists") {
@@ -297,7 +308,8 @@ func (c registryCatalog) Artist(ctx context.Context, ref source.Ref) (*catalogAr
 	if detail == nil {
 		return &catalogArtistProfile{}, nil
 	}
-	return catalogArtistFromDetail(detail), nil
+	out, err := catalogArtistFromDetail(detail)
+	return out, err
 }
 
 func (c registryCatalog) ArtistLatestSongs(ctx context.Context, ref source.Ref, limit int) ([]catalogTrack, error) {
@@ -309,7 +321,7 @@ func (c registryCatalog) ArtistLatestSongs(ctx context.Context, ref source.Ref, 
 	if src == nil {
 		return neteaseCatalog{source: id}.ArtistLatestSongs(ctx, ref, limit)
 	}
-	if _, err := catalogRefID(op, id, ref); err != nil {
+	if err := catalogCheckRef(op, id, ref); err != nil {
 		return nil, err
 	}
 	if !catalogSupports(src, op, source.CapArtistTracks, "artist tracks") {
@@ -327,7 +339,9 @@ func (c registryCatalog) ArtistLatestSongs(ctx context.Context, ref source.Ref, 
 		}
 		return nil, err
 	}
-	return catalogTracksFromSource(page.Items), nil
+	ids := &catalogIDs{}
+	out := catalogTracksFromSource(ids, page.Items)
+	return out, ids.err
 }
 
 func (c registryCatalog) ArtistAlbums(ctx context.Context, ref source.Ref, limit, offset int) ([]catalogAlbumProfile, bool, error) {
@@ -339,7 +353,7 @@ func (c registryCatalog) ArtistAlbums(ctx context.Context, ref source.Ref, limit
 	if src == nil {
 		return neteaseCatalog{source: id}.ArtistAlbums(ctx, ref, limit, offset)
 	}
-	if _, err := catalogRefID(op, id, ref); err != nil {
+	if err := catalogCheckRef(op, id, ref); err != nil {
 		return nil, false, err
 	}
 	if !catalogSupports(src, op, source.CapArtistAlbums, "artist albums") {
@@ -356,7 +370,9 @@ func (c registryCatalog) ArtistAlbums(ctx context.Context, ref source.Ref, limit
 		}
 		return nil, false, err
 	}
-	return catalogAlbumProfilesFromSource(page.Items), page.Page.HasMore, nil
+	ids := &catalogIDs{}
+	out := catalogAlbumProfilesFromSource(ids, page.Items)
+	return out, page.Page.HasMore, ids.err
 }
 
 func (c registryCatalog) ArtistEvents(ctx context.Context, account source.Ref, limit int, before int64) ([]catalogEvent, int64, bool, error) {
@@ -368,7 +384,7 @@ func (c registryCatalog) ArtistEvents(ctx context.Context, account source.Ref, l
 	if src == nil {
 		return neteaseCatalog{source: id}.ArtistEvents(ctx, account, limit, before)
 	}
-	if _, err := catalogRefID(op, id, account); err != nil {
+	if err := catalogCheckRef(op, id, account); err != nil {
 		return nil, 0, false, err
 	}
 	if !catalogSupports(src, op, source.CapArtistEvents, "artist events") {
@@ -385,9 +401,13 @@ func (c registryCatalog) ArtistEvents(ctx context.Context, account source.Ref, l
 		}
 		return nil, 0, false, err
 	}
+	ids := &catalogIDs{}
 	events := make([]catalogEvent, len(page.Items))
 	for i := range page.Items {
-		events[i] = catalogEventFromSource(page.Items[i])
+		events[i] = catalogEventFromSource(ids, page.Items[i])
+	}
+	if ids.err != nil {
+		return nil, 0, false, ids.err
 	}
 	last, _ := strconv.ParseInt(page.Page.NextCursor, 10, 64)
 	return events, last, page.Page.HasMore, nil
@@ -425,16 +445,26 @@ func catalogUnsupported(err error) bool {
 	return errors.As(err, &sourceErr) && sourceErr.Code == source.CodeUnsupported
 }
 
-// catalogRefID checks the ref against the active source and turns a decimal
-// source id into the int64 the compatibility models still use.
-func catalogRefID(op string, active source.SourceID, ref source.Ref) (int64, error) {
+// catalogCheckRef only checks that ref belongs to the active source. The
+// source owns its ids, so they need not be decimal: local file refs and a
+// future Subsonic string id reach the source unchanged.
+func catalogCheckRef(op string, active source.SourceID, ref source.Ref) error {
 	if ref.Source != "" && ref.Source != active {
-		return 0, &source.SourceError{
+		return &source.SourceError{
 			Source: active,
 			Op:     "Catalog." + op,
 			Code:   source.CodeUnsupported,
 			Err:    fmt.Errorf("ref %q belongs to source %q, active is %q", ref.ID, ref.Source, active),
 		}
+	}
+	return nil
+}
+
+// catalogRefID is the NetEase compatibility boundary: its legacy functions
+// take int64 ids. The decimal parse stays here, at the calls that need it.
+func catalogRefID(op string, active source.SourceID, ref source.Ref) (int64, error) {
+	if err := catalogCheckRef(op, active, ref); err != nil {
+		return 0, err
 	}
 	id, err := strconv.ParseInt(ref.ID, 10, 64)
 	if err != nil {
@@ -448,26 +478,50 @@ func catalogRefID(op string, active source.SourceID, ref source.Ref) (int64, err
 	return id, nil
 }
 
-func catalogSearchResultFromSource(res source.SearchResult) catalogSearchResult {
-	return catalogSearchResult{
-		Songs:     catalogTracksFromSource(res.Tracks),
-		Albums:    catalogAlbumProfilesFromSource(res.Albums),
-		Artists:   catalogArtistProfilesFromSource(res.Artists),
-		Playlists: catalogPlaylistsFromSource(res.Playlists),
-		Users:     catalogUsersFromSource(res.Users),
-		Podcasts:  catalogPodcastsFromSource(res.Podcasts),
-		Total:     res.Total,
+// catalogIDs is the compatibility boundary from source.Ref to the numeric
+// ids the app's older models and styles still store. The first ref without
+// one stops the conversion and is returned as a CodeConfig error; no object
+// quietly becomes id 0.
+type catalogIDs struct{ err error }
+
+func (b *catalogIDs) id(ref source.Ref) int64 {
+	if b.err != nil {
+		return 0
 	}
+	if ref.ID == "" {
+		return 0
+	}
+	id, err := legacyID(ref)
+	if err != nil {
+		b.err = &source.SourceError{Source: ref.Source, Op: "Catalog.CompatID", Code: source.CodeConfig, Err: err}
+		return 0
+	}
+	return id
 }
 
-func catalogSuggestionsFromSource(res source.SearchSuggestions) catalogSuggestions {
+func catalogSearchResultFromSource(res source.SearchResult) (catalogSearchResult, error) {
+	ids := &catalogIDs{}
+	out := catalogSearchResult{
+		Songs:     catalogTracksFromSource(ids, res.Tracks),
+		Albums:    catalogAlbumProfilesFromSource(ids, res.Albums),
+		Artists:   catalogArtistProfilesFromSource(ids, res.Artists),
+		Playlists: catalogPlaylistsFromSource(ids, res.Playlists),
+		Users:     catalogUsersFromSource(ids, res.Users),
+		Podcasts:  catalogPodcastsFromSource(ids, res.Podcasts),
+		Total:     res.Total,
+	}
+	return out, ids.err
+}
+
+func catalogSuggestionsFromSource(res source.SearchSuggestions) (catalogSuggestions, error) {
+	ids := &catalogIDs{}
 	out := catalogSuggestions{
-		Songs:     catalogTracksFromSource(res.Tracks),
-		Albums:    catalogAlbumProfilesFromSource(res.Albums),
-		Playlists: catalogPlaylistsFromSource(res.Playlists),
+		Songs:     catalogTracksFromSource(ids, res.Tracks),
+		Albums:    catalogAlbumProfilesFromSource(ids, res.Albums),
+		Playlists: catalogPlaylistsFromSource(ids, res.Playlists),
 	}
 	for _, artist := range res.Artists {
-		out.Artists = append(out.Artists, catalogArtistFromArtist(artist))
+		out.Artists = append(out.Artists, catalogArtistFromArtist(ids, artist))
 	}
 	for _, kind := range res.Order {
 		switch kind {
@@ -482,7 +536,7 @@ func catalogSuggestionsFromSource(res source.SearchSuggestions) catalogSuggestio
 		}
 	}
 	if len(out.Order) > 0 {
-		return out
+		return out, ids.err
 	}
 	if len(out.Songs) > 0 {
 		out.Order = append(out.Order, "songs")
@@ -496,12 +550,13 @@ func catalogSuggestionsFromSource(res source.SearchSuggestions) catalogSuggestio
 	if len(out.Playlists) > 0 {
 		out.Order = append(out.Order, "playlists")
 	}
-	return out
+	return out, ids.err
 }
 
-func catalogPlaylistFromDetail(detail *source.PlaylistDetail) *catalogPlaylist {
-	playlist := catalogPlaylistFromSource(detail.Playlist)
-	playlist.Tracks = catalogTracksFromSource(detail.Tracks.Items)
+func catalogPlaylistFromDetail(detail *source.PlaylistDetail) (*catalogPlaylist, error) {
+	ids := &catalogIDs{}
+	playlist := catalogPlaylistFromSource(ids, detail.Playlist)
+	playlist.Tracks = catalogTracksFromSource(ids, detail.Tracks.Items)
 	if playlist.TrackCount == 0 {
 		if detail.Tracks.Page.Total >= 0 {
 			playlist.TrackCount = detail.Tracks.Page.Total
@@ -510,34 +565,46 @@ func catalogPlaylistFromDetail(detail *source.PlaylistDetail) *catalogPlaylist {
 		}
 	}
 	for _, ref := range detail.TrackRefs {
-		if id, err := strconv.ParseInt(ref.ID, 10, 64); err == nil {
+		if id, err := legacyID(ref); err == nil {
 			playlist.TrackIDs = append(playlist.TrackIDs, struct {
 				ID int64 `json:"id"`
 			}{ID: id})
 		}
 	}
-	return &playlist
-}
-
-func catalogAlbumFromDetail(detail *source.AlbumDetail) *catalogAlbumProfile {
-	album := catalogAlbumFromSource(detail.Album)
-	album.Songs = catalogTracksFromSource(detail.Tracks.Items)
-	return &album
-}
-
-func catalogArtistFromDetail(detail *source.ArtistDetail) *catalogArtistProfile {
-	artist := catalogArtistProfileFromSource(detail.Artist)
-	artist.Songs = catalogTracksFromSource(detail.TopTracks)
-	return &artist
-}
-
-func catalogChartsFromSource(charts []source.Chart) []catalogPlaylist {
-	if len(charts) == 0 {
-		return nil
+	if ids.err != nil {
+		return nil, ids.err
 	}
+	return &playlist, nil
+}
+
+func catalogAlbumFromDetail(detail *source.AlbumDetail) (*catalogAlbumProfile, error) {
+	ids := &catalogIDs{}
+	album := catalogAlbumFromSource(ids, detail.Album)
+	album.Songs = catalogTracksFromSource(ids, detail.Tracks.Items)
+	if ids.err != nil {
+		return nil, ids.err
+	}
+	return &album, nil
+}
+
+func catalogArtistFromDetail(detail *source.ArtistDetail) (*catalogArtistProfile, error) {
+	ids := &catalogIDs{}
+	artist := catalogArtistProfileFromSource(ids, detail.Artist)
+	artist.Songs = catalogTracksFromSource(ids, detail.TopTracks)
+	if ids.err != nil {
+		return nil, ids.err
+	}
+	return &artist, nil
+}
+
+func catalogChartsFromSource(charts []source.Chart) ([]catalogPlaylist, error) {
+	if len(charts) == 0 {
+		return nil, nil
+	}
+	ids := &catalogIDs{}
 	out := make([]catalogPlaylist, len(charts))
 	for i, chart := range charts {
-		out[i] = catalogPlaylistFromSource(chart.Playlist)
+		out[i] = catalogPlaylistFromSource(ids, chart.Playlist)
 		for _, track := range chart.TopTracks {
 			out[i].Preview = append(out[i].Preview, netease.ChartLine{
 				First:  track.Title,
@@ -545,62 +612,65 @@ func catalogChartsFromSource(charts []source.Chart) []catalogPlaylist {
 			})
 		}
 	}
-	return out
+	if ids.err != nil {
+		return nil, ids.err
+	}
+	return out, nil
 }
 
-func catalogTracksFromSource(tracks []source.Track) []catalogTrack {
+func catalogTracksFromSource(ids *catalogIDs, tracks []source.Track) []catalogTrack {
 	if len(tracks) == 0 {
 		return nil
 	}
 	out := make([]catalogTrack, len(tracks))
 	for i, track := range tracks {
-		out[i] = catalogTrackFromSource(track)
+		out[i] = catalogTrackFromSource(ids, track)
 	}
 	return out
 }
 
-func catalogTrackFromSource(track source.Track) catalogTrack {
+func catalogTrackFromSource(ids *catalogIDs, track source.Track) catalogTrack {
 	out := catalogTrack{
-		ID:          catalogRefInt(track.Ref),
+		ID:          ids.id(track.Ref),
 		Name:        track.Title,
-		Artists:     catalogArtistsFromSource(track.Artists),
+		Artists:     catalogArtistsFromSource(ids, track.Artists),
 		Alias:       append([]string(nil), track.Aliases...),
 		Duration:    int64(track.Duration / time.Millisecond),
 		Reason:      track.RecommendationReason,
 		Description: track.Description,
 	}
 	if track.Album != nil {
-		out.Album = catalogAlbumFromAlbum(*track.Album)
+		out.Album = catalogAlbumFromAlbum(ids, *track.Album)
 	}
 	if out.Album.PicURL == "" {
 		out.Album.PicURL = track.CoverURL
 	}
 	if track.EpisodeRef != nil {
-		out.ProgramID = catalogRefInt(*track.EpisodeRef)
+		out.ProgramID = ids.id(*track.EpisodeRef)
 	}
 	if track.PodcastRef != nil {
-		out.PodcastID = catalogRefInt(*track.PodcastRef)
+		out.PodcastID = ids.id(*track.PodcastRef)
 	}
-	out.Privilege, out.Fee = catalogPrivilegeFromSource(track)
+	out.Privilege, out.Fee = catalogPrivilegeFromSource(ids, track)
 	return out
 }
 
 // catalogPrivilegeFromSource is the app's only writer of NetEase's privilege
 // shape. Availability is the unified answer; Privilege and Fee exist only for
 // the player, queue and pages still on the compatibility model.
-func catalogPrivilegeFromSource(track source.Track) (*netease.Privilege, int) {
+func catalogPrivilegeFromSource(ids *catalogIDs, track source.Track) (*netease.Privilege, int) {
 	availability := track.Availability
 	if availability.Playable {
 		if availability.MaxQuality == source.QualityUnknown {
 			return nil, 0
 		}
-		return &netease.Privilege{ID: catalogRefInt(track.Ref), St: 0, Pl: catalogQualityBitrate(availability.MaxQuality)}, 0
+		return &netease.Privilege{ID: ids.id(track.Ref), St: 0, Pl: catalogQualityBitrate(availability.MaxQuality)}, 0
 	}
 	fee := 0
 	if availability.RequiresSubscription {
 		fee = 1
 	}
-	return &netease.Privilege{ID: catalogRefInt(track.Ref), St: 0, Pl: 0}, fee
+	return &netease.Privilege{ID: ids.id(track.Ref), St: 0, Pl: 0}, fee
 }
 
 func catalogQualityBitrate(quality source.Quality) int {
@@ -616,19 +686,19 @@ func catalogQualityBitrate(quality source.Quality) int {
 	}
 }
 
-func catalogArtistsFromSource(artists []source.Artist) []netease.Artist {
+func catalogArtistsFromSource(ids *catalogIDs, artists []source.Artist) []netease.Artist {
 	if len(artists) == 0 {
 		return nil
 	}
 	out := make([]netease.Artist, len(artists))
 	for i, artist := range artists {
-		out[i] = catalogArtistFromSource(artist)
+		out[i] = catalogArtistFromSource(ids, artist)
 	}
 	return out
 }
 
-func catalogArtistFromSource(artist source.Artist) netease.Artist {
-	return netease.Artist{ID: catalogRefInt(artist.Ref), Name: artist.Name}
+func catalogArtistFromSource(ids *catalogIDs, artist source.Artist) netease.Artist {
+	return netease.Artist{ID: ids.id(artist.Ref), Name: artist.Name}
 }
 
 func catalogArtistNames(artists []source.Artist) string {
@@ -639,20 +709,20 @@ func catalogArtistNames(artists []source.Artist) string {
 	return strings.Join(names, ", ")
 }
 
-func catalogArtistProfilesFromSource(artists []source.Artist) []catalogArtistProfile {
+func catalogArtistProfilesFromSource(ids *catalogIDs, artists []source.Artist) []catalogArtistProfile {
 	if len(artists) == 0 {
 		return nil
 	}
 	out := make([]catalogArtistProfile, len(artists))
 	for i, artist := range artists {
-		out[i] = catalogArtistProfileFromSource(artist)
+		out[i] = catalogArtistProfileFromSource(ids, artist)
 	}
 	return out
 }
 
-func catalogArtistProfileFromSource(artist source.Artist) catalogArtistProfile {
+func catalogArtistProfileFromSource(ids *catalogIDs, artist source.Artist) catalogArtistProfile {
 	return catalogArtistProfile{
-		Artist:    catalogArtistFromArtist(artist),
+		Artist:    catalogArtistFromArtist(ids, artist),
 		Avatar:    artist.AvatarURL,
 		PicURL:    artist.HeaderURL,
 		Alias:     append([]string(nil), artist.Aliases...),
@@ -661,25 +731,25 @@ func catalogArtistProfileFromSource(artist source.Artist) catalogArtistProfile {
 	}
 }
 
-func catalogArtistFromArtist(artist source.Artist) netease.Artist {
-	return netease.Artist{ID: catalogRefInt(artist.Ref), Name: artist.Name}
+func catalogArtistFromArtist(ids *catalogIDs, artist source.Artist) netease.Artist {
+	return netease.Artist{ID: ids.id(artist.Ref), Name: artist.Name}
 }
 
-func catalogAlbumProfilesFromSource(albums []source.Album) []catalogAlbumProfile {
+func catalogAlbumProfilesFromSource(ids *catalogIDs, albums []source.Album) []catalogAlbumProfile {
 	if len(albums) == 0 {
 		return nil
 	}
 	out := make([]catalogAlbumProfile, len(albums))
 	for i, album := range albums {
-		out[i] = catalogAlbumFromSource(album)
+		out[i] = catalogAlbumFromSource(ids, album)
 	}
 	return out
 }
 
-func catalogAlbumFromSource(album source.Album) catalogAlbumProfile {
+func catalogAlbumFromSource(ids *catalogIDs, album source.Album) catalogAlbumProfile {
 	out := catalogAlbumProfile{
-		Album:       catalogAlbumFromAlbum(album),
-		Artists:     catalogArtistsFromSource(album.Artists),
+		Album:       catalogAlbumFromAlbum(ids, album),
+		Artists:     catalogArtistsFromSource(ids, album.Artists),
 		Size:        album.TrackCount,
 		Description: album.Description,
 	}
@@ -689,24 +759,24 @@ func catalogAlbumFromSource(album source.Album) catalogAlbumProfile {
 	return out
 }
 
-func catalogAlbumFromAlbum(album source.Album) netease.Album {
-	return netease.Album{ID: catalogRefInt(album.Ref), Name: album.Title, PicURL: album.CoverURL}
+func catalogAlbumFromAlbum(ids *catalogIDs, album source.Album) netease.Album {
+	return netease.Album{ID: ids.id(album.Ref), Name: album.Title, PicURL: album.CoverURL}
 }
 
-func catalogPlaylistsFromSource(playlists []source.Playlist) []catalogPlaylist {
+func catalogPlaylistsFromSource(ids *catalogIDs, playlists []source.Playlist) []catalogPlaylist {
 	if len(playlists) == 0 {
 		return nil
 	}
 	out := make([]catalogPlaylist, len(playlists))
 	for i, playlist := range playlists {
-		out[i] = catalogPlaylistFromSource(playlist)
+		out[i] = catalogPlaylistFromSource(ids, playlist)
 	}
 	return out
 }
 
-func catalogPlaylistFromSource(playlist source.Playlist) catalogPlaylist {
+func catalogPlaylistFromSource(ids *catalogIDs, playlist source.Playlist) catalogPlaylist {
 	out := catalogPlaylist{
-		ID:          catalogRefInt(playlist.Ref),
+		ID:          ids.id(playlist.Ref),
 		Name:        playlist.Title,
 		CoverURL:    playlist.CoverURL,
 		Description: playlist.Description,
@@ -715,7 +785,7 @@ func catalogPlaylistFromSource(playlist source.Playlist) catalogPlaylist {
 		UpdateFreq:  playlist.UpdateFrequency,
 		Subscribed:  playlist.IsSubscribed,
 	}
-	out.Creator.UserID = catalogRefInt(playlist.Owner.Ref)
+	out.Creator.UserID = ids.id(playlist.Owner.Ref)
 	out.Creator.Nickname = playlist.Owner.Name
 	if playlist.IsLiked {
 		out.SpecialType = 5
@@ -726,20 +796,20 @@ func catalogPlaylistFromSource(playlist source.Playlist) catalogPlaylist {
 	return out
 }
 
-func catalogUsersFromSource(users []source.User) []catalogUser {
+func catalogUsersFromSource(ids *catalogIDs, users []source.User) []catalogUser {
 	if len(users) == 0 {
 		return nil
 	}
 	out := make([]catalogUser, len(users))
 	for i, user := range users {
-		out[i] = catalogUserFromSource(user)
+		out[i] = catalogUserFromSource(ids, user)
 	}
 	return out
 }
 
-func catalogUserFromSource(user source.User) catalogUser {
+func catalogUserFromSource(ids *catalogIDs, user source.User) catalogUser {
 	return catalogUser{
-		UserID:    catalogRefInt(user.Ref),
+		UserID:    ids.id(user.Ref),
 		Nickname:  user.Name,
 		AvatarURL: user.AvatarURL,
 		Signature: user.Signature,
@@ -748,25 +818,25 @@ func catalogUserFromSource(user source.User) catalogUser {
 	}
 }
 
-func catalogPodcastsFromSource(podcasts []source.Podcast) []catalogPodcast {
+func catalogPodcastsFromSource(ids *catalogIDs, podcasts []source.Podcast) []catalogPodcast {
 	if len(podcasts) == 0 {
 		return nil
 	}
 	out := make([]catalogPodcast, len(podcasts))
 	for i, podcast := range podcasts {
-		out[i] = catalogPodcastFromSource(podcast)
+		out[i] = catalogPodcastFromSource(ids, podcast)
 	}
 	return out
 }
 
-func catalogPodcastFromSource(podcast source.Podcast) catalogPodcast {
+func catalogPodcastFromSource(ids *catalogIDs, podcast source.Podcast) catalogPodcast {
 	return catalogPodcast{
-		ID:           catalogRefInt(podcast.Ref),
+		ID:           ids.id(podcast.Ref),
 		Name:         podcast.Title,
 		PicURL:       podcast.CoverURL,
 		Description:  podcast.Description,
 		Category:     podcast.Category,
-		DJ:           catalogUserFromSource(podcast.Host),
+		DJ:           catalogUserFromSource(ids, podcast.Host),
 		ProgramCount: podcast.EpisodeCount,
 		SubCount:     podcast.SubscriberCount,
 		Subed:        podcast.IsSubscribed,
@@ -774,11 +844,11 @@ func catalogPodcastFromSource(podcast source.Podcast) catalogPodcast {
 	}
 }
 
-func catalogEventFromSource(event source.Event) catalogEvent {
+func catalogEventFromSource(ids *catalogIDs, event source.Event) catalogEvent {
 	out := catalogEvent{
-		ID:   catalogRefInt(event.Ref),
+		ID:   ids.id(event.Ref),
 		Time: event.CreatedAt.UnixMilli(),
-		User: catalogUserFromSource(event.Author),
+		User: catalogUserFromSource(ids, event.Author),
 	}
 	out.Info.LikedCount = event.LikeCount
 	out.Info.CommentCount = event.CommentCount
@@ -795,25 +865,20 @@ func catalogEventFromSource(event source.Event) catalogEvent {
 	out.Content.Video = event.HasVideo
 	out.Content.Forwarded = event.ForwardedText
 	if event.Track != nil {
-		track := catalogTrackFromSource(*event.Track)
+		track := catalogTrackFromSource(ids, *event.Track)
 		out.Content.Song = &track
 	}
 	if event.Album != nil {
-		album := catalogAlbumFromSource(*event.Album)
+		album := catalogAlbumFromSource(ids, *event.Album)
 		out.Content.Album = &album
 	}
 	if event.Artist != nil {
-		artist := catalogArtistProfileFromSource(*event.Artist)
+		artist := catalogArtistProfileFromSource(ids, *event.Artist)
 		out.Content.Artist = &artist
 	}
 	if event.Playlist != nil {
-		playlist := catalogPlaylistFromSource(*event.Playlist)
+		playlist := catalogPlaylistFromSource(ids, *event.Playlist)
 		out.Content.Playlist = &playlist
 	}
 	return out
-}
-
-func catalogRefInt(ref source.Ref) int64 {
-	id, _ := strconv.ParseInt(ref.ID, 10, 64)
-	return id
 }

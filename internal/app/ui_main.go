@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/skin"
+	"milkfrog-music/internal/source"
 	"milkfrog-music/resources"
 )
 
@@ -188,17 +189,17 @@ func (a *app) load(r route) {
 	case pageHome:
 		a.freshenHome()
 	case pagePlaylist:
-		a.loadPlaylist(r.id, false)
+		a.loadPlaylist(r.ref, false)
 	case pageSearch:
 		a.loadSearch(r, false)
 	case pageArtist:
-		a.loadArtist(r.id)
+		a.loadArtist(r.ref)
 	case pageAlbum:
-		a.loadAlbum(r.id)
+		a.loadAlbum(r.ref)
 	case pageUser:
-		a.loadUser(r.id)
+		a.loadUser(r.ref)
 	case pagePodcast:
-		a.loadPodcast(r.id)
+		a.loadPodcast(r.ref)
 	case pagePodcasts:
 		a.loadPodcastTab()
 	}
@@ -227,7 +228,7 @@ func (a *app) back() {
 		a.selection = nil
 		return
 	}
-	if a.route.page == pageSettings && a.route.id != 0 {
+	if a.route.page == pageSettings && a.route.section != 0 {
 		a.settingsBack = true
 	}
 	a.nav().back(a)
@@ -510,27 +511,27 @@ func dailyRenewed(loaded, now time.Time) bool {
 	return loaded.Before(six)
 }
 
-func (a *app) loadPlaylist(id int64, thenPlay bool) {
-	if pl := a.playlists[id]; pl != nil {
+func (a *app) loadPlaylist(ref source.Ref, thenPlay bool) {
+	if pl := a.playlists[ref]; pl != nil {
 		if thenPlay {
 			a.playQueue(pl.Tracks)
 		}
 		return
 	}
-	if a.loadingPl[id] {
+	if a.loadingPl[ref] {
 		return
 	}
-	a.loadingPl[id] = true
-	delete(a.plErr, id)
+	a.loadingPl[ref] = true
+	delete(a.plErr, ref)
 	go func() {
-		pl, err := catalogService.Playlist(context.Background(), catalogRef(id))
+		pl, err := catalogService.Playlist(context.Background(), ref)
 		a.post(func() {
-			delete(a.loadingPl, id)
+			delete(a.loadingPl, ref)
 			if err != nil {
-				a.plErr[id] = "歌单加载失败"
+				a.plErr[ref] = "歌单加载失败"
 				return
 			}
-			a.playlists[id] = pl
+			a.playlists[ref] = pl
 			if thenPlay {
 				a.playQueue(pl.Tracks)
 			}

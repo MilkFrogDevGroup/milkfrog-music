@@ -36,7 +36,7 @@ func TestCheckUpdatesFromPhoneSettings(t *testing.T) {
 		fn()
 		close(got)
 	}
-	a.open(route{page: pageSettings, id: settingsAbout})
+	a.open(route{page: pageSettings, section: settingsAbout})
 	tt := phoneFrame(a)
 	tt.Frame()
 	if err := tt.Click("检查更新"); err != nil {
@@ -97,7 +97,7 @@ func TestAlphaChannelFromPhoneSettings(t *testing.T) {
 		fn()
 		got <- struct{}{}
 	}
-	a.open(route{page: pageSettings, id: settingsAbout})
+	a.open(route{page: pageSettings, section: settingsAbout})
 	tt := phoneFrame(a)
 	tt.Frame()
 	title, ok := tt.Find("阿尔法更新渠道")
@@ -136,7 +136,7 @@ func TestPhoneUpdateRowsWithAlphaVersion(t *testing.T) {
 	a.release.checked = true
 	a.release.version = "0.3.5-alpha.20261206141326.23"
 	a.release.url = "https://example.com/arm64.apk"
-	a.open(route{page: pageSettings, id: settingsAbout})
+	a.open(route{page: pageSettings, section: settingsAbout})
 	tt := phoneFrame(a)
 	tt.Frame()
 
