@@ -33,17 +33,16 @@ const features = source.CapSearchTracks |
 	source.CapBrowse |
 	source.CapLocalFiles
 
-// Source implements source.MusicSource and source.StreamResolver over an
-// existing library.Music. Browse returns a source.BrowseService (a separate
-// value because MusicSource and BrowseService both have a Browse method). It
-// reads the library on each call, so a scan by the app is visible without
-// rebuilding the source.
+// Source implements source.MusicSource, source.BrowseService and
+// source.StreamResolver over an existing library.Music. It reads the library
+// on each call, so a scan by the app is visible without rebuilding the source.
 type Source struct {
 	music *library.Music
 }
 
 var (
 	_ source.MusicSource    = (*Source)(nil)
+	_ source.BrowseService  = (*Source)(nil)
 	_ source.StreamResolver = (*Source)(nil)
 )
 
@@ -288,7 +287,6 @@ func (s *Source) Podcasts() source.PodcastService   { return nil }
 func (s *Source) Comments() source.CommentService   { return nil }
 func (s *Source) Radio() source.RadioService        { return nil }
 func (s *Source) Videos() source.MVService          { return nil }
-func (s *Source) Browse() source.BrowseService      { return browseService{source: s} }
 func (s *Source) Reporter() source.PlaybackReporter { return nil }
 
 func formatForPath(path string) source.AudioFormat {

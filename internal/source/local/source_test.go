@@ -246,11 +246,8 @@ func TestBrowse(t *testing.T) {
 		testFile{name: "b.mp3", title: "Two", artist: "Bob", album: "Roads"},
 	)
 	ctx := context.Background()
-	browse := src.Browse()
-	if browse == nil {
-		t.Fatal("local source has no browse service")
-	}
-	roots, err := browse.Collections(ctx, nil)
+	var browse source.BrowseService = src
+	roots, err := browse.BrowseRoots(ctx, nil)
 	if err != nil || len(roots) != 3 {
 		t.Fatalf("roots=%+v err=%v", roots, err)
 	}
@@ -258,7 +255,7 @@ func TestBrowse(t *testing.T) {
 	if err != nil || len(all.Items) != 2 || all.Page.Total != 2 {
 		t.Fatalf("all tracks=%+v err=%v", all, err)
 	}
-	albums, err := browse.Collections(ctx, &roots[1].Ref)
+	albums, err := browse.BrowseRoots(ctx, &roots[1].Ref)
 	if err != nil || len(albums) != 1 || albums[0].TrackCount != 2 {
 		t.Fatalf("albums=%+v err=%v", albums, err)
 	}
@@ -291,8 +288,8 @@ func TestCapabilitiesAreHonest(t *testing.T) {
 		src.Radio() != nil || src.Videos() != nil || src.Reporter() != nil {
 		t.Fatal("an optional service is non-nil")
 	}
-	if src.Browse() == nil {
-		t.Fatal("Browse returns nil although CapBrowse is declared")
+	if _, ok := any(src).(source.BrowseService); !ok {
+		t.Fatal("local source does not implement BrowseService although CapBrowse is declared")
 	}
 	var se *source.SourceError
 	if _, err := src.GetPlaylist(context.Background(), source.Ref{}, source.PageRequest{}); !errors.As(err, &se) || se.Code != source.CodeUnsupported {

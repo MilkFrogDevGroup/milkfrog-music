@@ -32,15 +32,16 @@
 
 不声明，且对应子服务返回 `nil`：
 
-- 登录、喜欢/歌单编辑、私人 FM/心动模式、评论、播客详情、MV、目录浏览。
+- 登录、喜欢/歌单编辑、私人 FM/心动模式、评论、播客详情、MV、目录浏览
+  （不实现独立的 `BrowseService`）。
 
 目录请求会复用 `internal/netease` 已恢复的登录会话，但适配器仍不实现
 `AuthService`：扫码/账号界面保留在 app 与旧包，适配器只读会话，因此不
 声明 `CapLogin*`。
 
 `Auth()`、`Library()`、`Podcasts()`、`Comments()`、`Radio()`、
-`Videos()`、`Browse()` 都返回 `nil`；`Reporter()` 返回适配器自身。调用方
-应先看能力位。
+`Videos()` 都返回 `nil`；`Reporter()` 返回适配器自身。目录浏览不挂在
+`MusicSource` 上，适配器也不实现 `BrowseService`。调用方应先看能力位。
 
 ## 会话边界
 

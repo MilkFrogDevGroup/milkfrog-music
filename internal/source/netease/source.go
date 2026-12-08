@@ -395,7 +395,6 @@ func (s *Source) Podcasts() source.PodcastService   { return nil }
 func (s *Source) Comments() source.CommentService   { return nil }
 func (s *Source) Radio() source.RadioService        { return nil }
 func (s *Source) Videos() source.MVService          { return nil }
-func (s *Source) Browse() source.BrowseService      { return nil }
 func (s *Source) Reporter() source.PlaybackReporter { return s }
 
 // ReportPlayback sends one play through NetEase's scrobble endpoint. It is

@@ -13,20 +13,16 @@ const (
 	browseArtistsID = "browse:artists"
 )
 
-var _ source.BrowseService = browseService{}
-
-type browseService struct {
-	source *Source
-}
+var _ source.BrowseService = (*Source)(nil)
 
 func browseRef(id string) source.Ref { return source.Ref{Source: source.SourceLocal, ID: id} }
 
-func (b browseService) Collections(ctx context.Context, parent *source.Ref) ([]source.Collection, error) {
-	const op = "Collections"
+func (s *Source) BrowseRoots(ctx context.Context, parent *source.Ref) ([]source.Collection, error) {
+	const op = "BrowseRoots"
 	if err := ctx.Err(); err != nil {
 		return nil, canceledErr(op, err)
 	}
-	rows := b.source.tracks()
+	rows := s.tracks()
 	if parent == nil {
 		albums := albumsFrom(rows)
 		artists := artistsFrom(rows)
@@ -78,7 +74,7 @@ func (b browseService) Collections(ctx context.Context, parent *source.Ref) ([]s
 	return nil, notFoundErr(op, "local collection "+ref.ID+" is not in the library")
 }
 
-func (b browseService) Browse(ctx context.Context, req source.BrowseRequest) (source.TrackPage, error) {
+func (s *Source) Browse(ctx context.Context, req source.BrowseRequest) (source.TrackPage, error) {
 	const op = "Browse"
 	if err := ctx.Err(); err != nil {
 		return source.TrackPage{}, canceledErr(op, err)
@@ -87,7 +83,7 @@ func (b browseService) Browse(ctx context.Context, req source.BrowseRequest) (so
 	if err != nil {
 		return source.TrackPage{}, err
 	}
-	rows := b.source.tracks()
+	rows := s.tracks()
 	var items []netease.Track
 	switch collection.ID {
 	case browseAllID:

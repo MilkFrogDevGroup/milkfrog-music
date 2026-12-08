@@ -163,7 +163,7 @@ func TestCapabilitiesMatchImplementation(t *testing.T) {
 	if len(caps.Qualities) != 5 || caps.MaxPageSize != 1000 {
 		t.Fatalf("qualities/page: %+v", caps)
 	}
-	if s.Auth() != nil || s.Library() != nil || s.Podcasts() != nil || s.Comments() != nil || s.Radio() != nil || s.Videos() != nil || s.Browse() != nil || s.Reporter() == nil {
+	if s.Auth() != nil || s.Library() != nil || s.Podcasts() != nil || s.Comments() != nil || s.Radio() != nil || s.Videos() != nil || s.Reporter() == nil {
 		t.Fatal("an unimplemented service was returned")
 	}
 }

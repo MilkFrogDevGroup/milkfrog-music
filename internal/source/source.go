@@ -217,7 +217,8 @@ type Registry interface {
 //
 // 所有方法都必须尊重 ctx：切歌、关闭页面或用户取消时立即返回。
 // 不支持某个可选服务时，Auth、Library、Podcasts、Comments、Radio、
-// Videos、Browse、Reporter 可以返回 nil；调用方必须先检查能力位。
+// Videos、Reporter 可以返回 nil；调用方必须先检查能力位。
+// 目录浏览不在核心接口里，调用方把源断言成 BrowseService 再使用。
 // 未实现的方法也可以返回 CodeUnsupported 的 SourceError，便于直接
 // 由泛化调用路径使用。
 type MusicSource interface {
@@ -245,7 +246,6 @@ type MusicSource interface {
 	Comments() CommentService
 	Radio() RadioService
 	Videos() MVService
-	Browse() BrowseService
 	Reporter() PlaybackReporter
 }
 
@@ -316,9 +316,13 @@ type MVService interface {
 }
 
 // BrowseService 是目录式浏览，主要服务于本地文件系统和自建音乐库。
-// 它可以同步完成，也可以异步分页；两者都通过 PageRequest/PageInfo 表达。
+// 它是独立于 MusicSource 的可选接口：调用方把源断言成 BrowseService，
+// 而不是通过 MusicSource 上的访问器取得它。这样源可以直接实现本接口，
+// Browse 也不会与同名的访问器冲突。
+//
+// BrowseRoots 列出 parent 下的集合；parent 为 nil 时列出根节点。
 type BrowseService interface {
-	Collections(ctx context.Context, parent *Ref) ([]Collection, error)
+	BrowseRoots(ctx context.Context, parent *Ref) ([]Collection, error)
 	Browse(ctx context.Context, req BrowseRequest) (TrackPage, error)
 }
 

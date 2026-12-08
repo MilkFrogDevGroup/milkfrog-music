@@ -394,15 +394,15 @@ type MusicSource interface {
     Comments() CommentService
     Radio() RadioService
     Videos() MVService
-    Browse() BrowseService
     Reporter() PlaybackReporter
 }
 ```
 
 为什么不是把 40 个网易云函数逐个搬进一个接口：
 
-- 本地源只需要 `Search/GetTrack/GetStreamURL/Browse`，不需要登录、评论、
-  私人 FM；强制实现会制造大量空方法。
+- 本地源只需要 `Search/GetTrack/GetStreamURL` 和可选的 `BrowseService`，
+  不需要登录、评论、私人 FM；强制实现会制造大量空方法。目录浏览是独立
+  可选接口，调用方把源断言成 `BrowseService`。
 - 播客、评论、歌词、我的音乐是不同生命周期的能力，拆成子接口后，
   页面可以只依赖自己需要的那部分。
 - 但目录主路径保持在一个接口里，避免页面为了取一首歌而拼多个接口。
@@ -704,7 +704,7 @@ sourceID / trackID / quality / format
 | 维度 | 本地文件系统源 | Subsonic 类 HTTP 源 |
 | --- | --- | --- |
 | ID | 规范化路径的稳定哈希；同一文件重命名后可以保持不变（若要支持移动，需要额外 inode/标签索引） | 服务端返回的字符串 ID |
-| 目录 | `BrowseService.Collections` 列文件夹，`Browse` 列文件 | `Collections` 列音乐库/文件夹/歌手/专辑，`Browse` 通过 HTTP 分页 |
+| 目录 | `BrowseService.BrowseRoots` 列文件夹，`Browse` 列文件 | `BrowseRoots` 列音乐库/文件夹/歌手/专辑，`Browse` 通过 HTTP 分页 |
 | 分页 | 扫描后可同步返回；大库应异步索引并用 Cursor/Offset 分页 | HTTP 请求天然异步；使用 offset/size 或服务端游标 |
 | 搜索 | 本地内存索引（标题/歌手/专辑），可用游标分页 | `search3` 等接口，按 offset 分页 |
 | 取流 | `StreamInfo.Delivery=local_file`，`LocalPath` 指向音频文件；无鉴权、无过期 | `Delivery=url` 或 `proxy`，URL 可能带 token，`Headers` 可放鉴权头，`ExpiresAt` 按服务端能力设置 |
