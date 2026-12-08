@@ -143,29 +143,28 @@ func TestWrongSourceRef(t *testing.T) {
 }
 
 // Capabilities name only what the adapter actually implements: catalogue,
-// stream, lyrics, recommendations and the personal FM; no login, comments,
-// podcasts, library writes or MV playback yet.
+// stream, lyrics, recommendations, the personal FM and podcasts; no login,
+// comments, library writes or MV playback yet.
 func TestCapabilitiesMatchImplementation(t *testing.T) {
 	s := New()
 	caps := s.Capabilities()
 	required := source.CapSearchTracks | source.CapTrackDetail | source.CapStreamURL | source.CapLyrics |
 		source.CapWordLyrics | source.CapLyricsTranslation | source.CapPlaylist | source.CapCharts |
-		source.CapRecommend | source.CapDailyRecommend | source.CapRadio |
+		source.CapRecommend | source.CapDailyRecommend | source.CapRadio | source.CapPodcast |
 		source.CapPlaybackReport
 	if caps.Features&required != required {
 		t.Fatalf("missing features: %b", required&^caps.Features)
 	}
 	unsupported := source.CapLoginQRCode | source.CapLoginPhone | source.CapLoginPassword | source.CapLoginToken |
-		source.CapLikeTrack | source.CapPlaylistEdit | source.CapComments | source.CapPodcast |
-		source.CapMV | source.CapBrowse
+		source.CapLikeTrack | source.CapPlaylistEdit | source.CapComments | source.CapMV | source.CapBrowse
 	if caps.Features&unsupported != 0 {
 		t.Fatalf("declared unsupported features: %b", caps.Features&unsupported)
 	}
 	if len(caps.Qualities) != 5 || caps.MaxPageSize != 1000 {
 		t.Fatalf("qualities/page: %+v", caps)
 	}
-	if s.Auth() != nil || s.Library() != nil || s.Podcasts() != nil || s.Comments() != nil ||
-		s.Radio() == nil || s.Videos() != nil || s.Reporter() == nil {
+	if s.Auth() != nil || s.Library() != nil || s.Comments() != nil || s.Videos() != nil ||
+		s.Podcasts() == nil || s.Radio() == nil || s.Reporter() == nil {
 		t.Fatal("an unimplemented service was returned")
 	}
 }

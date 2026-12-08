@@ -1,8 +1,8 @@
 // Package netease adapts NetEase Cloud Music to the source engine.
 //
-// It covers search, catalogue, stream URLs, lyrics, recommendations and the
-// personal FM. Login, library writes, comments, podcasts and MV playback are
-// deliberately not declared as capabilities in this slice.
+// It covers search, catalogue, stream URLs, lyrics, recommendations, the
+// personal FM and podcast browsing. Login, library writes, comments and MV
+// playback are deliberately not declared as capabilities in this slice.
 package netease
 
 import (
@@ -23,17 +23,29 @@ type streamFunc func(context.Context, int64, string) (*ncm.Stream, error)
 type lyricFunc func(context.Context, int64) (lrc, translation, yrc string, err error)
 type personalFMFunc func(context.Context, string) ([]ncm.Track, error)
 type fmTrashFunc func(context.Context, int64) error
+type podcastDetailFunc func(context.Context, int64) (*ncm.Podcast, error)
+type podcastProgramsFunc func(context.Context, int64, int, int) ([]ncm.Program, bool, error)
+type recommendedPodcastsFunc func(context.Context) ([]ncm.Podcast, error)
+type hotPodcastsFunc func(context.Context, int, int) ([]ncm.Podcast, bool, error)
+type likeProgramFunc func(context.Context, int64, bool) error
+type programsLikedFunc func(context.Context, []int64) (map[int64]bool, error)
 
 // Source implements source.MusicSource and source.StreamResolver for NetEase.
 // Its fields are immutable after construction, so one instance is safe to use
 // from the player and several pages at once.
 type Source struct {
-	client     *apiClient
-	songURL    streamFunc
-	lyrics     lyricFunc
-	reportPlay func(context.Context, int64, time.Duration, bool) error
-	personalFM personalFMFunc
-	fmTrash    fmTrashFunc
+	client      *apiClient
+	songURL     streamFunc
+	lyrics      lyricFunc
+	reportPlay  func(context.Context, int64, time.Duration, bool) error
+	personalFM  personalFMFunc
+	fmTrash     fmTrashFunc
+	podDetail   podcastDetailFunc
+	podPrograms podcastProgramsFunc
+	podPicks    recommendedPodcastsFunc
+	podHot      hotPodcastsFunc
+	likeProgram likeProgramFunc
+	podsLiked   programsLikedFunc
 }
 
 var (
@@ -63,6 +75,29 @@ func newSource(baseURL string, hc *http.Client) *Source {
 			_, err := inContext(ctx, func() (struct{}, error) { return struct{}{}, ncm.FMTrash(id) })
 			return err
 		},
+		podDetail: func(ctx context.Context, id int64) (*ncm.Podcast, error) {
+			return inContext(ctx, func() (*ncm.Podcast, error) { return ncm.PodcastDetail(id) })
+		},
+		podPrograms: func(ctx context.Context, id int64, limit, offset int) ([]ncm.Program, bool, error) {
+			return inContextPair(ctx, func() ([]ncm.Program, bool, error) {
+				return ncm.PodcastPrograms(id, limit, offset)
+			})
+		},
+		podPicks: func(ctx context.Context) ([]ncm.Podcast, error) {
+			return inContext(ctx, ncm.RecommendedPodcasts)
+		},
+		podHot: func(ctx context.Context, limit, offset int) ([]ncm.Podcast, bool, error) {
+			return inContextPair(ctx, func() ([]ncm.Podcast, bool, error) {
+				return ncm.HotPodcasts(limit, offset)
+			})
+		},
+		likeProgram: func(ctx context.Context, id int64, liked bool) error {
+			_, err := inContext(ctx, func() (struct{}, error) { return struct{}{}, ncm.LikeProgram(id, liked) })
+			return err
+		},
+		podsLiked: func(ctx context.Context, ids []int64) (map[int64]bool, error) {
+			return inContext(ctx, func() (map[int64]bool, error) { return ncm.ProgramsLiked(ids) })
+		},
 	}
 }
 
@@ -84,6 +119,25 @@ func inContext[T any](ctx context.Context, call func() (T, error)) (T, error) {
 		return zero, err
 	}
 	return out, nil
+}
+
+func inContextPair[A, B any](ctx context.Context, call func() (A, B, error)) (A, B, error) {
+	var zeroA A
+	var zeroB B
+	if err := ctx.Err(); err != nil {
+		return zeroA, zeroB, err
+	}
+	a, b, err := call()
+	if err != nil {
+		if ctx.Err() != nil {
+			return zeroA, zeroB, ctx.Err()
+		}
+		return zeroA, zeroB, err
+	}
+	if err := ctx.Err(); err != nil {
+		return zeroA, zeroB, err
+	}
+	return a, b, nil
 }
 
 func (s *Source) ID() source.SourceID { return source.SourceNetEase }
@@ -120,6 +174,7 @@ const features = source.CapSearchTracks |
 	source.CapRecommend |
 	source.CapDailyRecommend |
 	source.CapRadio |
+	source.CapPodcast |
 	source.CapPlaybackReport
 
 func (s *Source) Capabilities() source.Capabilities {
@@ -433,7 +488,7 @@ func (s *Source) GetRecommend(ctx context.Context, req source.RecommendRequest) 
 
 func (s *Source) Auth() source.AuthService          { return nil }
 func (s *Source) Library() source.LibraryService    { return nil }
-func (s *Source) Podcasts() source.PodcastService   { return nil }
+func (s *Source) Podcasts() source.PodcastService   { return s }
 func (s *Source) Comments() source.CommentService   { return nil }
 func (s *Source) Radio() source.RadioService        { return s }
 func (s *Source) Videos() source.MVService          { return nil }
