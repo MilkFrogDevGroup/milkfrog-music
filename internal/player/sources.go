@@ -162,6 +162,7 @@ func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id 
 	var primary, last, noAAC, transient error
 	var primaryPermanent, downSkipped bool
 	attempts := 0
+	backoffs := 0
 	allFallbacksAnswered := len(fallbacks) > 0
 	for round := 1; round <= 3; round++ {
 		if err := ctx.Err(); err != nil {
@@ -178,7 +179,8 @@ func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id 
 			return nil, "", ctx.Err()
 		}
 		primary = err
-		verdict := sourcepkg.ClassifyStreamError(streamResolveError(sourcepkg.SourceNetEase, err))
+		classified := streamResolveError(sourcepkg.SourceNetEase, err)
+		verdict := sourcepkg.ClassifyStreamError(classified)
 		primaryPermanent = verdict.Permanent
 		if !verdict.ChangeSource {
 			// A failed connection, timeout or rate limit must not send the
@@ -186,6 +188,18 @@ func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id 
 			last = err
 			if verdict.Retry {
 				transient = err
+				// A rate limit waits with exponential backoff, and those
+				// attempts do not spend the ordinary three-round retry.
+				limited, waited, waitErr := waitRateLimit(ctx, classified, &backoffs)
+				if waitErr != nil {
+					return nil, "", waitErr
+				}
+				if limited {
+					if !waited {
+						break
+					}
+					round--
+				}
 				continue
 			}
 			break
@@ -195,6 +209,7 @@ func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id 
 			break
 		}
 		retryRound := false
+		stop := false
 		for _, name := range fallbacks {
 			if name == unlock.SourceYouTube && p.youtubeDown.Load() >= youtubeDownLimit {
 				allFallbacksAnswered, downSkipped = false, true
@@ -212,7 +227,8 @@ func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id 
 				noAAC = err
 			}
 			provider := streamSourceID(name)
-			miss := sourcepkg.ClassifyStreamError(streamResolveError(provider, err))
+			classified := streamResolveError(provider, err)
+			miss := sourcepkg.ClassifyStreamError(classified)
 			if miss.ChangeSource {
 				allFallbacksAnswered = allFallbacksAnswered && miss.Permanent
 			}
@@ -224,10 +240,26 @@ func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id 
 					if name == unlock.SourceYouTube {
 						p.youtubeDown.Add(1)
 					}
+					limited, waited, waitErr := waitRateLimit(ctx, classified, &backoffs)
+					if waitErr != nil {
+						return nil, "", waitErr
+					}
+					if limited {
+						if !waited {
+							// The backoff budget is spent: do not turn the
+							// next round into an immediate retry.
+							retryRound, stop = false, true
+						} else {
+							round--
+						}
+					}
 					break
 				}
 				return nil, "", err
 			}
+		}
+		if stop {
+			break
 		}
 		if retryRound {
 			continue

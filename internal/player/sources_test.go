@@ -105,6 +105,7 @@ func TestSourceResolverFallbackUsesUnifiedTrack(t *testing.T) {
 // A rate limit retries NetEase, never another provider, and never skips.
 func TestSourceRotationRateLimitRetriesPrimary(t *testing.T) {
 	stubSourceOrder(t)
+	delays := stubRateLimitSleep(t)
 	var calls []string
 	songURL = func(_ context.Context, id int64, level string) (*sourcepkg.StreamInfo, error) {
 		if id != 42 || level != "exhigh" {
@@ -119,12 +120,15 @@ func TestSourceRotationRateLimitRetriesPrimary(t *testing.T) {
 	}
 	p := &Player{}
 	info, err := p.resolveSource(context.Background(), netease.Track{ID: 42, Name: "Song", Artists: []netease.Artist{{Name: "Artist"}}, Duration: 10000}, "exhigh", true, true, 1)
-	if want := []string{"netease", "netease", "netease"}; !reflect.DeepEqual(calls, want) {
+	if want := []string{"netease", "netease", "netease", "netease"}; !reflect.DeepEqual(calls, want) {
 		t.Fatalf("calls=%v, want %v", calls, want)
+	}
+	if want := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second}; !reflect.DeepEqual(*delays, want) {
+		t.Fatalf("backoffs=%v, want %v", *delays, want)
 	}
 	var status *netease.SongURLStatusError
 	var retry *netease.SongURLRetryError
-	if info != nil || !errors.As(err, &status) || status.Code != -460 || !errors.As(err, &retry) || retry.Attempts != 3 || errors.Is(err, unlock.ErrNotFound) {
+	if info != nil || !errors.As(err, &status) || status.Code != -460 || !errors.As(err, &retry) || retry.Attempts != 4 || errors.Is(err, unlock.ErrNotFound) {
 		t.Fatalf("info=%v err=%T", info, err)
 	}
 	if v := sourcepkg.ClassifyStreamError(err); v.Skip || v.ChangeSource || !v.Retry {
@@ -360,6 +364,7 @@ func TestOpenPermanentFailureFallsBack(t *testing.T) {
 func TestOpenRateLimitDoesNotFallBack(t *testing.T) {
 	p, _, _ := preloadFixture(t)
 	stubSourceOrder(t)
+	stubRateLimitSleep(t)
 	songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
 		return nil, &netease.SongURLStatusError{Code: -460}
 	}
