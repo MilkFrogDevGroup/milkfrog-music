@@ -94,32 +94,6 @@ func (t *Track) ArtistNames() string {
 	return strings.Join(names, ", ")
 }
 
-// Playable reports whether the listener can play the whole track: as their
-// privilege says, or else as its fee does for anyone, VIP songs (1) and
-// paid albums (4) giving only a preview.
-func (t *Track) Playable() bool {
-	if t.ProgramID > 0 {
-		// An episode's audio has no privilege: whether it streams, as a
-		// paid one bought, is up to its stream.
-		return true
-	}
-	if t.Privilege != nil {
-		return t.Privilege.St >= 0 && t.Privilege.Pl > 0
-	}
-	return t.Fee != 1 && t.Fee != 4
-}
-
-// Unlockable reports whether another platform may play the track: one
-// NetEase will not play in full, whether it needs VIP, comes from a paid
-// album, or has been taken down. The last case is still worth asking:
-// another platform often keeps the version NetEase removed.
-func (t *Track) Unlockable() bool {
-	if t.ProgramID > 0 || t.Name == "" {
-		return false
-	}
-	return !t.Playable()
-}
-
 func (t *Track) Length() time.Duration { return time.Duration(t.Duration) * time.Millisecond }
 
 // URL is the track's page on the NetEase website.
