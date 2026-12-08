@@ -44,7 +44,7 @@ func (a *app) beginSelection(t scene.Target) {
 	if !a.canSelectSongs() || t.Page != phoneScenePage(a.route.page) || t.ID != a.route.id {
 		return
 	}
-	i := slices.IndexFunc(a.selectionTracks(), func(tr catalogTrack) bool { return tr.ID == t.Song && tr.ProgramID == 0 })
+	i := slices.IndexFunc(a.selectionTracks(), func(tr catalogTrack) bool { return tr.ID == t.Song && !isEpisode(&tr) })
 	if i < 0 {
 		return
 	}
@@ -55,7 +55,7 @@ func (a *app) beginSelection(t scene.Target) {
 func selectedTracks(ts []catalogTrack, ids map[int64]bool) []catalogTrack {
 	var selected []catalogTrack
 	for _, t := range ts {
-		if ids[t.ID] && t.ProgramID == 0 {
+		if ids[t.ID] && !isEpisode(&t) {
 			selected = append(selected, t)
 		}
 	}
@@ -79,7 +79,7 @@ func (a *app) selectionPage(c *ui.Context) {
 			ui.Button(c, "退出多选").OnClick(func() { a.selection = nil })
 		})
 		ui.Row(c).Wrap().Gap(8).Children(func() {
-			all := len(selected) > 0 && !slices.ContainsFunc(ts, func(t catalogTrack) bool { return t.ProgramID == 0 && !s.ids[t.ID] })
+			all := len(selected) > 0 && !slices.ContainsFunc(ts, func(t catalogTrack) bool { return !isEpisode(&t) && !s.ids[t.ID] })
 			label := "全选"
 			if all {
 				label = "取消全选"
@@ -88,7 +88,7 @@ func (a *app) selectionPage(c *ui.Context) {
 				clear(s.ids)
 				if !all {
 					for _, t := range ts {
-						if t.ProgramID == 0 {
+						if !isEpisode(&t) {
 							s.ids[t.ID] = true
 						}
 					}
@@ -115,7 +115,7 @@ func (a *app) selectionPage(c *ui.Context) {
 			if checked {
 				bg = p.Accent.Alpha(.1)
 			}
-			row := ui.ButtonBase(c.Key(tr.ID)).Label(tr.Name).Checked(checked).Height(54).PaddingX(10).Radius(10).Gap(12).AlignItems(ui.Center).Background(bg).Disabled(tr.ProgramID != 0)
+			row := ui.ButtonBase(c.Key(tr.ID)).Label(tr.Name).Checked(checked).Height(54).PaddingX(10).Radius(10).Gap(12).AlignItems(ui.Center).Background(bg).Disabled(isEpisode(&tr))
 			row.OnClick(func() {
 				if s.ids[tr.ID] {
 					delete(s.ids, tr.ID)

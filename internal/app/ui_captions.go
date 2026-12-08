@@ -31,13 +31,13 @@ func (a *app) captionsPane(c *ui.Context, tr *catalogTrack, h float32) {
 	// Until the player says the episode changed, what the app has is the
 	// last one's: none of it shows.
 	var lines []lyrics.Line
-	if cs.program == tr.ProgramID {
+	if cs.program == programIDOf(tr) {
 		lines = cs.lines
 	}
 	pos := pl.Position()
 	if len(lines) == 0 {
 		switch {
-		case cs.program != tr.ProgramID:
+		case cs.program != programIDOf(tr):
 			a.captionsNote(c, "正在识别…", "", nil)
 		case cs.failed == cs.program:
 			a.captionsNote(c, "字幕生成失败", "", nil)

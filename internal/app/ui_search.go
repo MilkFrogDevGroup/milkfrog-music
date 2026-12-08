@@ -275,10 +275,11 @@ func firstAlias(alias []string) string {
 // its podcast instead.
 func sceneLinks(tr *catalogTrack, artists []catalogArtist) []scene.Link {
 	out := make([]scene.Link, len(artists))
+	podcastID := podcastIDOf(tr)
 	for i, ar := range artists {
 		out[i] = scene.Link{Name: ar.Name, Page: scene.PageArtist, ID: ar.ID}
-		if tr.PodcastID != 0 {
-			out[i] = scene.Link{Name: ar.Name, Page: scene.PagePodcast, ID: tr.PodcastID}
+		if podcastID != 0 {
+			out[i] = scene.Link{Name: ar.Name, Page: scene.PagePodcast, ID: podcastID}
 		}
 	}
 	return out
@@ -287,8 +288,8 @@ func sceneLinks(tr *catalogTrack, artists []catalogArtist) []scene.Link {
 // sceneAlbum is the album a song's row opens, or the podcast an episode's
 // does.
 func sceneAlbum(tr *catalogTrack) scene.Link {
-	if tr.PodcastID != 0 {
-		return scene.Link{Name: tr.Album.Name, Page: scene.PagePodcast, ID: tr.PodcastID}
+	if podcastID := podcastIDOf(tr); podcastID != 0 {
+		return scene.Link{Name: tr.Album.Name, Page: scene.PagePodcast, ID: podcastID}
 	}
 	return scene.Link{Name: tr.Album.Name, Page: scene.PageAlbum, ID: tr.Album.ID}
 }

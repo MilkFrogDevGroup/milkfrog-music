@@ -336,8 +336,8 @@ func (a *app) trackRows(c *ui.Context, tracks []catalogTrack, covers bool, heade
 	a.underTop, a.underBottom = true, true
 	var programIDs []int64
 	for i := range tracks {
-		if tracks[i].ProgramID != 0 {
-			programIDs = append(programIDs, tracks[i].ProgramID)
+		if tr := &tracks[i]; isEpisode(tr) {
+			programIDs = append(programIDs, programIDOf(tr))
 		}
 	}
 	a.askProgramLikes(programIDs)

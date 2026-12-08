@@ -564,6 +564,9 @@ func catalogTrackFromSource(track source.Track) catalogTrack {
 	return out
 }
 
+// catalogPrivilegeFromSource is the app's only writer of NetEase's privilege
+// shape. Availability is the unified answer; Privilege and Fee exist only for
+// the player, queue and pages still on the compatibility model.
 func catalogPrivilegeFromSource(track source.Track) (*netease.Privilege, int) {
 	availability := track.Availability
 	if availability.Playable {

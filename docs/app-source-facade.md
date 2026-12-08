@@ -88,6 +88,34 @@ NetEase 的有效 ref 仍保持 v0 的请求和错误。只有以前会被静默
 所以 v1 只完成：读操作收口到门面；输入身份收口到 `source.Ref`；激活源
 从注册中心来。门面输出的统一模型迁移要等播放器和剩余页面一起做。
 
+## app 层依赖的网易云语义（D2 契约）
+
+兼容模型仍是 `netease.Track` 等别名，但 app 业务代码只允许依赖下面这些
+语义，不许直接读网易云私有字段：
+
+- **播客单集判别**：用 `trackKindOf` / `isEpisode`。它们把 `ProgramID != 0`
+  解释成 `source.TrackPodcastEpisode`；页面不要再写 `tr.ProgramID != 0`
+  这种隐式类型判别。
+- **单集身份**：喜欢、字幕和播客页仍按网易云 program id 记账，用
+  `programIDOf`；播客 id 用 `podcastIDOf`。这些 helper 集中在
+  `internal/app/track_semantics.go`，是 app 生产代码里读取 `ProgramID` /
+  `PodcastID` 的唯一位置。
+- **可播放性**：用 `netease.Track.Playable()` / `Unlockable()`（经
+  `app.canPlay`），不要读 `Privilege.St` / `Privilege.Pl`。`Privilege` 和
+  `Fee` 只允许出现在 `catalog_registry.go` 的
+  `catalogPrivilegeFromSource` 里，那里把统一模型的 `source.Availability`
+  写成兼容形状；这是门面边界，不是业务判断。
+- **写兼容字段**：只有门面转换（`catalogTrackFromSource` 等）可以把
+  `source.Track.EpisodeRef` / `source.Availability` 写成 `ProgramID` /
+  `PodcastID` / `Privilege` / `Fee`。页面和播放器不写这些字段。
+- **新代码**：不得新增对 `netease.Track` 私有字段的读取；需要新语义时先看
+  `source.Track` / `Availability` 是否已表达，表达不了就加 app helper 并在
+  报告里记 API 缺口，不要扩大泄漏。
+
+实测（2026-12-08，`rg -n ProgramID internal/app --glob '*.go'`）：生产代码
+从 32 行降到 4 行（helper 内 2 处读取、门面 1 处写入、1 行说明），其余 12 行
+在测试里。`Privilege` 生产代码 4 行全在 `catalog_registry.go` 的兼容转换里。
+
 ## 已完成
 
 - 首页/每日推荐/榜单、搜索与建议、专辑、歌手、歌单的读操作经门面。

@@ -32,7 +32,8 @@ var (
 )
 
 func (a *app) phoneNowLayout() bool {
-	return phone && a.pl.Current() != nil && a.pl.Current().ProgramID == 0
+	cur := a.pl.Current()
+	return phone && cur != nil && !isEpisode(cur)
 }
 
 // npState tracks Now Playing opening and closing, and reports whether it is
@@ -229,7 +230,7 @@ func (a *app) nowPlayingView(c *ui.Context) {
 // settleNPPane puts the pane on what plays: an episode has what it is about
 // and its captions in place of lyrics; a song, lyrics in place of those.
 func (a *app) settleNPPane(tr *catalogTrack) {
-	switch program := tr.ProgramID != 0; {
+	switch program := isEpisode(tr); {
 	case program && a.npPane == paneWall:
 		a.npPane = paneQueue
 	case program && (a.npPane == paneLyrics || a.npPane == paneStage):
@@ -268,7 +269,7 @@ func (a *app) nowPlayingScene(c *ui.Context, tr *catalogTrack) scene.NowPlaying 
 		Volume:     a.volume,
 		Muted:      a.volume == 0,
 	}
-	if tr.ProgramID == 0 {
+	if !isEpisode(tr) {
 		p.Source = a.lyricSourceLabel()
 	}
 	p.Remaining = "-" + clock(a.pl.Duration()-a.pl.Position())
@@ -325,7 +326,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *catalogTrack, art *artwork, acce
 	a.commentsFor(tr)
 	// An episode has what it is about and its captions in place of lyrics;
 	// a song, lyrics in place of those.
-	switch program := tr.ProgramID != 0; {
+	switch program := isEpisode(tr); {
 	case program && a.npPane == paneWall:
 		a.npPane = paneQueue
 	case program && (a.npPane == paneLyrics || a.npPane == paneStage):
@@ -410,7 +411,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *catalogTrack, art *artwork, acce
 						}
 						ui.Text(c, tr.Name).FontSize(22).FontWeight(700).LetterSpacing(-0.3).SingleLine()
 						a.artistLinks(c, tr, white.Alpha(0.6), white, true).FontSize(15).SingleLine()
-						if tr.ProgramID == 0 {
+						if !isEpisode(tr) {
 							ui.Text(c.Key("lyric-source"), a.lyricSourceLabel()).FontSize(12).TextColor(white.Alpha(0.6)).SingleLine()
 						}
 					})
@@ -543,7 +544,7 @@ func npTabIndex(tabs []npTab, pane int) int {
 // npTabs returns the tabs of Now Playing, in order, for what plays: ⌘1
 // chooses the first, ⌘2 the second, and on.
 func (a *app) npTabs() []npTab {
-	if tr := a.pl.Current(); tr != nil && tr.ProgramID != 0 {
+	if tr := a.pl.Current(); tr != nil && isEpisode(tr) {
 		tabs := []npTab{{paneProgram, "简介"}}
 		if a.captionsShown() {
 			tabs = append(tabs, npTab{paneCaptions, "字幕"})

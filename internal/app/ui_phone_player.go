@@ -211,7 +211,7 @@ func (a *app) phoneCoverScene(tr *catalogTrack, art *artwork, moving bool) skin.
 		Artwork:   func(c *ui.Context, size, radius float32) ui.Element { return phonePlayerArtwork(c, art, size, radius) },
 		Add: func(c *ui.Context) ui.Element {
 			return phoneNPIcon(c.Key("add"), phoneNPPlus, "添加到歌单", 29, white, func() {
-				if tr.CatalogID() == 0 && tr.ProgramID == 0 {
+				if tr.CatalogID() == 0 && !isEpisode(tr) {
 					a.toast = "未匹配到网易云歌曲"
 					return
 				}
@@ -245,9 +245,10 @@ func (a *app) phoneCoverScene(tr *catalogTrack, art *artwork, moving bool) skin.
 // the song is an episode.
 func phoneCoverAlbumLink(tr *catalogTrack) skin.Link {
 	link := skin.Link{Name: tr.Album.Name}
+	podcastID := podcastIDOf(tr)
 	switch {
-	case tr.PodcastID != 0:
-		link.Page, link.ID = scene.PagePodcast, tr.PodcastID
+	case podcastID != 0:
+		link.Page, link.ID = scene.PagePodcast, podcastID
 	case tr.Album.ID != 0:
 		link.Page, link.ID = scene.PageAlbum, tr.Album.ID
 	}
@@ -258,11 +259,12 @@ func phoneCoverAlbumLink(tr *catalogTrack) skin.Link {
 // opens the podcast, as its episode's artists do elsewhere.
 func phoneCoverLinks(tr *catalogTrack) []skin.Link {
 	links := make([]skin.Link, 0, len(tr.Artists))
+	podcastID := podcastIDOf(tr)
 	for _, ar := range tr.Artists {
 		link := skin.Link{Name: ar.Name}
 		switch {
-		case tr.PodcastID != 0:
-			link.Page, link.ID = scene.PagePodcast, tr.PodcastID
+		case podcastID != 0:
+			link.Page, link.ID = scene.PagePodcast, podcastID
 		case ar.ID != 0:
 			link.Page, link.ID = scene.PageArtist, ar.ID
 		}

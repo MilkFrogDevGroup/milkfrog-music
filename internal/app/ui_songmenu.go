@@ -32,7 +32,7 @@ func (a *app) songItems(tr *netease.Track, pid int64) func(m *ui.Menu) {
 // Row-only actions belong to this collection, never the player's or queue's menu.
 func (a *app) collectionMenu(tr *netease.Track, pid int64) scene.Menu {
 	menu := a.songSceneMenu(tr, pid)
-	if tr.ProgramID == 0 && a.canSelectSongs() {
+	if !isEpisode(tr) && a.canSelectSongs() {
 		menu.Items = append([]scene.MenuItem{{Label: "多选", Action: scene.Action{Kind: scene.SelectSongs, Target: scene.Target{Page: phoneScenePage(a.route.page), ID: pid, Song: tr.ID}}}}, menu.Items...)
 	}
 	return menu
@@ -56,13 +56,13 @@ func (a *app) songSceneMenu(tr *netease.Track, pid int64) scene.Menu {
 		Action:   scene.Action{Kind: scene.PlayNext, Target: scene.Target{ID: tr.ID}},
 	})
 	items = append(items, scene.MenuItem{Separator: true})
-	if tr.ProgramID != 0 {
+	if isEpisode(tr) {
 		items = append(items,
 			scene.MenuItem{Label: "复制节目名", Action: copyAction(tr.Name)},
 			scene.MenuItem{Label: "复制链接", Disabled: tr.URL() == "", Action: copyAction(tr.URL())},
 			scene.MenuItem{Separator: true},
 			scene.MenuItem{Label: "查看播客", Action: scene.Action{
-				Kind: scene.Open, Target: scene.Target{Page: scene.PagePodcast, ID: tr.PodcastID},
+				Kind: scene.Open, Target: scene.Target{Page: scene.PagePodcast, ID: podcastIDOf(tr)},
 			}},
 		)
 		return scene.Menu{Items: items}

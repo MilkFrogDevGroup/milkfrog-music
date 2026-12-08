@@ -566,7 +566,7 @@ func (a *app) npIcon(c *ui.Context, icon *ui.SVG, label string, run func()) {
 func (a *app) npSheets(c *ui.Context, tr *catalogTrack) {
 	_, _, bottom, _ := c.SafeArea()
 	a.phoneQueueSheet(c, &a.queueSheet)
-	if phone && tr.ProgramID == 0 {
+	if phone && !isEpisode(tr) {
 		a.phonePlaylistSheet(c, bottom)
 	}
 	bg := a.skinOf().Dark.Sheet

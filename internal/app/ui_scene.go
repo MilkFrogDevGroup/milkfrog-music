@@ -93,15 +93,16 @@ func (a *app) chartsScene() scene.Charts {
 // open the podcast's page.
 func trackOf(tr *catalogTrack, number int, covers, wide, playing, playable bool, like scene.Like) skin.Track {
 	artists := make([]skin.Link, len(tr.Artists))
+	podcastID := podcastIDOf(tr)
 	for i, ar := range tr.Artists {
 		artists[i] = skin.Link{Name: ar.Name, Page: scene.PageArtist, ID: ar.ID}
-		if tr.PodcastID != 0 {
-			artists[i] = skin.Link{Name: ar.Name, Page: scene.PagePodcast, ID: tr.PodcastID}
+		if podcastID != 0 {
+			artists[i] = skin.Link{Name: ar.Name, Page: scene.PagePodcast, ID: podcastID}
 		}
 	}
 	album := skin.Link{Name: tr.Album.Name, Page: scene.PageAlbum, ID: tr.Album.ID}
-	if tr.PodcastID != 0 {
-		album = skin.Link{Name: tr.Album.Name, Page: scene.PagePodcast, ID: tr.PodcastID}
+	if podcastID != 0 {
+		album = skin.Link{Name: tr.Album.Name, Page: scene.PagePodcast, ID: podcastID}
 	}
 	alias := ""
 	if len(tr.Alias) > 0 {

@@ -215,8 +215,8 @@ func (a *app) deleteModel() {
 func (a *app) syncCaptions() {
 	cs := &a.captions
 	var program int64
-	if tr := a.pl.Current(); tr != nil {
-		program = tr.ProgramID
+	if tr := a.pl.Current(); tr != nil && isEpisode(tr) {
+		program = programIDOf(tr)
 	}
 	if program != cs.program {
 		a.pauseCaptions()

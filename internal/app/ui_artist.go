@@ -20,14 +20,15 @@ import (
 // credited by name alone, is plain text. An episode's host and podcast,
 // in its artists' and album's place, link to the podcast's page.
 func (a *app) artistLinks(c *ui.Context, tr *catalogTrack, color, hover ui.Color, album ...bool) ui.Element {
-	podcast := route{page: pagePodcast, id: tr.PodcastID}
+	podcastID := podcastIDOf(tr)
+	podcast := route{page: pagePodcast, id: podcastID}
 	return ui.RichText(c).TextColor(color).Children(func() {
 		for i, ar := range tr.Artists {
 			if i > 0 {
 				ui.Text(c, ", ")
 			}
 			switch {
-			case tr.PodcastID != 0:
+			case podcastID != 0:
 				a.link(c.Key(i), ar.Name, color, hover, podcast)
 			case ar.ID != 0:
 				a.link(c.Key(i), ar.Name, color, hover, route{page: pageArtist, id: ar.ID})
@@ -38,7 +39,7 @@ func (a *app) artistLinks(c *ui.Context, tr *catalogTrack, color, hover ui.Color
 		if len(album) > 0 && album[0] && tr.Album.Name != "" {
 			ui.Text(c, " — ")
 			switch {
-			case tr.PodcastID != 0:
+			case podcastID != 0:
 				a.link(c.Key("album"), tr.Album.Name, color, hover, podcast)
 			case tr.Album.ID != 0:
 				a.link(c.Key("album"), tr.Album.Name, color, hover, route{page: pageAlbum, id: tr.Album.ID})

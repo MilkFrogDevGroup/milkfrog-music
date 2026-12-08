@@ -253,7 +253,7 @@ func (a *app) podcastScene(id int64) scene.Podcast {
 			Date:     time.UnixMilli(pr.CreateTime).Format("2006-01-02"),
 			Length:   clock(time.Duration(pr.Duration) * time.Millisecond),
 			Picture:  scene.Picture{URL: cover, PX: 96},
-			Playing:  cur != nil && cur.ProgramID == pr.ID,
+			Playing:  cur != nil && programIDOf(cur) == pr.ID,
 			Playable: pr.MainSong.ID != 0,
 			Like:     a.likeOf(&tr),
 			Play:     scene.Action{Kind: scene.PlayProgram, Target: scene.Target{Page: scene.PagePodcast, ID: id, Index: i}},
@@ -280,7 +280,7 @@ func (a *app) podcastRow(c *ui.Context, pod *netease.Podcast) {
 // programPane is what the episode playing is about, in Now Playing, in
 // place of a song's lyrics.
 func (a *app) programPane(c *ui.Context, tr *netease.Track) {
-	ui.Scroll(c.Key(tr.ProgramID)).Grow(1).Padding(4, 12, 48, 0).Children(func() {
+	ui.Scroll(c.Key(programIDOf(tr))).Grow(1).Padding(4, 12, 48, 0).Children(func() {
 		desc := strings.TrimSpace(tr.Description)
 		if desc == "" {
 			desc = "这期节目没有简介"
