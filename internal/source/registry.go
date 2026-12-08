@@ -60,12 +60,82 @@ func (c *ActiveSourceConfig) Set(id SourceID) error {
 	return nil
 }
 
+// restore puts the choice back without saving it, after a save that failed
+// halfway through a change that also touched another setting.
+func (c *ActiveSourceConfig) restore(id SourceID) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.id = id
+	c.mu.Unlock()
+}
+
+// SourcePreference is one source in the listener's order, with whether it is
+// enabled. The order of a slice of them is the order the listener chose.
+type SourcePreference struct {
+	ID      SourceID
+	Enabled bool
+}
+
+// SourcePreferences is the single read/write point for the listener's source
+// order and enabled set. save is optional; when set, it persists the list
+// before the registry adopts it.
+type SourcePreferences struct {
+	mu    sync.RWMutex
+	items []SourcePreference
+	save  func([]SourcePreference) error
+}
+
+// NewSourcePreferences returns preferences holding items. A nil list means
+// every registered source is enabled in registration order.
+func NewSourcePreferences(items []SourcePreference, save func([]SourcePreference) error) *SourcePreferences {
+	return &SourcePreferences{items: cloneSourcePreferences(items), save: save}
+}
+
+func cloneSourcePreferences(in []SourcePreference) []SourcePreference {
+	if len(in) == 0 {
+		return nil
+	}
+	return append([]SourcePreference(nil), in...)
+}
+
+// Get returns a copy of the current preferences.
+func (p *SourcePreferences) Get() []SourcePreference {
+	if p == nil {
+		return nil
+	}
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return cloneSourcePreferences(p.items)
+}
+
+func (p *SourcePreferences) set(items []SourcePreference) error {
+	if p == nil {
+		return errors.New("source: no source preferences")
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.save != nil {
+		if err := p.save(cloneSourcePreferences(items)); err != nil {
+			return err
+		}
+	}
+	p.items = cloneSourcePreferences(items)
+	return nil
+}
+
 // RegistryOption configures NewRegistry.
 type RegistryOption func(*registry)
 
 // WithActiveSourceConfig injects the active-source setting.
 func WithActiveSourceConfig(cfg *ActiveSourceConfig) RegistryOption {
 	return func(r *registry) { r.active = cfg }
+}
+
+// WithSourcePreferences injects the source order and enabled set.
+func WithSourcePreferences(prefs *SourcePreferences) RegistryOption {
+	return func(r *registry) { r.prefs = prefs }
 }
 
 type registryEntry struct {
@@ -84,6 +154,7 @@ type registry struct {
 	order   []SourceID
 	entries map[SourceID]*registryEntry
 	active  *ActiveSourceConfig
+	prefs   *SourcePreferences
 }
 
 // NewRegistry returns a concurrency-safe registry. Factories are registered
@@ -92,12 +163,16 @@ func NewRegistry(opts ...RegistryOption) Registry {
 	r := &registry{
 		entries: make(map[SourceID]*registryEntry),
 		active:  NewActiveSourceConfig(DefaultActiveSource, nil),
+		prefs:   NewSourcePreferences(nil, nil),
 	}
 	for _, opt := range opts {
 		opt(r)
 	}
 	if r.active == nil {
 		r.active = NewActiveSourceConfig(DefaultActiveSource, nil)
+	}
+	if r.prefs == nil {
+		r.prefs = NewSourcePreferences(nil, nil)
 	}
 	return r
 }
@@ -195,6 +270,59 @@ func (r *registry) List() []SourceInfo {
 	return out
 }
 
+type orderedSource struct {
+	entry   *registryEntry
+	enabled bool
+}
+
+// orderedLocked lists every registered source in the listener's order, with
+// sources new to the settings enabled at the end. r.mu must be held.
+func (r *registry) orderedLocked() []orderedSource {
+	prefs := r.prefs.Get()
+	seen := make(map[SourceID]bool, len(r.order))
+	out := make([]orderedSource, 0, len(r.order))
+	for _, pref := range prefs {
+		e := r.entries[pref.ID]
+		if e == nil || seen[pref.ID] {
+			continue
+		}
+		seen[pref.ID] = true
+		out = append(out, orderedSource{entry: e, enabled: pref.Enabled})
+	}
+	for _, id := range r.order {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, orderedSource{entry: r.entries[id], enabled: true})
+	}
+	return out
+}
+
+func (r *registry) OrderedSources() []SourceInfo {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	ordered := r.orderedLocked()
+	out := make([]SourceInfo, 0, len(ordered))
+	for _, o := range ordered {
+		out = append(out, o.entry.info)
+	}
+	return out
+}
+
+func (r *registry) EnabledSources() []SourceInfo {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	ordered := r.orderedLocked()
+	out := make([]SourceInfo, 0, len(ordered))
+	for _, o := range ordered {
+		if o.enabled {
+			out = append(out, o.entry.info)
+		}
+	}
+	return out
+}
+
 func (r *registry) Statuses() []SourceStatus {
 	r.mu.RLock()
 	entries := make([]*registryEntry, 0, len(r.order))
@@ -226,7 +354,17 @@ func (r *registry) SetActive(ctx context.Context, id SourceID) error {
 	if err := ctx.Err(); err != nil {
 		return &SourceError{Source: id, Op: "SetActive", Code: CodeCanceled, Err: err}
 	}
-	if r.entry(id) == nil {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	ordered := r.orderedLocked()
+	found, enabled := false, false
+	for _, o := range ordered {
+		if o.entry.info.ID == id {
+			found, enabled = true, o.enabled
+			break
+		}
+	}
+	if !found {
 		return &SourceError{
 			Source: id,
 			Op:     "SetActive",
@@ -234,8 +372,125 @@ func (r *registry) SetActive(ctx context.Context, id SourceID) error {
 			Err:    fmt.Errorf("source: %q is not registered", id),
 		}
 	}
+	if !enabled {
+		return &SourceError{
+			Source: id,
+			Op:     "SetActive",
+			Code:   CodeConfig,
+			Err:    fmt.Errorf("source: %q is disabled", id),
+		}
+	}
 	if err := r.active.Set(id); err != nil {
 		return &SourceError{Source: id, Op: "SetActive", Code: CodeInternal, Err: err}
+	}
+	return nil
+}
+
+func (r *registry) SetSourceEnabled(ctx context.Context, id SourceID, enabled bool) error {
+	if err := ctx.Err(); err != nil {
+		return &SourceError{Source: id, Op: "SetSourceEnabled", Code: CodeCanceled, Err: err}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	ordered := r.orderedLocked()
+	index, enabledCount := -1, 0
+	for i, o := range ordered {
+		if o.enabled {
+			enabledCount++
+		}
+		if o.entry.info.ID == id {
+			index = i
+		}
+	}
+	if index < 0 {
+		return &SourceError{
+			Source: id,
+			Op:     "SetSourceEnabled",
+			Code:   CodeNotFound,
+			Err:    fmt.Errorf("source: %q is not registered", id),
+		}
+	}
+	if ordered[index].enabled == enabled {
+		return nil
+	}
+	if !enabled && enabledCount <= 1 {
+		return &SourceError{
+			Source: id,
+			Op:     "SetSourceEnabled",
+			Code:   CodeConfig,
+			Err:    errors.New("source: at least one source must stay enabled"),
+		}
+	}
+	items := make([]SourcePreference, len(ordered))
+	for i, o := range ordered {
+		items[i] = SourcePreference{ID: o.entry.info.ID, Enabled: o.enabled}
+	}
+	items[index].Enabled = enabled
+
+	if !enabled && r.active.Get() == id {
+		next := SourceID("")
+		for _, o := range ordered {
+			if o.entry.info.ID != id && o.enabled {
+				next = o.entry.info.ID
+				break
+			}
+		}
+		if next == "" {
+			return &SourceError{
+				Source: id,
+				Op:     "SetSourceEnabled",
+				Code:   CodeConfig,
+				Err:    errors.New("source: no source left to activate"),
+			}
+		}
+		previous := r.active.Get()
+		if err := r.active.Set(next); err != nil {
+			return &SourceError{Source: id, Op: "SetSourceEnabled", Code: CodeInternal, Err: err}
+		}
+		if err := r.prefs.set(items); err != nil {
+			if rollback := r.active.Set(previous); rollback != nil {
+				r.active.restore(previous)
+			}
+			return &SourceError{Source: id, Op: "SetSourceEnabled", Code: CodeInternal, Err: err}
+		}
+		return nil
+	}
+	if err := r.prefs.set(items); err != nil {
+		return &SourceError{Source: id, Op: "SetSourceEnabled", Code: CodeInternal, Err: err}
+	}
+	return nil
+}
+
+func (r *registry) MoveSource(ctx context.Context, from, to int) error {
+	if err := ctx.Err(); err != nil {
+		return &SourceError{Op: "MoveSource", Code: CodeCanceled, Err: err}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	ordered := r.orderedLocked()
+	if from < 0 || from >= len(ordered) || to < 0 || to >= len(ordered) {
+		return &SourceError{
+			Op:   "MoveSource",
+			Code: CodeConfig,
+			Err:  fmt.Errorf("source: move %d to %d out of range", from, to),
+		}
+	}
+	if from == to {
+		return nil
+	}
+	moved := ordered[from]
+	if from < to {
+		copy(ordered[from:to], ordered[from+1:to+1])
+	} else {
+		copy(ordered[to+1:from+1], ordered[to:from])
+	}
+	ordered[to] = moved
+	items := make([]SourcePreference, len(ordered))
+	for i, o := range ordered {
+		items[i] = SourcePreference{ID: o.entry.info.ID, Enabled: o.enabled}
+	}
+	if err := r.prefs.set(items); err != nil {
+		return &SourceError{Op: "MoveSource", Code: CodeInternal, Err: err}
 	}
 	return nil
 }

@@ -132,3 +132,125 @@ func TestRegistryIsolatesFailedSource(t *testing.T) {
 		t.Fatalf("retry: %v opens=%d err=%v", src, broken.opens, err)
 	}
 }
+
+// The listener's order and enabled set decide both views, while List keeps
+// registration order and an unlisted source joins enabled at the end.
+func TestRegistryOrdersEnabledSources(t *testing.T) {
+	prefs := NewSourcePreferences([]SourcePreference{
+		{ID: SourceLocal, Enabled: true},
+		{ID: SourceNetEase, Enabled: false},
+	}, nil)
+	r := NewRegistry(WithSourcePreferences(prefs))
+	for _, id := range []SourceID{SourceNetEase, SourceLocal, "extra"} {
+		if err := r.Register(&fakeFactory{info: SourceInfo{ID: id, DisplayName: string(id)}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, want := sourceIDs(r.OrderedSources()), []SourceID{SourceLocal, SourceNetEase, "extra"}; !equalSourceIDs(got, want) {
+		t.Fatalf("ordered sources=%v, want %v", got, want)
+	}
+	if got, want := sourceIDs(r.EnabledSources()), []SourceID{SourceLocal, "extra"}; !equalSourceIDs(got, want) {
+		t.Fatalf("enabled sources=%v, want %v", got, want)
+	}
+	if got, want := sourceIDs(r.List()), []SourceID{SourceNetEase, SourceLocal, "extra"}; !equalSourceIDs(got, want) {
+		t.Fatalf("registered sources=%v, want registration order %v", got, want)
+	}
+}
+
+// Turning off the active source activates the first source still on in the
+// listener's order.
+func TestDisablingActiveSourceSelectsFirstEnabled(t *testing.T) {
+	prefs := NewSourcePreferences([]SourcePreference{
+		{ID: SourceNetEase, Enabled: true},
+		{ID: "extra", Enabled: false},
+		{ID: SourceLocal, Enabled: true},
+	}, nil)
+	r := NewRegistry(WithActiveSourceConfig(NewActiveSourceConfig(SourceNetEase, nil)), WithSourcePreferences(prefs))
+	for _, id := range []SourceID{SourceNetEase, "extra", SourceLocal} {
+		if err := r.Register(&fakeFactory{info: SourceInfo{ID: id, DisplayName: string(id)}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.SetSourceEnabled(context.Background(), SourceNetEase, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.ActiveID(); got != SourceLocal {
+		t.Fatalf("active source=%q, want %q", got, SourceLocal)
+	}
+	if got, want := sourceIDs(r.EnabledSources()), []SourceID{SourceLocal}; !equalSourceIDs(got, want) {
+		t.Fatalf("enabled sources=%v, want %v", got, want)
+	}
+}
+
+// The last enabled source cannot be turned off.
+func TestRegistryKeepsOneSourceEnabled(t *testing.T) {
+	prefs := NewSourcePreferences([]SourcePreference{
+		{ID: SourceNetEase, Enabled: true},
+		{ID: SourceLocal, Enabled: false},
+	}, nil)
+	r := NewRegistry(WithSourcePreferences(prefs))
+	for _, id := range []SourceID{SourceNetEase, SourceLocal} {
+		if err := r.Register(&fakeFactory{info: SourceInfo{ID: id, DisplayName: string(id)}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err := r.SetSourceEnabled(context.Background(), SourceNetEase, false)
+	var se *SourceError
+	if !errors.As(err, &se) || se.Code != CodeConfig {
+		t.Fatalf("last source error=%v, want config", err)
+	}
+	if got, want := sourceIDs(r.EnabledSources()), []SourceID{SourceNetEase}; !equalSourceIDs(got, want) {
+		t.Fatalf("enabled sources=%v, want %v", got, want)
+	}
+}
+
+// A failed save leaves the order, the enabled set and the active source as
+// they were, even when disabling the active source moved it first.
+func TestSourcePreferencesSaveFailureRollsBack(t *testing.T) {
+	saveErr := errors.New("disk full")
+	prefs := NewSourcePreferences([]SourcePreference{
+		{ID: SourceNetEase, Enabled: true},
+		{ID: SourceLocal, Enabled: true},
+	}, func([]SourcePreference) error { return saveErr })
+	r := NewRegistry(WithActiveSourceConfig(NewActiveSourceConfig(SourceNetEase, nil)), WithSourcePreferences(prefs))
+	for _, id := range []SourceID{SourceNetEase, SourceLocal} {
+		if err := r.Register(&fakeFactory{info: SourceInfo{ID: id, DisplayName: string(id)}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.MoveSource(context.Background(), 0, 1); !errors.Is(err, saveErr) {
+		t.Fatalf("move error=%v, want %v", err, saveErr)
+	}
+	if got, want := sourceIDs(r.OrderedSources()), []SourceID{SourceNetEase, SourceLocal}; !equalSourceIDs(got, want) {
+		t.Fatalf("order after failed save=%v, want %v", got, want)
+	}
+	if err := r.SetSourceEnabled(context.Background(), SourceNetEase, false); !errors.Is(err, saveErr) {
+		t.Fatalf("disable error=%v, want %v", err, saveErr)
+	}
+	if got := r.ActiveID(); got != SourceNetEase {
+		t.Fatalf("active after failed save=%q, want %q", got, SourceNetEase)
+	}
+	if got, want := sourceIDs(r.EnabledSources()), []SourceID{SourceNetEase, SourceLocal}; !equalSourceIDs(got, want) {
+		t.Fatalf("enabled after failed save=%v, want %v", got, want)
+	}
+}
+
+func sourceIDs(infos []SourceInfo) []SourceID {
+	out := make([]SourceID, len(infos))
+	for i, info := range infos {
+		out[i] = info.ID
+	}
+	return out
+}
+
+func equalSourceIDs(a, b []SourceID) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}

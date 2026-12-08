@@ -752,6 +752,47 @@ sourceID / trackID / quality / format
 4. **不要抽象**：网易云的 `api/song/lyric/v1`、`weapi` 参数、cookie 名、
    `ar/al/dt/fee`、评论线程名、`Sized` 的 CDN 参数。它们只属于适配器。
 
+### 2.11 音源启用与顺序（F1）
+
+设置页把音乐源保存为 `settings.json` 的 `sources` 数组，数组顺序就是
+用户顺序：
+
+```json
+{
+  "activeSource": "netease",
+  "sources": [
+    { "id": "netease", "enabled": true },
+    { "id": "local", "enabled": false }
+  ]
+}
+```
+
+选择有序数组而不是 `sourceOrder` 加 `sourceEnabled` 映射，是因为启用状态
+与位置总是一起读写：一个字段不会出现两处记录漂移，也沿用了
+`lyricsSources` 的既有形状。缺失的源视为新注册的源，默认启用并排在末尾；
+旧文件只有 `activeSource` 时，所有已注册源默认启用，原激活源保持不变。
+
+注册中心对外的视图：
+
+- `Registry.OrderedSources() []SourceInfo`：全部已注册源，按用户顺序，
+  含停用项，供设置页使用。
+- `Registry.EnabledSources() []SourceInfo`：只含启用的源，按用户顺序。
+- `Registry.SetSourceEnabled(ctx, id, enabled)` / `Registry.MoveSource(ctx, from, to)`：
+  改启用状态和顺序，先落盘再改内存；最后一个启用源不能停用。
+- `Registry.ActiveID()` / `Registry.Active(ctx)` / `Registry.SetActive(ctx, id)`
+  仍是激活源的唯一读写点；停用当前激活源时，激活源切到顺序里第一个仍
+  启用的源。
+
+下一轮的侧边栏胶囊应调用：
+
+```go
+infos := source.DefaultRegistry().EnabledSources()
+```
+
+`infos` 已经按用户顺序过滤掉停用源，每项带 `ID` 和 `DisplayName`，侧边栏
+不需要再读 `settings.Sources`，也不需要自己排序。切换胶囊时调用
+`source.DefaultRegistry().SetActive(ctx, infos[i].ID)`。
+
 ## 3. 迁移路径
 
 原则：每一步都能单独合并，且每一步都能保持现有网易云功能可用。不要

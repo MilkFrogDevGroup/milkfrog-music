@@ -206,10 +206,20 @@ type Registry interface {
 	Register(factory SourceFactory) error
 	Lookup(ctx context.Context, id SourceID) (MusicSource, error)
 	List() []SourceInfo
+	// OrderedSources returns every registered source in the listener's order.
+	OrderedSources() []SourceInfo
+	// EnabledSources returns the enabled sources in the listener's order.
+	EnabledSources() []SourceInfo
 	Statuses() []SourceStatus
 	ActiveID() SourceID
 	Active(ctx context.Context) (MusicSource, error)
 	SetActive(ctx context.Context, id SourceID) error
+	// SetSourceEnabled turns a registered source on or off. The last enabled
+	// source cannot be turned off, and disabling the active source activates
+	// the first enabled source in order.
+	SetSourceEnabled(ctx context.Context, id SourceID, enabled bool) error
+	// MoveSource moves a source to another place in the listener's order.
+	MoveSource(ctx context.Context, from, to int) error
 	Close(ctx context.Context) error
 }
 
