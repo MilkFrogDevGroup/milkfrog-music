@@ -109,6 +109,9 @@ type Player struct {
 	FirstPlayed func(netease.Track, time.Time)
 	firstMix    *audio.FirstMix
 	finished    bool
+	// report accumulates the time one play is actually audible, and sends
+	// the optional 50% playback report once.
+	report playbackReport
 	// LocalAudio opens a read-only, non-owning handle and returns its verified PCM length.
 	LocalTrack func(int64) (netease.Track, bool)
 	LocalAudio func(context.Context, int64) (*os.File, int64, error)
@@ -247,6 +250,7 @@ func New(post func(func())) *Player {
 
 // sync shows the system, and Changed, where playback is.
 func (p *Player) sync() {
+	p.observePlaybackReport(p.report.clock())
 	if p.MediaChanged != nil {
 		defer p.MediaChanged()
 	}
@@ -310,12 +314,14 @@ func (p *Player) broke(err error) {
 
 func (p *Player) ended() {
 	p.queueTrace("ended", 0, 0)
+	p.report.finish(p.report.clock(), true)
 	if p.repeat == RepeatOne {
 		p.timelineJump++
 		if p.out != nil {
 			p.repeatPlay()
 			p.out.Seek(0)
 			p.out.Play()
+			p.observePlaybackReport(p.report.clock())
 		}
 		return
 	}
@@ -980,6 +986,7 @@ func (p *Player) Levels() ([Bands]float32, bool) {
 }
 
 func (p *Player) stop() {
+	p.report.observe(p.report.clock(), false)
 	p.watchLoadingSource(nil)
 	if p.lyricCancel != nil {
 		p.lyricCancel()

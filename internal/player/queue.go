@@ -262,6 +262,7 @@ func (p *Player) removeFinalQueue() {
 	p.history = nil
 	p.localOnly, p.firstMix = false, nil
 	p.track, p.at = nil, -1
+	p.report.reset(netease.Track{})
 	p.loading, p.playing, p.pending, p.err = false, false, 0, ""
 	p.lyrics, p.lyricsLoaded, p.lyricSource = nil, false, ""
 	p.identityOrder()
