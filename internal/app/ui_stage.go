@@ -7,7 +7,6 @@ import (
 
 	"milkfrog-music/internal/artcolor"
 	"milkfrog-music/internal/lyrics"
-	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/scene"
 )
 
@@ -28,7 +27,7 @@ func stageLight(art *artwork, accent ui.Color) ui.Color {
 }
 
 // stagePane draws the stage, and the bar under it, from what plays.
-func (a *app) stagePane(c *ui.Context, tr *netease.Track, art *artwork, accent ui.Color) {
+func (a *app) stagePane(c *ui.Context, tr *catalogTrack, art *artwork, accent ui.Color) {
 	lines, loaded := a.pl.Lyrics()
 	w, _ := c.Size()
 	f := min(64, max(36, w*0.045))
@@ -41,7 +40,7 @@ func (a *app) stagePane(c *ui.Context, tr *netease.Track, art *artwork, accent u
 }
 
 // stageScene converts what plays and its words into what a skin draws.
-func (a *app) stageScene(tr *netease.Track, lines []lyrics.Line, loaded bool, f float32) scene.Stage {
+func (a *app) stageScene(tr *catalogTrack, lines []lyrics.Line, loaded bool, f float32) scene.Stage {
 	pos := a.pl.Position()
 	cur := lyrics.Index(lines, pos)
 	return scene.Stage{

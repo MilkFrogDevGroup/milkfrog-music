@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
 )
@@ -92,7 +91,7 @@ func (a *app) chartsScene() scene.Charts {
 // trackOf describes a song as the row that lists it: its cover, its credits,
 // and the pages its artists and album open. An episode's hosts and podcast
 // open the podcast's page.
-func trackOf(tr *netease.Track, number int, covers, wide, playing, playable bool, like scene.Like) skin.Track {
+func trackOf(tr *catalogTrack, number int, covers, wide, playing, playable bool, like scene.Like) skin.Track {
 	artists := make([]skin.Link, len(tr.Artists))
 	for i, ar := range tr.Artists {
 		artists[i] = skin.Link{Name: ar.Name, Page: scene.PageArtist, ID: ar.ID}
@@ -126,7 +125,7 @@ func trackOf(tr *netease.Track, number int, covers, wide, playing, playable bool
 }
 
 // playlistCards describes playlists as the cards that open and play them.
-func playlistCards(playlists []netease.Playlist) []scene.Card {
+func playlistCards(playlists []catalogPlaylist) []scene.Card {
 	cards := make([]scene.Card, len(playlists))
 	for i := range playlists {
 		pl := &playlists[i]
@@ -148,7 +147,7 @@ func playlistCards(playlists []netease.Playlist) []scene.Card {
 }
 
 // chartCards describes charts as the cards that open them.
-func chartCards(charts []netease.Playlist) []scene.Chart {
+func chartCards(charts []catalogPlaylist) []scene.Chart {
 	out := make([]scene.Chart, len(charts))
 	for i := range charts {
 		pl := &charts[i]
@@ -182,7 +181,7 @@ func (a *app) podcastsScene() scene.Podcasts {
 	}
 	bands := []struct {
 		title string
-		pods  []netease.Podcast
+		pods  []catalogPodcast
 	}{{"我的订阅", t.subs}, {"精选播客", t.picks}, {"热门播客", t.hot}}
 	for _, b := range bands {
 		if len(b.pods) == 0 {
@@ -194,7 +193,7 @@ func (a *app) podcastsScene() scene.Podcasts {
 }
 
 // podcastCards describes podcasts as the cards that open and play them.
-func podcastCards(pods []netease.Podcast) []scene.Card {
+func podcastCards(pods []catalogPodcast) []scene.Card {
 	cards := make([]scene.Card, len(pods))
 	for i := range pods {
 		pod := &pods[i]
@@ -270,7 +269,7 @@ func (a *app) do(act scene.Action) scene.Receipt {
 			a.loadArtist(act.Target.ID)
 		}
 	case scene.PlayTrack:
-		r := route{page: pageSearch, query: act.Target.Query, kind: netease.SearchSongs}
+		r := route{page: pageSearch, query: act.Target.Query, kind: catalogSearchSongs}
 		if d := a.searches[r]; d != nil && act.Target.Index >= 0 && act.Target.Index < len(d.res.Songs) {
 			a.pl.PlayQueueTrack(d.res.Songs, act.Target.Index)
 		}
@@ -495,7 +494,7 @@ func (a *app) do(act scene.Action) scene.Receipt {
 // trackByID finds the song with id among what the app holds: the song
 // playing, the queue, a search's results, a playlist's songs or the daily
 // list.
-func (a *app) trackByID(id int64) (netease.Track, bool) {
+func (a *app) trackByID(id int64) (catalogTrack, bool) {
 	if tr := a.pl.Current(); tr != nil && tr.ID == id {
 		return *tr, true
 	}
@@ -548,7 +547,7 @@ func (a *app) trackByID(id int64) (netease.Track, bool) {
 			}
 		}
 	}
-	return netease.Track{}, false
+	return catalogTrack{}, false
 }
 
 // pageOf names the route a scene's page means.

@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
@@ -305,7 +304,7 @@ func (a *app) playerBar(c *ui.Context) {
 
 // playerScene describes the bar: what plays, how far it is, and what the
 // controls ask for.
-func (a *app) playerScene(tr *netease.Track) scene.Player {
+func (a *app) playerScene(tr *catalogTrack) scene.Player {
 	p := scene.Player{
 		Playing:        a.pl.Playing(),
 		Loading:        a.pl.Loading(),

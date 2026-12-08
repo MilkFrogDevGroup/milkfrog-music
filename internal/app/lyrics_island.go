@@ -3,7 +3,6 @@ package app
 import (
 	"milkfrog-music/internal/island"
 	"milkfrog-music/internal/lyrics"
-	"milkfrog-music/internal/netease"
 	"runtime"
 	"time"
 )
@@ -15,7 +14,7 @@ type notchLyrics struct {
 	renderer                 *island.Renderer
 	source                   *lyrics.Line
 	loaded                   bool
-	track                    *netease.Track
+	track                    *catalogTrack
 	loadVersion, seekVersion int
 }
 
@@ -88,7 +87,7 @@ func (n *notch) syncLyrics(now time.Time) {
 	}
 	if tr != nil {
 		// Reuse the same decoded cover/palette as the compact player; never fetch twice.
-		art := n.a.art.get(netease.Sized(tr.Album.PicURL, 96), false)
+		art := n.a.art.get(artworkSize(tr.Album.PicURL, 96), false)
 		if art != nil && !art.failed {
 			l.renderer.SetArtwork(art.bmp, art.tint)
 		}

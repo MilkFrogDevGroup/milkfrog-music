@@ -30,7 +30,7 @@ func (a *app) canSelectSongs() bool {
 	return false
 }
 
-func (a *app) selectionTracks() []netease.Track {
+func (a *app) selectionTracks() []catalogTrack {
 	if a.route.page == pagePlaylist {
 		if pl := a.playlists[a.route.id]; pl != nil {
 			return pl.Tracks
@@ -44,7 +44,7 @@ func (a *app) beginSelection(t scene.Target) {
 	if !a.canSelectSongs() || t.Page != phoneScenePage(a.route.page) || t.ID != a.route.id {
 		return
 	}
-	i := slices.IndexFunc(a.selectionTracks(), func(tr netease.Track) bool { return tr.ID == t.Song && tr.ProgramID == 0 })
+	i := slices.IndexFunc(a.selectionTracks(), func(tr catalogTrack) bool { return tr.ID == t.Song && tr.ProgramID == 0 })
 	if i < 0 {
 		return
 	}
@@ -52,8 +52,8 @@ func (a *app) beginSelection(t scene.Target) {
 	a.selection.list.ScrollTo(i, ui.Center)
 }
 
-func selectedTracks(ts []netease.Track, ids map[int64]bool) []netease.Track {
-	var selected []netease.Track
+func selectedTracks(ts []catalogTrack, ids map[int64]bool) []catalogTrack {
+	var selected []catalogTrack
 	for _, t := range ts {
 		if ids[t.ID] && t.ProgramID == 0 {
 			selected = append(selected, t)
@@ -79,7 +79,7 @@ func (a *app) selectionPage(c *ui.Context) {
 			ui.Button(c, "退出多选").OnClick(func() { a.selection = nil })
 		})
 		ui.Row(c).Wrap().Gap(8).Children(func() {
-			all := len(selected) > 0 && !slices.ContainsFunc(ts, func(t netease.Track) bool { return t.ProgramID == 0 && !s.ids[t.ID] })
+			all := len(selected) > 0 && !slices.ContainsFunc(ts, func(t catalogTrack) bool { return t.ProgramID == 0 && !s.ids[t.ID] })
 			label := "全选"
 			if all {
 				label = "取消全选"
@@ -137,7 +137,7 @@ func (a *app) selectionPage(c *ui.Context) {
 	})
 }
 
-func (a *app) downloadSelected(ts []netease.Track) {
+func (a *app) downloadSelected(ts []catalogTrack) {
 	if a.downloads == nil {
 		a.toast = "下载目录不可用"
 		return
@@ -155,7 +155,7 @@ func (a *app) downloadSelected(ts []netease.Track) {
 	a.selection = nil
 }
 
-func (a *app) confirmSelected(s *songSelection, ts []netease.Track, label string) {
+func (a *app) confirmSelected(s *songSelection, ts []catalogTrack, label string) {
 	body := "仅改变当前歌单，不删除已下载的文件。"
 	switch s.route.page {
 	case pageLocal:

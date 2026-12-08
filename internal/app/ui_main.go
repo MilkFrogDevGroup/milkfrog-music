@@ -1,13 +1,13 @@
 package app
 
 import (
+	"context"
 	"math/rand/v2"
 	"time"
 
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 
-	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/skin"
 	"milkfrog-music/resources"
 )
@@ -285,7 +285,7 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	}
 }
 
-func (a *app) sidebarNowPlaying(c *ui.Context, tr *netease.Track) {
+func (a *app) sidebarNowPlaying(c *ui.Context, tr *catalogTrack) {
 	p := a.palette(c)
 	card := ui.ButtonBase(c.Key("np-card")).Gap(10).Padding(8).Radius(12).AlignItems(ui.Center).FocusRing(false).Label("正在播放")
 	bg := p.Hover
@@ -465,12 +465,12 @@ func (a *app) loadHome() {
 	signedIn := a.profile != nil
 	at := time.Now()
 	go func() {
-		featured, err1 := netease.FeaturedPlaylists(30)
-		charts, err2 := netease.Charts()
-		daily, _ := netease.DailySongs()
-		var rec []netease.Playlist
+		featured, err1 := catalogService.FeaturedPlaylists(context.Background(), 30)
+		charts, err2 := catalogService.Charts(context.Background())
+		daily, _ := catalogService.DailySongs(context.Background())
+		var rec []catalogPlaylist
 		if signedIn {
-			rec, _ = netease.RecommendedPlaylists()
+			rec, _ = catalogService.RecommendedPlaylists(context.Background())
 		}
 		a.post(func() {
 			a.homeLoading = false
@@ -523,7 +523,7 @@ func (a *app) loadPlaylist(id int64, thenPlay bool) {
 	a.loadingPl[id] = true
 	delete(a.plErr, id)
 	go func() {
-		pl, err := netease.PlaylistDetail(id)
+		pl, err := catalogService.Playlist(context.Background(), catalogRef(id))
 		a.post(func() {
 			delete(a.loadingPl, id)
 			if err != nil {
@@ -538,7 +538,7 @@ func (a *app) loadPlaylist(id int64, thenPlay bool) {
 	}()
 }
 
-func (a *app) firstPlayable(tracks []netease.Track) int {
+func (a *app) firstPlayable(tracks []catalogTrack) int {
 	for i := range tracks {
 		if a.canPlay(&tracks[i]) {
 			return i
@@ -550,7 +550,7 @@ func (a *app) firstPlayable(tracks []netease.Track) int {
 // playQueue plays tracks from the top, or from somewhere among them when
 // shuffle is on: the order was shuffled, but it started on the first song
 // every time, so shuffle never changed what played.
-func (a *app) playQueue(tracks []netease.Track) {
+func (a *app) playQueue(tracks []catalogTrack) {
 	start := a.firstPlayable(tracks)
 	if a.pl.Shuffle() {
 		start = a.shuffledStart(tracks)
@@ -561,7 +561,7 @@ func (a *app) playQueue(tracks []netease.Track) {
 // shuffledStart returns the index a shuffled queue starts on: one of those
 // NetEase plays, so a random start does not land on a song only another
 // platform may have. When there is none, any song unlocking may play will do.
-func (a *app) shuffledStart(tracks []netease.Track) int {
+func (a *app) shuffledStart(tracks []catalogTrack) int {
 	native := make([]int, 0, len(tracks))
 	unlockable := make([]int, 0, len(tracks))
 	for i := range tracks {

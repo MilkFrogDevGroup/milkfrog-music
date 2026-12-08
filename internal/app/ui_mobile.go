@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mobile"
 
-	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
 )
@@ -393,7 +392,7 @@ func (a *app) mineScene() scene.Mine {
 
 // playlistRows describes playlists as the rows that open them, under the
 // name of who made them or how many songs they hold.
-func playlistRows(playlists []netease.Playlist) []scene.PlaylistRow {
+func playlistRows(playlists []catalogPlaylist) []scene.PlaylistRow {
 	out := make([]scene.PlaylistRow, len(playlists))
 	for i := range playlists {
 		pl := &playlists[i]
@@ -414,7 +413,7 @@ func playlistRows(playlists []netease.Playlist) []scene.PlaylistRow {
 
 // playlistRow is a playlist in a list on a phone, which the sheets the app
 // still draws use: its cover, its name, and a line under it.
-func (a *app) playlistRow(c *ui.Context, pl *netease.Playlist) ui.Element {
+func (a *app) playlistRow(c *ui.Context, pl *catalogPlaylist) ui.Element {
 	sub := pl.Creator.Nickname
 	if sub == "" {
 		sub = count(int(pl.TrackCount)) + "首"
@@ -440,7 +439,7 @@ func (a *app) npBase() ui.Color {
 	switch tr := a.pl.Current(); {
 	case tr == nil:
 	case tr.Album.PicURL != "":
-		if art := a.art.get(netease.Sized(tr.Album.PicURL, 600), !milk); art != nil && !art.failed {
+		if art := a.art.get(artworkSize(tr.Album.PicURL, 600), !milk); art != nil && !art.failed {
 			tint = art.tint
 		} else if a.npArt != nil && !a.npArt.failed {
 			tint = a.npArt.tint
@@ -465,7 +464,7 @@ func (a *app) phoneNowPlaying(c *ui.Context) {
 	top, _, bottom, left := c.SafeArea()
 	pl := a.pl
 	tr := pl.Current()
-	art := a.art.get(netease.Sized(tr.Album.PicURL, 600), true)
+	art := a.art.get(artworkSize(tr.Album.PicURL, 600), true)
 	shown := art
 	if art == nil && tr.Album.PicURL != "" {
 		shown = a.npArt
@@ -537,14 +536,14 @@ func (a *app) phoneNowPlaying(c *ui.Context) {
 
 // npCoverPage is the page of the cover: the artwork in the middle of the
 // page, and a tap on it turning to the lyrics.
-func (a *app) npCoverPage(c *ui.Context, tr *netease.Track, art *artwork) {
+func (a *app) npCoverPage(c *ui.Context, tr *catalogTrack, art *artwork) {
 	w, h := c.Size()
 	// A square a little inside the page's edges, the air above and under it
 	// even: no wider than the room it has.
 	size := min(w*0.9, h)
 	ui.Column(c).Fill().Justify(ui.Center).AlignItems(ui.Center).Children(func() {
 		// Start, not stretched: a square is what it stays.
-		a.cover(c, netease.Sized(tr.Album.PicURL, 600), int(size*3), size, 12).AlignSelf(ui.Start)
+		a.cover(c, artworkSize(tr.Album.PicURL, 600), int(size*3), size, 12).AlignSelf(ui.Start)
 	})
 }
 
@@ -564,7 +563,7 @@ func (a *app) npIcon(c *ui.Context, icon *ui.SVG, label string, run func()) {
 // npSheets are the queue and the comments, which come up over Now Playing
 // rather than taking a page of it. They are part of a screen that is always
 // dark, so each sheet sets the chosen skin's dark tokens on its own content.
-func (a *app) npSheets(c *ui.Context, tr *netease.Track) {
+func (a *app) npSheets(c *ui.Context, tr *catalogTrack) {
 	_, _, bottom, _ := c.SafeArea()
 	a.phoneQueueSheet(c, &a.queueSheet)
 	if phone && tr.ProgramID == 0 {

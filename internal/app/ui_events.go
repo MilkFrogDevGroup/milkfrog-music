@@ -6,8 +6,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-
-	"milkfrog-music/internal/netease"
 )
 
 // artistEvents lists what an artist posted, a page at a time.
@@ -30,7 +28,7 @@ func (a *app) artistEvents(c *ui.Context, d *artistData) {
 
 // event is a post: who posted it, when, what it says, its pictures and
 // what it shares, which opens its page.
-func (a *app) event(c *ui.Context, e *netease.Event) {
+func (a *app) event(c *ui.Context, e *catalogEvent) {
 	p := a.palette(c)
 	ui.Column(c).Gap(12).Padding(20, 0).BorderWidth(0, 0, 1, 0).BorderColor(p.Hairline).Children(func() {
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {

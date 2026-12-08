@@ -3,17 +3,16 @@ package app
 import (
 	"github.com/egoist/mygo/ui"
 
-	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/skin"
 )
 
 // Keep playback beside the track section title; secondary actions do not wrap the header.
-func (a *app) phoneTrackHeading(c *ui.Context, title string, tracks []netease.Track, items func(*ui.Menu)) {
+func (a *app) phoneTrackHeading(c *ui.Context, title string, tracks []catalogTrack, items func(*ui.Menu)) {
 	d := skin.TrackHeading{Title: title, Count: len(tracks), Menu: items, Play: func() { a.playCollection(tracks, false) }}
 	a.styleOf().TrackHeading(a.env(c), d)
 }
 
-func (a *app) playCollection(tracks []netease.Track, shuffle bool) {
+func (a *app) playCollection(tracks []catalogTrack, shuffle bool) {
 	if len(tracks) == 0 {
 		return
 	}
@@ -24,7 +23,7 @@ func (a *app) playCollection(tracks []netease.Track, shuffle bool) {
 }
 
 // Use the same 43 DIP cover row on playlists, artists and albums.
-func (a *app) phoneCollectionSong(c *ui.Context, tracks []netease.Track, i int, pid int64, playing bool) {
+func (a *app) phoneCollectionSong(c *ui.Context, tracks []catalogTrack, i int, pid int64, playing bool) {
 	p, tr := a.palette(c), &tracks[i]
 	bg := ui.Transparent
 	fg := p.Text

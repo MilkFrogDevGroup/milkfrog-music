@@ -1,23 +1,20 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
-	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
 )
 
-// albumDetail loads an album from NetEase; tests replace it.
-var albumDetail = netease.AlbumDetail
-
 // albumData is what the app has of an album.
 type albumData struct {
-	album   *netease.AlbumProfile
+	album   *catalogAlbumProfile
 	loading bool
 	err     string
 }
@@ -33,7 +30,7 @@ func (a *app) loadAlbum(id int64) {
 	}
 	d.loading, d.err = true, ""
 	go func() {
-		al, err := albumDetail(id)
+		al, err := catalogService.Album(context.Background(), catalogRef(id))
 		a.post(func() {
 			d.loading = false
 			if err != nil {
@@ -65,7 +62,7 @@ func (a *app) albumPage(c *ui.Context) {
 }
 
 // albumScene describes an album's page as the skin draws it.
-func (a *app) albumScene(id int64, al *netease.AlbumProfile) scene.Album {
+func (a *app) albumScene(id int64, al *catalogAlbumProfile) scene.Album {
 	artists := make([]scene.Link, len(al.Artists))
 	for i, ar := range al.Artists {
 		artists[i] = scene.Link{Name: ar.Name, Page: scene.PageArtist, ID: ar.ID}
@@ -95,7 +92,7 @@ func (a *app) albumScene(id int64, al *netease.AlbumProfile) scene.Album {
 	}
 }
 
-func (a *app) albumHeader(c *ui.Context, al *netease.AlbumProfile) {
+func (a *app) albumHeader(c *ui.Context, al *catalogAlbumProfile) {
 	if phone {
 		a.albumHeaderPhone(c, al)
 		return
@@ -131,7 +128,7 @@ func (a *app) albumHeader(c *ui.Context, al *netease.AlbumProfile) {
 }
 
 // albumHeaderPhone preserves artist links and playback in the shared collection layout.
-func (a *app) albumHeaderPhone(c *ui.Context, al *netease.AlbumProfile) {
+func (a *app) albumHeaderPhone(c *ui.Context, al *catalogAlbumProfile) {
 	p := a.palette(c)
 	a.styleOf().Collection(a.env(c), skin.Collection{
 		Kind: "ALBUM", Title: al.Name, Cover: skin.Cover{URL: al.PicURL, PX: 240}, Compact: true,
@@ -157,7 +154,7 @@ func (a *app) albumHeaderPhone(c *ui.Context, al *netease.AlbumProfile) {
 }
 
 // albumGrid shows albums as cards, each opening its page.
-func (a *app) albumGrid(c *ui.Context, albums []netease.AlbumProfile) {
+func (a *app) albumGrid(c *ui.Context, albums []catalogAlbumProfile) {
 	ui.Grid(c).Columns(a.columns(c, 156)).GapX(20).GapY(28).Children(func() {
 		for i := range albums {
 			a.albumCard(c.Key(albums[i].ID), &albums[i])
@@ -167,7 +164,7 @@ func (a *app) albumGrid(c *ui.Context, albums []netease.AlbumProfile) {
 
 // albumCard is an album's cover, lifting under the pointer, over its name
 // and the year it came out.
-func (a *app) albumCard(c *ui.Context, al *netease.AlbumProfile) {
+func (a *app) albumCard(c *ui.Context, al *catalogAlbumProfile) {
 	var meta []string
 	if a.route.page != pageArtist {
 		meta = append(meta, al.ArtistNames())

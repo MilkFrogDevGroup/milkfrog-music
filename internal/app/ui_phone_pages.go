@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
-	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
 )
@@ -140,7 +139,7 @@ func (a *app) phoneHomeScene() scene.PhoneStart {
 		h.Daily.Picture.URL = a.daily[0].Album.PicURL
 	}
 	mine := slices.Clone(a.mine)
-	if at := slices.IndexFunc(mine, func(pl netease.Playlist) bool { return pl.SpecialType == 5 }); at > 0 {
+	if at := slices.IndexFunc(mine, func(pl catalogPlaylist) bool { return pl.SpecialType == 5 }); at > 0 {
 		liked := mine[at]
 		copy(mine[1:at+1], mine[:at])
 		mine[0] = liked
@@ -159,7 +158,7 @@ func (a *app) phoneHomeScene() scene.PhoneStart {
 
 // phonePlaylistCards describes playlists as a phone shelf lists them: the
 // name it shows, and how many songs wait behind it.
-func phonePlaylistCards(lists []netease.Playlist, columns int) []scene.Card {
+func phonePlaylistCards(lists []catalogPlaylist, columns int) []scene.Card {
 	cards := playlistCards(lists)
 	px := 400
 	if columns == 3 {

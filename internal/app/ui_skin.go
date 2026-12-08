@@ -7,7 +7,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/skin"
 	"milkfrog-music/internal/skin/classic"
 	// The MilkFrog skin registers itself as its package loads, and its id is
@@ -106,10 +105,10 @@ func (a *app) env(c *ui.Context) *skin.Env {
 		PlayIcon:       playPause,
 		Cover:          func(c *ui.Context, cov skin.Cover, radius ...float32) { a.coverFill(c, cov.URL, cov.PX, radius...) },
 		Backdrop: func(c *ui.Context, box ui.Element, url string) float32 {
-			return artIn(box, backdrop(a.art.get(netease.Sized(url, 600), true)))
+			return artIn(box, backdrop(a.art.get(artworkSize(url, 600), true)))
 		},
 		BackdropArt: func(c *ui.Context, url string, radius, in float32) {
-			artImage(c, backdrop(a.art.get(netease.Sized(url, 600), true)), radius, in)
+			artImage(c, backdrop(a.art.get(artworkSize(url, 600), true)), radius, in)
 		},
 		DailyArt: func(c *ui.Context, now time.Time, size float32) { a.dailyArt(c, now, size) },
 		Thumb: func(c *ui.Context, cov skin.Cover, size, radius float32) ui.Element {

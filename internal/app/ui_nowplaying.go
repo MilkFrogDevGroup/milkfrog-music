@@ -158,7 +158,7 @@ func (a *app) nowPlayingView(c *ui.Context) {
 	pl := a.pl
 	tr := pl.Current()
 	w, h := c.Size()
-	art := a.art.get(netease.Sized(tr.Album.PicURL, 600), true)
+	art := a.art.get(artworkSize(tr.Album.PicURL, 600), true)
 	// The colors stay the last song's while its cover loads, rather than
 	// going gray between the two.
 	shown := art
@@ -228,7 +228,7 @@ func (a *app) nowPlayingView(c *ui.Context) {
 
 // settleNPPane puts the pane on what plays: an episode has what it is about
 // and its captions in place of lyrics; a song, lyrics in place of those.
-func (a *app) settleNPPane(tr *netease.Track) {
+func (a *app) settleNPPane(tr *catalogTrack) {
 	switch program := tr.ProgramID != 0; {
 	case program && a.npPane == paneWall:
 		a.npPane = paneQueue
@@ -251,7 +251,7 @@ func (a *app) settleNPPane(tr *netease.Track) {
 }
 
 // nowPlayingScene is what Now Playing shows of tr.
-func (a *app) nowPlayingScene(c *ui.Context, tr *netease.Track) scene.NowPlaying {
+func (a *app) nowPlayingScene(c *ui.Context, tr *catalogTrack) scene.NowPlaying {
 	p := scene.NowPlaying{
 		Top:        a.topBar(c),
 		Fullscreen: a.fullscreen,
@@ -305,7 +305,7 @@ func (a *app) nowPlayingScene(c *ui.Context, tr *netease.Track) scene.NowPlaying
 }
 
 // nowPlayingPane draws the pane beside the cover.
-func (a *app) nowPlayingPane(c *ui.Context, tr *netease.Track, h float32) {
+func (a *app) nowPlayingPane(c *ui.Context, tr *catalogTrack, h float32) {
 	switch a.npPane {
 	case paneLyrics:
 		a.lyricsPane(c, tr, h)
@@ -320,7 +320,7 @@ func (a *app) nowPlayingPane(c *ui.Context, tr *netease.Track, h float32) {
 	}
 }
 
-func (a *app) nowPlayingBody(c *ui.Context, tr *netease.Track, art *artwork, accent, light ui.Color, w, h float32, pointerIn bool) {
+func (a *app) nowPlayingBody(c *ui.Context, tr *catalogTrack, art *artwork, accent, light ui.Color, w, h float32, pointerIn bool) {
 	pl := a.pl
 	a.commentsFor(tr)
 	// An episode has what it is about and its captions in place of lyrics;
@@ -663,19 +663,19 @@ func (a *app) lyricSourceLabel() string {
 	}
 }
 
-func (a *app) lyricsPane(c *ui.Context, tr *netease.Track, h float32) {
+func (a *app) lyricsPane(c *ui.Context, tr *catalogTrack, h float32) {
 	a.lyricsPaneSized(c, tr, h, 30)
 }
 
 // lyricsPaneSized is lyricsPane with the size of its type given: the phone
 // shows them smaller, in the room under its controls.
-func (a *app) lyricsPaneSized(c *ui.Context, tr *netease.Track, h, size float32) {
+func (a *app) lyricsPaneSized(c *ui.Context, tr *catalogTrack, h, size float32) {
 	a.lyricsPaneStyled(c, tr, h, size, false)
 }
 
 // lyricsPaneStyled is lyricsPaneSized with the lines laid out as asked: a
 // phone centers them, over the width it has.
-func (a *app) lyricsPaneStyled(c *ui.Context, tr *netease.Track, h, size float32, center bool) {
+func (a *app) lyricsPaneStyled(c *ui.Context, tr *catalogTrack, h, size float32, center bool) {
 	pl := a.pl
 	lines, loaded := pl.Lyrics()
 	pos := pl.Position()

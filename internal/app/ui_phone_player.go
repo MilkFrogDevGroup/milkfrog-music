@@ -6,7 +6,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/lyrics"
-	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
@@ -19,7 +18,7 @@ type phoneNowState struct {
 	glow                               phoneGlowState
 	scroll                             ui.ScrollState
 	lines                              ui.ListState
-	playlistTrack                      netease.Track
+	playlistTrack                      catalogTrack
 	browseHeld                         bool
 	browseUntil                        time.Time
 	first                              *lyrics.Line
@@ -57,7 +56,7 @@ func phoneNPIcon(c *ui.Context, icon *ui.SVG, label string, size float32, color 
 
 func (a *app) phoneNowStage(c *ui.Context, open, settled bool) {
 	tr := a.pl.Current()
-	art := a.art.get(netease.Sized(tr.Album.PicURL, 600), false)
+	art := a.art.get(artworkSize(tr.Album.PicURL, 600), false)
 	if art != nil || tr.Album.PicURL == "" {
 		a.npArt = art
 	}
@@ -103,7 +102,7 @@ func (a *app) phoneNowShell(c *ui.Context, moving bool, background func(*ui.Cont
 // Both pages keep their layout and local widget state on a single track. Only
 // the track moves: no per-page fades, remounts or DragOffset reads rebuilding
 // the lyric list on every animation frame.
-func (a *app) phonePlayerPages(c *ui.Context, tr *netease.Track, art *artwork, open, moving bool) {
+func (a *app) phonePlayerPages(c *ui.Context, tr *catalogTrack, art *artwork, open, moving bool) {
 	s := &a.phoneNow
 	viewport := ui.Box(c.Key("tab-viewport")).FillWidth().Grow(1).MinHeight(0).Clip()
 	width := viewport.Bounds().W
@@ -187,7 +186,7 @@ func phonePlayerArtwork(c *ui.Context, art *artwork, size, radius float32) ui.El
 	})
 }
 
-func (a *app) phoneCoverPage(c *ui.Context, tr *netease.Track, art *artwork, moving bool) {
+func (a *app) phoneCoverPage(c *ui.Context, tr *catalogTrack, art *artwork, moving bool) {
 	e := a.env(c)
 	e.Do = a.do
 	a.pages().PhoneCover(e, a.phoneCoverScene(tr, art, moving))
@@ -195,7 +194,7 @@ func (a *app) phoneCoverPage(c *ui.Context, tr *netease.Track, art *artwork, mov
 
 // phoneCoverScene is the cover page of a phone's Now Playing: what the song
 // is, where it has got to, and the parts of the page only the app can draw.
-func (a *app) phoneCoverScene(tr *netease.Track, art *artwork, moving bool) skin.PhoneCover {
+func (a *app) phoneCoverScene(tr *catalogTrack, art *artwork, moving bool) skin.PhoneCover {
 	pos := a.pl.Position()
 	if a.npScrub.held {
 		pos = secs(a.npScrub.v)
@@ -244,7 +243,7 @@ func (a *app) phoneCoverScene(tr *netease.Track, art *artwork, moving bool) skin
 
 // phoneCoverAlbumLink opens the album under the artists, or the podcast when
 // the song is an episode.
-func phoneCoverAlbumLink(tr *netease.Track) skin.Link {
+func phoneCoverAlbumLink(tr *catalogTrack) skin.Link {
 	link := skin.Link{Name: tr.Album.Name}
 	switch {
 	case tr.PodcastID != 0:
@@ -257,7 +256,7 @@ func phoneCoverAlbumLink(tr *netease.Track) skin.Link {
 
 // phoneCoverLinks names the artists under the cover. A podcast's whole row
 // opens the podcast, as its episode's artists do elsewhere.
-func phoneCoverLinks(tr *netease.Track) []skin.Link {
+func phoneCoverLinks(tr *catalogTrack) []skin.Link {
 	links := make([]skin.Link, 0, len(tr.Artists))
 	for _, ar := range tr.Artists {
 		link := skin.Link{Name: ar.Name}

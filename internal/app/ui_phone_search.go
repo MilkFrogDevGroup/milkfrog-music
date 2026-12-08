@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"milkfrog-music/internal/netease"
 )
 
 const (
@@ -15,7 +14,7 @@ const (
 )
 
 // Edit the current search rather than stacking one route for every keystroke or tab.
-func (a *app) changePhoneSearch(query string, kind netease.SearchType, remember bool) {
+func (a *app) changePhoneSearch(query string, kind catalogSearchType, remember bool) {
 	query = strings.TrimSpace(query)
 	if query == "" {
 		kind = 0
@@ -82,9 +81,9 @@ func (a *app) phoneSearchPage(c *ui.Context) {
 					return
 				}
 				// Keep these existing searches available without adding a sixth primary tab.
-				if r.kind == netease.SearchUsers || r.kind == netease.SearchPodcasts {
+				if r.kind == catalogSearchUsers || r.kind == catalogSearchPodcasts {
 					if d := a.searches[r]; d != nil {
-						if r.kind == netease.SearchUsers {
+						if r.kind == catalogSearchUsers {
 							for i := range d.res.Users {
 								a.userRow(c.Key(d.res.Users[i].UserID), &d.res.Users[i])
 							}
@@ -127,7 +126,7 @@ func (a *app) phoneSearchPage(c *ui.Context) {
 	})
 }
 
-func (a *app) phoneSearchTab(c *ui.Context, label string, kind netease.SearchType) {
+func (a *app) phoneSearchTab(c *ui.Context, label string, kind catalogSearchType) {
 	p := a.palette(c)
 	bg, fg := p.Sidebar, p.Text
 	active := a.route.kind == kind
@@ -176,13 +175,13 @@ func (a *app) phoneSearchGroup(c *ui.Context, r route, d *searchData, overview b
 	p := a.palette(c)
 	var n int
 	switch r.kind {
-	case netease.SearchSongs:
+	case catalogSearchSongs:
 		n = len(d.res.Songs)
-	case netease.SearchArtists:
+	case catalogSearchArtists:
 		n = len(d.res.Artists)
-	case netease.SearchAlbums:
+	case catalogSearchAlbums:
 		n = len(d.res.Albums)
-	case netease.SearchPlaylists:
+	case catalogSearchPlaylists:
 		n = len(d.res.Playlists)
 	}
 	if n == 0 && d.page.loaded && !d.page.loading && d.page.err == "" {
@@ -224,14 +223,14 @@ func (a *app) phoneSearchGroup(c *ui.Context, r route, d *searchData, overview b
 	return true
 }
 
-func (a *app) phoneSearchResult(c *ui.Context, res *netease.SearchResult, kind netease.SearchType, i int) {
+func (a *app) phoneSearchResult(c *ui.Context, res *catalogSearchResult, kind catalogSearchType, i int) {
 	p := a.palette(c)
 	var title, sub, art, duration string
 	var open func()
 	radius := float32(8)
 	enabled := true
 	switch kind {
-	case netease.SearchSongs:
+	case catalogSearchSongs:
 		tr := &res.Songs[i]
 		title, sub, art, duration = tr.Name, tr.ArtistNames(), tr.Album.PicURL, clock(tr.Length())
 		enabled = a.canPlay(tr)
@@ -240,7 +239,7 @@ func (a *app) phoneSearchResult(c *ui.Context, res *netease.SearchResult, kind n
 				a.pl.PlayQueueTrack(res.Songs, i)
 			}
 		}
-	case netease.SearchArtists:
+	case catalogSearchArtists:
 		ar := res.Artists[i]
 		title, sub, art = ar.Name, fmt.Sprintf("%d 首歌曲 · %d 张专辑", ar.MusicSize, ar.AlbumSize), ar.Avatar
 		if art == "" {
@@ -248,11 +247,11 @@ func (a *app) phoneSearchResult(c *ui.Context, res *netease.SearchResult, kind n
 		}
 		radius = 21
 		open = func() { a.open(route{page: pageArtist, id: ar.ID}) }
-	case netease.SearchAlbums:
+	case catalogSearchAlbums:
 		al := res.Albums[i]
 		title, sub, art = al.Name, al.ArtistNames(), al.PicURL
 		open = func() { a.open(route{page: pageAlbum, id: al.ID}) }
-	case netease.SearchPlaylists:
+	case catalogSearchPlaylists:
 		pl := res.Playlists[i]
 		title, sub, art = pl.Name, fmt.Sprintf("%s · %d 首", pl.Creator.Nickname, pl.TrackCount), pl.Cover()
 		open = func() { a.open(route{page: pagePlaylist, id: pl.ID}) }
@@ -260,14 +259,14 @@ func (a *app) phoneSearchResult(c *ui.Context, res *netease.SearchResult, kind n
 		return
 	}
 	label := "打开搜索结果 " + title
-	if kind == netease.SearchSongs {
+	if kind == catalogSearchSongs {
 		label = "搜索播放 " + title
 	}
 	row := ui.ButtonBase(c).Label(label).FillWidth().Height(54).PaddingX(9).AlignItems(ui.Center).Gap(10).OnClick(open)
 	if !enabled {
 		row.Opacity(.48)
 	}
-	if kind == netease.SearchSongs {
+	if kind == catalogSearchSongs {
 		row.ContextMenu(a.songItems(&res.Songs[i], 0))
 	}
 	row.Children(func() {
@@ -276,7 +275,7 @@ func (a *app) phoneSearchResult(c *ui.Context, res *netease.SearchResult, kind n
 			ui.Text(c, title).FontSize(13).FontWeight(650).SingleLine()
 			ui.Text(c, sub).FontSize(10).TextColor(p.Muted).SingleLine()
 		})
-		if kind == netease.SearchSongs {
+		if kind == catalogSearchSongs {
 			ui.Text(c, duration).FontSize(10).TextColor(p.Muted).Shrink(0)
 			ui.Icon(c, iconPlay).Size(14, 14).TextColor(a.selectedText(c)).Shrink(0)
 		} else {

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -18,7 +19,7 @@ import (
 // with album, a link to its album. An artist NetEase has no page for,
 // credited by name alone, is plain text. An episode's host and podcast,
 // in its artists' and album's place, link to the podcast's page.
-func (a *app) artistLinks(c *ui.Context, tr *netease.Track, color, hover ui.Color, album ...bool) ui.Element {
+func (a *app) artistLinks(c *ui.Context, tr *catalogTrack, color, hover ui.Color, album ...bool) ui.Element {
 	podcast := route{page: pagePodcast, id: tr.PodcastID}
 	return ui.RichText(c).TextColor(color).Children(func() {
 		for i, ar := range tr.Artists {
@@ -69,29 +70,22 @@ func (a *app) openPage(r route) {
 // openArtist opens an artist's page in the main window.
 func (a *app) openArtist(id int64) { a.openPage(route{page: pageArtist, id: id}) }
 
-// These load an artist, their songs, albums and events from NetEase, and
-// follow them; tests replace them.
-var (
-	artistDetail      = netease.ArtistDetail
-	artistLatestSongs = netease.ArtistLatestSongs
-	albumsBy          = netease.ArtistAlbums
-	accountEvents     = netease.Events
-	followArtist      = netease.FollowArtist
-)
+// followArtist follows an artist; tests replace it.
+var followArtist = netease.FollowArtist
 
 // artistData is what the app has of an artist: who they are, with their
 // most popular songs, and their newest songs, albums and events once
 // asked for.
 type artistData struct {
-	profile       *netease.ArtistProfile
+	profile       *catalogArtistProfile
 	loading       bool
 	err           string
-	latest        []netease.Track
+	latest        []catalogTrack
 	latestLoading bool
 	latestErr     string
-	albums        []netease.AlbumProfile
+	albums        []catalogAlbumProfile
 	albumsPage    paged
-	events        []netease.Event
+	events        []catalogEvent
 	eventsPage    paged
 	eventsBefore  int64 // the time of the last event loaded, the next page's start
 	following     bool  // a follow or unfollow is on its way
@@ -142,7 +136,7 @@ func (a *app) loadArtist(id int64) {
 	}
 	d.loading, d.err = true, ""
 	go func() {
-		ar, err := artistDetail(id)
+		ar, err := catalogService.Artist(context.Background(), catalogRef(id))
 		a.post(func() {
 			d.loading = false
 			if err != nil {
@@ -165,7 +159,7 @@ func (a *app) loadLatest(id int64) {
 	}
 	d.latestLoading, d.latestErr = true, ""
 	go func() {
-		songs, err := artistLatestSongs(id, latestCount)
+		songs, err := catalogService.ArtistLatestSongs(context.Background(), catalogRef(id), latestCount)
 		a.post(func() {
 			d.latestLoading = false
 			if err != nil {
@@ -186,7 +180,7 @@ func (a *app) loadAlbums(id int64) {
 	d.albumsPage.loading, d.albumsPage.err = true, ""
 	offset := len(d.albums)
 	go func() {
-		albums, more, err := albumsBy(id, albumsPage, offset)
+		albums, more, err := catalogService.ArtistAlbums(context.Background(), catalogRef(id), albumsPage, offset)
 		a.post(func() {
 			d.albumsPage.loading = false
 			if err != nil {
@@ -212,7 +206,7 @@ func (a *app) loadEvents(id int64) {
 		before = -1
 	}
 	go func() {
-		events, last, more, err := accountEvents(uid, eventsPage, before)
+		events, last, more, err := catalogService.ArtistEvents(context.Background(), catalogRef(uid), eventsPage, before)
 		a.post(func() {
 			d.eventsPage.loading = false
 			if err != nil {
@@ -332,7 +326,7 @@ func (a *app) artistPage(c *ui.Context) {
 
 // artistSongs is what the artist page's play buttons start: the songs its
 // tab lists.
-func (a *app) artistSongs(d *artistData) []netease.Track {
+func (a *app) artistSongs(d *artistData) []catalogTrack {
 	if a.artistTab == artistLatest && d.latest != nil {
 		return d.latest
 	}
@@ -498,7 +492,7 @@ func (a *app) artistTabs(c *ui.Context) {
 var artistTabTitles = [...]string{"歌曲", "歌曲", "专辑", "动态"}
 
 // artistHeaderPhone keeps the live follow and playback actions in a compact header.
-func (a *app) artistHeaderPhone(c *ui.Context, ar *netease.ArtistProfile, songs []netease.Track) {
+func (a *app) artistHeaderPhone(c *ui.Context, ar *catalogArtistProfile, songs []catalogTrack) {
 	p := a.palette(c)
 	photo := ar.Avatar
 	if photo == "" {
@@ -549,7 +543,7 @@ func (a *app) artistHeaderPhone(c *ui.Context, ar *netease.ArtistProfile, songs 
 // Show a real album from the artist's catalog without another request on every artist visit.
 func (a *app) phoneArtistAlbums(c *ui.Context, d *artistData) {
 	p := a.palette(c)
-	var album netease.Album
+	var album catalogAlbum
 	if len(d.albums) > 0 {
 		album = d.albums[0].Album
 	}
