@@ -189,8 +189,7 @@ func searchUnit(kind catalogSearchType) string {
 
 // aggregateSearchPage draws one section per source. The header and source
 // names appear at once; each source's results fill in when that source
-// answers. This is the plain grouped structure until the source-switcher
-// visual spec settles the final type and spacing.
+// answers.
 func (a *app) aggregateSearchPage(c *ui.Context, r route, d *searchData) {
 	top, bottom := a.insets(c)
 	scroll := ui.Scroll(c.Key("search")).TrackScroll(&a.pageScroll).Grow(1).
@@ -202,7 +201,7 @@ func (a *app) aggregateSearchPage(c *ui.Context, r route, d *searchData) {
 		a.searchHeader(c, d)
 		for _, group := range d.groups {
 			if len(d.groups) > 1 {
-				a.section(c, group.info.DisplayName)
+				a.aggregateSearchHeader(c, group, r.kind)
 			}
 			switch {
 			case group.loading:
@@ -216,6 +215,47 @@ func (a *app) aggregateSearchPage(c *ui.Context, r route, d *searchData) {
 			}
 		}
 	})
+}
+
+// aggregateSearchHeader names one source above its results: its logo, name,
+// and how many results it has once it answers. It follows the source switcher
+// spec at 28 high, a 16 logo, and no tile or divider of its own; it scrolls
+// with the page instead of sticking.
+func (a *app) aggregateSearchHeader(c *ui.Context, group *searchGroup, kind catalogSearchType) {
+	p := a.palette(c)
+	name := group.info.DisplayName
+	if name == "" {
+		name = string(group.info.ID)
+	}
+	count := ""
+	if !group.loading && group.err == "" {
+		count = fmt.Sprintf("%d%s", group.resultCount(kind), searchCountUnit(kind))
+	}
+	ui.Row(c.Key("search-source:"+string(group.info.ID))).Height(28).Margin(20, 0, 8, 0).Gap(8).AlignItems(ui.Center).Children(func() {
+		sourceMark(c, group.info.ID, name, 16, p.Text, 1)
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, name).FontSize(13.5).FontWeight(600).TextColor(p.Text).SingleLine()
+			if count != "" {
+				ui.Text(c, count).FontSize(12).TextColor(p.Muted).SingleLine()
+			}
+		})
+	})
+}
+
+// searchCountUnit is the short noun after a grouped source's result count.
+func searchCountUnit(kind catalogSearchType) string {
+	switch kind {
+	case catalogSearchSongs:
+		return " 首"
+	case catalogSearchAlbums:
+		return " 张"
+	case catalogSearchArtists, catalogSearchUsers:
+		return " 位"
+	case catalogSearchPlaylists, catalogSearchPodcasts:
+		return " 个"
+	default:
+		return " 条"
+	}
 }
 
 func (a *app) aggregateSearchNote(c *ui.Context, text string) {
