@@ -192,6 +192,36 @@
   .phone.open .scrim{opacity:1;pointer-events:auto;transition:opacity .18s ease-out}
   .phone.open .sheet{transform:none;transition:transform .26s cubic-bezier(.22,1,.36,1)}
   .phone.dragging .sheet{transition:none}
+  .phone.dragging .scrim{transition:none}
+
+  /* ---------- 半屏 detent（D1 = 406 / D2 = 454，@812 的 6 源） ---------- */
+  .sheet.capped{padding:8px 0 0;height:406px;
+    transition:transform .18s cubic-bezier(.4,0,1,1),height .26s cubic-bezier(.22,1,.36,1)}
+  .phone.dragging .sheet.capped{transition:transform 0s,height 0s}
+  .sheet.capped .slist{margin-top:10px;height:288px;overflow-y:auto;padding:0;flex:none}
+  .sheet.capped.d2{height:454px}
+  .sheet.capped.d2 .slist{height:336px}
+  /* 可滚时右侧常驻 6dp 滚动条（Tokens.Scrollbar = Muted α.32） */
+  .sheet.capped .slist::-webkit-scrollbar{width:6px}
+  .sheet.capped .slist::-webkit-scrollbar-track{background:transparent}
+  .sheet.capped .slist::-webkit-scrollbar-thumb{background:var(--scroll, rgba(129,114,84,.32));border-radius:3px}
+  .light{--scroll:rgba(129,114,84,.32)}
+  .dark{--scroll:rgba(194,182,153,.32)}
+
+  /* ---------- 手势示意 ---------- */
+  .hintzone{position:absolute;left:48px;right:48px;top:130px;bottom:148px;z-index:6;
+    border:1.5px dashed #c2503a;border-radius:10px;background:rgba(194,80,58,.05);
+    pointer-events:none;transition:opacity .15s ease}
+  .hintzone b{position:absolute;left:8px;top:8px;font:600 9.5px/1 var(--mono);color:#fff;
+    background:#c2503a;border-radius:4px;padding:4px 6px;letter-spacing:.02em}
+  .hintzone em{position:absolute;left:10px;right:10px;bottom:8px;font:600 9.5px/1.5 var(--mono);
+    color:#a4402c;font-style:normal}
+  .finger{position:absolute;left:120px;top:398px;width:24px;height:24px;border-radius:50%;
+    border:2px solid #c2503a;background:rgba(194,80,58,.16);z-index:7;pointer-events:none;
+    transition:opacity .15s ease}
+  .finger::after{content:"";position:absolute;left:100%;top:50%;margin-left:6px;width:86px;
+    border-top:2px dashed #c2503a}
+  .phone.hide-hint .hintzone,.phone.hide-hint .finger{opacity:0}
 
   /* toast */
   .toast{position:absolute;left:50%;top:118px;transform:translate(-50%,-8px);z-index:12;
@@ -231,7 +261,7 @@
   <div class="toolbar">
     <button class="tb" id="specBtn" aria-pressed="false">显示尺寸标注</button>
     <button class="tb" id="resetBtn">重置所有演示</button>
-    <span class="caption" style="margin:0">面板可以直接点：点标记展开、点遮罩关闭、点一行切换</span>
+    <span class="caption" style="margin:0">面板可以直接点：点标记展开、点遮罩关闭、点一行切换；「滑动中」那台可以在虚线区按住往右拖</span>
   </div>
 
   <!-- ================= 0 · 现状 ================= -->
@@ -555,7 +585,195 @@
     </div>
   </div>
 
-  <!-- ================= 5 · 单源 ================= -->
+  <!-- ================= 5 · 手势唤出 ================= -->
+  <div class="section">
+    <div class="grid">
+      <div class="cell">
+        <div class="framehead"><b>手势 · 滑动中（半程）</b><span class="tag ok">可以直接拖</span>
+          <span>在虚线区按住往右拖，松手过了 42% 就开</span></div>
+        <div class="phone light demo-drag" data-src="netease">
+          <div class="screen">
+            <div class="notch"></div>
+            <div class="sbar"><span>9:04</span><span class="r">
+              <svg viewBox="0 0 24 24"><path d="M3 18h2v-5H3zm5 0h2V9H8zm5 0h2V5h-2zm5 0h2V2h-2z"/></svg>
+              <svg viewBox="0 0 24 24"><path d="M12 19.5 2.6 10a13.2 13.2 0 0 1 18.8 0" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+              <svg viewBox="0 0 24 24"><rect x="2" y="7" width="16" height="10" rx="3"/><rect x="19.5" y="10" width="2.5" height="4" rx="1"/></svg>
+            </span></div>
+            <div class="head">
+              <div class="greetgroup"><span class="greet">晚上好</span>
+                <button class="mark" aria-label="当前音源：网易云音乐"><span class="mlogo"><img src="../../assets/sources/netease.svg" alt=""></span></button>
+              </div>
+              <button class="hicon" aria-label="搜索"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4-4"/></svg></button>
+              <button class="hicon set" aria-label="设置"><svg viewBox="0 0 24 24"><path d="M4 8h16M4 16h16"/><circle cx="14.5" cy="8" r="2.6"/><circle cx="9.5" cy="16" r="2.6"/></svg></button>
+            </div>
+            <div class="body">
+              <div class="daily"><span class="k">给你的每日推荐</span>
+                <div><div class="t">让好心情<br>慢慢发芽</div><div class="b">▸ 今日漫游 · 现在出发</div></div></div>
+              <div class="duo">
+                <div><div class="ghost"></div><div><b>私人 FM</b><em>随心听一首</em></div></div>
+                <div><div class="ghost" style="opacity:.3"></div><div><b>电台</b><em>按心情找声音</em></div></div>
+              </div>
+              <div class="sect"><i></i>再发现一些喜欢</div>
+              <div class="cards">
+                <div class="cd"><div class="art"></div><p>0.8x哭完了吗 哭完了挂了</p><em>112 首</em></div>
+                <div class="cd"><div class="art"></div><p>Trap Remix｜当欧美热单遇上毒…</p><em>78 首</em></div>
+              </div>
+            </div>
+            <div class="mini"><div class="cov"></div><div class="txt"><b>KAYTTPIKAL前任之歌</b><em>DIZZYGANG, TNT-Studio</em></div>
+              <div class="q"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></div></div>
+            <div class="tabs">
+              <button class="on"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3.2l9 7.3"/><path d="M5.6 9.6V20h12.8V9.6"/></svg>发现</button>
+              <button><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.6"/><path d="M6.6 6.6a7.8 7.8 0 0 0 0 11M17.4 6.6a7.8 7.8 0 0 1 0 11"/></svg>播客</button>
+              <button><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M20 20a8 8 0 0 0-16 0"/></svg>我的</button>
+            </div>
+            <div class="hintzone"><b>✓ 允许起手区 279 × 524</b><em>x ∈ [48, W−48] · y ∈ [130, 654]</em></div>
+            <div class="finger"></div>
+            <div class="scrim"></div>
+            <div class="sheet capped">
+              <div class="handle" role="button" aria-label="下拉关闭"><i></i></div>
+              <div class="stitle">选择音源</div>
+              <div class="slist" role="radiogroup" aria-label="选择音源">
+                <button class="srow on" role="radio" aria-checked="true" data-id="netease" data-name="网易云音乐">
+                  <span class="slogo"><img src="../../assets/sources/netease.svg" alt=""></span>
+                  <span class="scol"><b>网易云音乐</b><em>在线音乐</em></span>
+                  <span class="check"><svg viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11"/></svg></span>
+                </button>
+                <button class="srow" role="radio" aria-checked="false" data-id="qqmusic" data-name="QQ 音乐">
+                  <span class="slogo"><img src="../../assets/sources/qqmusic.svg" alt=""></span>
+                  <span class="scol"><b>QQ 音乐</b><em>在线音乐</em></span>
+                  <span class="check"><svg viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11"/></svg></span>
+                </button>
+                <button class="srow" role="radio" aria-checked="false" data-id="local" data-name="本地音乐">
+                  <span class="slogo mono"><span class="msvg"></span></span>
+                  <span class="scol"><b>本地音乐</b><em>本机文件</em></span>
+                  <span class="check"><svg viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11"/></svg></span>
+                </button>
+                <button class="srow" role="radio" aria-checked="false" data-id="kuwo" data-name="酷我音乐">
+                  <span class="slogo init">酷</span>
+                  <span class="scol"><b>酷我音乐</b><em>在线音乐</em></span>
+                  <span class="check"><svg viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11"/></svg></span>
+                </button>
+                <button class="srow" role="radio" aria-checked="false" data-id="subsonic" data-name="Subsonic">
+                  <span class="slogo init">S</span>
+                  <span class="scol"><b>Subsonic</b><em>私有服务器</em></span>
+                  <span class="check"><svg viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11"/></svg></span>
+                </button>
+                <button class="srow" role="radio" aria-checked="false" data-id="youtube" data-name="YouTube Music">
+                  <span class="slogo init">Y</span>
+                  <span class="scol"><b>YouTube Music</b><em>在线音乐</em></span>
+                  <span class="check"><svg viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11"/></svg></span>
+                </button>
+              </div>
+            </div>
+            <div class="toast"></div>
+          </div>
+        </div>
+        <div class="nums">起手区   x ∈ [48, W−48] · y ∈ [130, 654]（375×812）
+边缘     x &lt; 48（左）/ x &gt; W−48（右）→ 不吃，交给系统返回
+        ④ Android 20–24dp、iOS 20pt，48 = 一倍余量
+slop     12dp；|dx| &gt; 1.8·|dy| 且 dx &gt; 0 才锁轴
+D        0.42 × 375 = 158dp（划到 158 就满开）
+放大比   D1 / D = 406 / 158 ≈ 2.6 : 1
+反向阻尼 0.25，最多露出 24dp
+完成     p ≥ 0.42（≈66dp）或 vx ≥ 0.6px/ms；抬手 vx &lt; −0.3 一律取消
+动画     完成 (1−p)×260ms (.22,1,.36,1) / 取消 p×200ms (.4,0,1,1)</div>
+      </div>
+
+      <div class="cell">
+        <div class="framehead"><b>半屏打开 · D1 = 406</b><span class="tag ok">可点</span>
+          <span>6 源：5 行 + 第 6 行露 8dp</span></div>
+        <div class="phone light demo-half" data-src="netease">
+          <div class="screen">
+            <div class="notch"></div>
+            <div class="sbar"><span>9:04</span><span class="r">
+              <svg viewBox="0 0 24 24"><path d="M3 18h2v-5H3zm5 0h2V9H8zm5 0h2V5h-2zm5 0h2V2h-2z"/></svg>
+              <svg viewBox="0 0 24 24"><path d="M12 19.5 2.6 10a13.2 13.2 0 0 1 18.8 0" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+              <svg viewBox="0 0 24 24"><rect x="2" y="7" width="16" height="10" rx="3"/><rect x="19.5" y="10" width="2.5" height="4" rx="1"/></svg>
+            </span></div>
+            <div class="head">
+              <div class="greetgroup"><span class="greet">晚上好</span>
+                <button class="mark" aria-label="当前音源：网易云音乐"><span class="mlogo"><img src="../../assets/sources/netease.svg" alt=""></span></button>
+              </div>
+              <button class="hicon" aria-label="搜索"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4-4"/></svg></button>
+              <button class="hicon set" aria-label="设置"><svg viewBox="0 0 24 24"><path d="M4 8h16M4 16h16"/><circle cx="14.5" cy="8" r="2.6"/><circle cx="9.5" cy="16" r="2.6"/></svg></button>
+            </div>
+            <div class="body">
+              <div class="daily"><span class="k">给你的每日推荐</span>
+                <div><div class="t">让好心情<br>慢慢发芽</div><div class="b">▸ 今日漫游 · 现在出发</div></div></div>
+              <div class="duo">
+                <div><div class="ghost"></div><div><b>私人 FM</b><em>随心听一首</em></div></div>
+                <div><div class="ghost" style="opacity:.3"></div><div><b>电台</b><em>按心情找声音</em></div></div>
+              </div>
+              <div class="sect"><i></i>再发现一些喜欢</div>
+              <div class="cards">
+                <div class="cd"><div class="art"></div><p>0.8x哭完了吗 哭完了挂了</p><em>112 首</em></div>
+                <div class="cd"><div class="art"></div><p>Trap Remix｜当欧美热单遇上毒…</p><em>78 首</em></div>
+              </div>
+            </div>
+            <div class="mini"><div class="cov"></div><div class="txt"><b>KAYTTPIKAL前任之歌</b><em>DIZZYGANG, TNT-Studio</em></div>
+              <div class="q"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></div></div>
+            <div class="tabs">
+              <button class="on"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3.2l9 7.3"/><path d="M5.6 9.6V20h12.8V9.6"/></svg>发现</button>
+              <button><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.6"/><path d="M6.6 6.6a7.8 7.8 0 0 0 0 11M17.4 6.6a7.8 7.8 0 0 1 0 11"/></svg>播客</button>
+              <button><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M20 20a8 8 0 0 0-16 0"/></svg>我的</button>
+            </div>
+            <div class="scrim"></div>
+            <div class="sheet capped">
+              <div class="handle" role="button" aria-label="下拉关闭"><i></i></div>
+              <div class="stitle">选择音源</div>
+              <div class="slist" role="radiogroup" aria-label="选择音源">
+                <button class="srow on" role="radio" aria-checked="true" data-id="netease" data-name="网易云音乐">
+                  <span class="slogo"><img src="../../assets/sources/netease.svg" alt=""></span>
+                  <span class="scol"><b>网易云音乐</b><em>在线音乐</em></span>
+                  <span class="check"><svg viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11"/></svg></span>
+                </button>
+                <button class="srow" role="radio" aria-checked="false" data-id="qqmusic" data-name="QQ 音乐">
+                  <span class="slogo"><img src="../../assets/sources/qqmusic.svg" alt=""></span>
+                  <span class="scol"><b>QQ 音乐</b><em>在线音乐</em></span>
+                  <span class="check"><svg viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11"/></svg></span>
+                </button>
+                <button class="srow" role="radio" aria-checked="false" data-id="local" data-name="本地音乐">
+                  <span class="slogo mono"><span class="msvg"></span></span>
+                  <span class="scol"><b>本地音乐</b><em>本机文件</em></span>
+                  <span class="check"><svg viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11"/></svg></span>
+                </button>
+                <button class="srow" role="radio" aria-checked="false" data-id="kuwo" data-name="酷我音乐">
+                  <span class="slogo init">酷</span>
+                  <span class="scol"><b>酷我音乐</b><em>在线音乐</em></span>
+                  <span class="check"><svg viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11"/></svg></span>
+                </button>
+                <button class="srow" role="radio" aria-checked="false" data-id="subsonic" data-name="Subsonic">
+                  <span class="slogo init">S</span>
+                  <span class="scol"><b>Subsonic</b><em>私有服务器</em></span>
+                  <span class="check"><svg viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11"/></svg></span>
+                </button>
+                <button class="srow" role="radio" aria-checked="false" data-id="youtube" data-name="YouTube Music">
+                  <span class="slogo init">Y</span>
+                  <span class="scol"><b>YouTube Music</b><em>在线音乐</em></span>
+                  <span class="check"><svg viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11"/></svg></span>
+                </button>
+              </div>
+            </div>
+            <div class="toast"></div>
+          </div>
+        </div>
+        <div class="toolbar" style="margin-top:10px">
+          <button class="tb" id="detentBtn" aria-pressed="false">上拉到 D2（70% · 454）</button>
+        </div>
+        <div class="nums">内容高   66 + 6×56 + 52 = 454
+D1       min(812×0.5, 454) = 406 → 5 行 + 第 6 行露 8dp
+D2       min(812×0.7, 454) = 454 → 6 行全显
+换档     位移 ≥ (D2−D1)×0.4 = 19dp，或 vy ≤ −0.5px/ms
+回落     D2 下拉先回 D1；D1 再下拉 max(96, 406×0.25≈102)dp 才关
+两档之间 260ms (.22,1,.36,1) 上 / 200ms (.4,0,1,1) 下
+8dp 裁切自己不会说话（行无底色、无分隔线）→
+「下面还有」靠右侧 6dp 常驻滚动条（Scrollbar α.32）
+放得下时不出滚动条；不加渐隐、不加「滑动查看更多」</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 6 · 单源 ================= -->
   <div class="section">
     <div class="framehead"><b>只有一个音源 · 亮色</b><span class="tag ok">无入口</span>
       <span>不显示标记，也不要「再加一个」的引导</span></div>
@@ -676,8 +894,8 @@
   phones.forEach(function (phone) {
     var sheet = phone.querySelector('.sheet');
     if (!sheet) return;
-    // 有面板的这两帧默认就是展开态，省一次点击
-    phone.classList.add('open');
+    // 有面板的帧默认就是展开态，省一次点击；手势演示那台从关着开始
+    if (!phone.classList.contains('demo-drag')) phone.classList.add('open');
     var scrim = phone.querySelector('.scrim');
     var mark = phone.querySelector('.mark');
     var toast = phone.querySelector('.toast');
@@ -791,6 +1009,78 @@
     });
   });
 
+  // ---------- 手势演示：在内容区右滑把面板拉起来 ----------
+  // 数值全部照 docs/ui/source-switcher-mobile.md §5：D = 0.42 × 375，D1 = 406
+  document.querySelectorAll('.phone.demo-drag').forEach(function (phone) {
+    var screen = phone.querySelector('.screen');
+    var sheet = phone.querySelector('.sheet');
+    var scrim = phone.querySelector('.scrim');
+    var D = 158, D1 = 406, SLOP = 12;
+    var tracking = false, locked = false;
+    var sx = 0, sy = 0, dx = 0, dy = 0, lx = 0, lt = 0, vx = 0;
+
+    function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+
+    screen.addEventListener('pointerdown', function (e) {
+      if (phone.classList.contains('open')) return;
+      var r = screen.getBoundingClientRect();
+      var x = e.clientX - r.left, y = e.clientY - r.top;
+      if (x < 48 || x > r.width - 48) return;          // 系统返回热区，不吃
+      if (y < 130 || y > 654) return;                   // 页头 / mini / tab
+      tracking = true; locked = false; dx = 0; dy = 0; vx = 0;
+      sx = lx = e.clientX; sy = e.clientY; lt = Date.now();
+      try { screen.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+
+    screen.addEventListener('pointermove', function (e) {
+      if (!tracking) return;
+      dx = e.clientX - sx; dy = e.clientY - sy;
+
+      if (!locked) {
+        if (Math.abs(dy) >= SLOP && Math.abs(dy) >= Math.abs(dx)) { tracking = false; return; }
+        if (Math.abs(dx) < SLOP) return;
+        if (dx < 0 || Math.abs(dx) <= 1.8 * Math.abs(dy)) { tracking = false; return; }
+        locked = true;
+        phone.classList.add('dragging', 'hide-hint');
+      }
+      var raw = dx / D;
+      var shown = clamp(raw, 0, 1);
+      var sag = raw < 0 ? Math.min(-raw * D * 0.25, 24) : 0;   // 反向阻尼 0.25 / 上限 24dp
+      sheet.style.transform = 'translateY(' + ((1 - shown) * D1 + sag) + 'px)';
+      scrim.style.opacity = String(shown);
+
+      var t = Date.now(), dt = t - lt;
+      if (dt > 0) { vx = (e.clientX - lx) / dt; lx = e.clientX; lt = t; }
+    });
+
+    function end() {
+      if (!tracking) return;
+      tracking = false;
+      if (!locked) return;
+      locked = false;
+      var p = clamp(dx / D, 0, 1);
+      var open = vx < -0.3 ? false : (p >= 0.42 || (vx >= 0.6 && dx >= 40));
+      phone.classList.remove('dragging');
+      if (open) phone.classList.add('open');
+      sheet.style.transform = '';
+      scrim.style.opacity = '';
+      if (!open) phone.classList.remove('hide-hint');
+    }
+    screen.addEventListener('pointerup', end);
+    screen.addEventListener('pointercancel', end);
+  });
+
+  // detent 切换（D1 ⇄ D2）
+  var detentBtn = document.getElementById('detentBtn');
+  var halfSheet = document.querySelector('.phone.demo-half .sheet');
+  if (detentBtn && halfSheet) {
+    detentBtn.addEventListener('click', function () {
+      var d2 = halfSheet.classList.toggle('d2');
+      detentBtn.setAttribute('aria-pressed', d2 ? 'true' : 'false');
+      detentBtn.textContent = d2 ? '回到 D1（半屏 · 406）' : '上拉到 D2（70% · 454）';
+    });
+  }
+
   // 尺寸标注
   var specBtn = document.getElementById('specBtn');
   specBtn.addEventListener('click', function () {
@@ -821,7 +1111,19 @@
   });
 
   document.getElementById('resetBtn').addEventListener('click', function () {
-    phones.forEach(function (p) { if (p.querySelector('.sheet')) p.classList.remove('open'); });
+    phones.forEach(function (p) {
+      var s = p.querySelector('.sheet');
+      if (!s) return;
+      p.classList.remove('open', 'dragging', 'hide-hint');
+      s.classList.remove('d2');
+      s.style.transform = '';
+      var sc = p.querySelector('.scrim');
+      if (sc) sc.style.opacity = '';
+    });
+    if (detentBtn) {
+      detentBtn.setAttribute('aria-pressed', 'false');
+      detentBtn.textContent = '上拉到 D2（70% · 454）';
+    }
   });
 })();
 </script>
