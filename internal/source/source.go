@@ -21,6 +21,11 @@ const (
 	SourceLocal SourceID = "local"
 	// SourceSubsonic 是 Subsonic 兼容的自建 HTTP 音源。
 	SourceSubsonic SourceID = "subsonic"
+	// SourceKuwo 是仅取流补源：它没有目录、搜索或登录，不会注册为
+	// MusicSource，也不出现在可切换音源列表里。
+	SourceKuwo SourceID = "kuwo"
+	// SourceYouTube 是仅取流补源，边界与 SourceKuwo 相同。
+	SourceYouTube SourceID = "youtube"
 )
 
 // Ref 是跨音源引用一个对象所需的最小身份。

@@ -302,6 +302,21 @@ app/canPlay(t)
   没有目录、登录、歌单、搜索类型，也没有稳定 `TrackRef`。
 - 当前播放器把它当作“网易云拿不到完整歌曲时的补源”，不是完整音源。
 
+#### 目录源 vs 仅取流源
+
+- **目录源**实现 `MusicSource`，由注册中心登记，可以出现在
+  `Registry.List()`、当前音源选择和 `Track.Ref.Source` 里。网易云属于这
+  一类；本地与 Subsonic 接入后也属于这一类。
+- **仅取流源**只回答“这首歌从哪里能拿到音频”，没有目录、搜索、登录、
+  歌单或稳定条目身份。酷我、YouTube 和 `internal/unlock` 的轮转属于这
+  一类，`source.SourceKuwo` / `source.SourceYouTube` 只用于标记
+  `StreamInfo.Source`。
+- 仅取流源**不注册**进 `source.Registry`，不出现在 `Registry.List()`，
+  不进入任何源切换界面，也不写入 `Track.Ref.Source`。现有位置是
+  `internal/player/sources.go` 的 `resolveWithSource` 轮转，底层由
+  `internal/unlock` 提供 `kuwo` 与 `youtube`；它是文档化的扩展点，不是
+  完整音源。
+
 #### 歌词补源 `internal/lyricsource`
 
 - `Provider` 接口是 `Name/Lookup(Metadata)`，见
@@ -569,6 +584,7 @@ type Availability struct {
 跨源补源和聚合搜索要严格分开：
 
 - 补源是播放降级：`StreamInfo.Source` 记录实际来源，`Track.Ref` 不变。
+- 只有目录源可切换；仅取流源只作为取流 fallback，不进入音源列表。
 - 聚合搜索是目录行为：多个 `Track` 结果各自有 `Ref`，不能偷偷互相替换。
 
 ### 2.6 音质协商
@@ -634,6 +650,8 @@ sourceID / trackID / quality / format
 - 编译期注册工厂，配置只决定启用/禁用与参数；不引入 Go `plugin` 动态加载。
   跨平台签名、Windows、Android 和静态链接都不适合动态 `.so`。
 - `SourceFactory.Open` 只在第一次真正访问时调用；注册中心缓存一个实例。
+- 注册中心只收目录源。仅取流补源（酷我/YouTube）不注册，播放器的
+  `StreamResolver` 链是它们唯一的入口。
 - 音源实例必须并发安全：播放器预载、混音、页面加载可能同时调用它。
 - 登录态由 `AuthService` 自己持有；注册中心不解析音源 cookie/token。
 - 音源配置变更时，关闭旧实例、清空登录态缓存，再按需重建。

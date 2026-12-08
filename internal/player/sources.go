@@ -69,8 +69,10 @@ func queryFromLegacyTrack(t netease.Track) unlock.Query {
 
 // resolveWithSource rotates providers, rather than exhausting NetEase retries
 // before looking elsewhere. A round is one lookup per enabled, available
-// provider. It also reports which provider actually served the stream so the
-// boundary can fill StreamInfo.Source.
+// provider. Kuwo and YouTube are stream-only fallbacks: they never become
+// catalogue sources, never join the source registry, and only appear in
+// StreamInfo.Source. The function also reports which provider served the
+// stream so the boundary can fill that field.
 func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id int64, query unlock.Query, level string, enabled, youtube bool, op uint64, report func(string)) (*sourcepkg.StreamInfo, sourcepkg.SourceID, error) {
 	opts := unlock.Options{Dir: p.Cache.Dir(), YouTube: youtube}
 	if lookup.order != nil {
@@ -226,8 +228,10 @@ func streamSourceID(name string) sourcepkg.SourceID {
 	switch name {
 	case "netease":
 		return sourcepkg.SourceNetEase
-	case unlock.SourceKuwo, unlock.SourceYouTube:
-		return sourcepkg.SourceID(name)
+	case unlock.SourceKuwo:
+		return sourcepkg.SourceKuwo
+	case unlock.SourceYouTube:
+		return sourcepkg.SourceYouTube
 	default:
 		return sourcepkg.SourceID(name)
 	}
