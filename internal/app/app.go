@@ -16,7 +16,6 @@ import (
 	"milkfrog-music/internal/player"
 	"milkfrog-music/internal/skin"
 	"milkfrog-music/internal/source"
-	sourcebuiltin "milkfrog-music/internal/source/builtin"
 )
 
 type pageKind int
@@ -274,9 +273,6 @@ func Run() error {
 	if !phone && !mygo.App.RequestSingleInstanceLock() {
 		return nil
 	}
-	if err := sourcebuiltin.RegisterDefaults(); err != nil {
-		return err
-	}
 	a := &app{
 		playlists:  map[source.Ref]*netease.Playlist{},
 		loadingPl:  map[source.Ref]bool{},
@@ -291,6 +287,14 @@ func Run() error {
 		queueView:  skin.QueueState{At: -1},
 		cacheUsed:  -1,
 	}
+	// The pages and playback read the active source through the process-wide
+	// registry, so restore it before either asks anything.
+	a.settings = loadSettings()
+	registry, err := newActiveSourceRegistry(&a.settings)
+	if err != nil {
+		return err
+	}
+	source.SetDefaultRegistry(registry)
 	mygo.App.OnSecondInstance(func([]string, string) { a.showMain() })
 	// A phone's app is not quit: the system ends it as it leaves the screen.
 	// Keep where playback is then, or a song played and left within the
@@ -302,9 +306,7 @@ func Run() error {
 	// The warning is the last word before the system ends a background app.
 	mygo.App.OnMemoryWarning(a.saveSessionNow)
 	// The updater's channel comes from the settings, and its first check runs
-	// as the app starts: read them before it does. Path answers before the app
-	// is ready, and the settings' window reads them once it opens.
-	a.settings = loadSettings()
+	// as the app starts: start it before the window opens.
 	a.useUpdater()
 	mygo.App.WhenReady(func() {
 		a.settings.applyAppearance()

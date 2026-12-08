@@ -130,6 +130,9 @@ type settings struct {
 	VolumeMigrated bool `json:"volumeMigrated,omitempty"`
 	// CheckUpdates looks for a new release as the app starts.
 	CheckUpdates bool `json:"checkUpdates"`
+	// ActiveSource is the source the catalog pages and playback name, by the
+	// id the source registry knows it by. Empty is NetEase.
+	ActiveSource string `json:"activeSource,omitempty"`
 	// AlphaUpdates follows the alpha channel, the builds of main that are
 	// released as prereleases. Turning it off leaves the app on the alpha it
 	// runs until a release newer than it comes.
