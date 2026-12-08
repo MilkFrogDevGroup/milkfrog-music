@@ -34,6 +34,10 @@
 - 登录、喜欢/歌单编辑、私人 FM/心动模式、评论、播客详情、MV、目录浏览、
   播放上报。
 
+目录请求会复用 `internal/netease` 已恢复的登录会话，但适配器仍不实现
+`AuthService`：扫码/账号界面保留在 app 与旧包，适配器只读会话，因此不
+声明 `CapLogin*`。
+
 `Auth()`、`Library()`、`Podcasts()`、`Comments()`、`Radio()`、
 `Videos()`、`Browse()`、`Reporter()` 都返回 `nil`。调用方应先看能力位。
 
@@ -44,9 +48,10 @@
 - 取流和歌词委托给 `internal/netease` 已有的
   `SongURLOnceContext` / `LyricsContext`，它们已经支持取消；取流会复用
   该包已经恢复的 `MUSIC_U` 会话。
-- 本包不实现 `AuthService`，也不读取或保存 cookie。目录请求因此是未登录
-  视角；登录后的个性化目录需要等 `internal/netease` 暴露会话，或由适配器
-  自己实现登录后再补。
+- 本包不实现 `AuthService`，也不保存或清除 cookie。它只通过
+  `internal/netease.SessionCookieHeader()` 读取一份只读快照，并把它作为
+  `Cookie` 头发给目录请求；因此登录后的搜索、每日推荐和“我的”目录与
+  取流、歌词使用同一个账号。登录流程本身仍留在 app 和旧包。
 
 ## 音质协商
 

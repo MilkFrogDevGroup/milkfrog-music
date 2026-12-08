@@ -20,6 +20,10 @@ const userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/6
 type apiClient struct {
 	baseURL string
 	http    *http.Client
+	// session returns the Cookie header of the restored NetEase session, or
+	// "" when signed out. It is a snapshot, so one request cannot change
+	// another request's identity.
+	session func() string
 }
 
 func newAPIClient(baseURL string, hc *http.Client) *apiClient {
@@ -53,6 +57,11 @@ func (c *apiClient) post(ctx context.Context, path string, form url.Values, out 
 func (c *apiClient) do(req *http.Request, path string, out any) error {
 	req.Header.Set("User-Agent", userAgent)
 	req.Header.Set("Referer", c.baseURL+"/")
+	if c.session != nil {
+		if cookie := c.session(); cookie != "" {
+			req.Header.Set("Cookie", cookie)
+		}
+	}
 	res, err := c.http.Do(req)
 	if err != nil {
 		return err

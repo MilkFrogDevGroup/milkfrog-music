@@ -35,10 +35,12 @@ var (
 	_ source.StreamResolver = (*Source)(nil)
 )
 
-// New returns an unauthenticated read-only NetEase source. Streams reuse the
-// session already restored by internal/netease, when the app has one.
+// New returns a read-only NetEase source. Catalogue requests, streams and
+// lyrics all reuse the session already restored by internal/netease.
 func New() *Source {
-	return newSource(apiBase, nil)
+	s := newSource(apiBase, nil)
+	s.client.session = ncm.SessionCookieHeader
+	return s
 }
 
 func newSource(baseURL string, hc *http.Client) *Source {

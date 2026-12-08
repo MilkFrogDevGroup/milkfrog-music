@@ -104,6 +104,30 @@ func SaveSession() error {
 	return writeSession([]byte(strings.Join(parts, "; ")))
 }
 
+// SessionCookieHeader returns the restored sign-in cookies as a Cookie header
+// value, or "" when nobody is signed in. It is read-only: callers get a
+// snapshot and cannot save, refresh or clear the session through it. The
+// source adapter uses it so catalogue requests see the same account as
+// streams and lyrics.
+func SessionCookieHeader() string {
+	return sessionCookieHeader(httpClient.Jar.Cookies(siteURL))
+}
+
+func sessionCookieHeader(cookies []*http.Cookie) string {
+	var parts []string
+	for _, c := range cookies {
+		if c.Name == "MUSIC_U" || c.Name == "__csrf" {
+			parts = append(parts, c.Name+"="+c.Value)
+		}
+	}
+	for _, c := range cookies {
+		if c.Name == "MUSIC_U" && c.Value != "" {
+			return strings.Join(parts, "; ")
+		}
+	}
+	return ""
+}
+
 // ClearSession forgets the session, here and in the keychain.
 func ClearSession() {
 	httpClient.Jar.SetCookies(siteURL, []*http.Cookie{
