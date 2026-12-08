@@ -7,6 +7,7 @@ package builtin
 
 import (
 	"milkfrog-music/internal/source"
+	"milkfrog-music/internal/source/local"
 	netease "milkfrog-music/internal/source/netease"
 )
 
@@ -22,10 +23,18 @@ func RegisterDefaultsInto(r source.Registry) error {
 	if r == nil {
 		r = source.DefaultRegistry()
 	}
+	registered := make(map[source.SourceID]bool)
 	for _, info := range r.List() {
-		if info.ID == source.SourceNetEase {
-			return nil
+		registered[info.ID] = true
+	}
+	for _, factory := range []source.SourceFactory{netease.NewFactory(), local.NewFactory("")} {
+		info := factory.Info()
+		if registered[info.ID] {
+			continue
+		}
+		if err := r.Register(factory); err != nil {
+			return err
 		}
 	}
-	return r.Register(netease.NewFactory())
+	return nil
 }
