@@ -49,7 +49,7 @@ var phoneTabs = []phoneTab{
 // phoneView is the whole of a phone's window: Now Playing covers it all.
 func (a *app) phoneView(c *ui.Context) {
 	a.phonePages(c)
-	a.phoneSourceSheet(c)
+	a.phoneSourceChooser(c)
 }
 
 // phoneTop is the bar along the top of the phone: where the page goes back
@@ -383,7 +383,6 @@ func (a *app) mineScene() scene.Mine {
 		{"每日推荐", scene.PageDaily},
 		{"私人 FM", scene.PageFM},
 		{"排行榜", scene.PageCharts},
-		{"设置", scene.PageSettings},
 	} {
 		page, ok := pageOf(en.page)
 		if !ok || !sourceSupportsPage(active, route{page: page}) {
@@ -394,6 +393,16 @@ func (a *app) mineScene() scene.Mine {
 			Open:  scene.Action{Kind: scene.Open, Target: scene.Target{Page: en.page}},
 		})
 	}
+	if phone && len(source.DefaultRegistry().EnabledSources()) > 1 {
+		d.Entries = append(d.Entries, scene.MineEntry{
+			Label: "切换音源",
+			Open:  scene.Action{Kind: scene.OpenSourceSheet},
+		})
+	}
+	d.Entries = append(d.Entries, scene.MineEntry{
+		Label: "设置",
+		Open:  scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PageSettings}},
+	})
 	d.Created = playlistRows(a.mine)
 	d.Saved = playlistRows(a.saved)
 	return d

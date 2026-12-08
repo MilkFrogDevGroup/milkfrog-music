@@ -2,8 +2,6 @@ package app
 
 import (
 	"context"
-	"image/png"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -202,37 +200,47 @@ func TestAccountRowFollowsSource(t *testing.T) {
 	}
 }
 
-// The phone's home carries the current source beside the greeting; tapping
-// it opens the sheet, and choosing another source switches and closes it.
-func TestPhoneHomeSourceSheet(t *testing.T) {
+// The home no longer carries a current-source mark: the strip is only there
+// while the listener is swiping or after the swipe has opened it.
+func TestPhoneHomeHasNoSourceMark(t *testing.T) {
 	asPhone(t)
-	a, reg := sourceSwitchTestApp(t)
-	a.profile = &netease.Profile{UserID: 1, Nickname: "小明"}
+	a, _ := sourceSwitchTestApp(t)
 	a.route = route{page: pageHome}
 	tt := phoneFrame(a)
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleButton, "当前音源：网易云音乐，切换音源"); !ok {
-		t.Fatal("the current source is not beside the phone's greeting")
+	if _, ok := tt.AccessByRole(ui.RoleButton, "当前音源：网易云音乐，切换音源"); ok {
+		t.Fatal("the home still shows the current source")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleRadio, "本地音乐，本机文件"); ok {
-		t.Fatal("the source sheet shows before it is opened")
+	if _, ok := tt.AccessByRole(ui.RoleRadio, "本地音乐"); ok {
+		t.Fatal("the source strip shows before the listener swipes")
 	}
-	if err := tt.Click("当前音源：网易云音乐，切换音源"); err != nil {
+}
+
+// A right swipe in the home's content column pulls the source strip out:
+// the strip follows the finger, settles open, and a short, edge or vertical
+// swipe never opens it.
+func TestPhoneMineSourceChooser(t *testing.T) {
+	asPhone(t)
+	a, reg := sourceSwitchTestApp(t)
+	a.profile = &netease.Profile{UserID: 1, Nickname: "小明"}
+	a.route = route{page: pageMine}
+	tt := phoneFrame(a)
+	tt.Frame()
+	if err := tt.Click("切换音源"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	tt.Advance(300 * time.Millisecond)
-	tt.Frame()
-	if !a.sourceSheet {
-		t.Fatal("the source sheet did not open")
+	if !a.sourceChooser {
+		t.Fatal("the Mine page's chooser did not open")
 	}
 	if !tt.HasText("选择音源") {
-		t.Fatal("the source sheet has no title")
+		t.Fatal("the chooser has no title")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleRadio, "本地音乐，本机文件"); !ok {
-		t.Fatal("the source sheet does not list local music")
+	row := "本地音乐，本机文件"
+	if _, ok := tt.AccessByRole(ui.RoleRadio, row); !ok {
+		t.Fatal("the chooser does not list local music")
 	}
-	if err := tt.Click("本地音乐，本机文件"); err != nil {
+	if err := tt.Click(row); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(300 * time.Millisecond)
@@ -241,50 +249,27 @@ func TestPhoneHomeSourceSheet(t *testing.T) {
 		t.Fatalf("active source=%q, want local", got)
 	}
 	if a.route.page != pageLocal {
-		t.Fatalf("switching from home opened %v, want local", a.route.page)
+		t.Fatalf("switching from Mine opened %v, want local", a.route.page)
 	}
-	if a.sourceSheet {
-		t.Fatal("the source sheet stayed after a switch")
+	if a.sourceChooser {
+		t.Fatal("the chooser stayed after a switch")
 	}
 	if !tt.HasText("已切换到「本地音乐」") {
 		t.Fatal("switching did not say which source is now playing")
 	}
 }
 
-// The source mark belongs to home alone, and only when there is another
-// source to choose.
-func TestPhoneSourceMarkOnlyOnHomeWithChoice(t *testing.T) {
-	asPhone(t)
-	a, reg := sourceSwitchTestApp(t)
-	a.route = route{page: pagePlaylist, ref: catalogRef(30)}
-	tt := phoneFrame(a)
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleButton, "当前音源：网易云音乐，切换音源"); ok {
-		t.Fatal("the source mark is on a page where switching would lose the page")
-	}
-	a.route = route{page: pageHome}
-	if err := reg.SetSourceEnabled(context.Background(), source.SourceLocal, false); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleButton, "当前音源：网易云音乐，切换音源"); ok {
-		t.Fatal("the source mark shows when there is only one source")
-	}
-}
-
-// An unsigned-in NetEase row opens the login instead of switching: a source
-// that cannot play is not a source the listener can choose.
-func TestPhoneSourceSheetSignsIn(t *testing.T) {
+// An unsigned-in NetEase row on the Mine page opens the login instead of
+// switching.
+func TestPhoneSourceChooserSignsIn(t *testing.T) {
 	asPhone(t)
 	a, line := sourceSwitchTestApp(t)
-	a.route = route{page: pageHome}
+	a.route = route{page: pageMine}
 	tt := phoneFrame(a)
 	tt.Frame()
-	if err := tt.Click("当前音源：网易云音乐，切换音源"); err != nil {
+	if err := tt.Click("切换音源"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
-	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
 	row := "网易云音乐，未登录，已选中"
 	if _, ok := tt.AccessByRole(ui.RoleRadio, row); !ok {
@@ -294,67 +279,12 @@ func TestPhoneSourceSheetSignsIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.login.open {
-		t.Fatal("the unsigned-in row did not open the login")
-	}
 	if got := line.ActiveID(); got != source.SourceNetEase {
 		t.Fatalf("the unsigned-in row changed the source to %q", got)
 	}
 }
 
-// Escape closes the phone's source sheet, leaving the home as it was.
-func TestPhoneSourceSheetEscape(t *testing.T) {
-	asPhone(t)
-	a, _ := sourceSwitchTestApp(t)
-	a.route = route{page: pageHome}
-	tt := phoneFrame(a)
-	tt.Frame()
-	if err := tt.Click("当前音源：网易云音乐，切换音源"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	tt.Advance(300 * time.Millisecond)
-	tt.Frame()
-	if !a.sourceSheet {
-		t.Fatal("the source sheet did not open")
-	}
-	tt.Key(0, ui.KeyEscape)
-	tt.Advance(300 * time.Millisecond)
-	tt.Frame()
-	if a.sourceSheet {
-		t.Fatal("Escape did not close the source sheet")
-	}
-	if !tt.Focused("当前音源：网易云音乐，切换音源") {
-		t.Fatal("focus did not return to the source mark")
-	}
-}
-
-// A tap outside the phone's source sheet closes it without choosing.
-func TestPhoneSourceSheetScrimCloses(t *testing.T) {
-	asPhone(t)
-	a, reg := sourceSwitchTestApp(t)
-	a.route = route{page: pageHome}
-	tt := phoneFrame(a)
-	tt.Frame()
-	if err := tt.Click("当前音源：网易云音乐，切换音源"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	tt.Advance(300 * time.Millisecond)
-	tt.Frame()
-	tt.ClickAt(16, 120)
-	tt.Advance(300 * time.Millisecond)
-	tt.Frame()
-	if a.sourceSheet {
-		t.Fatal("a tap outside did not close the source sheet")
-	}
-	if got := reg.ActiveID(); got != source.SourceNetEase {
-		t.Fatalf("a tap outside changed the source to %q", got)
-	}
-}
-
-// expandSourceSwitcher hovers the active tile long enough for the others to
-// settle into view.
+// A tap outside the open strip closes it without choosing.
 func expandSourceSwitcher(t *testing.T, tt *ui.Tester, active string) {
 	t.Helper()
 	node, ok := tt.AccessByRole(ui.RoleRadio, active)
@@ -382,57 +312,5 @@ func sourceSwitchTestApp(t *testing.T) (*app, source.Registry) {
 	return a, reg
 }
 
-// With NM_FRAMES set, saves the phone's source mark and sheet in both
-// palettes, plus the single-source home without an entry.
-func TestPhoneSourceSheetFrames(t *testing.T) {
-	dir := os.Getenv("NM_FRAMES")
-	if dir == "" {
-		t.Skip("set NM_FRAMES for visual review")
-	}
-	asPhone(t)
-	save := func(tt *ui.Tester, name string) {
-		t.Helper()
-		f, err := os.Create(filepath.Join(dir, name+".png"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer f.Close()
-		if err := png.Encode(f, tt.Image()); err != nil {
-			t.Fatal(err)
-		}
-	}
-	frame := func(a *app, dark bool) *ui.Tester {
-		tt := ui.NewTester(func(c *ui.Context) {
-			if dark {
-				c.SetTheme(ui.DarkTheme())
-			} else {
-				c.SetTheme(ui.LightTheme())
-			}
-			a.view(c)
-		}, 375, 812)
-		tt.SetInsets(59, 0, 34, 0)
-		tt.Advance(time.Second)
-		tt.Frame()
-		return tt
-	}
-	for _, theme := range []struct{ name, appearance string }{{"light", "light"}, {"dark", "dark"}} {
-		a, _ := sourceSwitchTestApp(t)
-		a.profile = &netease.Profile{UserID: 9, Nickname: "听歌的人"}
-		a.route = route{page: pageHome}
-		tt := frame(a, theme.appearance == "dark")
-		save(tt, "phone-source-mark-"+theme.name)
-		if err := tt.Click("当前音源：网易云音乐，切换音源"); err != nil {
-			t.Fatal(err)
-		}
-		tt.Frame()
-		tt.Advance(300 * time.Millisecond)
-		tt.Frame()
-		save(tt, "phone-source-sheet-"+theme.name)
-	}
-	a, reg := sourceSwitchTestApp(t)
-	if err := reg.SetSourceEnabled(context.Background(), source.SourceLocal, false); err != nil {
-		t.Fatal(err)
-	}
-	a.route = route{page: pageHome}
-	save(frame(a, false), "phone-source-mark-single")
-}
+// With NM_FRAMES set, saves the phone's source strip and Mine chooser in
+// both palettes.

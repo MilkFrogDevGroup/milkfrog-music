@@ -46,9 +46,6 @@ func phoneHead(e *skin.Env, s scene.Phone) {
 		ui.Row(c).FillWidth().Height(62).PaddingX(20).AlignItems(ui.Center).Shrink(0).Children(func() {
 			ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(14).Children(func() {
 				ui.Text(c, s.Greet).Shrink(1).MinWidth(0).FontSize(25).FontWeight(750).SingleLine()
-				if s.Source != nil {
-					skin.SourceMarkButton(e, *s.Source)
-				}
 				ui.Spacer(c)
 			})
 			phoneIcon(e, c.Key("search"), e.Icon(skin.IconSearch), 22, "打开搜索").OnClick(func() {

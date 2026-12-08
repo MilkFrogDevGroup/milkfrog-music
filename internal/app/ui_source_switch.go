@@ -427,6 +427,14 @@ func (a *app) switchMusicSource(id source.SourceID) {
 	a.activeSourceChanged(previous)
 }
 
+func (a *app) sourceSwitchToast(id source.SourceID) {
+	name := string(id)
+	if info, ok := sourceInfo(source.DefaultRegistry().EnabledSources(), id); ok {
+		name = sourceDisplayName(info)
+	}
+	a.toast = "已切换到「" + name + "」"
+}
+
 // activeSourceChanged drops what the old source loaded and keeps the page
 // open only when the new source has it.
 func (a *app) activeSourceChanged(previous source.SourceID) {

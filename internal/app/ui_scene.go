@@ -366,9 +366,8 @@ func (a *app) do(act scene.Action) scene.Receipt {
 	case scene.OpenMiniQueue:
 		a.miniQueueSheet = true
 	case scene.OpenSourceSheet:
-		a.sourceSheet = true
-		a.sourceSheetScroll = ui.ScrollState{}
-		a.sourceSheetMotion.focus = true
+		a.sourceChooser = true
+		a.sourceChooserScroll = ui.ScrollState{}
 	case scene.OpenComments:
 		a.nowPlaying, a.npPane = true, paneComments
 	case scene.OpenQueue:

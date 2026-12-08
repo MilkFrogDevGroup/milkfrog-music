@@ -54,9 +54,6 @@ func phoneBar(e *skin.Env, s scene.Phone) {
 			if s.Home {
 				ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(14).Children(func() {
 					ui.Text(c, s.Greet).Shrink(1).MinWidth(0).FontSize(22).FontWeight(750).SingleLine()
-					if s.Source != nil {
-						skin.SourceMarkButton(e, *s.Source)
-					}
 					ui.Spacer(c)
 				})
 			} else {
