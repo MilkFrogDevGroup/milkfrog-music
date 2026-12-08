@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"milkfrog-music/internal/netease"
+	sourcepkg "milkfrog-music/internal/source"
 	"milkfrog-music/internal/unlock"
 )
 
@@ -31,7 +32,7 @@ func TestSourceRotationSkipsOnlyCompletedYouTubeMiss(t *testing.T) {
 			attempts := 0
 			lookup := sourceLookup{
 				names: func(unlock.Options) []string { return []string{unlock.SourceKuwo, unlock.SourceYouTube} },
-				url: func(context.Context, int64, string) (*netease.Stream, error) {
+				url: func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
 					calls = append(calls, "netease")
 					return nil, netease.ErrUnavailable
 				},
@@ -77,6 +78,30 @@ func stubSourceOrder(t *testing.T) {
 	}
 }
 
+// The production resolver asks the supplemental source with the unified
+// Track's title, artists and duration, not NetEase's private fields.
+func TestSourceResolverFallbackUsesUnifiedTrack(t *testing.T) {
+	stubSourceOrder(t)
+	songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
+		return nil, netease.ErrUnavailable
+	}
+	var got unlock.Query
+	findStream = func(_ context.Context, q unlock.Query, _ string, _ unlock.Options) (*unlock.Stream, error) {
+		got = q
+		return &unlock.Stream{URL: "audio", Type: "mp3", Level: "exhigh"}, nil
+	}
+	track := netease.Track{ID: 42, Name: "Song", Artists: []netease.Artist{{Name: "Artist"}}, Duration: 10000}
+	p := &Player{}
+	resolver := newStreamResolver(p, track, "exhigh", true, true, snapshotSourceLookup(p), nil, 1)
+	info, err := resolver.GetStreamURL(context.Background(), streamRequest(track, "exhigh"))
+	if err != nil || info == nil || info.Source != sourcepkg.SourceID(unlock.SourceKuwo) {
+		t.Fatalf("info=%+v err=%v", info, err)
+	}
+	if got.Name != "Song" || !reflect.DeepEqual(got.Artists, []string{"Artist"}) || got.Duration != 10*time.Second {
+		t.Fatalf("fallback query=%+v", got)
+	}
+}
+
 // Each provider gets one turn per round, and success at any of the nine turns stops all later requests.
 func TestSourceRotationOrderAndSuccess(t *testing.T) {
 	for success := 0; success <= 9; success++ {
@@ -84,12 +109,12 @@ func TestSourceRotationOrderAndSuccess(t *testing.T) {
 			stubSourceOrder(t)
 			var calls []string
 			visit := func(name string) bool { calls = append(calls, name); return success != 0 && len(calls) == success }
-			songURL = func(_ context.Context, id int64, level string) (*netease.Stream, error) {
+			songURL = func(_ context.Context, id int64, level string) (*sourcepkg.StreamInfo, error) {
 				if id != 42 || level != "exhigh" {
 					t.Fatal("changed target")
 				}
 				if visit("netease") {
-					return &netease.Stream{URL: "audio"}, nil
+					return infoFromLegacy(&netease.Stream{URL: "audio"}), nil
 				}
 				return nil, &netease.SongURLStatusError{Code: -460}
 			}
@@ -111,9 +136,6 @@ func TestSourceRotationOrderAndSuccess(t *testing.T) {
 			if !reflect.DeepEqual(calls, want) || (err == nil) != (success != 0) || (info != nil) != (success != 0) {
 				t.Fatalf("calls=%v info=%v err=%T", calls, info, err)
 			}
-			if success != 0 && want[len(want)-1] == "netease" && info.URLAttempts != (success+2)/3 {
-				t.Fatal("wrong primary attempt count")
-			}
 			if success == 0 {
 				var status *netease.SongURLStatusError
 				var retry *netease.SongURLRetryError
@@ -134,7 +156,7 @@ func TestSourceRotationSkipsDisabled(t *testing.T) {
 				sourceNames = func(unlock.Options) []string { return []string{unlock.SourceKuwo} }
 			}
 			var calls []string
-			songURL = func(context.Context, int64, string) (*netease.Stream, error) {
+			songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
 				calls = append(calls, "netease")
 				return nil, netease.ErrUnavailable
 			}
@@ -186,9 +208,9 @@ func TestSourceRotationCancellation(t *testing.T) {
 					}
 					return true
 				}
-				songURL = func(context.Context, int64, string) (*netease.Stream, error) {
+				songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
 					if visit("netease") {
-						return &netease.Stream{Path: path}, nil
+						return infoFromLegacy(&netease.Stream{Path: path}), nil
 					}
 					return nil, netease.ErrUnavailable
 				}
@@ -225,7 +247,7 @@ func TestSourceRotationIndependentBudget(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		songURL = func(parent context.Context, _ int64, _ string) (*netease.Stream, error) {
+		songURL = func(parent context.Context, _ int64, _ string) (*sourcepkg.StreamInfo, error) {
 			one, stop := context.WithTimeout(parent, 2*time.Second)
 			defer stop()
 			<-one.Done()
@@ -251,7 +273,7 @@ func TestSourceRotationIndependentBudget(t *testing.T) {
 // A malformed successful response is still a failed lookup, not permission to stop the fallback chain.
 func TestSourceRotationRejectsEmptySuccess(t *testing.T) {
 	stubSourceOrder(t)
-	songURL = func(context.Context, int64, string) (*netease.Stream, error) { return nil, nil }
+	songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) { return nil, nil }
 	var calls []string
 	findStream = func(_ context.Context, _ unlock.Query, _ string, opts unlock.Options) (*unlock.Stream, error) {
 		calls = append(calls, opts.Source)
@@ -271,7 +293,7 @@ func TestOpenTemporaryFailureFallsBack(t *testing.T) {
 	p, _, _ := preloadFixture(t)
 	stubSourceOrder(t)
 	playable := songURL
-	songURL = func(context.Context, int64, string) (*netease.Stream, error) {
+	songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
 		return nil, &netease.SongURLStatusError{Code: -460}
 	}
 	var calls []string
@@ -284,7 +306,7 @@ func TestOpenTemporaryFailureFallsBack(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
-		return &unlock.Stream{URL: info.URL, Type: info.Type, Level: info.Level, Size: info.Size}, nil
+		return &unlock.Stream{URL: info.URL, Type: legacyType(info.Format), Level: levelForQuality(info.Quality), Size: info.Size}, nil
 	}
 	_, s, err := p.openOptionsContext(context.Background(), netease.Track{ID: 99, Duration: 5000}, "exhigh", true, true)
 	if err != nil {
@@ -308,7 +330,9 @@ func TestAbandonedFallbackCancelsLookup(t *testing.T) {
 	p.Unlock = func() bool { return true }
 	p.YouTube = func() bool { return true }
 	entered, stopped := make(chan struct{}), make(chan struct{})
-	songURL = func(context.Context, int64, string) (*netease.Stream, error) { return nil, netease.ErrUnavailable }
+	songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
+		return nil, netease.ErrUnavailable
+	}
 	findStream = func(ctx context.Context, _ unlock.Query, _ string, opts unlock.Options) (*unlock.Stream, error) {
 		if opts.Source == unlock.SourceKuwo {
 			return nil, unlock.ErrNotFound
@@ -340,7 +364,7 @@ func TestPreparationRetainsSourceLookup(t *testing.T) {
 	defer gate.Close()
 	var calls int
 	originalFailure := errors.New("original lookup")
-	songURL = func(context.Context, int64, string) (*netease.Stream, error) {
+	songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
 		calls++
 		return nil, originalFailure
 	}
@@ -348,7 +372,7 @@ func TestPreparationRetainsSourceLookup(t *testing.T) {
 	track := netease.Track{ID: 1}
 	src := p.prepareSource(track, p.preparationKey(track), gate)
 	defer src.abandon()
-	songURL = func(context.Context, int64, string) (*netease.Stream, error) {
+	songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
 		t.Error("preparation used a later lookup")
 		return nil, errors.New("replacement lookup")
 	}
@@ -371,7 +395,9 @@ func TestSourceOrderAndYouTubeOutage(t *testing.T) {
 	var orders []string
 	oldURL, oldFind := songURL, findStream
 	defer func() { songURL, findStream = oldURL, oldFind }()
-	songURL = func(context.Context, int64, string) (*netease.Stream, error) { return nil, netease.ErrUnavailable }
+	songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
+		return nil, netease.ErrUnavailable
+	}
 	findStream = func(_ context.Context, _ unlock.Query, _ string, opts unlock.Options) (*unlock.Stream, error) {
 		if opts.Source == unlock.SourceYouTube {
 			orders = append(orders, opts.Order)

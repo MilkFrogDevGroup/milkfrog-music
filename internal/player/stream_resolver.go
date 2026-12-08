@@ -11,40 +11,14 @@ import (
 	sourcepkg "milkfrog-music/internal/source"
 )
 
-// streamDetails carries the few legacy NetEase fields that have no home in
-// sourcepkg.StreamInfo yet. The real NetEase adapter should either expose them
-// through its own side channel or gain a source-model field; until then the
-// bridge keeps them beside the stable StreamInfo.
-type streamDetails struct {
-	Gain     float64
-	Peak     float64
-	Attempts int
-	// Level and Type are the raw legacy values. They preserve an unknown
-	// level or an empty type that the unified model cannot represent.
-	Level string
-	Type  string
-}
-
-// resolvedStream is what playback needs from one resolution: the stable
-// StreamInfo plus the legacy metadata used by normalization and diagnostics.
+// resolvedStream is what playback needs from one resolution.
 type resolvedStream struct {
-	Info    sourcepkg.StreamInfo
-	Details streamDetails
+	Info sourcepkg.StreamInfo
 }
 
 // resolverBundle is the player's consumption point for the stream boundary.
-// The embedded interface is sourcepkg.StreamResolver; details is optional legacy
-// metadata, supplied only by the current bridge.
 type resolverBundle struct {
 	sourcepkg.StreamResolver
-	details func(*sourcepkg.StreamInfo) streamDetails
-}
-
-func (r resolverBundle) streamDetails(info *sourcepkg.StreamInfo) streamDetails {
-	if r.details == nil || info == nil {
-		return streamDetails{}
-	}
-	return r.details(info)
 }
 
 // streamRequest builds the stable request identity. The player still stores
@@ -62,37 +36,28 @@ func streamRequest(t netease.Track, level string) sourcepkg.StreamRequest {
 
 // legacyStream projects a resolved stream back onto the old netease.Stream
 // shape that the player, cache and app still consume. The projection keeps
-// the actual served level and the gain metadata intact.
+// the actual served level, format and gain metadata intact.
 func legacyStream(r resolvedStream) *netease.Stream {
-	typ := r.Details.Type
-	if typ == "" {
-		typ = legacyType(r.Info.Format)
-	}
-	level := r.Details.Level
-	if level == "" {
-		level = levelForQuality(r.Info.Quality)
-	}
 	return &netease.Stream{
-		URL:         r.Info.URL,
-		Path:        r.Info.LocalPath,
-		Size:        r.Info.Size,
-		Type:        typ,
-		Level:       level,
-		Gain:        r.Details.Gain,
-		Peak:        r.Details.Peak,
-		URLAttempts: r.Details.Attempts,
+		URL:   r.Info.URL,
+		Path:  r.Info.LocalPath,
+		Size:  r.Info.Size,
+		Type:  legacyType(r.Info.Format),
+		Level: levelForQuality(r.Info.Quality),
+		Gain:  r.Info.Gain,
+		Peak:  r.Info.Peak,
 	}
 }
 
 // cacheMetaOf captures the v2 cache identity of a resolved stream: the track
 // it belongs to, the source that actually served it, the quality/format that
 // must be revalidated on read, and the URL lifetime when the source knows it.
-func cacheMetaOf(ref sourcepkg.Ref, r resolvedStream, st *netease.Stream) cacheMeta {
+func cacheMetaOf(ref sourcepkg.Ref, r resolvedStream) cacheMeta {
 	return cacheMeta{
 		Ref:       ref,
 		Source:    r.Info.Source,
-		Quality:   qualityForStreamLevel(st.Level, r.Info.Quality),
-		Format:    cacheFormat(st.Type),
+		Quality:   r.Info.Quality,
+		Format:    cacheFormat(legacyType(r.Info.Format)),
 		ExpiresAt: r.Info.ExpiresAt,
 	}
 }
@@ -294,6 +259,6 @@ func (p *Player) resolveStream(ctx context.Context, key streamMemoKey, resolver 
 		if info.Track.Source == "" {
 			info.Track = req.Track
 		}
-		return resolvedStream{Info: *info, Details: resolver.streamDetails(info)}, nil
+		return resolvedStream{Info: *info}, nil
 	})
 }

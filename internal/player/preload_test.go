@@ -16,6 +16,7 @@ import (
 	"milkfrog-music/internal/analysis"
 	"milkfrog-music/internal/loudness"
 	"milkfrog-music/internal/netease"
+	sourcepkg "milkfrog-music/internal/source"
 )
 
 // preloadFixture supplies deterministic local audio without playback, while
@@ -33,8 +34,8 @@ func preloadFixture(t *testing.T) (*Player, chan func(), *atomic.Int32) {
 	}))
 	t.Cleanup(srv.Close)
 	original := songURL
-	songURL = func(ctx context.Context, id int64, level string) (*netease.Stream, error) {
-		return &netease.Stream{URL: srv.URL, Size: int64(len(data)), Level: level, Type: "mp3"}, nil
+	songURL = func(ctx context.Context, id int64, level string) (*sourcepkg.StreamInfo, error) {
+		return infoFromLegacy(&netease.Stream{URL: srv.URL, Size: int64(len(data)), Level: level, Type: "mp3"}), nil
 	}
 	t.Cleanup(func() { songURL = original })
 	posts := make(chan func(), 128)
@@ -454,8 +455,8 @@ func TestRadioRefillPreservesManualCalibration(t *testing.T) {
 			defer srv.Close()
 			defer unblock()
 			original := songURL
-			songURL = func(context.Context, int64, string) (*netease.Stream, error) {
-				return &netease.Stream{URL: srv.URL, Size: int64(len(data)), Type: "mp3", Level: "exhigh"}, nil
+			songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
+				return infoFromLegacy(&netease.Stream{URL: srv.URL, Size: int64(len(data)), Type: "mp3", Level: "exhigh"}), nil
 			}
 			defer func() { songURL = original }()
 			var feed func([]netease.Track)

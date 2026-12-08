@@ -35,6 +35,20 @@ func TestMapSearchSong(t *testing.T) {
 	}
 }
 
+// The player's legacy track becomes a unified Track at the adapter boundary,
+// so supplemental-source queries read title, artists and duration from it.
+func TestTrackFromLegacy(t *testing.T) {
+	got := TrackFromLegacy(ncm.Track{
+		ID:       5,
+		Name:     "Song",
+		Artists:  []ncm.Artist{{ID: 7, Name: "Artist"}},
+		Duration: 12_000,
+	})
+	if got.Ref.ID != "5" || got.Title != "Song" || len(got.Artists) != 1 || got.Artists[0].Name != "Artist" || got.Duration != 12*time.Second {
+		t.Fatalf("track=%+v", got)
+	}
+}
+
 // Missing arrays and album fields do not panic or invent values, and a VIP
 // song without playable rights says why it cannot play.
 func TestMapMissingFieldsAndMultipleArtists(t *testing.T) {

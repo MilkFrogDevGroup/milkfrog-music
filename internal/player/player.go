@@ -23,14 +23,26 @@ import (
 	"milkfrog-music/internal/lyricsource"
 	"milkfrog-music/internal/netease"
 	sourcepkg "milkfrog-music/internal/source"
+	neteasesource "milkfrog-music/internal/source/netease"
 	"milkfrog-music/internal/unlock"
 )
 
-// songURL and findStream are netease.SongURLOnceContext and unlock.FindContext,
-// called only by the legacy StreamResolver bridge in
-// legacy_stream_source.go and by tests with fakes.
+// songURL is the active source's lookup and findStream the supplemental
+// fallback. Tests replace songURL with a fixture.
+var neteaseStreamSource = neteasesource.New()
+
 var (
-	songURL     = netease.SongURLOnceContext
+	songURL = func(ctx context.Context, id int64, level string) (*sourcepkg.StreamInfo, error) {
+		req := sourcepkg.StreamRequest{
+			Track:                sourcepkg.Ref{Source: sourcepkg.SourceNetEase, ID: strconv.FormatInt(id, 10)},
+			Quality:              qualityForLevel(level),
+			AllowQualityFallback: true,
+		}
+		if src, err := sourcepkg.DefaultRegistry().Active(ctx); err == nil {
+			return src.GetStreamURL(ctx, req)
+		}
+		return neteaseStreamSource.GetStreamURL(ctx, req)
+	}
 	findStream  = unlock.FindContext
 	fetchCover  = netease.Fetch
 	fetchLyrics = netease.Lyrics
@@ -1357,10 +1369,7 @@ func (p *Player) openSourceContextRetry(ctx context.Context, t netease.Track, le
 		if info == nil || info.URL == "" && info.Path == "" {
 			return nil, nil, &playbackStageError{"source-url", errors.New("empty stream response")}
 		}
-		if info.URLAttempts > 0 {
-			playbackLog("source op=%d track=%d stage=source-ready attempts=%d", op, t.ID, info.URLAttempts)
-		}
-		meta = cacheMetaOf(ref, resolved, info)
+		meta = cacheMetaOf(ref, resolved)
 		// Reuse the actual available level, which may be below the requested one.
 		if info.Path == "" && info.Level != "" {
 			actual := qualityForStreamLevel(info.Level, resolved.Info.Quality)

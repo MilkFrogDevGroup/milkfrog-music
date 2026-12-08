@@ -19,6 +19,7 @@ import (
 
 	"milkfrog-music/internal/lyricsource"
 	"milkfrog-music/internal/netease"
+	sourcepkg "milkfrog-music/internal/source"
 	"milkfrog-music/internal/unlock"
 )
 
@@ -42,7 +43,7 @@ func TestManualLoadFailureKeepsTarget(t *testing.T) {
 				defer func() { songURL = original }()
 				entered, release := make(chan struct{}), make(chan struct{})
 				var requests atomic.Int32
-				songURL = func(context.Context, int64, string) (*netease.Stream, error) {
+				songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
 					if requests.Add(1) == 1 {
 						close(entered)
 						<-release
@@ -88,7 +89,7 @@ func TestAutomaticTransientLoadHoldsTarget(t *testing.T) {
 	defer wait()
 	original := songURL
 	defer func() { songURL = original }()
-	songURL = func(context.Context, int64, string) (*netease.Stream, error) {
+	songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
 		return nil, fmt.Errorf("netease: song url: code 405")
 	}
 	p.loadWith(0, 0, true, 0, false)
@@ -114,7 +115,7 @@ func TestAutomaticUnavailableReachesLastEntry(t *testing.T) {
 		return "", "", "", errors.New("none")
 	}
 	defer func() { songURL, fetchCover, fetchLyrics = originalURL, cover, lyrics }()
-	songURL = func(ctx context.Context, id int64, level string) (*netease.Stream, error) {
+	songURL = func(ctx context.Context, id int64, level string) (*sourcepkg.StreamInfo, error) {
 		if id < 3 {
 			return nil, netease.ErrUnavailable
 		}
@@ -152,7 +153,7 @@ func TestRapidSelectionDiscardsOldLoad(t *testing.T) {
 		}
 	}()
 	entered, release := make(chan struct{}), make(chan struct{})
-	songURL = func(ctx context.Context, id int64, level string) (*netease.Stream, error) {
+	songURL = func(ctx context.Context, id int64, level string) (*sourcepkg.StreamInfo, error) {
 		if id == 1 {
 			close(entered)
 			<-release
@@ -243,8 +244,8 @@ func TestPlaybackDiagnosticRetainsHTTPFailure(t *testing.T) {
 	defer srv.Close()
 	original := songURL
 	defer func() { songURL = original }()
-	songURL = func(context.Context, int64, string) (*netease.Stream, error) {
-		return &netease.Stream{URL: srv.URL + "/?signature=SECRET_TOKEN", Type: "mp3"}, nil
+	songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
+		return infoFromLegacy(&netease.Stream{URL: srv.URL + "/?signature=SECRET_TOKEN", Type: "mp3"}), nil
 	}
 	p := &Player{}
 	_, _, err := p.openOptions(netease.Track{ID: 1}, "exhigh", false, false)
@@ -314,7 +315,7 @@ func TestFailedManualTargetCanRetry(t *testing.T) {
 			p.repeat = RepeatOne
 			original := songURL
 			first := stubFetch(t)
-			songURL = func(context.Context, int64, string) (*netease.Stream, error) {
+			songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
 				return nil, errors.New("temporary failure")
 			}
 			defer func() { songURL = original }()
@@ -351,7 +352,9 @@ func TestRecoveryFailureHoldsCurrentEntry(t *testing.T) {
 	defer wait()
 	original := songURL
 	defer func() { songURL = original }()
-	songURL = func(context.Context, int64, string) (*netease.Stream, error) { return nil, netease.ErrUnavailable }
+	songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
+		return nil, netease.ErrUnavailable
+	}
 	p.broke(io.ErrUnexpectedEOF)
 	for p.loading {
 		next(t, posts)
@@ -392,7 +395,7 @@ func TestAbandonedSourceCancelsURLRequest(t *testing.T) {
 	original := songURL
 	defer func() { songURL = original }()
 	started, stopped := make(chan struct{}), make(chan struct{})
-	songURL = func(ctx context.Context, _ int64, _ string) (*netease.Stream, error) {
+	songURL = func(ctx context.Context, _ int64, _ string) (*sourcepkg.StreamInfo, error) {
 		close(started)
 		<-ctx.Done()
 		close(stopped)

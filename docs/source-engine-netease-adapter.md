@@ -6,8 +6,9 @@
 ## 范围
 
 这是一个只读适配器：搜索、目录、取流、歌词和推荐。它实现
-`source.MusicSource` 和 `source.StreamResolver`，但没有接入
-`internal/app`，也没有注册工厂。
+`source.MusicSource` 和 `source.StreamResolver`。`Factory` 由
+`internal/source/builtin` 在 app 启动时注册进注册中心；播放器使用
+当前激活源取流，未注册时退回这一适配器实例。
 
 | 文件 | 作用 |
 | --- | --- |
@@ -17,6 +18,7 @@
 | `quality.go` | 音质枚举、码率语义与降级链 |
 | `lyrics.go` | LRC / YRC 解析和翻译合并 |
 | `errors.go` | 网易云/HTTP/网络错误到 `SourceError` 的映射 |
+| `factory.go` | 惰性工厂：只登记能力位，`Open` 时才创建实例 |
 
 ## 能力位
 
@@ -70,6 +72,9 @@
 4. 返回的 `StreamInfo.Quality` 一律取响应里的实际 `level`，不取请求值。
    `Format` 取实际 `type`。`Bitrate` 只对 128/192/320 kbps 三档填名义值；
    无损和 Hi-Res 网易云不返回码率，留 0，避免伪造。
+5. `Gain`/`Peak` 原样放进 `StreamInfo`，播放器归一化不再依赖私有
+   sidecar。签名 URL 查询串带 `expires` 时解析为 `ExpiresAt`；网易云
+   通常不返回过期时间，此时保持零值表示未知。
 
 ## 错误映射
 

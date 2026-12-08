@@ -451,15 +451,21 @@ type StreamRequest struct {
 // 打开音频；Headers 用于需要鉴权头的直链；ExpiresAt 为零表示音源
 // 不知道过期时间。
 type StreamInfo struct {
-	Track        Ref
-	Source       SourceID
-	Delivery     StreamDelivery
-	URL          string
-	LocalPath    string
-	Headers      map[string]string
-	Format       AudioFormat
-	Quality      Quality
-	Bitrate      int
+	Track     Ref
+	Source    SourceID
+	Delivery  StreamDelivery
+	URL       string
+	LocalPath string
+	Headers   map[string]string
+	Format    AudioFormat
+	Quality   Quality
+	Bitrate   int
+	// Gain is how many dB to change the track by to sound as loud as
+	// others, and Peak its loudest sample, 1 at full scale. Zero means
+	// the source did not measure it. They are kept on the stream so the
+	// player can normalize without a source-private side channel.
+	Gain         float64
+	Peak         float64
 	Size         int64
 	ExpiresAt    time.Time
 	RequiresAuth bool

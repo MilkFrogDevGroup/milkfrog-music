@@ -2,6 +2,7 @@ package netease
 
 import (
 	"testing"
+	"time"
 
 	ncm "milkfrog-music/internal/netease"
 	"milkfrog-music/internal/source"
@@ -32,6 +33,32 @@ func TestQualityLevelMapping(t *testing.T) {
 	}
 	if got := qualityFromLevel("unknown"); got != source.QualityUnknown {
 		t.Fatalf("unknown level: %v", got)
+	}
+}
+
+// Loudness and a signed-URL lifetime survive the adapter instead of living in
+// a player side channel; a URL without one stays unknown.
+func TestStreamInfoCarriesGainPeakAndExpiry(t *testing.T) {
+	stream := ncm.Stream{
+		URL:   "https://cdn.example/song.mp3?expires=1700000000",
+		Level: "exhigh",
+		Type:  "mp3",
+		Size:  12,
+		Gain:  -6.6,
+		Peak:  0.9,
+	}
+	info, ok := streamInfoFrom(refID(1), &stream, source.QualityHigh, false)
+	if !ok {
+		t.Fatal("stream rejected")
+	}
+	if info.Gain != -6.6 || info.Peak != 0.9 {
+		t.Fatalf("gain/peak: %+v", info)
+	}
+	if want := time.Unix(1700000000, 0); !info.ExpiresAt.Equal(want) {
+		t.Fatalf("expiry=%v want %v", info.ExpiresAt, want)
+	}
+	if got := streamExpiresAt("https://cdn.example/song.mp3"); !got.IsZero() {
+		t.Fatalf("unknown expiry=%v", got)
 	}
 }
 

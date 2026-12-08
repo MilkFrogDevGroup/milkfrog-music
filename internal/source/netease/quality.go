@@ -1,7 +1,10 @@
 package netease
 
 import (
+	"net/url"
+	"strconv"
 	"strings"
+	"time"
 
 	ncm "milkfrog-music/internal/netease"
 	"milkfrog-music/internal/source"
@@ -117,16 +120,46 @@ func streamInfoFrom(ref source.Ref, st *ncm.Stream, requested source.Quality, fa
 		return nil, false
 	}
 	return &source.StreamInfo{
-		Track:    ref,
-		Source:   source.SourceNetEase,
-		Delivery: source.DeliveryURL,
-		URL:      st.URL,
-		Format:   audioFormat(st.Type),
-		Quality:  actual,
-		Bitrate:  qualityBitrate(actual),
-		Size:     st.Size,
-		Seekable: true,
+		Track:     ref,
+		Source:    source.SourceNetEase,
+		Delivery:  source.DeliveryURL,
+		URL:       st.URL,
+		Format:    audioFormat(st.Type),
+		Quality:   actual,
+		Bitrate:   qualityBitrate(actual),
+		Gain:      st.Gain,
+		Peak:      st.Peak,
+		Size:      st.Size,
+		ExpiresAt: streamExpiresAt(st.URL),
+		Seekable:  true,
 	}, true
+}
+
+// streamExpiresAt reads a signed-URL lifetime when the CDN puts one in the
+// query. NetEase's usual links carry none, which stays the zero time and
+// means the source does not know; when it is there, the cache and the memo
+// renew before it lapses instead of handing playback a dead link.
+func streamExpiresAt(raw string) time.Time {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return time.Time{}
+	}
+	q := u.Query()
+	for _, key := range []string{"expires", "Expires", "expire", "Expire", "x-expires", "X-Expires"} {
+		value := q.Get(key)
+		if value == "" {
+			continue
+		}
+		seconds, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || seconds <= 0 {
+			continue
+		}
+		if seconds > 1e12 {
+			seconds /= 1000
+		}
+		return time.Unix(seconds, 0)
+	}
+	return time.Time{}
 }
 
 func audioFormat(kind string) source.AudioFormat {

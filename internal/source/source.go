@@ -200,7 +200,11 @@ type SourceStatus struct {
 type Registry interface {
 	Register(factory SourceFactory) error
 	Lookup(ctx context.Context, id SourceID) (MusicSource, error)
+	List() []SourceInfo
 	Statuses() []SourceStatus
+	ActiveID() SourceID
+	Active(ctx context.Context) (MusicSource, error)
+	SetActive(ctx context.Context, id SourceID) error
 	Close(ctx context.Context) error
 }
 

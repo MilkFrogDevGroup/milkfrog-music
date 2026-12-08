@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"milkfrog-music/internal/netease"
+	sourcepkg "milkfrog-music/internal/source"
 	"milkfrog-music/internal/unlock"
 )
 
@@ -35,7 +36,9 @@ func TestCachedYouTubeTrackNeedsTheSwitches(t *testing.T) {
 
 	oldURL, oldFind := songURL, findStream
 	defer func() { songURL, findStream = oldURL, oldFind }()
-	songURL = func(context.Context, int64, string) (*netease.Stream, error) { return nil, netease.ErrUnavailable }
+	songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
+		return nil, netease.ErrUnavailable
+	}
 	asked := 0
 	findStream = func(context.Context, unlock.Query, string, unlock.Options) (*unlock.Stream, error) {
 		asked++

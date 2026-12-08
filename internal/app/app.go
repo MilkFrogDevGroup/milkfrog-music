@@ -15,6 +15,7 @@ import (
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
 	"milkfrog-music/internal/skin"
+	sourcebuiltin "milkfrog-music/internal/source/builtin"
 )
 
 type pageKind int
@@ -264,6 +265,9 @@ func Run() error {
 	// player. A phone starts one, over its window.
 	if !phone && !mygo.App.RequestSingleInstanceLock() {
 		return nil
+	}
+	if err := sourcebuiltin.RegisterDefaults(); err != nil {
+		return err
 	}
 	a := &app{
 		playlists:  map[int64]*netease.Playlist{},

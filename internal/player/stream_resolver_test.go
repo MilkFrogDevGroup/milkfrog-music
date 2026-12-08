@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -127,6 +128,72 @@ func TestCacheV2ReadsLegacyAndChecksIdentity(t *testing.T) {
 	}
 }
 
+// A source with a non-numeric id gets a hashed cache filename, still plays
+// from the cache, and does not collide with a NetEase track of the same id.
+func TestCacheGenericFileName(t *testing.T) {
+	dir := t.TempDir()
+	cache := NewCache(dir, 1<<20)
+	ref := sourcepkg.Ref{Source: sourcepkg.SourceLocal, ID: "/music/专辑/01 song.flac"}
+	part := filepath.Join(dir, "local.part")
+	if err := os.WriteFile(part, []byte("local-audio"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	meta := cacheMeta{Ref: ref, Source: sourcepkg.SourceLocal, Quality: sourcepkg.QualityHigh, Format: sourcepkg.FormatFLAC}
+	if _, ok := cache.keepRef(0, &netease.Stream{Level: "exhigh", Type: "flac"}, meta, part, 11); !ok {
+		t.Fatal("generic cache entry not kept")
+	}
+	dl, st, ok := cache.lookupRef(ref, sourcepkg.QualityHigh, false)
+	if !ok || st.Level != "exhigh" || st.Type != "flac" {
+		t.Fatalf("generic lookup: ok=%v stream=%+v", ok, st)
+	}
+	dl.Close()
+	if cache.Size() == 0 {
+		t.Fatal("generic file was not counted by songs()")
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var generic []string
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), "s-") && strings.HasSuffix(e.Name(), ".flac") {
+			generic = append(generic, e.Name())
+		}
+	}
+	if len(generic) != 1 {
+		t.Fatalf("generic files=%v", generic)
+	}
+
+	// The same opaque id under another source has another key, and NetEase's
+	// numeric "88" keeps its historical filename.
+	otherRef := sourcepkg.Ref{Source: sourcepkg.SourceSubsonic, ID: ref.ID}
+	otherPart := filepath.Join(dir, "subsonic.part")
+	if err := os.WriteFile(otherPart, []byte("sub-audio"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cache.keepRef(0, &netease.Stream{Level: "exhigh", Type: "flac"}, cacheMeta{
+		Ref: otherRef, Source: sourcepkg.SourceSubsonic, Quality: sourcepkg.QualityHigh, Format: sourcepkg.FormatFLAC,
+	}, otherPart, 9); !ok {
+		t.Fatal("second generic entry not kept")
+	}
+	netEasePart := filepath.Join(dir, "netease.part")
+	if err := os.WriteFile(netEasePart, []byte("net-audio"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cache.keepRef(88, &netease.Stream{Level: "standard", Type: "mp3"}, cacheMeta{
+		Ref: sourcepkg.Ref{Source: sourcepkg.SourceNetEase, ID: "88"}, Source: sourcepkg.SourceNetEase,
+		Quality: sourcepkg.QualityLow, Format: sourcepkg.FormatMP3,
+	}, netEasePart, 9); !ok {
+		t.Fatal("legacy-named entry not kept")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "88-standard.mp3")); err != nil {
+		t.Fatalf("historical NetEase filename missing: %v", err)
+	}
+	if _, _, ok := cache.lookupRef(otherRef, sourcepkg.QualityHigh, false); !ok {
+		t.Fatal("second generic entry not found")
+	}
+}
+
 type blockingResolver struct {
 	calls   atomic.Int32
 	entered chan struct{}
@@ -235,13 +302,13 @@ func (r *cancelResolver) GetStreamURL(ctx context.Context, _ sourcepkg.StreamReq
 	return nil, ctx.Err()
 }
 
-// The legacy bridge exposes the stable StreamInfo fields and keeps the
-// original error identity behind SourceError.
-func TestLegacyBridgeReturnsStreamInfoAndClassifiedError(t *testing.T) {
+// The adapter-backed resolver exposes the stable StreamInfo fields, including
+// gain/peak, and keeps the original error identity behind SourceError.
+func TestSourceResolverReturnsStreamInfoAndClassifiedError(t *testing.T) {
 	old := songURL
 	defer func() { songURL = old }()
 	view := &netease.Stream{URL: "https://example.test/a", Type: "mp3", Level: "standard", Gain: -3, Peak: 0.5}
-	songURL = func(context.Context, int64, string) (*netease.Stream, error) { return view, nil }
+	songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) { return infoFromLegacy(view), nil }
 	p := &Player{}
 	track := netease.Track{ID: 9, Name: "Song"}
 	resolver := newStreamResolver(p, track, "exhigh", false, false, snapshotSourceLookup(p), nil, 1)
@@ -251,11 +318,16 @@ func TestLegacyBridgeReturnsStreamInfoAndClassifiedError(t *testing.T) {
 	}
 	if info.Source != sourcepkg.SourceNetEase || info.Quality != sourcepkg.QualityLow ||
 		info.Format != sourcepkg.FormatMP3 || info.Delivery != sourcepkg.DeliveryURL ||
-		info.URL != view.URL || resolver.streamDetails(info).Gain != -3 {
-		t.Fatalf("stream info = %+v, details = %+v", info, resolver.streamDetails(info))
+		info.URL != view.URL || info.Gain != -3 || info.Peak != 0.5 {
+		t.Fatalf("stream info = %+v", info)
+	}
+	if legacy := legacyStream(resolvedStream{Info: *info}); legacy.Gain != -3 || legacy.Peak != 0.5 {
+		t.Fatalf("legacy projection lost gain/peak: %+v", legacy)
 	}
 
-	songURL = func(context.Context, int64, string) (*netease.Stream, error) { return nil, netease.ErrUnavailable }
+	songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
+		return nil, netease.ErrUnavailable
+	}
 	_, err = newStreamResolver(p, track, "exhigh", false, false, snapshotSourceLookup(p), nil, 1).GetStreamURL(
 		context.Background(), streamRequest(track, "exhigh"))
 	var sourceErr *sourcepkg.SourceError
@@ -279,12 +351,12 @@ func TestStaleResolutionIsRetriedOnce(t *testing.T) {
 	old := songURL
 	defer func() { songURL = old }()
 	var calls atomic.Int32
-	songURL = func(context.Context, int64, string) (*netease.Stream, error) {
+	songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
 		url := stale.URL
 		if calls.Add(1) > 1 {
 			url = fresh.URL
 		}
-		return &netease.Stream{URL: url, Size: int64(len(audio)), Level: "exhigh", Type: "mp3"}, nil
+		return infoFromLegacy(&netease.Stream{URL: url, Size: int64(len(audio)), Level: "exhigh", Type: "mp3"}), nil
 	}
 	p := &Player{}
 	info, s, err := p.open(netease.Track{ID: 1, Duration: 5000}, "exhigh")

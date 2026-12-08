@@ -18,6 +18,12 @@ func refFromID(id string) source.Ref {
 	return source.Ref{Source: source.SourceNetEase, ID: id}
 }
 
+// TrackFromLegacy converts an existing NetEase track at the boundary where
+// the player still carries the legacy model. Supplemental-source lookups use
+// the returned unified Track's title, artists and duration, so the fallback
+// logic never reads NetEase's ar/dt/name fields itself.
+func TrackFromLegacy(t ncm.Track) source.Track { return mapTrack(t) }
+
 func mapTrack(t ncm.Track) source.Track {
 	out := source.Track{
 		Ref:                  refID(t.ID),

@@ -15,6 +15,7 @@ import (
 	"github.com/tphakala/go-mp3/pcm"
 
 	"milkfrog-music/internal/netease"
+	sourcepkg "milkfrog-music/internal/source"
 	"milkfrog-music/internal/unlock"
 )
 
@@ -54,7 +55,11 @@ func ExportMP3(ctx context.Context, t netease.Track, opt ExportOptions, dir stri
 		var info *netease.Stream
 		var err error
 		if i == 0 {
-			info, err = songURL(ctx, t.ID, opt.Quality)
+			var resolved *sourcepkg.StreamInfo
+			resolved, err = songURL(ctx, t.ID, opt.Quality)
+			if resolved != nil {
+				info = legacyStream(resolvedStream{Info: *resolved})
+			}
 		} else {
 			opts.Source = name
 			var st *unlock.Stream

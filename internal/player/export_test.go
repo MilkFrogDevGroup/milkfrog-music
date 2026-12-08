@@ -15,6 +15,7 @@ import (
 
 	"milkfrog-music/internal/audiotags"
 	"milkfrog-music/internal/netease"
+	sourcepkg "milkfrog-music/internal/source"
 	"milkfrog-music/internal/unlock"
 )
 
@@ -75,8 +76,8 @@ func TestLibraryExportFallback(t *testing.T) {
 	}
 	url, find := songURL, findStream
 	defer func() { songURL, findStream = url, find }()
-	songURL = func(context.Context, int64, string) (*netease.Stream, error) {
-		return &netease.Stream{Path: short}, nil
+	songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
+		return infoFromLegacy(&netease.Stream{Path: short}), nil
 	}
 	findStream = func(_ context.Context, _ unlock.Query, _ string, opt unlock.Options) (*unlock.Stream, error) {
 		if opt.Source != unlock.SourceKuwo || opt.Dir != dir {
