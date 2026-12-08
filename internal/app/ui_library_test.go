@@ -50,6 +50,7 @@ func TestLibraryPhoneEntry(t *testing.T) {
 	a.route = route{page: pageMine}
 	tt := ui.NewTester(a.view, 420, 870)
 	tt.Frame()
+	phoneExpandSourceSwitcher(t, tt, "网易云音乐")
 	if err := tt.Click("本地音乐"); err != nil {
 		t.Fatal(err)
 	}

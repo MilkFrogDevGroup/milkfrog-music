@@ -38,6 +38,7 @@ func TestAutomaticMusicEntry(t *testing.T) {
 	defer source.SetDefaultRegistry(oldSource)
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
+	expandSourceSwitcher(t, tt, "网易云音乐")
 	if err = tt.Click("本地音乐"); err != nil {
 		t.Fatal(err)
 	}

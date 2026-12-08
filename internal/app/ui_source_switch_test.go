@@ -12,8 +12,8 @@ import (
 	"milkfrog-music/internal/source"
 )
 
-// The sidebar shows the enabled sources as pills in the saved order, checks
-// the active one, and a click switches source and leaves a NetEase-only page
+// The top bar shows the active source alone, expands the others in the saved
+// order on hover, and a click switches source and leaves a NetEase-only page
 // for the new source's first page.
 func TestSourcePillsSwitchAndFallBack(t *testing.T) {
 	a, reg := sourceSwitchTestApp(t)
@@ -23,14 +23,18 @@ func TestSourcePillsSwitchAndFallBack(t *testing.T) {
 	a.route = route{page: pageDaily}
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-
-	local, ok := tt.AccessByRole(ui.RoleButton, "本地音乐")
-	if !ok {
-		t.Fatal("the local source's pill is not in the sidebar")
+	if _, ok := tt.AccessByRole(ui.RoleRadio, "本地音乐"); ok {
+		t.Fatal("a source other than the active one shows before the switcher opens")
 	}
-	netease, ok := tt.AccessByRole(ui.RoleButton, "网易云音乐")
+	expandSourceSwitcher(t, tt, "网易云音乐")
+
+	local, ok := tt.AccessByRole(ui.RoleRadio, "本地音乐")
 	if !ok {
-		t.Fatal("the NetEase source's pill is not in the sidebar")
+		t.Fatal("the local source's tile is not in the opened switcher")
+	}
+	netease, ok := tt.AccessByRole(ui.RoleRadio, "网易云音乐")
+	if !ok {
+		t.Fatal("the NetEase source's tile is not in the opened switcher")
 	}
 	if local.Bounds.X >= netease.Bounds.X {
 		t.Fatalf("pills are not in the saved order: local x=%v, NetEase x=%v", local.Bounds.X, netease.Bounds.X)
@@ -53,8 +57,8 @@ func TestSourcePillsSwitchAndFallBack(t *testing.T) {
 	if a.route.page != pageLocal {
 		t.Fatalf("page after switching to local=%v, want local", a.route.page)
 	}
-	local, ok = tt.AccessByRole(ui.RoleButton, "本地音乐")
-	netease, ok = tt.AccessByRole(ui.RoleButton, "网易云音乐")
+	local, ok = tt.AccessByRole(ui.RoleRadio, "本地音乐")
+	netease, ok = tt.AccessByRole(ui.RoleRadio, "网易云音乐")
 	if !ok || !local.Checked || netease.Checked {
 		t.Fatalf("checked after switching: local=%v, NetEase=%v", local.Checked, netease.Checked)
 	}
@@ -120,11 +124,37 @@ func TestSourcePillsOmitDisabledSource(t *testing.T) {
 	a.route = route{page: pageDaily}
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleButton, "本地音乐"); ok {
+	expandSourceSwitcher(t, tt, "网易云音乐")
+	if _, ok := tt.AccessByRole(ui.RoleRadio, "本地音乐"); ok {
 		t.Fatal("a disabled source still shows a pill")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleButton, "本地歌曲"); ok {
 		t.Fatal("the old fixed local entry is still in the sidebar")
+	}
+}
+
+// Escape closes the opened row and keeps it closed even though focus returns
+// to the current source, as hovering that focused tile would otherwise reopen
+// it on the next frame.
+func TestSourceSwitcherEscapeCloses(t *testing.T) {
+	a, _ := sourceSwitchTestApp(t)
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	node, ok := tt.AccessByRole(ui.RoleRadio, "网易云音乐")
+	if !ok {
+		t.Fatal("the active source is not in the top bar")
+	}
+	tt.ClickAt(node.Bounds.X+node.Bounds.W/2, node.Bounds.Y+node.Bounds.H/2)
+	tt.Advance(250 * time.Millisecond)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleRadio, "本地音乐"); !ok {
+		t.Fatal("the switcher did not open")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleRadio, "本地音乐"); ok {
+		t.Fatal("the switcher reopened after Escape")
 	}
 }
 
@@ -153,6 +183,7 @@ func TestAccountRowFollowsSource(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleButton, "小明"); !ok {
 		t.Fatal("NetEase's account row is missing while NetEase is active")
 	}
+	expandSourceSwitcher(t, tt, "网易云音乐")
 	if err := tt.Click("本地音乐"); err != nil {
 		t.Fatal(err)
 	}
@@ -169,8 +200,8 @@ func TestAccountRowFollowsSource(t *testing.T) {
 	}
 }
 
-// The phone's personal tab carries the same source tiles, drops the old local
-// row, and keeps NetEase's account row only while NetEase is active.
+// The phone's top bar carries the source tiles, drops the old local row, and
+// keeps NetEase's account row only while NetEase is active.
 func TestPhoneMineSourceSwitcher(t *testing.T) {
 	asPhone(t)
 	a, reg := sourceSwitchTestApp(t)
@@ -178,15 +209,16 @@ func TestPhoneMineSourceSwitcher(t *testing.T) {
 	a.route, a.tab = route{page: pageMine}, 2
 	tt := phoneFrame(a)
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleButton, "本地音乐"); !ok {
-		t.Fatal("the phone's personal tab has no local source tile")
+	if _, ok := tt.AccessByRole(ui.RoleRadio, "本地音乐"); ok {
+		t.Fatal("a source other than the active one shows before the switcher opens")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, "本地歌曲"); ok {
+	if _, ok := tt.AccessByRole(ui.RoleRadio, "本地歌曲"); ok {
 		t.Fatal("the old local row is still on the phone's personal tab")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleButton, "小明"); !ok {
 		t.Fatal("NetEase's account row is missing before switching")
 	}
+	phoneExpandSourceSwitcher(t, tt, "网易云音乐")
 	if err := tt.Click("本地音乐"); err != nil {
 		t.Fatal(err)
 	}
@@ -198,20 +230,49 @@ func TestPhoneMineSourceSwitcher(t *testing.T) {
 		t.Fatalf("switching from the unsupported personal page opened %v, want local", a.route.page)
 	}
 	a.open(route{page: pageMine})
+	a.tab = 2
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleButton, "本地音乐"); !ok {
-		t.Fatal("the source tile disappeared from the personal tab")
-	}
 	if _, ok := tt.AccessByRole(ui.RoleButton, "小明"); ok {
 		t.Fatal("NetEase's account row stayed on local's personal tab")
 	}
+	phoneExpandSourceSwitcher(t, tt, "本地音乐")
 	if err := tt.Click("网易云音乐"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	if got := reg.ActiveID(); got != source.SourceNetEase {
+		t.Fatalf("active source after switching back=%q, want NetEase", got)
+	}
 	if _, ok := tt.AccessByRole(ui.RoleButton, "小明"); !ok {
 		t.Fatal("NetEase's account row did not return on the personal tab")
 	}
+}
+
+// expandSourceSwitcher hovers the active tile long enough for the others to
+// settle into view.
+func expandSourceSwitcher(t *testing.T, tt *ui.Tester, active string) {
+	t.Helper()
+	node, ok := tt.AccessByRole(ui.RoleRadio, active)
+	if !ok {
+		t.Fatalf("the active source %q is not in the top bar", active)
+	}
+	r := node.Bounds
+	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.Advance(250 * time.Millisecond)
+	tt.Frame()
+}
+
+// phoneExpandSourceSwitcher taps the active tile, which opens the row on a
+// phone, and lets it settle.
+func phoneExpandSourceSwitcher(t *testing.T, tt *ui.Tester, active string) {
+	t.Helper()
+	node, ok := tt.AccessByRole(ui.RoleRadio, active)
+	if !ok {
+		t.Fatalf("the active source %q is not in the top bar", active)
+	}
+	tt.ClickAt(node.Bounds.X+node.Bounds.W/2, node.Bounds.Y+node.Bounds.H/2)
+	tt.Advance(250 * time.Millisecond)
+	tt.Frame()
 }
 
 func sourceSwitchTestApp(t *testing.T) (*app, source.Registry) {

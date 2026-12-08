@@ -49,6 +49,13 @@ var phoneTabs = []phoneTab{
 // phoneView is the whole of a phone's window: Now Playing covers it all.
 func (a *app) phoneView(c *ui.Context) {
 	a.phonePages(c)
+	if a.sourceSwitch.open || a.sourceSwitch.closing {
+		ui.Box(c.Key("source-switch-away")).Absolute().Top(0).Left(0).Right(0).Bottom(0).OnClick(func() {
+			a.closeSourceSwitch(c)
+		})
+		c.OnShortcut(0, ui.KeyEscape, func() { a.closeSourceSwitch(c) })
+	}
+	a.phoneSourceSwitcher(c)
 }
 
 // phoneTop is the bar along the top of the phone: where the page goes back
@@ -362,11 +369,6 @@ func (a *app) pageInset() float32 {
 func (a *app) minePage(c *ui.Context) {
 	e := a.pageEnv(c)
 	ui.Column(c).Grow(1).MinHeight(0).Children(func() {
-		// The phone has no sidebar to switch sources in, so its personal tab
-		// carries the same logo row above what belongs to this source.
-		ui.Row(c.Key("phone-sources")).Padding(8, a.m().pad, 0, a.m().pad).Children(func() {
-			a.sourceSwitcher(c)
-		})
 		a.pages().Mine(e, a.mineScene())
 	})
 }

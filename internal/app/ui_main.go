@@ -279,7 +279,6 @@ func (a *app) sidebar(c *ui.Context) {
 				a.navItem(c, iconSearch, "搜索结果", a.searched)
 			}
 			a.navItem(c, iconRecent, "最近播放", route{page: pageRecent})
-			a.sourceSwitcher(c)
 			if shows(pageMine) {
 				a.myPlaylists(c, "我的歌单", a.mine, true, &a.mineCollapsed)
 				a.myPlaylists(c, "收藏的歌单", a.saved, false, &a.savedCollapsed)
@@ -406,6 +405,7 @@ func (a *app) pageTop(c *ui.Context) {
 			}
 		})
 	}
+	a.sourceSwitcher(c)
 	a.windowControls(c, a.palette(c).Muted)
 }
 
