@@ -72,13 +72,18 @@ func TestSourcePillsSwitchAndFallBack(t *testing.T) {
 // catalogue pages, while local keeps only the pages it can fill.
 func TestSourcePagesFollowCapabilities(t *testing.T) {
 	_, reg := sourceSwitchTestApp(t)
-	neteasePages := []pageKind{pageHome, pageDaily, pageFM, pageCharts, pagePodcasts, pageMine}
+	neteasePages := []pageKind{pageHome, pageDaily, pageCharts, pageMine}
 	for _, page := range neteasePages {
 		if !sourceSupportsPage(source.SourceNetEase, route{page: page}) {
 			t.Errorf("NetEase does not support page %v", page)
 		}
 		if sourceSupportsPage(source.SourceLocal, route{page: page}) {
 			t.Errorf("local supports NetEase-only page %v", page)
+		}
+	}
+	for _, page := range []pageKind{pageFM, pagePodcasts} {
+		if sourceSupportsPage(source.SourceNetEase, route{page: page}) {
+			t.Errorf("NetEase supports unimplemented page %v", page)
 		}
 	}
 	if !sourceSupportsPage(source.SourceLocal, route{page: pageLocal}) {

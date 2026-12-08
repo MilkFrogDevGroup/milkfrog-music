@@ -195,13 +195,9 @@ func sourceSupportsPage(id source.SourceID, r route) bool {
 	case pageCharts:
 		return features&source.CapCharts != 0
 	case pageFM, pagePhoneRadio:
-		// The NetEase adapter has a working radio without declaring the bit
-		// yet; recommendation is the fallback until the engine does.
-		return features&(source.CapRadio|source.CapRecommend) != 0
+		return features&source.CapRadio != 0
 	case pagePodcasts:
-		// Likewise, its podcast pages work today while only podcast search is
-		// declared.
-		return features&(source.CapPodcast|source.CapSearchPodcasts) != 0
+		return features&source.CapPodcast != 0
 	case pageMine:
 		return features&source.CapPlaylist != 0
 	case pagePlaylist, pageArtist, pageAlbum, pageUser, pagePodcast:
