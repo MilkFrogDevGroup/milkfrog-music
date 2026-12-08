@@ -70,7 +70,7 @@ func weapiPostContext(ctx context.Context, path string, data map[string]any) ([]
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return nil, &HTTPStatusError{Status: res.StatusCode, path: path}
+		return nil, newHTTPStatusError(path, res)
 	}
 	return io.ReadAll(res.Body)
 }

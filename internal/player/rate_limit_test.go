@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/http"
 	"reflect"
 	"testing"
 	"testing/synctest"
@@ -108,6 +109,47 @@ type hintedRateLimit struct {
 
 func (e *hintedRateLimit) Unwrap() error             { return e.SongURLStatusError }
 func (e *hintedRateLimit) RetryAfter() time.Duration { return e.after }
+
+// A Retry-After on an HTTP error survives the SourceError wrapper and replaces
+// the exponential waits playback would otherwise spend.
+func TestRateLimitBackoffUsesHTTPRetryAfter(t *testing.T) {
+	stubSourceOrder(t)
+	delays := stubRateLimitSleep(t)
+	songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
+		return nil, &sourcepkg.SourceError{
+			Source: sourcepkg.SourceNetEase, Op: "GetStreamURL",
+			Code: sourcepkg.CodeRateLimited, Retryable: true,
+			Err: &netease.HTTPStatusError{Status: http.StatusTooManyRequests, RetryAfterHeader: "7"},
+		}
+	}
+	findStream = func(context.Context, unlock.Query, string, unlock.Options) (*unlock.Stream, error) {
+		t.Fatal("a rate limit must not change source")
+		return nil, nil
+	}
+	p := &Player{}
+	_, _ = p.resolveSource(context.Background(), netease.Track{ID: 42}, "exhigh", true, true, 1)
+	if want := []time.Duration{7 * time.Second, 7 * time.Second, 7 * time.Second}; !reflect.DeepEqual(*delays, want) {
+		t.Fatalf("backoffs=%v, want %v", *delays, want)
+	}
+}
+
+// A 429 without Retry-After keeps the exponential one, two, four seconds.
+func TestRateLimitBackoffDefaultsWithoutRetryAfter(t *testing.T) {
+	stubSourceOrder(t)
+	delays := stubRateLimitSleep(t)
+	songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
+		return nil, &netease.HTTPStatusError{Status: http.StatusTooManyRequests}
+	}
+	findStream = func(context.Context, unlock.Query, string, unlock.Options) (*unlock.Stream, error) {
+		t.Fatal("a rate limit must not change source")
+		return nil, nil
+	}
+	p := &Player{}
+	_, _ = p.resolveSource(context.Background(), netease.Track{ID: 42}, "exhigh", true, true, 1)
+	if want := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second}; !reflect.DeepEqual(*delays, want) {
+		t.Fatalf("backoffs=%v, want %v", *delays, want)
+	}
+}
 
 // Canceling during a backoff must return at once, without another lookup.
 func TestRateLimitBackoffHonorsContext(t *testing.T) {
