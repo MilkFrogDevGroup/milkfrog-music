@@ -21,9 +21,19 @@ func sourceInitial(name string) string {
 	return "?"
 }
 
-// sourceSwitcher shows the enabled music sources as pills, in the listener's
-// order, and switches the active one. The sidebar is narrow, so the name is
-// the tooltip and the accessible label rather than drawn text.
+// Source logo weights, as the switcher states them: unselected, under the
+// pointer, pressed, and selected at full strength.
+const (
+	sourceLogoIdle  = 0.55
+	sourceLogoHover = 0.78
+	sourceLogoPress = 0.92
+)
+
+// sourceSwitcher shows the enabled music sources in the listener's order as
+// a single row of logo tiles, and switches the active one. The name is the
+// tooltip and the accessible label rather than drawn text, as the sidebar is
+// narrow. With one source the tile stays as the way to that source's own
+// page, but it has no switching feedback.
 func (a *app) sourceSwitcher(c *ui.Context) {
 	infos := source.DefaultRegistry().EnabledSources()
 	if len(infos) == 0 {
@@ -31,39 +41,63 @@ func (a *app) sourceSwitcher(c *ui.Context) {
 	}
 	p := a.palette(c)
 	active := source.DefaultRegistry().ActiveID()
-	ui.Row(c.Key("sources")).FillWidth().Wrap().Gap(6).Padding(2, 0, 2, 0).Children(func() {
-		for _, info := range infos {
-			name := info.DisplayName
-			if name == "" {
-				name = string(info.ID)
-			}
-			on := info.ID == active
-			b := ui.ButtonBase(c.Key("source:"+string(info.ID))).Label(name).Tooltip(name).Checked(on).
-				Size(28, 28).Radius(999).Center().FocusRing(false)
+	shown := infos
+	if len(infos) >= 9 {
+		shown = infos[:7]
+	}
+	ui.Row(c.Key("sources")).FillWidth().Wrap().MinHeight(34).PaddingX(5).Gap(4).AlignItems(ui.Center).Children(func() {
+		for _, info := range shown {
+			a.sourceTile(c, info, active)
+		}
+		if len(infos) >= 9 {
+			more := ui.ButtonBase(c.Key("source:more")).Label("更多音源").Tooltip("更多音源").
+				Size(28, 28).Radius(8).Center().FocusRing(false)
 			bg := ui.Transparent
-			switch {
-			case on:
-				bg = p.Press
-			case b.Hovered():
+			if more.Hovered() {
 				bg = p.Hover
 			}
-			b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
-			fg := p.Text
-			if on {
-				fg = p.Selected
-			}
-			b.TextColor(fg).Children(func() {
-				weight := 500
-				if on {
-					weight = 600
-				}
-				ui.Text(c, sourceInitial(name)).FontSize(12).FontWeight(weight).TextColor(fg).SingleLine()
-			})
-			if b.Clicked() {
-				a.switchMusicSource(info.ID)
+			more.Background(more.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
+			more.Children(func() { ui.Icon(c, iconMore).Size(16, 16).TextColor(p.Faint) })
+			if more.Clicked() {
+				a.settingsSection = settingsSources
+				a.openSettings()
 			}
 		}
 	})
+}
+
+// sourceTile is one source's logo in the switcher.
+func (a *app) sourceTile(c *ui.Context, info source.SourceInfo, active source.SourceID) {
+	p := a.palette(c)
+	name := info.DisplayName
+	if name == "" {
+		name = string(info.ID)
+	}
+	on := info.ID == active
+	tip := name
+	if on {
+		tip = "当前音源：" + name
+	}
+	b := ui.ButtonBase(c.Key("source:"+string(info.ID))).Label(name).Tooltip(tip).Checked(on).
+		Size(28, 28).Radius(8).Center().FocusRing(false)
+
+	opacity, fg, bg := float32(sourceLogoIdle), p.Muted, ui.Transparent
+	switch {
+	case on:
+		opacity, fg, bg = 1, p.Selected, p.Press
+	case b.Pressed():
+		opacity, fg, bg = sourceLogoPress, p.Text, p.Press
+	case b.Hovered():
+		opacity, fg, bg = sourceLogoHover, p.Text, p.Hover
+	}
+	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
+	weight := b.AnimateTo("logo", opacity, ui.Animation{Duration: 120 * time.Millisecond})
+	b.Children(func() {
+		sourceMark(c, info.ID, name, 18, fg, weight)
+	})
+	if b.Clicked() {
+		a.switchMusicSource(info.ID)
+	}
 }
 
 // switchMusicSource makes id the source the catalog reads. A page that the
@@ -72,7 +106,7 @@ func (a *app) switchMusicSource(id source.SourceID) {
 	reg := source.DefaultRegistry()
 	previous := reg.ActiveID()
 	if id == previous {
-		// The active pill is also the source's home entry, so it still gives
+		// The active tile is also the source's home entry, so it still gives
 		// a way back from a shared page such as Recently Played.
 		a.open(sourceDefaultPage(id))
 		return
