@@ -186,27 +186,63 @@ func (a *app) reloadSourcePage(r route) {
 	}
 }
 
+// sourceFeatures reads what id declared at registration. A registry with no
+// sources has nothing to consult yet, as in a view built before startup, and
+// keeps the old navigation rather than hiding all of it.
+func sourceFeatures(id source.SourceID) source.CapabilitySet {
+	infos := source.DefaultRegistry().OrderedSources()
+	for _, info := range infos {
+		if info.ID == id {
+			return info.Capabilities.Features
+		}
+	}
+	if len(infos) == 0 {
+		return ^source.CapabilitySet(0)
+	}
+	return 0
+}
+
 // sourceSupportsPage reports whether the page still has the data it names
 // once id is the active source. Library and settings pages belong to no
-// source; a detail page belongs to the source its ref came from.
+// source; a detail page belongs to the source its ref came from. Every
+// source-specific page is gated by a capability, not by a source id.
 func sourceSupportsPage(id source.SourceID, r route) bool {
+	features := sourceFeatures(id)
 	switch r.page {
 	case pageSettings, pageRecent, pageSearch:
 		return true
 	case pageLocal:
-		return id == source.SourceLocal
-	case pagePlaylist, pageArtist, pageAlbum:
+		return features&source.CapLocalFiles != 0
+	case pageHome:
+		return features&source.CapRecommend != 0
+	case pageDaily:
+		return features&source.CapDailyRecommend != 0
+	case pageCharts:
+		return features&source.CapCharts != 0
+	case pageFM, pagePhoneRadio:
+		// The NetEase adapter has a working radio without declaring the bit
+		// yet; recommendation is the fallback until the engine does.
+		return features&(source.CapRadio|source.CapRecommend) != 0
+	case pagePodcasts:
+		// Likewise, its podcast pages work today while only podcast search is
+		// declared.
+		return features&(source.CapPodcast|source.CapSearchPodcasts) != 0
+	case pageMine:
+		return features&source.CapPlaylist != 0
+	case pagePlaylist, pageArtist, pageAlbum, pageUser, pagePodcast:
 		return r.ref.Source == id
-	case pageHome, pageDaily, pageCharts, pageFM, pageMine, pagePodcasts, pageUser, pagePodcast, pagePhoneRadio:
-		return id == source.SourceNetEase
 	}
 	return true
 }
 
 // sourceDefaultPage is the page that represents a source's own catalog.
 func sourceDefaultPage(id source.SourceID) route {
-	if id == source.SourceLocal {
+	features := sourceFeatures(id)
+	if features&source.CapLocalFiles != 0 {
 		return route{page: pageLocal}
 	}
-	return route{page: pageHome}
+	if features&source.CapRecommend != 0 {
+		return route{page: pageHome}
+	}
+	return route{page: pageRecent}
 }

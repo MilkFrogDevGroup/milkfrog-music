@@ -256,18 +256,34 @@ func (a *app) sidebar(c *ui.Context) {
 		a.searchField(c)
 
 		ui.Scroll(c.Key("nav")).TrackScroll(&a.navScroll).Grow(1).Margin(0, -6).Padding(0, 6).Gap(4).Children(func() {
-			a.navItem(c, iconHome, "为你推荐", route{page: pageHome})
-			a.navItem(c, iconDaily, "每日推荐", route{page: pageDaily})
-			a.navItem(c, iconRadio, "私人 FM", route{page: pageFM})
-			a.navItem(c, iconCharts, "排行榜", route{page: pageCharts})
-			a.navItem(c, iconPodcast, "播客", route{page: pagePodcasts})
+			active := source.DefaultRegistry().ActiveID()
+			shows := func(page pageKind) bool {
+				return sourceSupportsPage(active, route{page: page})
+			}
+			if shows(pageHome) {
+				a.navItem(c, iconHome, "为你推荐", route{page: pageHome})
+			}
+			if shows(pageDaily) {
+				a.navItem(c, iconDaily, "每日推荐", route{page: pageDaily})
+			}
+			if shows(pageFM) {
+				a.navItem(c, iconRadio, "私人 FM", route{page: pageFM})
+			}
+			if shows(pageCharts) {
+				a.navItem(c, iconCharts, "排行榜", route{page: pageCharts})
+			}
+			if shows(pagePodcasts) {
+				a.navItem(c, iconPodcast, "播客", route{page: pagePodcasts})
+			}
 			if a.searched.query != "" {
 				a.navItem(c, iconSearch, "搜索结果", a.searched)
 			}
 			a.navItem(c, iconRecent, "最近播放", route{page: pageRecent})
 			a.sourceSwitcher(c)
-			a.myPlaylists(c, "我的歌单", a.mine, true, &a.mineCollapsed)
-			a.myPlaylists(c, "收藏的歌单", a.saved, false, &a.savedCollapsed)
+			if shows(pageMine) {
+				a.myPlaylists(c, "我的歌单", a.mine, true, &a.mineCollapsed)
+				a.myPlaylists(c, "收藏的歌单", a.saved, false, &a.savedCollapsed)
+			}
 		})
 
 		// What plays, as a card at the foot of the sidebar, over who listens.

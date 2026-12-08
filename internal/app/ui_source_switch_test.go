@@ -68,6 +68,39 @@ func TestSourcePillsSwitchAndFallBack(t *testing.T) {
 	}
 }
 
+// Source pages follow the capabilities a source declares: NetEase keeps its
+// catalogue pages, while local keeps only the pages it can fill.
+func TestSourcePagesFollowCapabilities(t *testing.T) {
+	_, reg := sourceSwitchTestApp(t)
+	neteasePages := []pageKind{pageHome, pageDaily, pageFM, pageCharts, pagePodcasts, pageMine}
+	for _, page := range neteasePages {
+		if !sourceSupportsPage(source.SourceNetEase, route{page: page}) {
+			t.Errorf("NetEase does not support page %v", page)
+		}
+		if sourceSupportsPage(source.SourceLocal, route{page: page}) {
+			t.Errorf("local supports NetEase-only page %v", page)
+		}
+	}
+	if !sourceSupportsPage(source.SourceLocal, route{page: pageLocal}) {
+		t.Error("local does not support its own page")
+	}
+	if sourceSupportsPage(source.SourceNetEase, route{page: pageLocal}) {
+		t.Error("NetEase supports the local page")
+	}
+	for _, page := range []pageKind{pageRecent, pageSearch, pageSettings} {
+		if !sourceSupportsPage(source.SourceLocal, route{page: page}) {
+			t.Errorf("local does not support shared page %v", page)
+		}
+	}
+
+	if err := reg.SetActive(context.Background(), source.SourceLocal); err != nil {
+		t.Fatal(err)
+	}
+	if got := sourceDefaultPage(source.SourceLocal); got.page != pageLocal {
+		t.Fatalf("local default page=%v, want local", got.page)
+	}
+}
+
 // A source switched off in settings has no pill and leaves no fixed local
 // entry behind.
 func TestSourcePillsOmitDisabledSource(t *testing.T) {
