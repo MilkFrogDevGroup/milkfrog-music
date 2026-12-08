@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"image/png"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -219,6 +221,189 @@ func TestPhoneHomeHasNoSourceMark(t *testing.T) {
 // A right swipe in the home's content column pulls the source strip out:
 // the strip follows the finger, settles open, and a short, edge or vertical
 // swipe never opens it.
+func TestPhoneRightSwipeSourceDrawer(t *testing.T) {
+	asPhone(t)
+	a, _ := sourceSwitchTestApp(t)
+	a.route = route{page: pageHome}
+	tt := phoneFrame(a)
+	tt.Frame()
+
+	tt.FingerDown(160, 400)
+	tt.Frame()
+	tt.Advance(100 * time.Millisecond)
+	tt.FingerMove(188, 400)
+	tt.Frame()
+	if !a.sourceDrawer.shown {
+		t.Fatal("the strip did not follow the finger")
+	}
+	if got, want := a.sourceDrawer.offset, float32(-sourceDrawerWidth+28); abs32(got-want) > .5 {
+		t.Fatalf("halfway offset=%v, want %v for 28dp of finger travel", got, want)
+	}
+	tt.FingerMove(240, 400)
+	tt.Frame()
+	tt.FingerUp(240, 400)
+	tt.Advance(350 * time.Millisecond)
+	tt.Frame()
+	if !a.sourceDrawer.open || a.sourceDrawer.offset != 0 {
+		t.Fatalf("the strip did not settle open: open=%v offset=%v", a.sourceDrawer.open, a.sourceDrawer.offset)
+	}
+	local, ok := tt.AccessByRole(ui.RoleRadio, "本地音乐")
+	if !ok || local.Checked {
+		t.Fatalf("local row missing or checked: present=%v checked=%v", ok, local.Checked)
+	}
+	netease, ok := tt.AccessByRole(ui.RoleRadio, "网易云音乐")
+	if !ok || !netease.Checked {
+		t.Fatalf("NetEase row missing or not checked: present=%v checked=%v", ok, netease.Checked)
+	}
+
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(350 * time.Millisecond)
+	tt.Frame()
+	if a.sourceDrawer.shown {
+		t.Fatal("Escape did not close the strip")
+	}
+	tt.Advance(400 * time.Millisecond)
+
+	tt.FingerDown(160, 400)
+	tt.Frame()
+	tt.Advance(100 * time.Millisecond)
+	tt.FingerMove(175, 400)
+	tt.Frame()
+	tt.FingerUp(175, 400)
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	if a.sourceDrawer.shown {
+		t.Fatal("a swipe under the completion threshold opened the strip")
+	}
+
+	tt.FingerDown(20, 400)
+	tt.Frame()
+	tt.FingerMove(120, 400)
+	tt.Frame()
+	tt.FingerUp(120, 400)
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	if a.sourceDrawer.shown {
+		t.Fatal("a swipe from the system's edge opened the strip")
+	}
+
+	tt.FingerDown(160, 330)
+	tt.Frame()
+	tt.Advance(100 * time.Millisecond)
+	tt.FingerMove(175, 400)
+	tt.Frame()
+	tt.FingerUp(175, 400)
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	if a.sourceDrawer.shown {
+		t.Fatal("a vertical drag opened the strip")
+	}
+}
+
+// Choosing a logo puts the strip away first and only then switches, so the
+// page reload cannot cut the closing animation short.
+func TestPhoneSourceDrawerSwitchesAfterClose(t *testing.T) {
+	asPhone(t)
+	a, reg := sourceSwitchTestApp(t)
+	a.route = route{page: pageHome}
+	tt := phoneFrame(a)
+	tt.Frame()
+	openPhoneSourceDrawer(t, a, tt)
+
+	if err := tt.Click("本地音乐"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := reg.ActiveID(); got != source.SourceNetEase {
+		t.Fatalf("the source switched to %q before the strip left", got)
+	}
+	if a.sourceDrawer.pending != source.SourceLocal || !a.sourceDrawer.shown {
+		t.Fatalf("the strip did not start its exit: pending=%q shown=%v", a.sourceDrawer.pending, a.sourceDrawer.shown)
+	}
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	if got := reg.ActiveID(); got != source.SourceLocal {
+		t.Fatalf("active source=%q, want local", got)
+	}
+	if a.route.page != pageLocal {
+		t.Fatalf("switching from home opened %v, want local", a.route.page)
+	}
+	if a.sourceDrawer.shown {
+		t.Fatal("the strip stayed after a switch")
+	}
+	if !tt.HasText("已切换到「本地音乐」") {
+		t.Fatal("switching did not say which source is now playing")
+	}
+}
+
+// A leftward swipe over an open strip puts it away without choosing.
+func TestPhoneSourceDrawerCloseSwipe(t *testing.T) {
+	asPhone(t)
+	a, reg := sourceSwitchTestApp(t)
+	a.route = route{page: pageHome}
+	tt := phoneFrame(a)
+	tt.Frame()
+	openPhoneSourceDrawer(t, a, tt)
+
+	tt.FingerDown(200, 400)
+	tt.Frame()
+	tt.Advance(100 * time.Millisecond)
+	tt.FingerMove(160, 400)
+	tt.Frame()
+	tt.FingerUp(100, 400)
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	if a.sourceDrawer.shown {
+		t.Fatal("a left swipe did not close the strip")
+	}
+	if got := reg.ActiveID(); got != source.SourceNetEase {
+		t.Fatalf("a closing swipe changed the source to %q", got)
+	}
+
+	tt.Advance(400 * time.Millisecond)
+	openPhoneSourceDrawer(t, a, tt)
+	tt.FingerDown(40, 90)
+	tt.Frame()
+	tt.Advance(100 * time.Millisecond)
+	tt.FingerMove(4, 90)
+	tt.Frame()
+	tt.FingerUp(0, 90)
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	if a.sourceDrawer.shown {
+		t.Fatal("a left swipe from the strip itself did not close it")
+	}
+}
+
+// With one source there is nothing to choose: the swipe does nothing and
+// the Mine page has no chooser row.
+func TestPhoneSourceDrawerOnlyWithChoice(t *testing.T) {
+	asPhone(t)
+	a, reg := sourceSwitchTestApp(t)
+	if err := reg.SetSourceEnabled(context.Background(), source.SourceLocal, false); err != nil {
+		t.Fatal(err)
+	}
+	a.route = route{page: pageHome}
+	tt := phoneFrame(a)
+	tt.Frame()
+	tt.FingerDown(160, 400)
+	tt.Frame()
+	tt.FingerMove(240, 400)
+	tt.Frame()
+	tt.FingerUp(240, 400)
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	if a.sourceDrawer.shown {
+		t.Fatal("the strip opened with only one source")
+	}
+	a.route = route{page: pageMine}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "切换音源"); ok {
+		t.Fatal("the Mine page offers a chooser with only one source")
+	}
+}
+
+// The Mine page's row opens the same sources as a list, and a row switches.
 func TestPhoneMineSourceChooser(t *testing.T) {
 	asPhone(t)
 	a, reg := sourceSwitchTestApp(t)
@@ -285,6 +470,26 @@ func TestPhoneSourceChooserSignsIn(t *testing.T) {
 }
 
 // A tap outside the open strip closes it without choosing.
+func TestPhoneSourceDrawerScrimCloses(t *testing.T) {
+	asPhone(t)
+	a, reg := sourceSwitchTestApp(t)
+	a.route = route{page: pageHome}
+	tt := phoneFrame(a)
+	tt.Frame()
+	openPhoneSourceDrawer(t, a, tt)
+	tt.ClickAt(200, 400)
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	if a.sourceDrawer.shown {
+		t.Fatal("a tap outside did not close the strip")
+	}
+	if got := reg.ActiveID(); got != source.SourceNetEase {
+		t.Fatalf("a tap outside changed the source to %q", got)
+	}
+}
+
+// expandSourceSwitcher hovers the active tile long enough for the others to
+// settle into view.
 func expandSourceSwitcher(t *testing.T, tt *ui.Tester, active string) {
 	t.Helper()
 	node, ok := tt.AccessByRole(ui.RoleRadio, active)
@@ -295,6 +500,21 @@ func expandSourceSwitcher(t *testing.T, tt *ui.Tester, active string) {
 	tt.Move(r.X+r.W/2, r.Y+r.H/2)
 	tt.Advance(250 * time.Millisecond)
 	tt.Frame()
+}
+
+func openPhoneSourceDrawer(t *testing.T, a *app, tt *ui.Tester) {
+	t.Helper()
+	tt.FingerDown(160, 400)
+	tt.Frame()
+	tt.Advance(100 * time.Millisecond)
+	tt.FingerMove(240, 400)
+	tt.Frame()
+	tt.FingerUp(240, 400)
+	tt.Advance(350 * time.Millisecond)
+	tt.Frame()
+	if !a.sourceDrawer.open {
+		t.Fatal("the swipe did not open the source strip")
+	}
 }
 
 func sourceSwitchTestApp(t *testing.T) (*app, source.Registry) {
@@ -314,3 +534,56 @@ func sourceSwitchTestApp(t *testing.T) (*app, source.Registry) {
 
 // With NM_FRAMES set, saves the phone's source strip and Mine chooser in
 // both palettes.
+func TestPhoneSourceSwitchFrames(t *testing.T) {
+	dir := os.Getenv("NM_FRAMES")
+	if dir == "" {
+		t.Skip("set NM_FRAMES for visual review")
+	}
+	asPhone(t)
+	save := func(tt *ui.Tester, name string) {
+		t.Helper()
+		f, err := os.Create(filepath.Join(dir, name+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := png.Encode(f, tt.Image()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	frame := func(a *app, dark bool) *ui.Tester {
+		tt := ui.NewTester(func(c *ui.Context) {
+			if dark {
+				c.SetTheme(ui.DarkTheme())
+			} else {
+				c.SetTheme(ui.LightTheme())
+			}
+			a.view(c)
+		}, 375, 812)
+		tt.SetInsets(59, 0, 34, 0)
+		tt.Advance(time.Second)
+		tt.Frame()
+		return tt
+	}
+	for _, theme := range []struct {
+		name string
+		dark bool
+	}{{"light", false}, {"dark", true}} {
+		a, _ := sourceSwitchTestApp(t)
+		a.profile = &netease.Profile{UserID: 9, Nickname: "听歌的人"}
+		a.route = route{page: pageHome}
+		tt := frame(a, theme.dark)
+		openPhoneSourceDrawer(t, a, tt)
+		save(tt, "phone-source-drawer-"+theme.name)
+		tt.Key(0, ui.KeyEscape)
+		tt.Advance(350 * time.Millisecond)
+		tt.Frame()
+		a.route = route{page: pageMine}
+		tt.Frame()
+		if err := tt.Click("切换音源"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		save(tt, "phone-source-chooser-"+theme.name)
+	}
+}

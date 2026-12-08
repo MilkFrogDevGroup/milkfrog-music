@@ -21,7 +21,9 @@ func (a *app) phonePages(c *ui.Context) {
 	env := a.env(c)
 	env.Do = a.do
 	body := func(c *ui.Context) ui.Element {
-		return ui.Column(c).Grow(1).MinHeight(0).Children(func() { a.content(c) })
+		col := ui.Column(c.Key("phone-content")).Grow(1).MinHeight(0).Children(func() { a.content(c) })
+		a.phoneSourceGesture(c, col)
+		return col
 	}
 	a.pages().Phone(env, skin.PhonePage{Scene: a.phoneScene(c), Body: body})
 	a.phoneMiniQueueSheet(c, &a.miniQueueSheet)
