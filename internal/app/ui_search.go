@@ -10,6 +10,7 @@ import (
 
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
+	"milkfrog-music/internal/source"
 )
 
 // searchLimit is how many results load at a time.
@@ -30,8 +31,10 @@ var searchKinds = []struct {
 
 // searchData is what a search found, as far as its pages have loaded.
 type searchData struct {
-	res  catalogSearchResult
-	page paged
+	res     catalogSearchResult
+	page    paged
+	grouped bool
+	groups  []*searchGroup
 }
 
 // search searches for q, of the kind last searched for.
@@ -76,6 +79,10 @@ func (a *app) loadSearch(r route, again bool) {
 	}
 	d := &searchData{}
 	a.searches[r] = d
+	if sources := aggregateSearchSources(r.kind); len(sources) > 1 || len(sources) == 1 && sources[0].ID != source.DefaultRegistry().ActiveID() {
+		a.loadAggregateSearch(r, d, sources)
+		return
+	}
 	a.moreResults(r, d)
 }
 
@@ -125,6 +132,13 @@ func (a *app) clearSearchHistory() {
 func (a *app) searchPage(c *ui.Context) {
 	r := a.route
 	d := a.searches[r]
+	if d == nil {
+		return
+	}
+	if d.grouped {
+		a.aggregateSearchPage(c, r, d)
+		return
+	}
 	more := func() { a.moreResults(r, d) }
 	if r.kind == catalogSearchSongs && !d.page.loaded && d.page.loading {
 		a.trackSkeleton(c, a.pageShimmer(c), true, func(c *ui.Context) { a.searchHeader(c, d) })
@@ -303,7 +317,9 @@ func (a *app) searchHeader(c *ui.Context, d *searchData) {
 	for i, k := range searchKinds {
 		if k.kind == r.kind {
 			at = i
-			if d.page.loaded {
+			if d.grouped {
+				sub = d.groupedSubtitle(k.kind)
+			} else if d.page.loaded {
 				sub = fmt.Sprintf("搜索 · 找到 %d %s", d.res.Total, k.unit)
 			}
 		}
