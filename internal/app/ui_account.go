@@ -270,10 +270,22 @@ func (a *app) profileName() string {
 	return a.profile.Nickname
 }
 
+// neteaseAccountShown reports whether the NetEase account belongs to the
+// active source. An empty registry keeps the old behaviour while startup has
+// not registered a source yet.
+func neteaseAccountShown() bool {
+	id := source.DefaultRegistry().ActiveID()
+	return id == "" || id == source.SourceNetEase
+}
+
 // accountRow sits at the foot of the sidebar: who is signed in, with a
 // dropdown to open their page or the settings or sign out, or a way to
-// sign in.
+// sign in. It belongs to NetEase and leaves with it.
 func (a *app) accountRow(c *ui.Context) {
+	if !neteaseAccountShown() {
+		a.accountOpen = false
+		return
+	}
 	p := a.palette(c)
 	b := ui.ButtonBase(c.Key("account")).Height(40).PaddingX(8).Gap(10).Radius(10).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false)
 	if (!phone && b.Hovered()) || b.Pressed() || a.accountOpen && a.profile != nil {
