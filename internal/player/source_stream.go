@@ -32,12 +32,7 @@ type sourceStreamSource struct {
 
 func (r *sourceStreamSource) GetStreamURL(ctx context.Context, req sourcepkg.StreamRequest) (*sourcepkg.StreamInfo, error) {
 	if req.Track.Source != "" && req.Track.Source != sourcepkg.SourceNetEase {
-		return nil, &sourcepkg.SourceError{
-			Source: req.Track.Source,
-			Op:     "GetStreamURL",
-			Code:   sourcepkg.CodeUnsupported,
-			Err:    fmt.Errorf("player: NetEase resolver cannot stream %q", req.Track.Source),
-		}
+		return resolveFromSource(ctx, req)
 	}
 	level := r.level
 	if req.Quality != sourcepkg.QualityUnknown {
@@ -67,6 +62,50 @@ func (r *sourceStreamSource) GetStreamURL(ctx context.Context, req sourcepkg.Str
 	}
 	if info.Track.Source == "" {
 		info.Track = req.Track
+	}
+	served, allowed := negotiatedQuality(req.Quality, info.Quality, req.AllowQualityFallback)
+	if !allowed {
+		if info.LocalPath != "" {
+			os.Remove(info.LocalPath)
+		}
+		return nil, &sourcepkg.SourceError{
+			Source: info.Source,
+			Op:     "GetStreamURL",
+			Code:   sourcepkg.CodeUnavailable,
+			Err: fmt.Errorf("source served %s below the requested %s",
+				levelForQuality(info.Quality), levelForQuality(req.Quality)),
+		}
+	}
+	info.Quality = served
+	return info, nil
+}
+
+// resolveFromSource asks the source named by the track ref. It is the
+// non-NetEase half of the resolver: the active catalogue source is irrelevant,
+// so an aggregated result from another source still plays after a switch.
+func resolveFromSource(ctx context.Context, req sourcepkg.StreamRequest) (*sourcepkg.StreamInfo, error) {
+	src, err := sourcepkg.DefaultRegistry().Lookup(ctx, req.Track.Source)
+	if err != nil {
+		return nil, streamResolveError(req.Track.Source, err)
+	}
+	info, err := src.GetStreamURL(ctx, req)
+	if err != nil {
+		return nil, streamResolveError(req.Track.Source, err)
+	}
+	if ctx.Err() != nil {
+		if info != nil && info.LocalPath != "" {
+			os.Remove(info.LocalPath)
+		}
+		return nil, streamResolveError(req.Track.Source, ctx.Err())
+	}
+	if info == nil || info.URL == "" && info.LocalPath == "" {
+		return nil, streamResolveError(req.Track.Source, errors.New("empty source response"))
+	}
+	if info.Track.Source == "" {
+		info.Track = req.Track
+	}
+	if info.Source == "" {
+		info.Source = req.Track.Source
 	}
 	served, allowed := negotiatedQuality(req.Quality, info.Quality, req.AllowQualityFallback)
 	if !allowed {
@@ -174,6 +213,7 @@ type streamResolverFactory func(p *Player, t netease.Track, level string, unlock
 
 var newStreamResolver streamResolverFactory = func(p *Player, t netease.Track, level string, unlockEnabled, youtube bool, lookup sourceLookup, report func(string), op uint64) resolverBundle {
 	track := neteasesource.TrackFromLegacy(t)
+	track.Ref = trackRef(t)
 	r := &sourceStreamSource{
 		player: p, lookup: lookup, track: track, id: t.ID, level: level,
 		unlock: unlockEnabled, youtube: youtube, episode: track.Kind == sourcepkg.TrackPodcastEpisode,

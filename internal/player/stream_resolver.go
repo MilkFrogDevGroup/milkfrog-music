@@ -21,14 +21,22 @@ type resolverBundle struct {
 	sourcepkg.StreamResolver
 }
 
+// trackRef is the source identity a compatibility track carries. Local files
+// have negative ids; everything else is NetEase. Playback must follow this
+// ref, not the active catalogue source, so a search result keeps playing
+// after the listener switches sources.
+func trackRef(t netease.Track) sourcepkg.Ref {
+	if t.ID < 0 {
+		return sourcepkg.Ref{Source: sourcepkg.SourceLocal, ID: "file:" + strconv.FormatInt(t.ID, 10)}
+	}
+	return sourcepkg.Ref{Source: sourcepkg.SourceNetEase, ID: strconv.FormatInt(t.ID, 10)}
+}
+
 // streamRequest builds the stable request identity. The player still stores
 // netease.Track for compatibility, but the resolver only receives Ref.
 func streamRequest(t netease.Track, level string) sourcepkg.StreamRequest {
 	return sourcepkg.StreamRequest{
-		Track: sourcepkg.Ref{
-			Source: sourcepkg.SourceNetEase,
-			ID:     strconv.FormatInt(t.ID, 10),
-		},
+		Track:                trackRef(t),
 		Quality:              qualityForLevel(level),
 		AllowQualityFallback: true,
 	}
@@ -219,10 +227,7 @@ func (p *Player) forgetStream(key streamMemoKey) {
 
 func (p *Player) streamMemoKey(t netease.Track, level string, unlock, youtube bool, order string) streamMemoKey {
 	return streamMemoKey{
-		ref: sourcepkg.Ref{
-			Source: sourcepkg.SourceNetEase,
-			ID:     strconv.FormatInt(t.ID, 10),
-		},
+		ref:     trackRef(t),
 		quality: qualityForLevel(level),
 		level:   level,
 		unlock:  unlock,

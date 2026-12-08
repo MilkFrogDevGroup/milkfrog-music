@@ -32,21 +32,26 @@ import (
 var neteaseStreamSource = neteasesource.New()
 
 var (
-	songURL = func(ctx context.Context, id int64, level string) (*sourcepkg.StreamInfo, error) {
-		req := sourcepkg.StreamRequest{
-			Track:                sourcepkg.Ref{Source: sourcepkg.SourceNetEase, ID: strconv.FormatInt(id, 10)},
-			Quality:              qualityForLevel(level),
-			AllowQualityFallback: true,
-		}
-		if src, err := sourcepkg.DefaultRegistry().Active(ctx); err == nil {
-			return src.GetStreamURL(ctx, req)
-		}
-		return neteaseStreamSource.GetStreamURL(ctx, req)
-	}
+	songURL     = neteaseStreamURL
 	findStream  = unlock.FindContext
 	fetchCover  = netease.Fetch
 	fetchLyrics = netease.Lyrics
 )
+
+// neteaseStreamURL is the NetEase primary lookup. It follows the track's
+// source, not the active catalogue source, so switching to local must not
+// stop NetEase results from playing.
+func neteaseStreamURL(ctx context.Context, id int64, level string) (*sourcepkg.StreamInfo, error) {
+	req := sourcepkg.StreamRequest{
+		Track:                sourcepkg.Ref{Source: sourcepkg.SourceNetEase, ID: strconv.FormatInt(id, 10)},
+		Quality:              qualityForLevel(level),
+		AllowQualityFallback: true,
+	}
+	if src, err := sourcepkg.DefaultRegistry().Lookup(ctx, sourcepkg.SourceNetEase); err == nil {
+		return src.GetStreamURL(ctx, req)
+	}
+	return neteaseStreamSource.GetStreamURL(ctx, req)
+}
 
 type RepeatMode int
 
@@ -1338,7 +1343,7 @@ func (p *Player) openSourceContextRetry(ctx context.Context, t netease.Track, le
 	stage := func(name string, err error) {
 		playbackLog("source op=%d track=%d stage=%s elapsed_ms=%d %s", op, t.ID, name, time.Since(started).Milliseconds(), safePlaybackError(err))
 	}
-	ref := sourcepkg.Ref{Source: sourcepkg.SourceNetEase, ID: strconv.FormatInt(t.ID, 10)}
+	ref := trackRef(t)
 	quality := qualityForLevel(level)
 	// A kept YouTube track is only a fallback when both switches allow one:
 	// turning unlocking off must not keep playing what it downloaded before.

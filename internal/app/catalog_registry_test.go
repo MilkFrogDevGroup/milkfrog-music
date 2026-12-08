@@ -293,16 +293,22 @@ func TestLocalFileRefKeepsItsLibraryID(t *testing.T) {
 	}
 }
 
-// The player's stream lookup follows the registry's active source too.
-func TestPlayerFollowsActiveSource(t *testing.T) {
+// Playback follows the track's own source, not the active catalogue source.
+func TestPlayerUsesTrackSourceNotActiveSource(t *testing.T) {
 	asked := make(chan source.StreamRequest, 4)
-	fake := &catalogFakeSource{id: source.SourceLocal, capabilities: source.Capabilities{Features: source.CapStreamURL}}
-	fake.getStream = func(_ context.Context, req source.StreamRequest) (*source.StreamInfo, error) {
+	neteaseFake := &catalogFakeSource{id: source.SourceNetEase, capabilities: source.Capabilities{Features: source.CapStreamURL}}
+	neteaseFake.getStream = func(_ context.Context, req source.StreamRequest) (*source.StreamInfo, error) {
 		asked <- req
 		return nil, errors.New("offline")
 	}
+	localFake := &catalogFakeSource{id: source.SourceLocal, capabilities: source.Capabilities{Features: source.CapStreamURL}}
+	localFake.getStream = func(context.Context, source.StreamRequest) (*source.StreamInfo, error) {
+		t.Error("a NetEase track asked the active local source")
+		return nil, errors.New("wrong source")
+	}
 	registry := source.NewRegistry()
-	registerCatalogFake(t, registry, fake)
+	registerCatalogFake(t, registry, neteaseFake)
+	registerCatalogFake(t, registry, localFake)
 	if err := registry.SetActive(context.Background(), source.SourceLocal); err != nil {
 		t.Fatal(err)
 	}
@@ -317,11 +323,11 @@ func TestPlayerFollowsActiveSource(t *testing.T) {
 	a.pl.PlayQueue([]netease.Track{{ID: 7, Name: "Track"}}, 0)
 	select {
 	case req := <-asked:
-		if req.Track.ID != "7" {
+		if req.Track.Source != source.SourceNetEase || req.Track.ID != "7" {
 			t.Fatalf("the source was asked for %+v", req.Track)
 		}
 	case <-time.After(time.Second):
-		t.Fatal("the active source was not asked for a stream")
+		t.Fatal("the track's source was not asked for a stream")
 	}
 }
 
