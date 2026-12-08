@@ -118,6 +118,7 @@ type app struct {
 	homeErr     string
 	homeLoading bool
 	homeAt      time.Time // when what the home page shows was asked for
+	catalogGen  int       // changes when the active source does, discarding its old loads
 
 	playlists  map[source.Ref]*netease.Playlist
 	loadingPl  map[source.Ref]bool
@@ -295,6 +296,7 @@ func Run() error {
 		return err
 	}
 	source.SetDefaultRegistry(registry)
+	a.keepSupportedPage()
 	mygo.App.OnSecondInstance(func([]string, string) { a.showMain() })
 	// A phone's app is not quit: the system ends it as it leaves the screen.
 	// Keep where playback is then, or a song played and left within the

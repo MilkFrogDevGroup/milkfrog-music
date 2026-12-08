@@ -265,7 +265,7 @@ func (a *app) sidebar(c *ui.Context) {
 				a.navItem(c, iconSearch, "搜索结果", a.searched)
 			}
 			a.navItem(c, iconRecent, "最近播放", route{page: pageRecent})
-			a.navItem(c, iconDownload, "本地歌曲", route{page: pageLocal})
+			a.sourceSwitcher(c)
 			a.myPlaylists(c, "我的歌单", a.mine, true, &a.mineCollapsed)
 			a.myPlaylists(c, "收藏的歌单", a.saved, false, &a.savedCollapsed)
 		})
@@ -465,6 +465,7 @@ func (a *app) loadHome() {
 	a.homeLoading, a.homeErr = true, ""
 	signedIn := a.profile != nil
 	at := time.Now()
+	gen := a.catalogGen
 	go func() {
 		featured, err1 := catalogService.FeaturedPlaylists(context.Background(), 30)
 		charts, err2 := catalogService.Charts(context.Background())
@@ -474,6 +475,9 @@ func (a *app) loadHome() {
 			rec, _ = catalogService.RecommendedPlaylists(context.Background())
 		}
 		a.post(func() {
+			if gen != a.catalogGen {
+				return
+			}
 			a.homeLoading = false
 			if err1 != nil && err2 != nil {
 				// Loading the new day's again, what shows stays, to try

@@ -73,8 +73,11 @@ func (a *app) signedIn(prof *netease.Profile) {
 	a.artists, a.albums, a.users, a.podcasts = map[source.Ref]*artistData{}, map[source.Ref]*albumData{}, map[source.Ref]*userData{}, map[source.Ref]*podcastData{}
 	a.podcastTab = &podcastTab{}
 	a.searches = map[route]*searchData{}
+	a.keepSupportedPage()
 	a.load(a.route)
-	a.loadHome()
+	if sourceSupportsPage(source.DefaultRegistry().ActiveID(), route{page: pageHome}) {
+		a.loadHome()
+	}
 	if prof == nil {
 		return
 	}

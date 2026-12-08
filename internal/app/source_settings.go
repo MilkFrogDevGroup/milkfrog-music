@@ -10,7 +10,9 @@ import (
 
 // setMusicSourceEnabled turns a music source on or off and saves the order with it.
 func (a *app) setMusicSourceEnabled(id source.SourceID, enabled bool) {
-	if err := source.DefaultRegistry().SetSourceEnabled(context.Background(), id, enabled); err != nil {
+	reg := source.DefaultRegistry()
+	previous := reg.ActiveID()
+	if err := reg.SetSourceEnabled(context.Background(), id, enabled); err != nil {
 		log.Printf("source settings: %v", err)
 		var se *source.SourceError
 		if errors.As(err, &se) && se.Code == source.CodeConfig {
@@ -18,6 +20,8 @@ func (a *app) setMusicSourceEnabled(id source.SourceID, enabled bool) {
 		} else {
 			a.toast = "音源设置保存失败"
 		}
+	} else {
+		a.activeSourceChanged(previous)
 	}
 	a.invalidateSettings()
 	a.redraw()
