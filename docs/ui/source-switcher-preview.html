@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>音源切换器 · 右上角 · 视觉预览 — MilkFrog Music</title>
+<style>
+  :root{
+    --page:#efece4; --card:#fffdf9; --line:#e3ded2; --ink:#332c1e; --ink2:#6b6355;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;background:var(--page);color:var(--ink);
+    font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .doc{max-width:1140px;margin:0 auto;padding:44px 28px 96px}
+  h1{font-size:27px;line-height:1.3;margin:0 0 10px;letter-spacing:-.01em}
+  h2{font-size:19px;margin:0 0 4px;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+  h2 .no{
+    font:600 11px/1 var(--mono);letter-spacing:.06em;color:#7a6b3f;
+    background:#f6efd6;border:1px solid #e6dcb8;border-radius:999px;padding:6px 9px;
+  }
+  h3{font-size:14px;margin:22px 0 8px;color:#4a4231}
+  p{margin:8px 0;color:#4a4231}
+  .lede{font-size:14.5px;color:var(--ink2);max-width:76ch}
+  .meta{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px;font-size:12px;color:#8a8172}
+  .meta code{font-family:var(--mono);font-size:11.5px;background:#e7e2d6;border-radius:5px;padding:2px 6px}
+  .section{margin-top:46px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:0 1px 2px rgba(60,48,20,.05)}
+  .row{display:flex;gap:26px;flex-wrap:wrap;align-items:flex-start}
+  .caption{font-size:11px;letter-spacing:.09em;color:#8a8172;margin:0 0 9px;font-weight:600}
+  .hr{height:1px;background:var(--line);margin:20px 0}
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px}
+  .kbd{font-family:var(--mono);font-size:11.5px;background:#efeade;border:1px solid #e0d9c8;border-radius:5px;padding:1px 5px;color:#5a5140}
+  .nums{font-size:12.5px;color:#5a5140;background:#f7f3e8;border:1px solid #e8e1cf;border-radius:10px;padding:12px 14px;white-space:pre;font-family:var(--mono);line-height:1.75;overflow-x:auto}
+  .why{font-size:13px;color:#5a5140}
+  .why b{color:#332c1e}
+  .pill{display:inline-block;font:600 10.5px/1 var(--mono);background:#eee8da;border-radius:999px;padding:4px 7px;color:#6b5f3c;margin-left:6px}
+  .note{font-size:12px;color:#7d7462;margin-top:10px}
+  ul.tight{margin:6px 0;padding-left:20px}
+  ul.tight li{margin:5px 0;font-size:13px;line-height:1.65;color:#4a4231}
+  table{border-collapse:collapse;width:100%;margin-top:10px;font-size:12.5px}
+  th,td{text-align:left;padding:7px 10px;border-bottom:1px solid #e9e3d5;vertical-align:top;color:#4a4231}
+  th{font-weight:600;color:#6b5f3c;font-size:11.5px;letter-spacing:.03em}
+  td code,th code{font-family:var(--mono);font-size:11px;background:#f2ede0;border-radius:4px;padding:1px 5px}
+
+  /* ---------- 主题令牌（milk） ---------- */
+  .theme-light{--bg:#faf6e9;--sidebar:#fffcf3;--text:#423520;--muted:#817254;--faint:rgba(129,114,84,.72);
+    --hover:#f4ebd0;--press:#ebdfb9;--accent:#f2cc48;--onaccent:#483608;--selected:#526c3c;--hairline:rgba(129,114,84,.18);--panel:#fffcf3;--shade:rgba(60,48,20,.10)}
+  .theme-dark{--bg:#1f1c13;--sidebar:#2b271c;--text:#f5ecd7;--muted:#c2b699;--faint:rgba(194,182,153,.72);
+    --hover:#393222;--press:#49402a;--accent:#f2cf58;--onaccent:#382b05;--selected:#b6cf91;--hairline:rgba(194,182,153,.18);--panel:#2b271c;--shade:rgba(0,0,0,.45)}
+  .theme-light,.theme-dark{color:var(--text)}
+
+  /* ---------- 音源切换器（正式规格） ---------- */
+  .sw{display:flex;flex-direction:row-reverse;align-items:center}
+  .swt{
+    position:relative;width:32px;height:32px;flex:none;padding:0;border:0;border-radius:8px;
+    display:grid;place-items:center;overflow:hidden;background:transparent;cursor:pointer;
+    transition:background-color .12s ease;
+  }
+  .swt img{width:20px;height:20px;display:block}
+  .swt .mono{
+    width:20px;height:20px;display:block;background:var(--muted);
+    -webkit-mask:url("../../assets/sources/local.svg") center/contain no-repeat;
+            mask:url("../../assets/sources/local.svg") center/contain no-repeat;
+    transition:background-color .12s ease;
+  }
+  .swt:hover{background:var(--hover)}
+  .swt.sel:hover{background:var(--hover)}
+  .swt.sel .mono{background:var(--selected)}
+  .swt.more{color:var(--muted)}
+  .swt.more svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round}
+
+  /* 收起：其余位宽 0、透明、略微缩进；200ms 宽限后才收 */
+  .swt:not(.sel){
+    width:0;opacity:0;margin-left:0;transform:translateX(6px);pointer-events:none;
+    transition:width .12s cubic-bezier(.2,.8,.2,1), opacity .12s ease, transform .12s cubic-bezier(.2,.8,.2,1),
+               margin-left .12s cubic-bezier(.2,.8,.2,1), background-color .12s ease;
+    transition-delay:200ms,200ms,200ms,200ms,0ms;
+  }
+  /* 展开：hover / 键盘聚焦 */
+  .sw:not(.mobile):hover .swt:not(.sel),
+  .sw:not(.mobile):focus-within .swt:not(.sel),
+  .sw.open .swt:not(.sel){
+    width:32px;opacity:.78;margin-left:8px;transform:none;pointer-events:auto;
+    transition-delay:0ms,0ms,0ms,0ms,0ms;
+  }
+  /* 展开时悬停某一块 */
+  .sw:not(.mobile):hover .swt:not(.sel):hover,
+  .sw.open .swt:not(.sel):hover{opacity:1}
+  /* 交错：DOM 第 2 个是紧邻当前源的那块 */
+  .sw:not(.mobile):hover .swt:nth-child(2),
+  .sw:not(.mobile):focus-within .swt:nth-child(2),
+  .sw.open .swt:nth-child(2){transition-delay:0ms,0ms,0ms,0ms,0ms}
+  .sw:not(.mobile):hover .swt:nth-child(3),
+  .sw:not(.mobile):focus-within .swt:nth-child(3),
+  .sw.open .swt:nth-child(3){transition-delay:30ms,30ms,30ms,30ms,0ms}
+  .sw:not(.mobile):hover .swt:nth-child(n+4),
+  .sw:not(.mobile):focus-within .swt:nth-child(n+4),
+  .sw.open .swt:nth-child(n+4){transition-delay:60ms,60ms,60ms,60ms,0ms}
+  .swt:focus-visible{outline:2px solid var(--muted);outline-offset:2px}
+
+  /* 强制快照（静态展示用） */
+  .swt.f-hover{background:var(--hover)}
+  .swt.f-hover.dim{opacity:1 !important}
+
+  /* 移动端：44 热区 / 22 logo / 圆角 10 / 点开 */
+  .sw.mobile .swt{width:44px;height:44px;border-radius:10px}
+  .sw.mobile .swt img,.sw.mobile .swt .mono{width:22px;height:22px}
+  .sw.mobile .swt:not(.sel){
+    width:0;opacity:0;margin-left:0;transform:translateX(6px);pointer-events:none;transition-delay:0ms;
+  }
+  .sw.mobile.open .swt:not(.sel){width:44px;opacity:.78;margin-left:6px;transform:none;pointer-events:auto}
+  .sw.mobile .swt:hover{background:transparent}
+  .sw.mobile .swt.sel:hover{background:transparent}
+
+  /* ---------- 窗口仿真 ---------- */
+  .win{
+    width:470px;border-radius:12px;border:1px solid var(--hairline);overflow:hidden;
+    background:var(--bg);box-shadow:0 6px 22px var(--shade);
+  }
+  .wbar-top{
+    position:relative;height:40px;display:flex;align-items:center;justify-content:space-between;
+    padding:0 20px;border-bottom:1px solid var(--hairline);
+  }
+  .wnav{display:flex;gap:6px;align-items:center;color:var(--muted)}
+  .wnav .ib{width:26px;height:26px;display:grid;place-items:center;border-radius:7px}
+  .wnav svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+  .wbody{display:flex;min-height:300px}
+  .wside{width:132px;flex:none;background:var(--sidebar);border-right:1px solid var(--hairline);padding:12px 10px;display:flex;flex-direction:column;gap:6px}
+  .wbrand{height:12px;width:86px;border-radius:4px;background:var(--hairline);margin-bottom:6px}
+  .wline{height:10px;border-radius:4px;background:var(--hairline)}
+  .wline.w70{width:70%} .wline.w50{width:50%} .wline.w62{width:62%}
+  .wmain{flex:1;min-width:0;padding:14px 18px 18px}
+  .wtitle{font-size:17px;font-weight:700;letter-spacing:-.01em;margin:2px 0 2px}
+  .wsub{font-size:11.5px;color:var(--muted);margin:0 0 14px}
+  .wgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .wcard{height:64px;border-radius:8px;background:var(--hover);border:1px solid var(--hairline)}
+  .wcard.tall{height:44px}
+  .hint{font-size:11.5px;color:#8a8172;margin-top:8px}
+  .hint b{color:#5a5140}
+
+  /* ---------- 素材卡 ---------- */
+  .assets{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+  .asset{border:1px solid var(--line);border-radius:12px;padding:16px;background:#fbf8f1;display:flex;gap:14px;align-items:center}
+  .asset .box{width:64px;height:64px;border-radius:12px;background:#fff;border:1px solid #e9e3d5;display:grid;place-items:center;flex:none}
+  .asset .box img{width:40px;height:40px;display:block}
+  .asset .box .mono40{width:40px;height:40px;background:#423520;
+    -webkit-mask:url("../../assets/sources/local.svg") center/contain no-repeat;
+            mask:url("../../assets/sources/local.svg") center/contain no-repeat}
+  .asset h4{margin:0 0 3px;font-size:13px}
+  .asset p{margin:0;font-size:11.5px;color:var(--ink2);line-height:1.5}
+  .asset code{font-family:var(--mono);font-size:10.5px;background:#eee8da;border-radius:4px;padding:1px 4px}
+
+  /* ---------- 设置行 / 搜索组头 ---------- */
+  .setlist{border:1px solid var(--hairline);border-radius:12px;overflow:hidden;background:var(--panel)}
+  .setrow{min-height:48px;padding:12px 15px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--hairline)}
+  .setrow:last-child{border-bottom:0}
+  .seticon{width:20px;height:20px;flex:none;display:grid;place-items:center}
+  .seticon img{width:20px;height:20px;display:block}
+  .seticon .mono{width:20px;height:20px;display:block;background:var(--muted);
+    -webkit-mask:url("../../assets/sources/local.svg") center/contain no-repeat;
+            mask:url("../../assets/sources/local.svg") center/contain no-repeat}
+  .settext{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+  .setname{font-size:13.5px;font-weight:500}
+  .setsub{font-size:12px;color:var(--muted)}
+  .cluster{display:flex;align-items:center;gap:8px;flex:none}
+  .switch{width:38px;height:22px;border-radius:999px;background:var(--accent);position:relative;flex:none}
+  .switch::after{content:"";position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;background:var(--sidebar)}
+  .switch.off{background:var(--hairline)}
+  .switch.off::after{right:auto;left:2px;background:var(--muted)}
+  .minibtn{width:26px;height:26px;border-radius:6px;border:0;background:transparent;color:var(--muted);display:grid;place-items:center;cursor:pointer}
+  .minibtn svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+  .minibtn:disabled{opacity:.4;cursor:default}
+  .srchdr{height:28px;display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600}
+  .srchdr img{width:16px;height:16px;display:block}
+  .srchdr .n{font-size:12px;font-weight:400;color:var(--muted);margin-left:-2px}
+  .srchdr .mono16{width:16px;height:16px;background:var(--muted);
+    -webkit-mask:url("../../assets/sources/local.svg") center/contain no-repeat;
+            mask:url("../../assets/sources/local.svg") center/contain no-repeat}
+  .track{display:flex;align-items:center;gap:10px;height:40px;border-radius:8px;padding:0 8px;font-size:13px}
+  .track .t{flex:1;min-width:0}
+  .track .a{font-size:11.5px;color:var(--muted)}
+  .cov{width:32px;height:32px;border-radius:6px;flex:none;background:linear-gradient(140deg,#9fb4c7,#5d7387 55%,#2f3d4a)}
+
+  .foot{margin-top:40px;font-size:12px;color:#8a8172;border-top:1px solid var(--line);padding-top:16px}
+  .foot code{font-family:var(--mono);font-size:11px;background:#e7e2d6;border-radius:4px;padding:1px 5px}
+
+  @media (prefers-reduced-motion: reduce){
+    .swt, .swt:not(.sel){transition-duration:.001ms !important;transition-delay:0ms !important}
+  }
+</style>
+</head>
+<body>
+<div class="doc">
+
+  <h1>音源切换器 · 主页面右上角</h1>
+  <p class="lede">
+    右上角一个 32×32 的方块位，只显示当前音源；<b>鼠标移上去（或键盘 Tab 进去）</b>，其余音源从它左边依次摊开，点一下就切。
+    本节里的切换器都是真的能 hover 的，直接试试。
+  </p>
+  <div class="meta">
+    <span>2026-12-08 改版</span>
+    <span>配套规范：<code>docs/ui/source-switcher.md</code></span>
+    <span>素材清单：<code>assets/sources/SOURCES.md</code></span>
+  </div>
+
+  <!-- 0 · 素材 -->
+  <div class="section">
+    <h2><span class="no">00</span>用到的图形</h2>
+    <p class="why">三份真实文件，来源与许可在 <code class="kbd">assets/sources/SOURCES.md</code>。品牌 logo 保持原色，不描边、不套底衬、不改构图。</p>
+    <div class="assets" style="margin-top:14px">
+      <div class="asset">
+        <div class="box"><img src="../../assets/sources/netease.svg" alt="NetEase Cloud Music"></div>
+        <div>
+          <h4>网易云音乐</h4>
+          <p>官方 SVG（红 #e20000 + 白音符）<br><code>assets/sources/netease.svg</code><br>商标归网易所有，仅作服务标识</p>
+        </div>
+      </div>
+      <div class="asset">
+        <div class="box"><img src="../../assets/sources/qqmusic.svg" alt="QQ Music"></div>
+        <div>
+          <h4>QQ 音乐（预留）</h4>
+          <p>官方 SVG（黄渐变圆 + 绿音符）<br><code>assets/sources/qqmusic.svg</code><br>商标归腾讯所有，仅作服务标识</p>
+        </div>
+      </div>
+      <div class="asset">
+        <div class="box"><span class="mono40"></span></div>
+        <div>
+          <h4>本地音乐</h4>
+          <p>Lucide 1.89.0 <code>disc-3</code>，ISC<br><code>assets/sources/local.svg</code><br>线性图标，跟随文字色</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1 · 场景 -->
+  <div class="section">
+    <h2><span class="no">01</span>放在哪儿 · 真的可以 hover <span class="pill">交互</span></h2>
+    <p class="why">
+      切换器和返回/前进、窗口按钮在同一条 40 高的顶栏上，右起 20、垂直居中。摊开时<b>向左</b>长，全部还在顶栏里，
+      不会压住下面的标题和内容——这就是不往下做的理由。
+    </p>
+    <div class="row" style="margin-top:16px">
+
+      <div class="theme-light">
+        <p class="caption">亮色 · 把鼠标放到右上角那块 logo 上</p>
+        <div class="win">
+          <div class="wbar-top">
+            <div class="wnav">
+              <span class="ib"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></span>
+              <span class="ib" style="opacity:.35"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span>
+            </div>
+            <div class="sw" role="radiogroup" aria-label="音源">
+              <button class="swt sel" role="radio" aria-checked="true" aria-label="网易云音乐，当前音源"><img src="../../assets/sources/netease.svg" alt=""></button>
+              <button class="swt" role="radio" aria-checked="false" aria-label="QQ 音乐"><img src="../../assets/sources/qqmusic.svg" alt=""></button>
+              <button class="swt" role="radio" aria-checked="false" aria-label="本地音乐"><span class="mono"></span></button>
+            </div>
+          </div>
+          <div class="wbody">
+            <div class="wside">
+              <div class="wbrand"></div>
+              <div class="wline w70"></div><div class="wline w50"></div><div class="wline w62"></div>
+              <div class="wline w70"></div><div class="wline w50"></div>
+            </div>
+            <div class="wmain">
+              <div class="wtitle">为你推荐</div>
+              <p class="wsub">根据你最近的播放</p>
+              <div class="wgrid">
+                <div class="wcard"></div><div class="wcard"></div><div class="wcard"></div>
+                <div class="wcard tall"></div><div class="wcard tall"></div><div class="wcard tall"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="hint">当前源恒在最右；另外两块按配置顺序往左排。</p>
+      </div>
+
+      <div class="theme-dark">
+        <p class="caption">暗色 · 同一处</p>
+        <div class="win">
+          <div class="wbar-top">
+            <div class="wnav">
+              <span class="ib"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></span>
+              <span class="ib" style="opacity:.35"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span>
+            </div>
+            <div class="sw" role="radiogroup" aria-label="音源">
+              <button class="swt sel" role="radio" aria-checked="true" aria-label="网易云音乐，当前音源"><img src="../../assets/sources/netease.svg" alt=""></button>
+              <button class="swt" role="radio" aria-checked="false" aria-label="QQ 音乐"><img src="../../assets/sources/qqmusic.svg" alt=""></button>
+              <button class="swt" role="radio" aria-checked="false" aria-label="本地音乐"><span class="mono"></span></button>
+            </div>
+          </div>
+          <div class="wbody">
+            <div class="wside">
+              <div class="wbrand"></div>
+              <div class="wline w70"></div><div class="wline w50"></div><div class="wline w62"></div>
+              <div class="wline w70"></div><div class="wline w50"></div>
+            </div>
+            <div class="wmain">
+              <div class="wtitle">为你推荐</div>
+              <p class="wsub">根据你最近的播放</p>
+              <div class="wgrid">
+                <div class="wcard"></div><div class="wcard"></div><div class="wcard"></div>
+                <div class="wcard tall"></div><div class="wcard tall"></div><div class="wcard tall"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="hint">暗色下红色方块保持原色，其余位只是 0.78 不透明度，不做反相。</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2 · 状态 -->
+  <div class="section">
+    <h2><span class="no">02</span>四个状态，抓帧看</h2>
+    <div class="grid2" style="margin-top:14px">
+      <div class="card theme-light">
+        <p class="caption">亮色</p>
+        <div class="row" style="gap:26px;align-items:flex-end">
+          <div>
+            <div class="sw"><button class="swt sel" aria-label="当前音源"><img src="../../assets/sources/netease.svg" alt=""></button>
+              <button class="swt" aria-label="QQ 音乐"><img src="../../assets/sources/qqmusic.svg" alt=""></button>
+              <button class="swt" aria-label="本地音乐"><span class="mono"></span></button></div>
+            <p class="hint">收起 · 32×32</p>
+          </div>
+          <div>
+            <div class="sw"><button class="swt sel f-hover" aria-label="当前音源"><img src="../../assets/sources/netease.svg" alt=""></button>
+              <button class="swt" aria-label="QQ 音乐"><img src="../../assets/sources/qqmusic.svg" alt=""></button>
+              <button class="swt" aria-label="本地音乐"><span class="mono"></span></button></div>
+            <p class="hint">悬停 · Hover 底</p>
+          </div>
+        </div>
+        <div class="hr"></div>
+        <div class="sw open">
+          <button class="swt sel" aria-label="当前音源"><img src="../../assets/sources/netease.svg" alt=""></button>
+          <button class="swt f-hover dim" aria-label="QQ 音乐"><img src="../../assets/sources/qqmusic.svg" alt=""></button>
+          <button class="swt" aria-label="本地音乐"><span class="mono"></span></button>
+        </div>
+        <p class="hint">展开 · 位距 8，其他位 0.78；中间那块是「悬停某一项」= 1.0</p>
+      </div>
+
+      <div class="card theme-dark">
+        <p class="caption">暗色</p>
+        <div class="row" style="gap:26px;align-items:flex-end">
+          <div>
+            <div class="sw"><button class="swt sel" aria-label="当前音源"><img src="../../assets/sources/netease.svg" alt=""></button>
+              <button class="swt" aria-label="QQ 音乐"><img src="../../assets/sources/qqmusic.svg" alt=""></button>
+              <button class="swt" aria-label="本地音乐"><span class="mono"></span></button></div>
+            <p class="hint">收起 · 32×32</p>
+          </div>
+          <div>
+            <div class="sw"><button class="swt sel f-hover" aria-label="当前音源"><img src="../../assets/sources/netease.svg" alt=""></button>
+              <button class="swt" aria-label="QQ 音乐"><img src="../../assets/sources/qqmusic.svg" alt=""></button>
+              <button class="swt" aria-label="本地音乐"><span class="mono"></span></button></div>
+            <p class="hint">悬停 · Hover 底</p>
+          </div>
+        </div>
+        <div class="hr"></div>
+        <div class="sw open">
+          <button class="swt sel" aria-label="当前音源"><img src="../../assets/sources/netease.svg" alt=""></button>
+          <button class="swt f-hover dim" aria-label="QQ 音乐"><img src="../../assets/sources/qqmusic.svg" alt=""></button>
+          <button class="swt" aria-label="本地音乐"><span class="mono"></span></button>
+        </div>
+        <p class="hint">展开态没有容器、没有分隔线，位和位之间只有 8px 空气</p>
+      </div>
+    </div>
+    <p class="note">时序：进入 120ms + 30ms 交错（最多叠到 60ms），总 ≤180ms；离开后 200ms 再收，收回时最右先走、反序 20ms。</p>
+  </div>
+
+  <!-- 3 · 数量 -->
+  <div class="section">
+    <h2><span class="no">03</span>1 / 3 / 5 / 7 个源</h2>
+    <div class="grid2" style="margin-top:14px">
+
+      <div class="card theme-light">
+        <p class="caption">亮色 · 各数量（已展开快照）</p>
+        <div class="row" style="gap:32px;align-items:flex-end;flex-wrap:wrap">
+          <div>
+            <div class="sw"><button class="swt sel" aria-label="当前音源"><img src="../../assets/sources/netease.svg" alt=""></button></div>
+            <p class="hint">1 个源 · 不展开</p>
+          </div>
+          <div>
+            <div class="sw open">
+              <button class="swt sel" aria-label="当前音源"><img src="../../assets/sources/netease.svg" alt=""></button>
+              <button class="swt" aria-label="QQ 音乐"><img src="../../assets/sources/qqmusic.svg" alt=""></button>
+              <button class="swt" aria-label="本地音乐"><span class="mono"></span></button>
+            </div>
+            <p class="hint">3 个源 · 宽 112</p>
+          </div>
+        </div>
+        <div class="hr"></div>
+        <div class="row" style="gap:32px;align-items:flex-end;flex-wrap:wrap">
+          <div>
+            <div class="sw open">
+              <button class="swt sel" aria-label="当前音源"><img src="../../assets/sources/netease.svg" alt=""></button>
+              <button class="swt" aria-label="QQ 音乐"><img src="../../assets/sources/qqmusic.svg" alt=""></button>
+              <button class="swt" aria-label="本地音乐"><span class="mono"></span></button>
+              <button class="swt f-idle" aria-label="Subsonic"><span class="mono" style="opacity:.6"></span></button>
+              <button class="swt f-idle" aria-label="酷我"><span class="mono" style="opacity:.6"></span></button>
+            </div>
+            <p class="hint">5 个源 · 宽 192</p>
+          </div>
+          <div>
+            <div class="sw open">
+              <button class="swt sel" aria-label="当前音源"><img src="../../assets/sources/netease.svg" alt=""></button>
+              <button class="swt" aria-label="QQ 音乐"><img src="../../assets/sources/qqmusic.svg" alt=""></button>
+              <button class="swt" aria-label="本地音乐"><span class="mono"></span></button>
+              <button class="swt" aria-label="Subsonic"><span class="mono" style="opacity:.6"></span></button>
+              <button class="swt" aria-label="酷我"><span class="mono" style="opacity:.6"></span></button>
+              <button class="swt more" aria-label="更多音源"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+            </div>
+            <p class="hint">7 个源 · 只摊 5 个 + 「更多」</p>
+          </div>
+        </div>
+        <p class="note">虚线感的两块（Subsonic / 酷我）只是凑数占位，图标临时借用本地那份，仅为看排布。</p>
+      </div>
+
+      <div class="card theme-dark">
+        <p class="caption">暗色 · 5 个源（hover 试试）</p>
+        <div class="sw" style="align-items:flex-end">
+          <button class="swt sel" aria-label="当前音源"><img src="../../assets/sources/netease.svg" alt=""></button>
+          <button class="swt" aria-label="QQ 音乐"><img src="../../assets/sources/qqmusic.svg" alt=""></button>
+          <button class="swt" aria-label="本地音乐"><span class="mono"></span></button>
+          <button class="swt" aria-label="Subsonic"><span class="mono" style="opacity:.6"></span></button>
+          <button class="swt" aria-label="酷我"><span class="mono" style="opacity:.6"></span></button>
+        </div>
+        <p class="hint">收起态只露一块；hover 后 5 块一起摊开，宽 192，仍在 40 高的顶栏里</p>
+        <div class="hr"></div>
+        <p class="why"><b>上限算法：</b>展开宽 = <span class="kbd">32×n + 8×(n−1)</span>，最多 6 位（232）；再往上就换「更多」。</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4 · 移动端 -->
+  <div class="section">
+    <h2><span class="no">04</span>移动端：点开、点选、点外部收起 <span class="pill">交互</span></h2>
+    <div class="row" style="margin-top:14px">
+      <div class="theme-light">
+        <p class="caption">手机 · 亮色（点一下那块 logo）</p>
+        <div class="win" style="width:300px">
+          <div class="wbar-top" style="height:44px;padding:0 16px">
+            <div class="wnav"><span class="ib"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></span></div>
+            <div class="sw mobile" data-toggle="1" role="radiogroup" aria-label="音源">
+              <button class="swt sel" role="radio" aria-checked="true" aria-label="网易云音乐，当前音源"><img src="../../assets/sources/netease.svg" alt=""></button>
+              <button class="swt" role="radio" aria-checked="false" aria-label="QQ 音乐"><img src="../../assets/sources/qqmusic.svg" alt=""></button>
+              <button class="swt" role="radio" aria-checked="false" aria-label="本地音乐"><span class="mono"></span></button>
+            </div>
+          </div>
+          <div class="wmain" style="padding:12px 16px 16px">
+            <div class="wtitle">为你推荐</div>
+            <p class="wsub">点右上角那一块，其余向左摊开</p>
+            <div class="wgrid" style="grid-template-columns:repeat(2,1fr)">
+              <div class="wcard"></div><div class="wcard"></div>
+              <div class="wcard tall"></div><div class="wcard tall"></div>
+            </div>
+          </div>
+        </div>
+        <p class="hint">热区 <b>44×44</b>（视觉 32），位距 6，圆角 10；点某个 logo 切换并**立即**收起。</p>
+      </div>
+
+      <div class="theme-dark">
+        <p class="caption">手机 · 暗色</p>
+        <div class="win" style="width:300px">
+          <div class="wbar-top" style="height:44px;padding:0 16px">
+            <div class="wnav"><span class="ib"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></span></div>
+            <div class="sw mobile" data-toggle="1" role="radiogroup" aria-label="音源">
+              <button class="swt sel" role="radio" aria-checked="true" aria-label="网易云音乐，当前音源"><img src="../../assets/sources/netease.svg" alt=""></button>
+              <button class="swt" role="radio" aria-checked="false" aria-label="QQ 音乐"><img src="../../assets/sources/qqmusic.svg" alt=""></button>
+              <button class="swt" role="radio" aria-checked="false" aria-label="本地音乐"><span class="mono"></span></button>
+            </div>
+          </div>
+          <div class="wmain" style="padding:12px 16px 16px">
+            <div class="wtitle">为你推荐</div>
+            <p class="wsub">再点一次，或点别处收起</p>
+            <div class="wgrid" style="grid-template-columns:repeat(2,1fr)">
+              <div class="wcard"></div><div class="wcard"></div>
+              <div class="wcard tall"></div><div class="wcard tall"></div>
+            </div>
+          </div>
+        </div>
+        <p class="hint">没有 hover 这回事：一切靠点击，动画的 stagger 减半到 15ms。</p>
+      </div>
+
+      <div style="flex:1 1 100%;min-width:260px">
+        <h3>三条路径</h3>
+        <div class="nums">点当前块   → 展开（不收）
+点其它块   → 切换 + 立即收起
+点空白处   → 收起
+Esc        → 收起</div>
+        <p class="why" style="margin-top:10px"><b>为什么不做下拉面板：</b>手机顶栏下面就是页面标题，下拉必然盖住它；向左摊开仍在 44 高的带子里。</p>
+        <p class="why"><b>超过 4 个源：</b>只摊 4 个 + 一个「更多」，点进设置 › 音源。</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5 · 取舍 -->
+  <div class="section">
+    <h2><span class="no">05</span>和旧侧栏方案的取舍</h2>
+    <div class="card" style="margin-top:14px">
+      <table>
+        <tr><th>场景</th><th>右上角（现在）</th><th>侧栏列表（旧方案 C）</th></tr>
+        <tr><td>2–3 个源，只要标识</td><td>✔ 一个 32 位，最省</td><td>白占 3×34 的高度</td></tr>
+        <tr><td>≥6 个源，要一眼看全</td><td>受 6 位上限（232）截断，要走「更多」</td><td>✔ 竖着列，全看得到</td></tr>
+        <tr><td>源要显示名字</td><td>只能 tooltip</td><td>✔ 名字直接可读</td></tr>
+        <tr><td>源要挂状态（未登录/连接中）</td><td>只能靠不透明度 + tooltip</td><td>✔ 每行可挂副文案</td></tr>
+        <tr><td>切源时视线</td><td>✔ 就在内容区右上，几乎不用移</td><td>要回到左下角</td></tr>
+      </table>
+      <p class="note">默认右上角。真到「源 ≥6 且要同屏看全」那天，再补一个侧栏列表页；旧规格留在规范的 §11 备查。</p>
+    </div>
+  </div>
+
+  <!-- 6 · 共用件 -->
+  <div class="section">
+    <h2><span class="no">06</span>另外两处共用件（未变）</h2>
+    <div class="grid2" style="margin-top:14px">
+
+      <div class="card">
+        <p class="caption">设置 › 播放 › 音乐源 · 行结构</p>
+        <div class="theme-light" style="margin-bottom:14px">
+          <div class="setlist">
+            <div class="setrow">
+              <div class="seticon"><img src="../../assets/sources/netease.svg" alt=""></div>
+              <div class="settext"><div class="setname">网易云音乐</div><div class="setsub">优先级 1</div></div>
+              <div class="cluster">
+                <span class="switch"></span>
+                <button class="minibtn" disabled><svg viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg></button>
+                <button class="minibtn"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+              </div>
+            </div>
+            <div class="setrow">
+              <div class="seticon"><span class="mono"></span></div>
+              <div class="settext"><div class="setname">本地音乐</div><div class="setsub">优先级 2</div></div>
+              <div class="cluster">
+                <span class="switch"></span>
+                <button class="minibtn"><svg viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg></button>
+                <button class="minibtn" disabled><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="theme-dark" style="margin-bottom:12px">
+          <div class="setlist">
+            <div class="setrow">
+              <div class="seticon"><img src="../../assets/sources/netease.svg" alt=""></div>
+              <div class="settext"><div class="setname">网易云音乐</div><div class="setsub">优先级 1</div></div>
+              <div class="cluster">
+                <span class="switch"></span>
+                <button class="minibtn" disabled><svg viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg></button>
+                <button class="minibtn"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+              </div>
+            </div>
+            <div class="setrow">
+              <div class="seticon"><span class="mono"></span></div>
+              <div class="settext"><div class="setname">本地音乐</div><div class="setsub">优先级 2</div></div>
+              <div class="cluster">
+                <span class="switch off"></span>
+                <button class="minibtn"><svg viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg></button>
+                <button class="minibtn" disabled><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="nums">行      MinHeight 48 · Padding(12,15) · Gap 12
+logo    20 × 20 · 不加圆角/描边/底色 · 垂直居中
+文字    13.5/500 + 「优先级 N」12 Muted · Gap 3
+控件簇  右对齐 · Gap 8 · 开关 → 上移 → 下移
+箭头    26×26 · Radius 6 · 图标 13 · Muted（悬停 Text）</div>
+        <p class="note">开关紧贴文字块、箭头在行尾：「开不开」和「排第几」两组语义分开。这里的顺序就是切换器展开的顺序。</p>
+      </div>
+
+      <div class="card">
+        <p class="caption">搜索结果 · 分源分组头</p>
+        <div class="theme-light" style="margin-bottom:14px">
+          <div style="padding:4px 0">
+            <div class="srchdr"><img src="../../assets/sources/netease.svg" alt=""><span>网易云音乐</span><span class="n">12 首</span></div>
+            <div class="track"><span class="cov"></span><div class="t"><div>晴天</div><div class="a">周杰伦</div></div><span class="a">4:29</span></div>
+            <div class="track"><span class="cov"></span><div class="t"><div>七里香</div><div class="a">周杰伦</div></div><span class="a">4:59</span></div>
+            <div class="srchdr" style="margin-top:18px"><span class="mono16"></span><span>本地音乐</span><span class="n">3 首</span></div>
+            <div class="track"><span class="cov"></span><div class="t"><div>晴天 (Live)</div><div class="a">未知歌手</div></div><span class="a">5:02</span></div>
+          </div>
+        </div>
+        <div class="theme-dark" style="margin-bottom:12px">
+          <div style="padding:4px 0">
+            <div class="srchdr"><img src="../../assets/sources/netease.svg" alt=""><span>网易云音乐</span><span class="n">12 首</span></div>
+            <div class="track"><span class="cov"></span><div class="t"><div>晴天</div><div class="a">周杰伦</div></div><span class="a">4:29</span></div>
+            <div class="track"><span class="cov"></span><div class="t"><div>七里香</div><div class="a">周杰伦</div></div><span class="a">4:59</span></div>
+            <div class="srchdr" style="margin-top:18px"><span class="mono16"></span><span>本地音乐</span><span class="n">3 首</span></div>
+            <div class="track"><span class="cov"></span><div class="t"><div>晴天 (Live)</div><div class="a">未知歌手</div></div><span class="a">5:02</span></div>
+          </div>
+        </div>
+        <div class="nums">组头    Height 28 · Margin(20, 0, 8, 0) · Gap 8
+logo    16 × 16 · 品牌原色（不透明度 1）
+标题    13.5 / 600 · Text
+数量    12 / 400 · Muted · 与标题间距 6
+吸顶    长列表滚动时吸顶，底色 BG + 底部 1px Hairline
+省略    只命中一个源时不画组头</div>
+        <p class="note">组头 logo 与下方封面左边缘同轴——不要为了和标题字对齐把它右移。</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7 · 不要做 -->
+  <div class="section">
+    <h2><span class="no">07</span>不要做</h2>
+    <div class="card">
+      <ul class="tight">
+        <li><b>不要</b>向下展开成下拉面板——顶栏下面就是页面标题，下拉必然压住它。</li>
+        <li><b>不要</b>给展开态套背景卡片 / 半透明面板 / 描边容器。</li>
+        <li><b>不要</b>在展开态显示文字，源名只走 tooltip。</li>
+        <li><b>不要</b>手绘 / 描摹 / 让模型生成「差不多的」品牌图形。</li>
+        <li><b>不要</b>给 logo 加描边、投影、外发光、统一底色方块、圆角裁剪。</li>
+        <li><b>不要</b>给品牌 logo 染色或转灰度。</li>
+        <li><b>不要</b>用圆形，也别用「胶囊 + 指示点」；这一族是 8 圆角方块。</li>
+        <li><b>不要</b>在展开时做飞入 / 弹跳 / 旋转：位移上限 6px。</li>
+        <li><b>不要</b>点击后立刻收起（桌面），也不要让被点的位滑到最右。</li>
+        <li><b>不要</b>写死颜色，一律走 <span class="kbd">Tokens.*</span>。</li>
+        <li><b>不要</b>把展开宽度撑到压住返回/前进按钮；到上限就退化「更多」。</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- 8 · 数值 -->
+  <div class="section">
+    <h2><span class="no">08</span>关键数值一览</h2>
+    <div class="card">
+      <div class="nums">顶栏高            40（Shell.TopBarHeight）
+右外边距          20（与窗口按钮同一栅格）
+位                32 × 32 · Radius 8 · 垂直居中
+logo              20 × 20 居中（四边各 6）
+位距（展开）      8
+排列              row-reverse：当前源最右，其余按配置顺序向左
+其他位不透明度    0.78 → 悬停 1.00；当前源恒 1.00；不可用 0.35
+进入              单项 120ms ease-out · stagger 30ms（上限 60ms）· 总 ≤180ms
+动作              宽 0→32 · translateX +6→0 · opacity 0→0.78
+离开宽限          200ms（重入取消）
+收起              100ms ease-in · 反序（最右先走，20ms 间隔）
+切换              logo 90ms 交叉淡出；被点的位就地替换，不滑到最右
+焦点环            2 / offset 2
+移动端            热区 44 · logo 22 · Radius 10 · 位距 6 · 超 4 个走「更多」</div>
+    </div>
+  </div>
+
+  <div class="foot">
+    图形引用 <code>../../assets/sources/{netease,qqmusic,local}.svg</code>；单独把这个 html 拷到别处会掉图，属预期。
+    尺寸取自 <code>internal/skin/shell.go</code>、<code>internal/app/ui_window_controls.go</code>、<code>internal/app/ui_main.go</code>、
+    <code>internal/skin/milk/skin.go</code>。数值规范见 <code>docs/ui/source-switcher.md</code>。
+  </div>
+</div>
+
+<script>
+  // 移动端演示：点当前块展开；点其它块切换 + 立即收起；点空白处收起。
+  document.querySelectorAll('.sw[data-toggle]').forEach(function (g) {
+    g.addEventListener('click', function (ev) {
+      var tile = ev.target.closest('.swt');
+      if (!tile) return;
+      ev.stopPropagation();
+      if (!g.classList.contains('open')) {
+        g.classList.add('open');
+        return;
+      }
+      if (tile.classList.contains('sel')) {
+        g.classList.remove('open');
+        return;
+      }
+      // 切换：被点的块成为当前源（row-reverse 下 DOM 首位 = 视觉最右）
+      g.querySelectorAll('.swt').forEach(function (t) {
+        t.classList.remove('sel');
+        t.setAttribute('aria-checked', 'false');
+      });
+      tile.classList.add('sel');
+      tile.setAttribute('aria-checked', 'true');
+      g.insertBefore(tile, g.firstElementChild);
+      g.classList.remove('open');
+    });
+  });
+  document.addEventListener('click', function (ev) {
+    document.querySelectorAll('.sw.open').forEach(function (g) {
+      if (!g.contains(ev.target)) g.classList.remove('open');
+    });
+  });
+</script>
+</body>
+</html>
