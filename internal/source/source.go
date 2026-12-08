@@ -227,6 +227,7 @@ type MusicSource interface {
 	Capabilities() Capabilities
 
 	Search(ctx context.Context, req SearchRequest) (SearchResult, error)
+	SearchSuggest(ctx context.Context, query string) (SearchSuggestions, error)
 	GetTrack(ctx context.Context, ref Ref) (*Track, error)
 	GetTracks(ctx context.Context, refs []Ref) ([]Track, error)
 	GetStreamURL(ctx context.Context, req StreamRequest) (*StreamInfo, error)
@@ -236,6 +237,7 @@ type MusicSource interface {
 	GetArtist(ctx context.Context, ref Ref) (*ArtistDetail, error)
 	GetArtistTracks(ctx context.Context, req ArtistTracksRequest) (TrackPage, error)
 	GetArtistAlbums(ctx context.Context, req ArtistAlbumsRequest) (AlbumPage, error)
+	GetArtistEvents(ctx context.Context, req ArtistEventsRequest) (EventPage, error)
 	GetPlaylist(ctx context.Context, ref Ref, page PageRequest) (*PlaylistDetail, error)
 	GetCharts(ctx context.Context) ([]Chart, error)
 	GetRecommend(ctx context.Context, req RecommendRequest) (*Recommendation, error)

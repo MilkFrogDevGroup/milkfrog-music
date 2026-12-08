@@ -61,21 +61,17 @@ NetEase 的有效 ref 仍保持 v0 的请求和错误。只有以前会被静默
 - 播放器的取流路径已直接读 `source.DefaultRegistry().Active(ctx)`，因此
   也跟随新源。
 
-## 已知的引擎接口缺口
+## 引擎接口（原缺口已补）
 
-`MusicSource` 目前没有下面两个方法，v1 只能做保守处理：
+- **搜索建议**：`MusicSource.SearchSuggest(ctx, query)` 返回
+  `SearchSuggestions`（歌曲、歌手、专辑、歌单及音源给出的类型顺序）。
+  门面不再退回普通搜索。
+- **歌手动态分页**：`MusicSource.GetArtistEvents(ctx, ArtistEventsRequest)`
+  返回 `EventPage`；`PageRequest.Cursor` 是 before 时间游标，
+  `PageInfo.NextCursor` 传回下一页。门面不再对非 NetEase 源返回空页。
 
-- **搜索建议**：没有 `SearchSuggest`。门面在音源声明
-  `CapSearchSuggest` 时退回一次 `Search(SearchAll, limit=10)` 并映射成
-  建议；没有声明能力则空结果 + 日志。建议给 `MusicSource` 增加
-  `SearchSuggest(ctx, query string, limit int) (SearchResult, error)` 或
-  独立 `SuggestService`。
-- **歌手动态分页**：没有 `GetArtistEvents`，只有 `ArtistDetail.Events`，
-  无法表达 `before`/`more` 分页。门面在非 NetEase 源上返回空结果 + 日志。
-  建议增加 `GetArtistEvents(ctx, ArtistEventsRequest) (EventPage, error)`，
-  请求带账号 `Ref`、`Limit` 和 `Before`。
-
-这两项不阻塞 NetEase 的 v0 行为，因为 NetEase 仍走兼容实现。
+本地源对这两项如实返回 `CodeUnsupported`，也不声明对应能力位；网易云
+适配器已实现它们，仍复用登录会话。
 
 ## 模型边界
 

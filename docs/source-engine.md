@@ -375,6 +375,7 @@ type MusicSource interface {
     Capabilities() Capabilities
 
     Search(ctx, SearchRequest) (SearchResult, error)
+    SearchSuggest(ctx, string) (SearchSuggestions, error)
     GetTrack(ctx, Ref) (*Track, error)
     GetTracks(ctx, []Ref) ([]Track, error)
     GetStreamURL(ctx, StreamRequest) (*StreamInfo, error)
@@ -384,6 +385,7 @@ type MusicSource interface {
     GetArtist(ctx, Ref) (*ArtistDetail, error)
     GetArtistTracks(ctx, ArtistTracksRequest) (TrackPage, error)
     GetArtistAlbums(ctx, ArtistAlbumsRequest) (AlbumPage, error)
+    GetArtistEvents(ctx, ArtistEventsRequest) (EventPage, error)
     GetPlaylist(ctx, Ref, PageRequest) (*PlaylistDetail, error)
     GetCharts(ctx) ([]Chart, error)
     GetRecommend(ctx, RecommendRequest) (*Recommendation, error)

@@ -82,6 +82,10 @@ func (s *Source) Search(ctx context.Context, req source.SearchRequest) (source.S
 	return s.search(req, op)
 }
 
+func (s *Source) SearchSuggest(context.Context, string) (source.SearchSuggestions, error) {
+	return source.SearchSuggestions{}, unsupportedErr("SearchSuggest", "local search suggestions")
+}
+
 func (s *Source) GetTrack(ctx context.Context, ref source.Ref) (*source.Track, error) {
 	const op = "GetTrack"
 	if err := ctx.Err(); err != nil {
@@ -267,6 +271,10 @@ func (s *Source) GetArtistAlbums(ctx context.Context, req source.ArtistAlbumsReq
 	}
 	items, info := pageItems(albums, req.Page)
 	return source.AlbumPage{Items: items, Page: info}, nil
+}
+
+func (s *Source) GetArtistEvents(context.Context, source.ArtistEventsRequest) (source.EventPage, error) {
+	return source.EventPage{}, unsupportedErr("GetArtistEvents", "local artist events")
 }
 
 func (s *Source) GetPlaylist(context.Context, source.Ref, source.PageRequest) (*source.PlaylistDetail, error) {

@@ -65,6 +65,7 @@ const features = source.CapSearchTracks |
 	source.CapSearchPlaylists |
 	source.CapSearchUsers |
 	source.CapSearchPodcasts |
+	source.CapSearchSuggest |
 	source.CapTrackDetail |
 	source.CapStreamURL |
 	source.CapLyrics |
@@ -74,6 +75,7 @@ const features = source.CapSearchTracks |
 	source.CapArtist |
 	source.CapArtistTracks |
 	source.CapArtistAlbums |
+	source.CapArtistEvents |
 	source.CapPlaylist |
 	source.CapCharts |
 	source.CapRecommend |

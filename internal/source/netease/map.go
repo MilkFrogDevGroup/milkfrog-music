@@ -251,6 +251,41 @@ func mapPodcasts(ps []ncm.Podcast) []source.Podcast {
 	return out
 }
 
+// mapEvent translates a NetEase feed post into the unified event model.
+func mapEvent(e ncm.Event) source.Event {
+	out := source.Event{
+		Ref:           refID(e.ID),
+		Author:        mapUser(e.User),
+		CreatedAt:     time.UnixMilli(e.Time),
+		Message:       e.Content.Msg,
+		LikeCount:     e.Info.LikedCount,
+		CommentCount:  e.Info.CommentCount,
+		ShareCount:    e.Info.ShareCount,
+		HasVideo:      e.Content.Video,
+		ForwardedText: e.Content.Forwarded,
+	}
+	for _, picture := range e.Pictures {
+		out.Pictures = append(out.Pictures, picture.SquareURL)
+	}
+	if e.Content.Song != nil {
+		track := mapTrack(*e.Content.Song)
+		out.Track = &track
+	}
+	if e.Content.Album != nil {
+		album := mapAlbumProfile(*e.Content.Album)
+		out.Album = &album
+	}
+	if e.Content.Artist != nil {
+		artist := mapArtistProfile(*e.Content.Artist)
+		out.Artist = &artist
+	}
+	if e.Content.Playlist != nil {
+		playlist := mapPlaylist(*e.Content.Playlist)
+		out.Playlist = &playlist
+	}
+	return out
+}
+
 // mapAvailability translates NetEase's fee, privilege and program markers
 // into the app's own playability semantics. fee/privilege/st/pl never leave
 // this function.

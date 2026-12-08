@@ -16,12 +16,14 @@ type catalogFakeSource struct {
 	id           source.SourceID
 	capabilities source.Capabilities
 
-	playlist   func(context.Context, source.Ref, source.PageRequest) (*source.PlaylistDetail, error)
-	search     func(context.Context, source.SearchRequest) (source.SearchResult, error)
-	charts     func(context.Context) ([]source.Chart, error)
-	recommend  func(context.Context, source.RecommendRequest) (*source.Recommendation, error)
-	getStream  func(context.Context, source.StreamRequest) (*source.StreamInfo, error)
-	playlistAt source.PageRequest
+	playlist     func(context.Context, source.Ref, source.PageRequest) (*source.PlaylistDetail, error)
+	search       func(context.Context, source.SearchRequest) (source.SearchResult, error)
+	suggest      func(context.Context, string) (source.SearchSuggestions, error)
+	artistEvents func(context.Context, source.ArtistEventsRequest) (source.EventPage, error)
+	charts       func(context.Context) ([]source.Chart, error)
+	recommend    func(context.Context, source.RecommendRequest) (*source.Recommendation, error)
+	getStream    func(context.Context, source.StreamRequest) (*source.StreamInfo, error)
+	playlistAt   source.PageRequest
 }
 
 func (f *catalogFakeSource) ID() source.SourceID { return f.id }
@@ -43,6 +45,20 @@ func (f *catalogFakeSource) Search(ctx context.Context, req source.SearchRequest
 		return source.SearchResult{}, catalogFakeUnsupported("Search")
 	}
 	return f.search(ctx, req)
+}
+
+func (f *catalogFakeSource) SearchSuggest(ctx context.Context, query string) (source.SearchSuggestions, error) {
+	if f.suggest == nil {
+		return source.SearchSuggestions{}, catalogFakeUnsupported("SearchSuggest")
+	}
+	return f.suggest(ctx, query)
+}
+
+func (f *catalogFakeSource) GetArtistEvents(ctx context.Context, req source.ArtistEventsRequest) (source.EventPage, error) {
+	if f.artistEvents == nil {
+		return source.EventPage{}, catalogFakeUnsupported("GetArtistEvents")
+	}
+	return f.artistEvents(ctx, req)
 }
 
 func (f *catalogFakeSource) GetCharts(ctx context.Context) ([]source.Chart, error) {
@@ -269,5 +285,64 @@ func TestPlayerFollowsActiveSource(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("the active source was not asked for a stream")
+	}
+}
+
+// Suggestions and artist events use the source's dedicated methods instead of
+// falling back to a plain search or returning empty pages.
+func TestCatalogUsesSourceSuggestAndEvents(t *testing.T) {
+	fake := &catalogFakeSource{
+		id:           source.SourceLocal,
+		capabilities: source.Capabilities{Features: source.CapSearchSuggest | source.CapArtistEvents},
+	}
+	fake.search = func(context.Context, source.SearchRequest) (source.SearchResult, error) {
+		t.Fatal("suggestions fell back to a plain search")
+		return source.SearchResult{}, nil
+	}
+	var askedQuery string
+	fake.suggest = func(_ context.Context, query string) (source.SearchSuggestions, error) {
+		askedQuery = query
+		return source.SearchSuggestions{
+			Tracks: []source.Track{{Ref: source.Ref{Source: source.SourceLocal, ID: "1"}, Title: "Suggested"}},
+			Order:  []source.SearchKind{source.SearchTracks},
+		}, nil
+	}
+	var askedEvents source.ArtistEventsRequest
+	fake.artistEvents = func(_ context.Context, req source.ArtistEventsRequest) (source.EventPage, error) {
+		askedEvents = req
+		return source.EventPage{
+			Items: []source.Event{{
+				Ref:     source.Ref{Source: source.SourceLocal, ID: "3"},
+				Message: "posted",
+			}},
+			Page: source.PageInfo{NextCursor: "1699999999000", HasMore: true},
+		}, nil
+	}
+	registry := source.NewRegistry()
+	registerCatalogFake(t, registry, fake)
+	if err := registry.SetActive(context.Background(), source.SourceLocal); err != nil {
+		t.Fatal(err)
+	}
+	useCatalogRegistry(t, registry)
+
+	suggestions, err := catalogService.SearchSuggest(context.Background(), "迷跡")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if askedQuery != "迷跡" || len(suggestions.Songs) != 1 || suggestions.Songs[0].ID != 1 ||
+		len(suggestions.Order) != 1 || suggestions.Order[0] != "songs" {
+		t.Fatalf("query %q, suggestions %+v", askedQuery, suggestions)
+	}
+
+	events, last, more, err := catalogService.ArtistEvents(context.Background(),
+		source.Ref{Source: source.SourceLocal, ID: "9"}, 20, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if askedEvents.Account.ID != "9" || askedEvents.Page.Limit != 20 || askedEvents.Page.Cursor != "-1" {
+		t.Fatalf("asked %+v", askedEvents)
+	}
+	if len(events) != 1 || events[0].ID != 3 || events[0].Content.Msg != "posted" || last != 1699999999000 || !more {
+		t.Fatalf("events %+v, last %d, more %v", events, last, more)
 	}
 }

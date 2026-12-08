@@ -341,6 +341,16 @@ type SearchResult struct {
 	Page      PageInfo
 }
 
+// SearchSuggestions 是搜索框随输入给出的建议。Order 是音源推荐的
+// 类型顺序；为空时由调用方决定怎么展示。
+type SearchSuggestions struct {
+	Tracks    []Track
+	Artists   []Artist
+	Albums    []Album
+	Playlists []Playlist
+	Order     []SearchKind
+}
+
 // AlbumDetail 是专辑及其当前页曲目。
 type AlbumDetail struct {
 	Album  Album
@@ -373,6 +383,20 @@ type ArtistTracksRequest struct {
 type ArtistAlbumsRequest struct {
 	Artist Ref
 	Page   PageRequest
+}
+
+// ArtistEventsRequest 是歌手动态分页请求。Account 是发布动态的账号；
+// Page.Cursor 是音源的时间游标，空字符串表示从最新一条开始。
+type ArtistEventsRequest struct {
+	Account Ref
+	Page    PageRequest
+}
+
+// EventPage 是一页动态。Page.NextCursor 是请求下一页要传回的游标，
+// Page.HasMore 表示是否还有下一页。
+type EventPage struct {
+	Items []Event
+	Page  PageInfo
 }
 
 // RecommendRequest 是推荐请求。Seed 用于“类似歌曲”和心动模式。

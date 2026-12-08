@@ -93,13 +93,7 @@ func (c registryCatalog) SearchSuggest(ctx context.Context, query string) (catal
 	if !catalogSupports(src, op, source.CapSearchSuggest, "search suggestions") {
 		return catalogSuggestions{}, nil
 	}
-	// MusicSource has no dedicated suggest method yet. A source that declares
-	// the capability gets the closest generic answer: a small all-kind search.
-	res, err := src.Search(ctx, source.SearchRequest{
-		Query: query,
-		Kind:  source.SearchAll,
-		Page:  source.PageRequest{Limit: 10},
-	})
+	res, err := src.SearchSuggest(ctx, query)
 	if err != nil {
 		if catalogUnsupported(err) {
 			log.Printf("catalog: %s: source %q: %v", op, id, err)
@@ -380,11 +374,23 @@ func (c registryCatalog) ArtistEvents(ctx context.Context, account source.Ref, l
 	if !catalogSupports(src, op, source.CapArtistEvents, "artist events") {
 		return nil, 0, false, nil
 	}
-	// MusicSource has no paginated artist-events method yet. A source that
-	// declares the capability cannot be asked for a page, so return the same
-	// empty result as an unsupported source instead of inventing pagination.
-	log.Printf("catalog: %s: source %q advertises artist events, but the source engine has no events method", op, id)
-	return nil, 0, false, nil
+	page, err := src.GetArtistEvents(ctx, source.ArtistEventsRequest{
+		Account: account,
+		Page:    source.PageRequest{Limit: limit, Cursor: strconv.FormatInt(before, 10)},
+	})
+	if err != nil {
+		if catalogUnsupported(err) {
+			log.Printf("catalog: %s: source %q: %v", op, id, err)
+			return nil, 0, false, nil
+		}
+		return nil, 0, false, err
+	}
+	events := make([]catalogEvent, len(page.Items))
+	for i := range page.Items {
+		events[i] = catalogEventFromSource(page.Items[i])
+	}
+	last, _ := strconv.ParseInt(page.Page.NextCursor, 10, 64)
+	return events, last, page.Page.HasMore, nil
 }
 
 func catalogSearchCapability(kind source.SearchKind) (source.CapabilitySet, string) {
@@ -454,7 +460,7 @@ func catalogSearchResultFromSource(res source.SearchResult) catalogSearchResult 
 	}
 }
 
-func catalogSuggestionsFromSource(res source.SearchResult) catalogSuggestions {
+func catalogSuggestionsFromSource(res source.SearchSuggestions) catalogSuggestions {
 	out := catalogSuggestions{
 		Songs:     catalogTracksFromSource(res.Tracks),
 		Albums:    catalogAlbumProfilesFromSource(res.Albums),
@@ -462,6 +468,21 @@ func catalogSuggestionsFromSource(res source.SearchResult) catalogSuggestions {
 	}
 	for _, artist := range res.Artists {
 		out.Artists = append(out.Artists, catalogArtistFromArtist(artist))
+	}
+	for _, kind := range res.Order {
+		switch kind {
+		case source.SearchTracks:
+			out.Order = append(out.Order, "songs")
+		case source.SearchArtists:
+			out.Order = append(out.Order, "artists")
+		case source.SearchAlbums:
+			out.Order = append(out.Order, "albums")
+		case source.SearchPlaylists:
+			out.Order = append(out.Order, "playlists")
+		}
+	}
+	if len(out.Order) > 0 {
+		return out
 	}
 	if len(out.Songs) > 0 {
 		out.Order = append(out.Order, "songs")
@@ -751,6 +772,45 @@ func catalogPodcastFromSource(podcast source.Podcast) catalogPodcast {
 		Subed:        podcast.IsSubscribed,
 		LastProgram:  podcast.LastEpisodeTitle,
 	}
+}
+
+func catalogEventFromSource(event source.Event) catalogEvent {
+	out := catalogEvent{
+		ID:   catalogRefInt(event.Ref),
+		Time: event.CreatedAt.UnixMilli(),
+		User: catalogUserFromSource(event.Author),
+	}
+	out.Info.LikedCount = event.LikeCount
+	out.Info.CommentCount = event.CommentCount
+	out.Info.ShareCount = event.ShareCount
+	if len(event.Pictures) > 0 {
+		out.Pictures = make([]struct {
+			SquareURL string `json:"squareUrl"`
+		}, len(event.Pictures))
+		for i, picture := range event.Pictures {
+			out.Pictures[i].SquareURL = picture
+		}
+	}
+	out.Content.Msg = event.Message
+	out.Content.Video = event.HasVideo
+	out.Content.Forwarded = event.ForwardedText
+	if event.Track != nil {
+		track := catalogTrackFromSource(*event.Track)
+		out.Content.Song = &track
+	}
+	if event.Album != nil {
+		album := catalogAlbumFromSource(*event.Album)
+		out.Content.Album = &album
+	}
+	if event.Artist != nil {
+		artist := catalogArtistProfileFromSource(*event.Artist)
+		out.Content.Artist = &artist
+	}
+	if event.Playlist != nil {
+		playlist := catalogPlaylistFromSource(*event.Playlist)
+		out.Content.Playlist = &playlist
+	}
+	return out
 }
 
 func catalogRefInt(ref source.Ref) int64 {
