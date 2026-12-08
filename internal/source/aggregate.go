@@ -49,6 +49,15 @@ type AggregateSearchGroup struct {
 // This is deliberately a function rather than a MusicSource method: searching
 // several sources is not a capability of any one source.
 func SearchSources(ctx context.Context, reg Registry, req AggregateSearchRequest) []AggregateSearchGroup {
+	return SearchSourcesEach(ctx, reg, req, nil)
+}
+
+// SearchSourcesEach searches exactly as SearchSources does, but calls onGroup
+// as soon as each source finishes. Groups still come back in EnabledSources
+// order; onGroup may be called concurrently and in completion order. It is
+// for a UI that draws each source as it arrives instead of waiting for the
+// slowest timeout. A nil onGroup behaves like SearchSources.
+func SearchSourcesEach(ctx context.Context, reg Registry, req AggregateSearchRequest, onGroup func(AggregateSearchGroup)) []AggregateSearchGroup {
 	if reg == nil {
 		reg = DefaultRegistry()
 	}
@@ -80,54 +89,64 @@ func SearchSources(ctx context.Context, reg Registry, req AggregateSearchRequest
 	var wg sync.WaitGroup
 	wg.Add(len(groups))
 	for i := range groups {
-		group := &groups[i]
-		go func() {
+		go func(i int) {
 			defer wg.Done()
-			defer func() {
-				if recovered := recover(); recovered != nil {
-					group.Result = SearchResult{}
-					group.Err = &SourceError{
-						Source: group.Source,
-						Op:     "Search",
-						Code:   CodeInternal,
-						Err:    fmt.Errorf("source: search panicked: %v", recovered),
-					}
-				}
-			}()
-			if err := ctx.Err(); err != nil {
-				group.Err = aggregateSearchError(group.Source, err)
-				return
+			groups[i] = searchAggregateGroup(ctx, reg, req, limit, timeout, groups[i])
+			if onGroup != nil {
+				onGroup(groups[i])
 			}
-			sourceCtx, cancel := context.WithTimeout(ctx, timeout)
-			defer cancel()
-			src, err := reg.Lookup(sourceCtx, group.Source)
-			if err != nil {
-				group.Err = aggregateSearchError(group.Source, err)
-				return
-			}
-			res, err := src.Search(sourceCtx, SearchRequest{
-				Query: req.Query,
-				Kind:  req.Kind,
-				Page:  PageRequest{Limit: limit},
-			})
-			if err != nil {
-				group.Err = aggregateSearchError(group.Source, err)
-				return
-			}
-			if res.Source == "" {
-				res.Source = group.Source
-			}
-			if res.Query == "" {
-				res.Query = req.Query
-			}
-			if res.Kind == "" {
-				res.Kind = req.Kind
-			}
-			group.Result = truncateAggregateResult(res, limit)
-		}()
+		}(i)
 	}
 	wg.Wait()
 	return groups
+}
+
+// searchAggregateGroup searches one group. It recovers a source that panics
+// into that group's Err, as before, so one adapter cannot stop the search.
+func searchAggregateGroup(ctx context.Context, reg Registry, req AggregateSearchRequest, limit int, timeout time.Duration, group AggregateSearchGroup) (out AggregateSearchGroup) {
+	out = group
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			out.Result = SearchResult{}
+			out.Err = &SourceError{
+				Source: group.Source,
+				Op:     "Search",
+				Code:   CodeInternal,
+				Err:    fmt.Errorf("source: search panicked: %v", recovered),
+			}
+		}
+	}()
+	if err := ctx.Err(); err != nil {
+		out.Err = aggregateSearchError(group.Source, err)
+		return out
+	}
+	sourceCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	src, err := reg.Lookup(sourceCtx, group.Source)
+	if err != nil {
+		out.Err = aggregateSearchError(group.Source, err)
+		return out
+	}
+	res, err := src.Search(sourceCtx, SearchRequest{
+		Query: req.Query,
+		Kind:  req.Kind,
+		Page:  PageRequest{Limit: limit},
+	})
+	if err != nil {
+		out.Err = aggregateSearchError(group.Source, err)
+		return out
+	}
+	if res.Source == "" {
+		res.Source = group.Source
+	}
+	if res.Query == "" {
+		res.Query = req.Query
+	}
+	if res.Kind == "" {
+		res.Kind = req.Kind
+	}
+	out.Result = truncateAggregateResult(res, limit)
+	return out
 }
 
 // aggregateSearchCapability maps a result kind to the capability a source

@@ -145,6 +145,39 @@ func TestSearchSourcesIsolatesFailures(t *testing.T) {
 	}
 }
 
+// The callback variant reports each group as it finishes while returning the
+// same complete, source-ordered slice as SearchSources.
+func TestSearchSourcesEachReportsEveryGroup(t *testing.T) {
+	good := &searchFakeSource{id: "good", name: "Good", features: CapSearchTracks,
+		search: func(context.Context, SearchRequest) (SearchResult, error) {
+			return SearchResult{Tracks: []Track{{Ref: Ref{Source: "good", ID: "1"}}}}, nil
+		}}
+	bad := &searchFakeSource{id: "bad", name: "Bad", features: CapSearchTracks,
+		search: func(context.Context, SearchRequest) (SearchResult, error) {
+			return SearchResult{}, errors.New("offline")
+		}}
+	reg := newSearchRegistry(t, []SourcePreference{
+		{ID: "good", Enabled: true},
+		{ID: "bad", Enabled: true},
+	}, good, bad)
+
+	reported := make(chan AggregateSearchGroup, 2)
+	groups := SearchSourcesEach(context.Background(), reg, AggregateSearchRequest{Query: "q", Kind: SearchTracks}, func(group AggregateSearchGroup) {
+		reported <- group
+	})
+	if len(groups) != 2 || groups[0].Source != "good" || groups[1].Source != "bad" {
+		t.Fatalf("groups=%+v", groups)
+	}
+	seen := map[SourceID]AggregateSearchGroup{}
+	for range 2 {
+		group := <-reported
+		seen[group.Source] = group
+	}
+	if len(seen) != 2 || seen["good"].Err != nil || len(seen["good"].Result.Tracks) != 1 || seen["bad"].Err == nil {
+		t.Fatalf("reported groups=%+v", seen)
+	}
+}
+
 // Sources that are disabled or do not declare the requested search kind are
 // skipped, not reported as failures.
 func TestSearchSourcesSkipsUnsupported(t *testing.T) {
