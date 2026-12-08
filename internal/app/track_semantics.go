@@ -3,6 +3,7 @@ package app
 import (
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/source"
+	neteasesource "milkfrog-music/internal/source/netease"
 )
 
 // The app still carries NetEase's compatibility model (netease.Track) in its
@@ -16,6 +17,15 @@ func trackKindOf(tr *netease.Track) source.TrackKind {
 		return source.TrackPodcastEpisode
 	}
 	return source.TrackMusic
+}
+
+// availabilityOf maps the compatibility track to the unified availability.
+// It is the only app bridge to NetEase's fee/privilege fields.
+func availabilityOf(tr *netease.Track) source.Availability {
+	if tr == nil {
+		return source.Availability{}
+	}
+	return neteasesource.AvailabilityFromLegacy(*tr)
 }
 
 // isEpisode reports whether tr is a podcast episode rather than a song.

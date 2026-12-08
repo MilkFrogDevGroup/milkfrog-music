@@ -565,7 +565,7 @@ func (a *app) shuffledStart(tracks []catalogTrack) int {
 	native := make([]int, 0, len(tracks))
 	unlockable := make([]int, 0, len(tracks))
 	for i := range tracks {
-		if tracks[i].Playable() {
+		if availabilityOf(&tracks[i]).Available() {
 			native = append(native, i)
 		} else if a.canPlay(&tracks[i]) {
 			unlockable = append(unlockable, i)

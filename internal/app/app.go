@@ -220,7 +220,10 @@ type app struct {
 // canPlay reports whether the listener may play t: as NetEase lets them,
 // or else as another platform has it, when unlocking is on.
 func (a *app) canPlay(t *netease.Track) bool {
-	return (a.music != nil && a.music.Has(t.ID)) || (a.downloads != nil && a.downloads.Has(t.ID)) || t.Playable() || (a.settings.Unlock && t.Unlockable())
+	availability := availabilityOf(t)
+	return (a.music != nil && a.music.Has(t.ID)) || (a.downloads != nil && a.downloads.Has(t.ID)) ||
+		availability.Available() ||
+		(a.settings.Unlock && !isEpisode(t) && t.Name != "" && availability.Unlockable())
 }
 
 // post runs fn on the main thread and redraws both windows. Without a

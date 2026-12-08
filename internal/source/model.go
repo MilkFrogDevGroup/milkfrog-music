@@ -21,6 +21,14 @@ type Availability struct {
 	MaxQuality           Quality
 }
 
+// Available reports whether the entry plays in full in the current session.
+func (a Availability) Available() bool { return a.Playable }
+
+// Unlockable reports whether another platform may still have a full stream.
+// A taken-down, region-locked or subscription-only entry is worth asking
+// about, because another platform often keeps what this one removed.
+func (a Availability) Unlockable() bool { return !a.Playable }
+
 // User 是账号、歌单创建者、播客主播等用户的统一表示。
 type User struct {
 	Ref       Ref
@@ -78,6 +86,15 @@ type Track struct {
 	Availability         Availability
 	PodcastRef           *Ref
 	EpisodeRef           *Ref
+}
+
+// Available reports whether the track plays in full in the current session.
+func (t Track) Available() bool { return t.Availability.Available() }
+
+// Unlockable reports whether another platform may play the track in full.
+// Podcast episodes and untitled entries are never looked up elsewhere.
+func (t Track) Unlockable() bool {
+	return t.Kind != TrackPodcastEpisode && t.Title != "" && t.Availability.Unlockable()
 }
 
 // Playlist 是歌单摘要。它的曲目列表在 PlaylistDetail 中分页返回。

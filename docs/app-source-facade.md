@@ -96,11 +96,13 @@ NetEase 的有效 ref 仍保持 v0 的请求和错误。只有以前会被静默
   `programIDOf`；播客 id 用 `podcastIDOf`。这些 helper 集中在
   `internal/app/track_semantics.go`，是 app 生产代码里读取 `ProgramID` /
   `PodcastID` 的唯一位置。
-- **可播放性**：用 `netease.Track.Playable()` / `Unlockable()`（经
-  `app.canPlay`），不要读 `Privilege.St` / `Privilege.Pl`。`Privilege` 和
-  `Fee` 只允许出现在 `catalog_registry.go` 的
-  `catalogPrivilegeFromSource` 里，那里把统一模型的 `source.Availability`
-  写成兼容形状；这是门面边界，不是业务判断。
+- **可播放性**：用 `source.Availability` 的 `Available()` / `Unlockable()`
+  （经 `app.canPlay` 和 `track_semantics.go` 的 `availabilityOf`），不要再
+  调用 `netease.Track.Playable()` / `Unlockable()`，也不要读
+  `Privilege.St` / `Privilege.Pl`。适配器的
+  `neteasesource.AvailabilityFromLegacy` 是兼容模型到统一模型的唯一桥；
+  `catalog_registry.go` 的 `catalogPrivilegeFromSource` 仍是反向写兼容形状
+  的门面边界。
 - **写兼容字段**：只有门面转换（`catalogTrackFromSource` 等）可以把
   `source.Track.EpisodeRef` / `source.Availability` 写成 `ProgramID` /
   `PodcastID` / `Privilege` / `Fee`。页面和播放器不写这些字段。
@@ -110,7 +112,8 @@ NetEase 的有效 ref 仍保持 v0 的请求和错误。只有以前会被静默
 
 实测（2026-12-08，`rg -n ProgramID internal/app --glob '*.go'`）：生产代码
 从 32 行降到 4 行（helper 内 2 处读取、门面 1 处写入、1 行说明），其余 12 行
-在测试里。`Privilege` 生产代码 4 行全在 `catalog_registry.go` 的兼容转换里。
+在测试里。`Privilege` 生产代码只在 `catalog_registry.go` 的兼容转换和
+`neteasesource.AvailabilityFromLegacy` 的适配器桥里。
 
 ## 已完成
 

@@ -151,3 +151,34 @@ func TestMapAlbumAndArtist(t *testing.T) {
 		t.Fatalf("artist: %+v", artist)
 	}
 }
+
+// The unified availability answers exactly as the legacy Playable/Unlockable
+// methods did, so changing app and player to ask it changes no verdict.
+func TestAvailabilityMatchesLegacyJudgement(t *testing.T) {
+	tests := []struct {
+		name  string
+		track ncm.Track
+	}{
+		{"free", ncm.Track{Name: "a", Fee: 8}},
+		{"vip", ncm.Track{Name: "b", Fee: 1}},
+		{"paid album", ncm.Track{Name: "c", Fee: 4}},
+		{"taken down", ncm.Track{Name: "d", Fee: 8, Privilege: &ncm.Privilege{St: -200, Pl: 128000}}},
+		{"no rights", ncm.Track{Name: "e", Fee: 8, Privilege: &ncm.Privilege{St: 0, Pl: 0}}},
+		{"subscribed vip", ncm.Track{Name: "f", Fee: 1, Privilege: &ncm.Privilege{St: 0, Pl: 320000}}},
+		{"subscriber lossless", ncm.Track{Name: "g", Fee: 1, Privilege: &ncm.Privilege{St: 0, Pl: 999000}}},
+		{"episode", ncm.Track{Name: "h", Fee: 1, ProgramID: 9}},
+		{"untitled locked song", ncm.Track{Fee: 1}},
+		{"untitled free song", ncm.Track{Fee: 8}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			track := mapTrack(tt.track)
+			if got, want := track.Available(), tt.track.Playable(); got != want {
+				t.Errorf("Available() = %v, legacy Playable() = %v", got, want)
+			}
+			if got, want := track.Unlockable(), tt.track.Unlockable(); got != want {
+				t.Errorf("Unlockable() = %v, legacy Unlockable() = %v", got, want)
+			}
+		})
+	}
+}

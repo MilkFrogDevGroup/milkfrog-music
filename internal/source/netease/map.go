@@ -18,6 +18,11 @@ func refFromID(id string) source.Ref {
 	return source.Ref{Source: source.SourceNetEase, ID: id}
 }
 
+// AvailabilityFromLegacy translates NetEase's fee, privilege and program
+// markers into the unified availability, for callers that still hold the
+// compatibility model. App and player ask this instead of Track.Playable.
+func AvailabilityFromLegacy(t ncm.Track) source.Availability { return mapAvailability(t) }
+
 // TrackFromLegacy converts an existing NetEase track at the boundary where
 // the player still carries the legacy model. Supplemental-source lookups use
 // the returned unified Track's title, artists and duration, so the fallback

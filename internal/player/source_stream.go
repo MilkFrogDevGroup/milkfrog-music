@@ -25,7 +25,7 @@ type sourceStreamSource struct {
 	level   string
 	unlock  bool
 	youtube bool
-	radio   bool
+	episode bool
 	report  func(string)
 	op      uint64
 }
@@ -46,8 +46,13 @@ func (r *sourceStreamSource) GetStreamURL(ctx context.Context, req sourcepkg.Str
 	if level == "" {
 		level = "exhigh"
 	}
+	// NetEase is always tried first. Another source may be asked for a song
+	// whether its metadata says it plays or says it is locked; only an
+	// episode is never unlocked.
+	unlock := r.unlock && !r.episode &&
+		(r.track.Available() || r.track.Unlockable() || r.track.Title == "")
 	info, provider, err := r.lookup.resolveWithSource(ctx, r.player, r.id, queryFromTrack(r.track),
-		level, r.unlock && !r.radio, r.youtube, r.op, r.report)
+		level, unlock, r.youtube, r.op, r.report)
 	if err != nil {
 		return nil, streamResolveError(provider, err)
 	}
@@ -168,9 +173,11 @@ func streamResolveError(provider sourcepkg.SourceID, err error) error {
 type streamResolverFactory func(p *Player, t netease.Track, level string, unlockEnabled, youtube bool, lookup sourceLookup, report func(string), op uint64) resolverBundle
 
 var newStreamResolver streamResolverFactory = func(p *Player, t netease.Track, level string, unlockEnabled, youtube bool, lookup sourceLookup, report func(string), op uint64) resolverBundle {
+	track := neteasesource.TrackFromLegacy(t)
 	r := &sourceStreamSource{
-		player: p, lookup: lookup, track: neteasesource.TrackFromLegacy(t), id: t.ID, level: level,
-		unlock: unlockEnabled, youtube: youtube, radio: t.ProgramID > 0, report: report, op: op,
+		player: p, lookup: lookup, track: track, id: t.ID, level: level,
+		unlock: unlockEnabled, youtube: youtube, episode: track.Kind == sourcepkg.TrackPodcastEpisode,
+		report: report, op: op,
 	}
 	return resolverBundle{StreamResolver: r}
 }
