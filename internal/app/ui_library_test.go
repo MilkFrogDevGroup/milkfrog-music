@@ -42,16 +42,21 @@ func TestLibraryClearFromSidebar(t *testing.T) {
 	}
 }
 
-// The phone's personal tab opens the offline library from the local source
-// tile, without an account or a cloud playlist.
+// A phone's home opens the offline library from the source sheet, without
+// an account or a cloud playlist.
 func TestLibraryPhoneEntry(t *testing.T) {
 	asPhone(t)
 	a, _ := sourceSwitchTestApp(t)
-	a.route = route{page: pageMine}
+	a.route = route{page: pageHome}
 	tt := ui.NewTester(a.view, 420, 870)
 	tt.Frame()
-	phoneExpandSourceSwitcher(t, tt, "网易云音乐")
-	if err := tt.Click("本地音乐"); err != nil {
+	if err := tt.Click("当前音源：网易云音乐，切换音源"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	if err := tt.Click("本地音乐，本机文件"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

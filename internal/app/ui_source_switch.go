@@ -37,10 +37,9 @@ const (
 	sourceLogoFade       = 90 * time.Millisecond
 )
 
-// sourceSwitchState is the switcher's one open row, shared by the desktop's
-// hover and a phone's taps. order is the row as it was when it opened, so a
-// tile switched while open stays where the pointer clicked it rather than
-// jumping to the current end.
+// sourceSwitchState is the desktop switcher's one open row. order is the
+// row as it was when it opened, so a tile switched while open stays where
+// the pointer clicked it rather than jumping to the current end.
 type sourceSwitchState struct {
 	open      bool
 	closing   bool
@@ -49,8 +48,6 @@ type sourceSwitchState struct {
 	order     []source.SourceID
 	total     int
 	refocus   bool
-	animate   bool // the next frame opens a phone's row, which has no hover
-	mobile    bool
 	suppress  bool // Escape closed the row; do not reopen on the focus it left
 	focusHold bool // the focus left by Escape opens again only after it changes
 }
@@ -61,31 +58,18 @@ type sourceSwitchMetrics struct {
 
 var (
 	desktopSourceSwitch = sourceSwitchMetrics{hit: 32, visual: 32, logo: 20, radius: 8, gap: 8}
-	phoneSourceSwitch   = sourceSwitchMetrics{hit: 44, visual: 32, logo: 22, radius: 10, gap: 6}
 )
 
 // sourceSwitcher is the row at the top right of a page: the current source
 // alone at rest, and the others laid out to its left while the pointer or
 // the keyboard is on it.
 func (a *app) sourceSwitcher(c *ui.Context) {
-	a.sourceSwitcherRow(c, desktopSourceSwitch, false)
+	a.sourceSwitcherRow(c, desktopSourceSwitch)
 }
 
-// phoneSourceSwitcher is the same row on a phone, where tapping the current
-// tile opens it and tapping another switches and closes it at once.
-func (a *app) phoneSourceSwitcher(c *ui.Context) {
-	if a.phoneSearch || a.route.page == pageSettings {
-		a.sourceSwitch.open, a.sourceSwitch.closing = false, false
-		a.sourceSwitch.order, a.sourceSwitch.total = nil, 0
-		return
-	}
-	a.sourceSwitcherRow(c, phoneSourceSwitch, true)
-}
-
-func (a *app) sourceSwitcherRow(c *ui.Context, m sourceSwitchMetrics, mobile bool) {
+func (a *app) sourceSwitcherRow(c *ui.Context, m sourceSwitchMetrics) {
 	infos := source.DefaultRegistry().EnabledSources()
 	st := &a.sourceSwitch
-	st.mobile = mobile
 	if len(infos) == 0 {
 		st.open, st.closing, st.order, st.total = false, false, nil, 0
 		return
@@ -95,66 +79,51 @@ func (a *app) sourceSwitcherRow(c *ui.Context, m sourceSwitchMetrics, mobile boo
 	if !ok {
 		active = infos[0].ID
 	}
-	right, top, height, reserve := a.sourceSwitchPlace(c, m, mobile)
-	limit := a.sourceSwitchLimit(c, m, right, reserve, mobile, len(infos))
+	right, top, height, reserve := a.sourceSwitchPlace(c, m)
+	limit := a.sourceSwitchLimit(c, m, right, reserve, len(infos))
 
 	row := ui.Row(c.Key("source-switch")).Absolute().Top(top).Right(right).Height(height).
 		AlignItems(ui.Center).Role(ui.RoleRadioGroup).Label("音源").FocusGroup(ui.Horizontal)
 
 	now := c.Now()
 	justOpened := false
-	if mobile {
-		// A phone has no hover, so only taps and the outside catcher open
-		// and close the row. Its clicks focus a tile, which must not keep
-		// it open after a switch has asked for it to close.
-		if st.animate {
-			st.animate = false
-			justOpened = true
+	hovered := row.Hovered() || row.FocusWithin()
+	if st.suppress {
+		if !row.Hovered() {
+			st.suppress, st.focusHold = false, true
 		}
-		if st.closing && !now.Before(st.closeAt) {
+		hovered = false
+	} else if st.focusHold {
+		if !row.FocusWithin() {
+			st.focusHold = false
+		} else {
+			hovered = row.Hovered()
+		}
+	}
+	switch {
+	case st.open:
+		if hovered {
+			st.leaveAt = time.Time{}
+		} else if st.leaveAt.IsZero() {
+			st.leaveAt = now.Add(sourceLeaveGrace)
+			c.After(sourceLeaveGrace)
+		} else if !now.Before(st.leaveAt) {
+			a.closeSourceSwitch(c)
+		}
+	case st.closing:
+		if hovered {
+			st.open, st.closing, st.leaveAt = true, false, time.Time{}
+		} else if !now.Before(st.closeAt) {
 			st.closing, st.order, st.total = false, nil, 0
-		} else if st.closing {
+		} else {
 			c.After(st.closeAt.Sub(now))
 		}
-	} else {
-		hovered := row.Hovered() || row.FocusWithin()
-		if st.suppress {
-			if !row.Hovered() {
-				st.suppress, st.focusHold = false, true
-			}
-			hovered = false
-		} else if st.focusHold {
-			if !row.FocusWithin() {
-				st.focusHold = false
-			} else {
-				hovered = row.Hovered()
-			}
-		}
-		switch {
-		case st.open:
-			if hovered {
-				st.leaveAt = time.Time{}
-			} else if st.leaveAt.IsZero() {
-				st.leaveAt = now.Add(sourceLeaveGrace)
-				c.After(sourceLeaveGrace)
-			} else if !now.Before(st.leaveAt) {
-				a.closeSourceSwitch(c)
-			}
-		case st.closing:
-			if hovered {
-				st.open, st.closing, st.leaveAt = true, false, time.Time{}
-			} else if !now.Before(st.closeAt) {
-				st.closing, st.order, st.total = false, nil, 0
-			} else {
-				c.After(st.closeAt.Sub(now))
-			}
-		case hovered:
-			st.open, st.closing, st.leaveAt = true, false, time.Time{}
-			st.suppress, st.focusHold = false, false
-			st.order = sourceSwitchOrder(infos, active, limit)
-			st.total = len(infos)
-			justOpened = true
-		}
+	case hovered:
+		st.open, st.closing, st.leaveAt = true, false, time.Time{}
+		st.suppress, st.focusHold = false, false
+		st.order = sourceSwitchOrder(infos, active, limit)
+		st.total = len(infos)
+		justOpened = true
 	}
 	if st.open && (st.total != len(infos) || !sourceOrderHas(st.order, active)) {
 		st.order = sourceSwitchOrder(infos, active, limit)
@@ -181,7 +150,7 @@ func (a *app) sourceSwitcherRow(c *ui.Context, m sourceSwitchMetrics, mobile boo
 	row.Children(func() {
 		first := true
 		if more {
-			delay := sourceSwitchDelay(activeAt+1, st.open, mobile)
+			delay := sourceSwitchDelay(activeAt+1, st.open)
 			a.sourceMoreTile(c, m, delay, first, st.open, justOpened)
 			first = false
 		}
@@ -197,9 +166,9 @@ func (a *app) sourceSwitcherRow(c *ui.Context, m sourceSwitchMetrics, mobile boo
 			}
 			delay := time.Duration(0)
 			if !on {
-				delay = sourceSwitchDelay(abs(i-activeAt), st.open, mobile)
+				delay = sourceSwitchDelay(abs(i-activeAt), st.open)
 			}
-			tile := a.sourceTile(c, m, info, on, st.open, show, delay, first, mobile, infos, justOpened)
+			tile := a.sourceTile(c, m, info, on, st.open, show, delay, first, justOpened)
 			if on {
 				activeTile = tile
 			}
@@ -214,24 +183,7 @@ func (a *app) sourceSwitcherRow(c *ui.Context, m sourceSwitchMetrics, mobile boo
 	}
 }
 
-func (a *app) sourceSwitchPlace(c *ui.Context, m sourceSwitchMetrics, mobile bool) (right, top, height, reserve float32) {
-	if mobile {
-		_, _, _, safeRight := c.SafeArea()
-		n := a.phoneSourceActions()
-		right = safeRight + 12 + float32(n)*38 + float32(max(n-1, 0))*4
-		if n > 0 {
-			right += 6
-		}
-		bar := float32(52)
-		_, safeTop, _, _ := c.SafeArea()
-		if a.route.page == pageHome {
-			bar = 58
-		}
-		top = safeTop + 4 + (bar-m.hit)/2
-		height = m.hit
-		reserve = 44 + 8
-		return right, top, height, reserve
-	}
+func (a *app) sourceSwitchPlace(c *ui.Context, m sourceSwitchMetrics) (right, top, height, reserve float32) {
 	right = 20
 	if a.drawsWindowControls() && !a.nowPlaying && !a.npOpen {
 		right += 3*32 + 2*2 + 8
@@ -241,48 +193,19 @@ func (a *app) sourceSwitchPlace(c *ui.Context, m sourceSwitchMetrics, mobile boo
 	return right, 0, height, reserve
 }
 
-// phoneSourceActions is how many icons the skin's phone bar holds at its
-// right, which the switcher sits just before.
-func (a *app) phoneSourceActions() int {
-	if a.phoneSearch {
-		return 0
-	}
-	switch a.route.page {
-	case pageHome:
-		return 2
-	case pagePlaylist, pageArtist, pageAlbum:
-		return 1
-	}
-	return 0
-}
-
 // sourceSwitchLimit is how many source logos fit before the row has to end
-// in the more tile: the design's five on a desktop, four on a phone, and
-// fewer where the window leaves no room.
-func (a *app) sourceSwitchLimit(c *ui.Context, m sourceSwitchMetrics, right, reserve float32, mobile bool, total int) int {
+// in the more tile: the design's five on a desktop, and fewer where the
+// window leaves no room.
+func (a *app) sourceSwitchLimit(c *ui.Context, m sourceSwitchMetrics, right, reserve float32, total int) int {
 	width, _ := c.Size()
-	if !mobile {
-		width -= a.shell().SidebarWidth
-	}
+	width -= a.shell().SidebarWidth
 	avail := width - right - reserve
 	slots := int((avail + m.gap) / (m.hit + m.gap))
-	cap := 5
-	if mobile {
-		cap = 4
-	}
-	if slots > cap+1 {
-		slots = cap + 1
+	if slots > 6 {
+		slots = 6
 	}
 	if slots < 1 {
 		slots = 1
-	}
-	if mobile {
-		// Four sources fit on a phone; the fifth case is four plus "more",
-		// so even a fifth source leaves the more tile its slot.
-		if slots == 1 || total <= slots-1 {
-			return min(total, slots)
-		}
-		return slots - 1
 	}
 	if total <= slots {
 		return total
@@ -319,24 +242,16 @@ func sourceSwitchOrder(infos []source.SourceInfo, active source.SourceID, limit 
 	return order
 }
 
-func sourceSwitchDelay(distance int, opening, mobile bool) time.Duration {
+func sourceSwitchDelay(distance int, opening bool) time.Duration {
 	if opening {
 		if distance <= 1 {
 			return 0
 		}
-		step, cap := sourceEnterStagger, sourceEnterStaggerAt
-		if mobile {
-			step, cap = step/2, cap/2
-		}
-		return min(time.Duration(distance-1)*step, cap)
+		return min(time.Duration(distance-1)*sourceEnterStagger, sourceEnterStaggerAt)
 	}
 	// The current tile leaves at once and each one further left follows,
 	// so the row folds from the right.
-	step := sourceExitStagger
-	if mobile {
-		step /= 2
-	}
-	return time.Duration(distance) * step
+	return time.Duration(distance) * sourceExitStagger
 }
 
 func (a *app) closeSourceSwitch(c *ui.Context) {
@@ -345,9 +260,8 @@ func (a *app) closeSourceSwitch(c *ui.Context) {
 		return
 	}
 	st.open, st.closing = false, true
-	st.animate = false
 	st.leaveAt = time.Time{}
-	st.closeAt = c.Now().Add(sourceExitDuration + sourceSwitchDelay(max(len(st.order)-1, 0), false, st.mobile))
+	st.closeAt = c.Now().Add(sourceExitDuration + sourceSwitchDelay(max(len(st.order)-1, 0), false))
 	c.After(st.closeAt.Sub(c.Now()))
 }
 
@@ -359,9 +273,9 @@ func (a *app) sourceSwitchRelease(c *ui.Context) {
 	a.closeSourceSwitch(c)
 }
 
-// sourceTile is one source in the switcher: its 32 square, its logo and its
-// state. A phone gives it a 44 hit area around the same 32 square.
-func (a *app) sourceTile(c *ui.Context, m sourceSwitchMetrics, info source.SourceInfo, on, expanded bool, show float32, delay time.Duration, first, mobile bool, infos []source.SourceInfo, justOpened bool) ui.Element {
+// sourceTile is one source in the desktop switcher: its 32 square, its logo
+// and its state.
+func (a *app) sourceTile(c *ui.Context, m sourceSwitchMetrics, info source.SourceInfo, on, expanded bool, show float32, delay time.Duration, first, justOpened bool) ui.Element {
 	name := sourceDisplayName(info)
 	tip := name
 	if on {
@@ -392,17 +306,7 @@ func (a *app) sourceTile(c *ui.Context, m sourceSwitchMetrics, info source.Sourc
 		})
 	})
 	if b.Clicked() {
-		if mobile && on && !expanded && len(infos) > 1 {
-			a.sourceSwitch.order = sourceSwitchOrder(infos, info.ID, len(infos))
-			a.sourceSwitch.open, a.sourceSwitch.closing = true, false
-			a.sourceSwitch.total = len(infos)
-			a.sourceSwitch.animate = true
-		} else {
-			a.switchMusicSource(info.ID)
-			if mobile {
-				a.closeSourceSwitch(c)
-			}
-		}
+		a.switchMusicSource(info.ID)
 	}
 	return b
 }

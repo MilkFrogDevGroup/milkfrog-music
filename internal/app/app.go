@@ -194,8 +194,11 @@ type app struct {
 	phoneSearchDue     time.Time         // debounce for the mobile search field
 	phoneFocus         bool              // its field comes up focused, its keyboard with it
 	sourceSwitch       sourceSwitchState // the source switcher over a page's top bar
-	npDrag             ui.Point          // how far a swipe pulls Now Playing down
-	npPage             mobile.PageState  // original phone layout: cover or lyrics
+	sourceSheet        bool              // the phone's source chooser over the home
+	sourceSheetMotion  sourceSheetMotion
+	sourceSheetScroll  ui.ScrollState
+	npDrag             ui.Point         // how far a swipe pulls Now Playing down
+	npPage             mobile.PageState // original phone layout: cover or lyrics
 	phoneNow           phoneNowState
 	phoneMini          phoneMiniState
 	miniQueueSheet     bool // the queue over the phone browser
