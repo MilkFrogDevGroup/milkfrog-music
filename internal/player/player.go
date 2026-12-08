@@ -5,9 +5,11 @@ import (
 	"errors"
 	"math"
 	"math/rand/v2"
+	"net/http"
 	"os"
 	"runtime"
 	"slices"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -20,11 +22,13 @@ import (
 	"milkfrog-music/internal/lyrics"
 	"milkfrog-music/internal/lyricsource"
 	"milkfrog-music/internal/netease"
+	sourcepkg "milkfrog-music/internal/source"
 	"milkfrog-music/internal/unlock"
 )
 
-// songURL and findStream are netease.SongURLOnceContext and unlock.FindContext, which tests
-// replace with fakes.
+// songURL and findStream are netease.SongURLOnceContext and unlock.FindContext,
+// called only by the legacy StreamResolver bridge in
+// legacy_stream_source.go and by tests with fakes.
 var (
 	songURL     = netease.SongURLOnceContext
 	findStream  = unlock.FindContext
@@ -66,6 +70,10 @@ type Player struct {
 	youtubeDown atomic.Int32
 	// Cache keeps the songs played, if set.
 	Cache *Cache
+	// streamMu guards the in-memory stream resolution cache, which dedups
+	// concurrent lookups of the same source, track and quality.
+	streamMu sync.Mutex
+	streams  *streamMemo
 	// Analyses keeps what was heard of songs, if set: the tempo, the bars
 	// and the key a mix between them is planned from.
 	Analyses *analysis.Store
@@ -1297,53 +1305,73 @@ func (p *Player) openOptionsContext(ctx context.Context, t netease.Track, level 
 }
 
 func (p *Player) openSourceContext(ctx context.Context, t netease.Track, level string, unlockEnabled, youtube bool, lookup sourceLookup, report func(string)) (*netease.Stream, stream, error) {
+	return p.openSourceContextRetry(ctx, t, level, unlockEnabled, youtube, lookup, report, true)
+}
+
+// openSourceContextRetry is the single playback entry into the stream
+// boundary: cache, then resolver, then download/decode. A stale signed URL
+// (HTTP 401/403/404/410) forgets the memoized resolution and tries once more,
+// so link expiry becomes a source lookup rather than a dead song.
+func (p *Player) openSourceContextRetry(ctx context.Context, t netease.Track, level string, unlockEnabled, youtube bool, lookup sourceLookup, report func(string), retryStale bool) (*netease.Stream, stream, error) {
 	op := playbackOperation.Add(1)
 	started := time.Now()
 	stage := func(name string, err error) {
 		playbackLog("source op=%d track=%d stage=%s elapsed_ms=%d %s", op, t.ID, name, time.Since(started).Milliseconds(), safePlaybackError(err))
 	}
+	ref := sourcepkg.Ref{Source: sourcepkg.SourceNetEase, ID: strconv.FormatInt(t.ID, 10)}
+	quality := qualityForLevel(level)
 	// A kept YouTube track is only a fallback when both switches allow one:
 	// turning unlocking off must not keep playing what it downloaded before.
 	var dl *download
 	var info *netease.Stream
 	var ok bool
+	var key streamMemoKey
+	var meta cacheMeta
 	if unlockEnabled && youtube {
-		dl, info, ok = p.Cache.lookup(t.ID, level)
+		dl, info, ok = p.Cache.lookupRef(ref, quality, true)
 	} else {
-		dl, info, ok = p.Cache.lookupAudio(t.ID, level, false)
+		dl, info, ok = p.Cache.lookupRef(ref, quality, false)
 	}
 	if ok {
 		stage("cache-hit", nil)
 	} else {
 		stage("cache-miss", nil)
-		var err error
-		info, err = lookup.resolve(ctx, p, t, level, unlockEnabled, youtube, op, report)
+		order := ""
+		if lookup.order != nil {
+			order = lookup.order()
+		}
+		key = p.streamMemoKey(t, level, unlockEnabled, youtube, order)
+		resolver := newStreamResolver(p, t, level, unlockEnabled, youtube, lookup, report, op)
+		resolved, err := p.resolveStream(ctx, key, resolver, streamRequest(t, level))
 		stage("source-resolve", err)
 		if err == nil {
 			err = ctx.Err()
 		}
-		if err == nil && info != nil {
-			playbackLog("source op=%d track=%d stage=source-ready attempts=%d", op, t.ID, info.URLAttempts)
-		}
 		if err != nil {
-			if err == netease.ErrUnavailable || err == unlock.ErrNotFound {
+			if errors.Is(err, netease.ErrUnavailable) || errors.Is(err, unlock.ErrNotFound) {
 				return nil, nil, err
 			}
 			return nil, nil, &playbackStageError{"source-url", err}
 		}
-		if info == nil {
+		info = legacyStream(resolved)
+		if info == nil || info.URL == "" && info.Path == "" {
 			return nil, nil, &playbackStageError{"source-url", errors.New("empty stream response")}
 		}
+		if info.URLAttempts > 0 {
+			playbackLog("source op=%d track=%d stage=source-ready attempts=%d", op, t.ID, info.URLAttempts)
+		}
+		meta = cacheMetaOf(ref, resolved, info)
 		// Reuse the actual available level, which may be below the requested one.
 		if info.Path == "" && info.Level != "" {
-			if kept, _, ok := p.Cache.lookupAudio(t.ID, info.Level, false); ok {
+			actual := qualityForStreamLevel(info.Level, resolved.Info.Quality)
+			if kept, _, ok := p.Cache.lookupRef(ref, actual, false); ok {
 				dl = kept
 				stage("actual-level-cache-hit", nil)
 			}
 		}
 		if dl == nil {
 			if info.Path != "" {
-				dl, err = p.Cache.openLocal(t.ID, info, info.Path)
+				dl, err = p.Cache.openLocalRef(t.ID, info, meta, info.Path)
 				stage("local-open", err)
 				if err != nil {
 					os.Remove(info.Path)
@@ -1354,7 +1382,7 @@ func (p *Player) openSourceContext(ctx context.Context, t netease.Track, level s
 				if report != nil {
 					report("正在缓冲音轨…")
 				}
-				dl = p.Cache.download(t.ID, info)
+				dl = p.Cache.downloadRef(t.ID, info, meta)
 				playbackLog("source op=%d track=%d download_op=%d", op, t.ID, dl.traceOp)
 			}
 		}
@@ -1375,12 +1403,37 @@ func (p *Player) openSourceContext(ctx context.Context, t netease.Track, level s
 		stage("decode-open", err)
 		playbackLog("source op=%d track=%d stage=decode-input bytes=%d expected=%d", op, t.ID, got, expected)
 		dl.Close()
+		if retryStale && !ok && staleStreamError(err) {
+			p.forgetStream(key)
+			stage("source-url-stale", err)
+			return p.openSourceContextRetry(ctx, t, level, unlockEnabled, youtube, lookup, report, false)
+		}
 		return nil, nil, &playbackStageError{"decode-open", err}
 	}
-	p.Cache.keepM4A(t.ID, info, dl)
+	p.Cache.keepM4ARef(t.ID, info, meta, dl)
 	stage("decoder-ready", nil)
 	playbackLog("source op=%d track=%d rate=%d channels=%d frames=%d", op, t.ID, s.SampleRate(), s.Channels(), s.Len())
 	return info, s, nil
+}
+
+// staleStreamError reports a direct-URL response that a fresh resolution may
+// fix: expired or revoked signed links, or a stream that is gone.
+func staleStreamError(err error) bool {
+	var httpErr *playbackHTTPError
+	if errors.As(err, &httpErr) {
+		switch httpErr.code {
+		case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusGone:
+			return true
+		}
+	}
+	var response *netease.HTTPStatusError
+	if errors.As(err, &response) {
+		switch response.Status {
+		case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusGone:
+			return true
+		}
+	}
+	return false
 }
 
 // Session is where playback was left, to pick up again.

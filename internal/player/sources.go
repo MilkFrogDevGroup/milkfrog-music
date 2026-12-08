@@ -7,13 +7,15 @@ import (
 	"time"
 
 	"milkfrog-music/internal/netease"
+	sourcepkg "milkfrog-music/internal/source"
 	"milkfrog-music/internal/unlock"
 )
 
 var sourceNames = unlock.SourceNames
 
-// A worker keeps the lookups it was created with. In particular, a preparation
-// must not pick up another test's replacement after it has been scheduled.
+// sourceLookup is the legacy bridge's provider-rotation internals. A worker
+// keeps the lookups it was created with; in particular, a preparation must not
+// pick up another test's replacement after it has been scheduled.
 type sourceLookup struct {
 	url      func(context.Context, int64, string) (*netease.Stream, error)
 	fallback func(context.Context, unlock.Query, string, unlock.Options) (*unlock.Stream, error)
@@ -29,13 +31,24 @@ func snapshotSourceLookup(p *Player) sourceLookup {
 	return sourceLookup{songURL, findStream, sourceNames, p.SourceOrder}
 }
 
-// resolveSource rotates providers, rather than exhausting NetEase retries before
-// looking elsewhere. A round is one lookup per enabled, available provider.
+// resolveSource keeps the provider rotation available to diagnostics and
+// tests. Playback itself goes through the StreamResolver seam.
 func (p *Player) resolveSource(ctx context.Context, t netease.Track, level string, enabled, youtube bool, op uint64) (*netease.Stream, error) {
 	return snapshotSourceLookup(p).resolve(ctx, p, t, level, enabled, youtube, op, nil)
 }
 
+// resolve keeps the old provider-rotation signature for its tests and the
+// diagnostics path. Playback consumes the StreamInfo seam in stream_resolver.go.
 func (lookup sourceLookup) resolve(ctx context.Context, p *Player, t netease.Track, level string, enabled, youtube bool, op uint64, report func(string)) (*netease.Stream, error) {
+	info, _, err := lookup.resolveWithSource(ctx, p, t, level, enabled, youtube, op, report)
+	return info, err
+}
+
+// resolveWithSource rotates providers, rather than exhausting NetEase retries
+// before looking elsewhere. A round is one lookup per enabled, available
+// provider. It also reports which provider actually served the stream so the
+// boundary can fill StreamInfo.Source.
+func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, t netease.Track, level string, enabled, youtube bool, op uint64, report func(string)) (*netease.Stream, sourcepkg.SourceID, error) {
 	opts := unlock.Options{Dir: p.Cache.Dir(), YouTube: youtube}
 	if lookup.order != nil {
 		opts.Order = lookup.order()
@@ -78,7 +91,7 @@ func (lookup sourceLookup) resolve(ctx context.Context, p *Player, t netease.Tra
 				continue
 			}
 			if err := ctx.Err(); err != nil {
-				return nil, err
+				return nil, "", err
 			}
 			started := time.Now()
 			playbackLog("source op=%d track=%d stage=provider-start provider=%s round=%d", op, t.ID, name, round)
@@ -115,7 +128,7 @@ func (lookup sourceLookup) resolve(ctx context.Context, p *Player, t netease.Tra
 			}
 			playbackLog("source op=%d track=%d stage=provider-result provider=%s round=%d elapsed_ms=%d %s", op, t.ID, name, round, time.Since(started).Milliseconds(), safePlaybackError(err))
 			if ctx.Err() != nil {
-				return nil, ctx.Err()
+				return nil, "", ctx.Err()
 			}
 			if err == nil {
 				if name == "netease" {
@@ -124,7 +137,7 @@ func (lookup sourceLookup) resolve(ctx context.Context, p *Player, t netease.Tra
 				if name == unlock.SourceYouTube {
 					p.youtubeDown.Store(0)
 				}
-				return info, nil
+				return info, streamSourceID(name), nil
 			}
 			if info != nil && info.Path != "" {
 				os.Remove(info.Path)
@@ -160,12 +173,24 @@ func (lookup sourceLookup) resolve(ctx context.Context, p *Player, t netease.Tra
 	// A network failure is not proof that a song is unavailable: preserve it
 	// rather than triggering the queue's automatic unavailable-song skip.
 	if errors.Is(primary, unlock.ErrNoAAC) {
-		return nil, primary
+		return nil, "", primary
 	}
 	if failure != nil {
 		primary = failure
 	} else if errors.Is(primary, netease.ErrUnavailable) && len(names) > 1 {
-		return nil, unlock.ErrNotFound
+		return nil, "", unlock.ErrNotFound
 	}
-	return nil, &netease.SongURLRetryError{Attempts: 3, Err: primary}
+	return nil, "", &netease.SongURLRetryError{Attempts: 3, Err: primary}
+}
+
+// streamSourceID names the provider that actually served a stream.
+func streamSourceID(name string) sourcepkg.SourceID {
+	switch name {
+	case "netease":
+		return sourcepkg.SourceNetEase
+	case unlock.SourceKuwo, unlock.SourceYouTube:
+		return sourcepkg.SourceID(name)
+	default:
+		return sourcepkg.SourceID(name)
+	}
 }
