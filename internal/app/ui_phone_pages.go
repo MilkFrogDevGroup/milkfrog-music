@@ -25,7 +25,10 @@ func (a *app) phonePages(c *ui.Context) {
 		a.phoneSourceGesture(c, col)
 		return col
 	}
-	a.pages().Phone(env, skin.PhonePage{Scene: a.phoneScene(c), Body: body})
+	page := a.pages().Phone(env, skin.PhonePage{Scene: a.phoneScene(c), Body: body})
+	if m := &a.sourceDrawer; m.shown {
+		page.Blur(7 * clamp01(1+m.offset/sourceDrawerWidth))
+	}
 	a.phoneMiniQueueSheet(c, &a.miniQueueSheet)
 }
 

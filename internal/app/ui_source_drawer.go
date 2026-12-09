@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	sourceDrawerWidth    = 56
-	sourceDrawerItem     = 40
+	sourceDrawerWidth    = 164
+	sourceDrawerItem     = 48
 	sourceDrawerLogo     = 28
 	sourceDrawerPlate    = 28
 	sourceDrawerEnter    = 260 * time.Millisecond
@@ -44,16 +44,10 @@ type sourceDrawerMotion struct {
 	suppress bool // the gesture's lifting touch is not a tap on the scrim
 }
 
-// phoneSourceDrawer draws the strip of source logos at the left edge. It is
-// only in the tree while a swipe, its settle or an open drawer is showing.
-func (a *app) phoneSourceDrawer(c *ui.Context) {
+// Advance once before building either layer so blur and bookmark share the same pose.
+func (a *app) advanceSourceDrawer(c *ui.Context) {
 	m := &a.sourceDrawer
 	if !m.shown {
-		return
-	}
-	infos := source.DefaultRegistry().EnabledSources()
-	if len(infos) < 2 {
-		a.resetSourceDrawer()
 		return
 	}
 	now := c.Now()
@@ -79,36 +73,56 @@ func (a *app) phoneSourceDrawer(c *ui.Context) {
 		}
 	}
 
+}
+
+// phoneSourceDrawer draws the strip of source logos at the left edge. It is
+// only in the tree while a swipe, its settle or an open drawer is showing.
+func (a *app) phoneSourceDrawer(c *ui.Context) {
+	m := &a.sourceDrawer
+	if !m.shown {
+		return
+	}
+	infos := source.DefaultRegistry().EnabledSources()
+	if len(infos) < 2 {
+		a.resetSourceDrawer()
+		return
+	}
 	tok := a.palette(c)
 	top, _, bottom, _ := c.SafeArea()
 	active := source.DefaultRegistry().ActiveID()
 	if m.pending != "" {
 		active = m.pending
 	}
-	alpha := clamp01(-m.offset / sourceDrawerWidth)
+	alpha := clamp01(1 + m.offset/sourceDrawerWidth)
+	_, height := c.Size()
+	panelH := min(max(0, height-top-bottom), float32(len(infos)*sourceDrawerItem+52))
 
 	ui.Overlay(c, func() {
 		layer := ui.Box(c.Key("source-drawer-layer")).Absolute().Left(0).Top(0).Right(0).Bottom(0)
 		a.sourceDrawerCloseGesture(c, layer)
 		layer.Children(func() {
 			back := ui.Box(c.Key("source-drawer-scrim")).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-				Modal().Background(tok.Scrim.Alpha(alpha * .5))
+				Modal().Background(tok.Scrim.Alpha(alpha * .20))
 			if back.Clicked() && !m.suppress || back.OverlayShortcut(0, ui.KeyEscape) {
 				a.closeSourceDrawer(c, "")
 			}
 			m.suppress = false
 			back.Children(func() {
-				panel := ui.Column(c.Key("source-drawer")).Absolute().Left(0).Top(top).Bottom(bottom).
-					Width(sourceDrawerWidth).Background(tok.Sheet).Shadow(6, 0, 24, 0, tok.CardShade).
-					Role(ui.RoleRadioGroup).Label("音源").FocusGroup(ui.Vertical).Translate(m.offset, 0)
+				panel := ui.Column(c.Key("source-drawer")).Absolute().Left(0).Top(top+(height-top-bottom-panelH)*.38).
+					Width(sourceDrawerWidth).Height(panelH).Padding(10, 8, 8, 8).Radius(0, 20, 20, 0).Background(tok.Sheet).
+					Shadow(4, 2, 16, 0, tok.CardShade).Role(ui.RoleRadioGroup).Label("音源").FocusGroup(ui.Vertical).Translate(m.offset, 0)
 				panel.Clicked()
 				panel.Children(func() {
+					ui.Row(c).FillWidth().Height(30).AlignItems(ui.Center).PaddingX(6).Gap(8).Children(func() {
+						ui.Box(c).Size(3, 13).Radius(2).Background(tok.Accent)
+						ui.Text(c, "音乐来源").FontSize(13).FontWeight(650).TextColor(tok.Muted)
+					})
 					list := ui.Scroll(c.Key("source-drawer-list")).Grow(1).MinHeight(0).TrackScroll(&m.scroll)
 					list.Children(func() {
 						for _, info := range infos {
 							a.sourceDrawerItem(c, info, active)
 						}
-						ui.Box(c).Height(6 + bottom)
+						ui.Box(c).Height(4)
 					})
 				})
 			})
@@ -122,19 +136,18 @@ func (a *app) sourceDrawerItem(c *ui.Context, info source.SourceInfo, active sou
 	tok := a.palette(c)
 	name := sourceDisplayName(info)
 	on := info.ID == active
-	b := ui.ButtonBase(c.Key("source-drawer:"+string(info.ID))).Label(name).Role(ui.RoleRadio).
-		Checked(on).Size(sourceDrawerWidth, sourceDrawerItem).Center()
+	b := ui.ButtonBase(c.Key("source-drawer:" + string(info.ID))).Label(name).Role(ui.RoleRadio).
+		Checked(on).FillWidth().Height(sourceDrawerItem).Radius(12).PaddingX(8).Justify(ui.Center)
+	if on {
+		b.Background(tok.Press)
+	}
 	b.Children(func() {
-		plate := ui.Box(c).Size(sourceDrawerPlate, sourceDrawerPlate).Radius(8).Center()
-		if on || b.Pressed() {
-			plate.Background(tok.Press)
-		}
-		plate.Children(func() {
-			opacity := float32(.6)
-			if on || b.Pressed() {
-				opacity = 1
+		ui.Row(c).FillWidth().Gap(9).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Size(sourceDrawerPlate, sourceDrawerPlate).Center().Children(func() { sourceMark(c, info.ID, name, sourceDrawerLogo, tok.Text, 1) })
+			ui.Text(c, name).Grow(1).FontSize(14).FontWeight(600).TextColor(tok.Text).SingleLine()
+			if on {
+				ui.Box(c).Size(5, 5).Radius(3).Background(tok.Accent)
 			}
-			sourceMark(c, info.ID, name, sourceDrawerLogo, tok.Text, opacity)
 		})
 	})
 	if b.Clicked() {

@@ -11,6 +11,8 @@ and preserves the live position when a delayed press targets the original
 touchdown element. Scroll cancellation must still prevent accidental clicks and
 drags.
 
+`mygo-touch-slider.patch` keeps a pressed slider in control of its touch sequence before an ancestor pager or edge swipe can claim it.
+
 `mygo-android-audio-output.patch` retries invalid or stalled `AudioTrack` output
 instead of consuming the song into a silent fallback device. Short writes are
 completed on the audio thread; a sustained stall triggers a reopen with bounded
@@ -67,3 +69,12 @@ and `go test ./internal/...` are green, and the three touch tests pass
 passes and `TestTouchScrollFeedbackFollowsFinger` fails at the first
 `pointer did not follow finger` assertion, which is the regression this patch
 still fixes.
+
+### Native update notes
+
+`mygo-updater-presentation.patch` passes the unmodified release Markdown and two
+optional presentation callbacks to the native desktop window. The plugin still
+owns checking, window activation, preferences, download, verification, install
+and restart. The webview payload does not serialize raw Markdown. Release and
+alpha builds use the patched SDK; an unpatched developer build retains the
+stock desktop updater. Android owns its APK prompt and needs no frontend hook.

@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/updater"
 	"github.com/egoist/mygo/plugins/updater/native"
+	"github.com/egoist/mygo/ui"
 )
 
 // The update plugin's check and preferences, which tests swap: they don't
@@ -26,7 +27,22 @@ func (a *app) useUpdater() {
 		// A phone updates through its store.
 		return
 	}
-	mygo.Use(native.New(updater.Options{Language: "zh-Hans"}))
+	opts := updater.Options{Language: "zh-Hans"}
+	// Our pinned native frontend hook leaves checks, preference storage and
+	// installation to the upstream session. Unpatched SDKs keep their native UI.
+	if v, ok := any(&opts).(interface {
+		SetNativePresentation(func(*ui.Context), func(*ui.Context, string))
+	}); ok {
+		v.SetNativePresentation(func(c *ui.Context) {
+			a.applyAppFont(c)
+			t := *c.Theme()
+			p := a.paintTheme(&t)
+			a.applyAbilitiesFont(c, &t)
+			c.SetTheme(&t)
+			c.Root().Background(p.BG)
+		}, releaseDocument)
+	}
+	mygo.Use(native.New(opts))
 	a.updates = true
 	// The channel the listener chose, before the plugin's first check offers
 	// anything: prereleases are off at launch until the app sets them.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"image/png"
 	"os"
 	"path/filepath"
 	"testing"
@@ -131,6 +132,62 @@ func TestPhoneSourceDrawerOnlyWithChoice(t *testing.T) {
 		if a.sourceDrawer.shown {
 			t.Fatalf("the source strip opened on %v with only one source", page)
 		}
+	}
+}
+
+// With NM_FRAMES set, record the same home before and after opening the source bookmark.
+func TestPhoneSourceBookmarkFrames(t *testing.T) {
+	dir := os.Getenv("NM_FRAMES")
+	if dir == "" {
+		t.Skip("set NM_FRAMES for visual review")
+	}
+	asPhone(t)
+	a, _ := sourceDrawerTestApp(t)
+	tt := phoneFrame(a)
+	tt.Frame()
+	save := func(name string) {
+		t.Helper()
+		f, err := os.Create(filepath.Join(dir, name+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := png.Encode(f, tt.Image()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("source-home")
+	openPhoneSourceDrawer(t, a, tt)
+	tt.Advance(time.Second)
+	save("source-bookmark")
+}
+
+// A settled bookmark stays open until the next gesture pushes it back, without changing source.
+func TestPhoneSourceBookmarkPushBack(t *testing.T) {
+	asPhone(t)
+	a, reg := sourceDrawerTestApp(t)
+	tt := phoneFrame(a)
+	tt.Frame()
+	openPhoneSourceDrawer(t, a, tt)
+	tt.Advance(time.Second)
+	if !a.sourceDrawer.shown || reg.ActiveID() != source.SourceNetEase {
+		t.Fatal("bookmark did not wait for choice")
+	}
+	tt.FingerDown(290, 400)
+	tt.Frame()
+	for i := 1; i <= 5; i++ {
+		tt.Advance(24 * time.Millisecond)
+		tt.FingerMove(290-float32(i)*28, 400)
+		tt.Frame()
+	}
+	if !a.sourceDrawer.gesture || a.sourceDrawer.offset >= 0 {
+		t.Fatalf("bookmark did not follow finger: %+v", a.sourceDrawer)
+	}
+	tt.FingerUp(150, 400)
+	tt.Advance(time.Second)
+	tt.Frame()
+	if a.sourceDrawer.shown || reg.ActiveID() != source.SourceNetEase {
+		t.Fatal("pushing bookmark back must dismiss without switching source")
 	}
 }
 

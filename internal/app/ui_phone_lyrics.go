@@ -33,7 +33,7 @@ func (a *app) phoneLyricsScene(tr *catalogTrack, art *artwork, moving, visible b
 		},
 		Like:        a.askLikeOf(tr),
 		Lyrics:      func(c *ui.Context) { a.phoneLyrics(c, moving, visible) },
-		Progress:    func(c *ui.Context, moving bool) { a.phoneProgress(c.Key("progress"), moving) },
+		Progress:    func(c *ui.Context, moving bool) { a.phoneProgress(c.Key("progress"), &a.phoneNow.lyricsScrub, moving) },
 		Mode:        func(c *ui.Context) ui.Element { return a.phoneMode(c.Key("mode")) },
 		Translation: func(c *ui.Context) ui.Element { return a.phoneTranslation(c.Key("translation")) },
 		Icons:       skin.PhoneCoverIcons{Play: phoneNPPlay, Pause: phoneNPPause, Prev: phoneNPPrev, Next: phoneNPNext},
@@ -312,21 +312,34 @@ func (a *app) phoneTimedText(c *ui.Context, line *lyrics.Line, width float32, mo
 	})
 }
 
-func (a *app) phoneProgress(c *ui.Context, moving bool) {
-	pl, st := a.pl, &a.npScrub
+func (a *app) phoneProgress(c *ui.Context, st *scrubState, moving bool) {
+	pl := a.pl
 	dur := pl.Duration().Seconds()
-	bar := a.seekSlider(c, st, dur, 24).FillWidth()
+	// SliderBase maps input over the padded content; the painter gets the full box.
+	const inset = 13 // maximum pressed halo radius
+	bar := a.seekSlider(c, st, dur, 40).FillWidth().PaddingX(inset)
+	emphasis := float32(0)
+	if st.held || bar.Hovered() {
+		emphasis = 1
+	}
+	emphasis = bar.AnimateTo("scrub-focus", emphasis, ui.Snappy)
 	bar.Draw(func(p *ui.Painter, r ui.Rect) {
 		pos := pl.Position().Seconds()
 		if st.held {
 			pos = st.v
 		}
 		frac := float32(min(1, max(0, pos/max(dur, 1))))
-		track := ui.Rect{X: r.X + 3, Y: r.Y + r.H/2 - 1.5, W: max(0, r.W-6), H: 3}
-		p.Fill(track, white.Alpha(.18), 1)
+		h, cy := 3+3*emphasis, r.Y+r.H/2
+		track := ui.Rect{X: r.X + inset, Y: cy - h/2, W: max(0, r.W-2*inset), H: h}
+		p.Fill(track, white.Alpha(.18+.10*emphasis), h/2)
 		track.W *= frac
-		p.Fill(track, white.Alpha(.95), 1.5)
-		p.Fill(ui.Rect{X: track.X + track.W - 3.5, Y: track.Y - 2, W: 7, H: 7}, white, 3.5)
+		p.Fill(track, white.Alpha(.95), h/2)
+		x, k := track.X+track.W, 7+7*emphasis
+		if emphasis > 0 {
+			halo := k + 12*emphasis
+			p.Fill(ui.Rect{X: x - halo/2, Y: cy - halo/2, W: halo, H: halo}, white.Alpha(.14*emphasis), halo/2)
+		}
+		p.Fill(ui.Rect{X: x - k/2, Y: cy - k/2, W: k, H: k}, white, k/2)
 		if moving && !st.held && dur > 0 {
 			// Subpixel movement should stay smooth even for long songs. This
 			// only repaints the bar; it neither rebuilds the page nor drives

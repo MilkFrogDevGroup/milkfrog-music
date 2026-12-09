@@ -27,6 +27,7 @@ type phoneNowState struct {
 	tabWidth                           float32
 	tabLyrics                          bool
 	tabSliding                         bool
+	coverScrub, lyricsScrub            scrubState
 }
 
 func (s *phoneNowState) open() {
@@ -152,7 +153,7 @@ func (a *app) phonePlayerPages(c *ui.Context, tr *catalogTrack, art *artwork, op
 		track.Children(func() {
 			for _, lyricsPage := range []bool{false, true} {
 				selected := s.lyrics == lyricsPage
-				page := ui.Column(c.Key(lyricsPage)).Width(width).Shrink(0).FillHeight().MinHeight(0).
+				page := ui.Column(c.Key(lyricsPage)).Width(width).Shrink(0).FillHeight().MinHeight(0).Clip().
 					IgnoreInput(!open || !selected || sliding).AccessHidden(!open || !selected).Cache()
 				page.Children(func() {
 					active := open && selected && !sliding
@@ -196,8 +197,8 @@ func (a *app) phoneCoverPage(c *ui.Context, tr *catalogTrack, art *artwork, movi
 // is, where it has got to, and the parts of the page only the app can draw.
 func (a *app) phoneCoverScene(tr *catalogTrack, art *artwork, moving bool) skin.PhoneCover {
 	pos := a.pl.Position()
-	if a.npScrub.held {
-		pos = secs(a.npScrub.v)
+	if a.phoneNow.coverScrub.held {
+		pos = secs(a.phoneNow.coverScrub.v)
 	}
 	return skin.PhoneCover{
 		Title:     tr.Name,
@@ -230,7 +231,7 @@ func (a *app) phoneCoverScene(tr *catalogTrack, art *artwork, moving bool) skin.
 			m.Separator()
 			a.songItems(tr, 0)(m)
 		},
-		Progress:   func(c *ui.Context, moving bool) { a.phoneProgress(c.Key("progress"), moving) },
+		Progress:   func(c *ui.Context, moving bool) { a.phoneProgress(c.Key("progress"), &a.phoneNow.coverScrub, moving) },
 		Mode:       func(c *ui.Context) ui.Element { return a.phoneMode(c.Key("mode")) },
 		Icons:      skin.PhoneCoverIcons{Play: phoneNPPlay, Pause: phoneNPPause, Prev: phoneNPPrev, Next: phoneNPNext},
 		ShowLyrics: scene.Action{Kind: scene.ShowLyrics},

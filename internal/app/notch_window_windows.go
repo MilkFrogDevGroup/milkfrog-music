@@ -12,22 +12,15 @@ var notchUser32 = syscall.NewLazyDLL("user32.dll")
 var notchGetCursorPos = notchUser32.NewProc("GetCursorPos")
 var notchGetWindowRect = notchUser32.NewProc("GetWindowRect")
 
-// Native flyouts support per-pixel composition on Windows. The shared notch
-// view and lifecycle stay unchanged; detaching the HWND owner keeps lyrics
-// visible when the main window is hidden or minimized to the notification area.
-func newNotchWindow(a *app, opts mygo.WindowOptions) *mygo.Window {
-	w := mygo.NewFlyout(mygo.FlyoutOptions{Parent: a.win, Width: opts.Width, Height: opts.Height, Hidden: true, Focusable: false, Content: opts.Content})
-	notchUser32.NewProc("SetWindowLongPtrW").Call(w.NativeHandle(), ^uintptr(7), 0) // GWLP_HWNDPARENT (-8)
-	a.win.OnMove(func() {
-		if !a.quitting {
-			nudgeNotch(w, opts.Width, opts.Height)
-		}
-	})
-	a.win.OnResize(func() {
-		if !a.quitting {
-			nudgeNotch(w, opts.Width, opts.Height)
-		}
-	})
+// A screen-anchored island is not a flyout: MyGo repositions every flyout
+// during its parent's WM_MOVE, even after its native owner has been cleared.
+// A transparent native panel has its own composition surface and display
+// coordinates; only newNotch's display-change listener needs to reposition it.
+func newNotchWindow(_ *app, opts mygo.WindowOptions) *mygo.Window {
+	w := mygo.NewWindow(opts)
+	const exStyle = ^uintptr(19) // GWL_EXSTYLE
+	style, _, _ := notchGetWindowLong.Call(w.NativeHandle(), exStyle)
+	notchUser32.NewProc("SetWindowLongPtrW").Call(w.NativeHandle(), exStyle, style|0x08000000) // WS_EX_NOACTIVATE
 	// Keep native z-order independent of lyric animation frames and focus.
 	guard := &notchTopmostGuard{hwnd: w.NativeHandle()}
 	w.OnShow(guard.start)
@@ -35,10 +28,6 @@ func newNotchWindow(a *app, opts mygo.WindowOptions) *mygo.Window {
 	w.OnClosed(guard.close)
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { guard.close() })
 	return w
-}
-func nudgeNotch(w *mygo.Window, width, height int) {
-	d := mygo.Screen.PrimaryDisplay()
-	w.SetBounds(mygo.Rectangle{X: d.Bounds.X + (d.Bounds.Width-width)/2, Y: d.Bounds.Y, Width: width, Height: height})
 }
 func notchCursorPoint(n *notch) mygo.Point {
 	if n.win == nil {

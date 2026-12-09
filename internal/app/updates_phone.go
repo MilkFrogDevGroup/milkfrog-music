@@ -37,7 +37,7 @@ type releaseState struct {
 	checking bool
 	checked  bool
 	version  string // the newest release's version, empty when up to date
-	notes    string // its notes, as the row shows them
+	notes    string // original Markdown, including image references
 	url      string // its APK for this phone
 	err      string
 	// auto is a check the app started itself, which may ask about what it
@@ -142,7 +142,7 @@ func checkRelease(ctx context.Context, current, goarch string, prereleases bool)
 	if compareVersion(latest, current) <= 0 {
 		return s, nil
 	}
-	s.version, s.notes, s.url = latest, releaseNotes(rel.Body), apkAsset(rel, goarch)
+	s.version, s.notes, s.url = latest, rel.Body, apkAsset(rel, goarch)
 	if s.url == "" {
 		return s, errors.New("新版本还没有手机安装包，请稍后再试")
 	}
@@ -324,25 +324,6 @@ func apkAsset(rel release, goarch string) string {
 	return ""
 }
 
-// releaseNotes turns the Markdown of a release into the few lines the row
-// shows: headings without their hashes, bullets as they are.
-func releaseNotes(body string) string {
-	var lines []string
-	for _, line := range strings.Split(body, "\n") {
-		line = strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(line), "#"))
-		line = strings.ReplaceAll(line, "**", "")
-		if line == "" {
-			continue
-		}
-		lines = append(lines, line)
-	}
-	text := strings.Join(lines, "\n")
-	if r := []rune(text); len(r) > 600 {
-		text = strings.TrimSpace(string(r[:600])) + "…"
-	}
-	return text
-}
-
 // showReleasePrompt asks about the release the last check found. The settings
 // open it as the start of the app does: one dialog, whether it came by itself
 // or from 更新到.
@@ -364,15 +345,20 @@ func (a *app) releasePrompt(c *ui.Context) {
 		return
 	}
 	p := a.palette(c)
+	w, h := c.Size()
+	top, right, bottom, left := c.SafeArea()
 	a.styleOf().Dialog(a.env(c), skin.Dialog{
-		Key: "update-prompt", Open: &d.open, Label: "软件更新", Width: 380, Radius: 18, Gap: 12,
+		Key: "update-prompt", Open: &d.open, Label: "软件更新", Width: min(460, w-left-right-20), Radius: 22, Gap: 12,
 		Padding: skin.Edges{Top: 24, Right: 24, Bottom: 24, Left: 24},
 		Content: func(c *ui.Context) {
-			ui.Text(c, "发现新版本 "+s.version).FontSize(17).FontWeight(700)
+			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Box(c).Size(4, 20).Radius(2).Background(p.Accent)
+				ui.Text(c, "发现新版本 "+s.version).FontSize(20).FontWeight(700)
+			})
 			ui.Text(c, "当前版本 "+appVersion()).FontSize(12).TextColor(p.Muted)
 			if s.notes != "" {
-				ui.Scroll(c.Key("update-notes")).MaxHeight(200).Children(func() {
-					ui.Text(c, s.notes).FontSize(12).TextColor(p.Muted).LineHeight(1.5)
+				ui.Scroll(c.Key("update-notes")).FillWidth().MaxHeight(min(480, max(48, h-top-bottom-240))).Background(p.Sheet).Border(1, p.Hairline).Radius(12).Padding(12).Children(func() {
+					releaseDocument(c, s.notes)
 				})
 			}
 			ui.Column(c).Gap(8).Margin(4, 0, 0, 0).Children(func() {

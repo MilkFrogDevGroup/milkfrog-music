@@ -407,7 +407,7 @@ func TestPhoneProgressFrameBudget(t *testing.T) {
 	moving, builds := true, 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		builds++
-		a.phoneProgress(c, moving)
+		a.phoneProgress(c, &a.phoneNow.coverScrub, moving)
 	}, 300, 40)
 	tt.Advance(time.Second)
 	builds = 0

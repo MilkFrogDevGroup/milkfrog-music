@@ -60,7 +60,7 @@ func TestCheckRelease(t *testing.T) {
 	if got.version != "0.4.0" || got.url != "https://example.com/arm64.apk" || got.notes == "" {
 		t.Fatalf("arm64 release = %+v", got)
 	}
-	if got.notes != "界面\n- 新主题\n- 新的播放页" {
+	if got.notes != rel.Body {
 		t.Fatalf("notes = %q", got.notes)
 	}
 

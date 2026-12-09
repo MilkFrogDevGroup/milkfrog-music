@@ -1,0 +1,15 @@
+--- a/ui/touch.go
++++ b/ui/touch.go
+@@ -257,6 +257,12 @@
+ 			if abs32(dx) > abs32(dy) {
+ 				axis = Horizontal
+ 			}
++			// A slider owns its press through release. Do not transfer it to
++			// an enclosing pager or start an edge swipe when the finger moves.
++			if p := rt.pressed; p != nil && p.role == RoleSlider && p.flags&flagDraggable != 0 {
++				t.dragging = true
++				return false
++			}
+ 			if axis == Horizontal && dx > 0 && rt.startEdgeSwipe(t) {
+ 				return true
+ 			}

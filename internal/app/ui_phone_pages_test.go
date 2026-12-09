@@ -77,6 +77,60 @@ func TestPhonePagesSwipe(t *testing.T) {
 	}
 }
 
+// A finger on either seek bar must scrub without turning the page or seeking before release.
+func TestPhoneScrubOwnsFinger(t *testing.T) {
+	asPhone(t)
+	for _, lyricsPage := range []bool{false, true} {
+		a := phoneApp()
+		a.phoneNow.lyrics = lyricsPage
+		a.pl.Hold(time.Second)
+		tt := phonePagesFrame(a)
+		tt.Advance(time.Second)
+		n, ok := tt.AccessByRole(ui.RoleSlider, "播放进度")
+		if !ok {
+			t.Fatal("missing seek bar")
+		}
+		b := n.Bounds
+		y := b.Y + b.H/2
+		b.X, b.W = b.X+13, b.W-26 // centres of the two fully visible end stops
+		from, to := float32(.85), float32(.15)
+		if lyricsPage {
+			from, to = to, from
+		}
+		tt.FingerDown(b.X+b.W*from, y)
+		tt.Frame()
+		st := &a.phoneNow.coverScrub
+		if lyricsPage {
+			st = &a.phoneNow.lyricsScrub
+		}
+		for i := 1; i <= 5; i++ {
+			tt.Advance(20 * time.Millisecond)
+			tt.FingerMove(b.X+b.W*(from+(to-from)*float32(i)/5), y-4)
+			tt.Frame()
+		}
+		if !st.held || !a.pl.Playing() || a.pl.Position() != time.Second || a.phoneNow.tabSliding {
+			t.Fatalf("scrub stolen: held=%v playing=%v pos=%v sliding=%v", st.held, a.pl.Playing(), a.pl.Position(), a.phoneNow.tabSliding)
+		}
+		want := time.Duration(float64(to) * float64(a.pl.Duration()))
+		if d := secs(st.v) - want; d > time.Second || d < -time.Second {
+			t.Fatalf("preview %v want %v", secs(st.v), want)
+		}
+		// The audio clock keeps ticking while the finger is stationary.
+		preview := st.v
+		a.pl.Hold(3 * time.Second)
+		tt.Advance(500 * time.Millisecond)
+		tt.Frame()
+		if st.v != preview || !a.pl.Playing() || a.pl.Position() != 3*time.Second {
+			t.Fatalf("playback tick replaced held preview: preview=%v now=%v pos=%v", preview, st.v, a.pl.Position())
+		}
+		tt.FingerUp(b.X+b.W*to, y-4)
+		tt.Advance(time.Second)
+		if d := a.pl.Position() - want; d > time.Second || d < -time.Second || st.held || a.phoneNow.lyrics != lyricsPage {
+			t.Fatalf("release: pos=%v want %v, page=%v", a.pl.Position(), want, a.phoneNow.lyrics)
+		}
+	}
+}
+
 // An empty preload animation used to spring-scroll the incoming verse even after the tab slide finished.
 func TestPhonePagesPreloadIncomingVerse(t *testing.T) {
 	asPhone(t)

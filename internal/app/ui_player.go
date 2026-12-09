@@ -39,6 +39,9 @@ func (a *app) seekSlider(c *ui.Context, st *scrubState, dur float64, height floa
 			st.held = ev.Button == 0
 		case ui.InputPointerUp:
 			st.held = false
+			if ev.Canceled {
+				st.active = false
+			}
 		}
 		return false
 	})
