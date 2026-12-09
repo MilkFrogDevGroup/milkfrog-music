@@ -79,7 +79,7 @@ func (a *app) loadSearch(r route, again bool) {
 	}
 	d := &searchData{}
 	a.searches[r] = d
-	if sources := aggregateSearchSources(r.kind); len(sources) > 1 || len(sources) == 1 && sources[0].ID != source.DefaultRegistry().ActiveID() {
+	if sources := aggregateSearchSources(r.kind); len(sources) > 1 || len(sources) == 1 && (sources[0].ID != source.DefaultRegistry().ActiveID() || phone && sources[0].ID == source.SourceLocal && (r.kind == catalogSearchAlbums || r.kind == catalogSearchArtists)) {
 		a.loadAggregateSearch(r, d, sources)
 		return
 	}

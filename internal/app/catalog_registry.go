@@ -252,9 +252,21 @@ func (c registryCatalog) Playlist(ctx context.Context, ref source.Ref) (*catalog
 	return out, err
 }
 
+// Album and artist results carry their owner even when another source is active.
+func (c registryCatalog) detailSource(ctx context.Context, op string, ref source.Ref) (source.MusicSource, source.SourceID, error) {
+	if ref.Source == "" || ref.Source == c.ActiveSourceID() {
+		return c.activeSource(ctx, op)
+	}
+	if ref.Source == source.SourceNetEase {
+		return nil, ref.Source, nil
+	}
+	src, err := c.current().Lookup(ctx, ref.Source)
+	return src, ref.Source, err
+}
+
 func (c registryCatalog) Album(ctx context.Context, ref source.Ref) (*catalogAlbumProfile, error) {
 	const op = "Album"
-	src, id, err := c.activeSource(ctx, op)
+	src, id, err := c.detailSource(ctx, op, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -284,7 +296,7 @@ func (c registryCatalog) Album(ctx context.Context, ref source.Ref) (*catalogAlb
 
 func (c registryCatalog) Artist(ctx context.Context, ref source.Ref) (*catalogArtistProfile, error) {
 	const op = "Artist"
-	src, id, err := c.activeSource(ctx, op)
+	src, id, err := c.detailSource(ctx, op, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -314,7 +326,7 @@ func (c registryCatalog) Artist(ctx context.Context, ref source.Ref) (*catalogAr
 
 func (c registryCatalog) ArtistLatestSongs(ctx context.Context, ref source.Ref, limit int) ([]catalogTrack, error) {
 	const op = "ArtistLatestSongs"
-	src, id, err := c.activeSource(ctx, op)
+	src, id, err := c.detailSource(ctx, op, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -346,7 +358,7 @@ func (c registryCatalog) ArtistLatestSongs(ctx context.Context, ref source.Ref, 
 
 func (c registryCatalog) ArtistAlbums(ctx context.Context, ref source.Ref, limit, offset int) ([]catalogAlbumProfile, bool, error) {
 	const op = "ArtistAlbums"
-	src, id, err := c.activeSource(ctx, op)
+	src, id, err := c.detailSource(ctx, op, ref)
 	if err != nil {
 		return nil, false, err
 	}

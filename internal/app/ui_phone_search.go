@@ -81,21 +81,19 @@ func (a *app) phoneSearchPage(c *ui.Context) {
 					return
 				}
 				// Keep these existing searches available without adding a sixth primary tab.
-				if r.kind == catalogSearchUsers || r.kind == catalogSearchPodcasts {
-					if d := a.searches[r]; d != nil {
-						if r.kind == catalogSearchUsers {
-							for i := range d.res.Users {
-								a.userRow(c.Key(d.res.Users[i].UserID), &d.res.Users[i])
-							}
-						} else {
-							for i := range d.res.Podcasts {
-								a.podcastRow(c.Key(d.res.Podcasts[i].ID), &d.res.Podcasts[i])
-							}
+				if d := a.searches[r]; d != nil && !d.grouped && (r.kind == catalogSearchUsers || r.kind == catalogSearchPodcasts) {
+					if r.kind == catalogSearchUsers {
+						for i := range d.res.Users {
+							a.userRow(c.Key(d.res.Users[i].UserID), &d.res.Users[i])
 						}
-						a.pageFoot(c, &d.page, func() { a.moreResults(r, d) })
-						if d.page.loaded && d.res.Len() == 0 {
-							a.phoneSearchEmpty(c)
+					} else {
+						for i := range d.res.Podcasts {
+							a.podcastRow(c.Key(d.res.Podcasts[i].ID), &d.res.Podcasts[i])
 						}
+					}
+					a.pageFoot(c, &d.page, func() { a.moreResults(r, d) })
+					if d.page.loaded && d.res.Len() == 0 {
+						a.phoneSearchEmpty(c)
 					}
 					return
 				}
@@ -173,18 +171,26 @@ func (a *app) phoneSearchEmpty(c *ui.Context) {
 
 func (a *app) phoneSearchGroup(c *ui.Context, r route, d *searchData, overview bool) bool {
 	p := a.palette(c)
-	var n int
-	switch r.kind {
-	case catalogSearchSongs:
-		n = len(d.res.Songs)
-	case catalogSearchArtists:
-		n = len(d.res.Artists)
-	case catalogSearchAlbums:
-		n = len(d.res.Albums)
-	case catalogSearchPlaylists:
-		n = len(d.res.Playlists)
+	var n, total int
+	if d.grouped {
+		for _, g := range d.groups {
+			n += g.phoneCount(r.kind)
+		}
+		total = n
+	} else {
+		switch r.kind {
+		case catalogSearchSongs:
+			n = len(d.res.Songs)
+		case catalogSearchArtists:
+			n = len(d.res.Artists)
+		case catalogSearchAlbums:
+			n = len(d.res.Albums)
+		case catalogSearchPlaylists:
+			n = len(d.res.Playlists)
+		}
+		total = max(n, d.res.Total)
 	}
-	if n == 0 && d.page.loaded && !d.page.loading && d.page.err == "" {
+	if n == 0 && (!d.grouped || !d.hasGroupError()) && d.page.loaded && !d.page.loading && d.page.err == "" {
 		return false
 	}
 	label := "结果"
@@ -198,13 +204,42 @@ func (a *app) phoneSearchGroup(c *ui.Context, r route, d *searchData, overview b
 		ui.Row(c).FillWidth().PaddingX(3).AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Text(c, label).FontSize(17).FontWeight(700)
 			if d.page.loaded {
-				ui.Text(c, fmt.Sprint(max(n, d.res.Total))).FontSize(11).TextColor(p.Muted)
+				ui.Text(c, fmt.Sprint(total)).FontSize(11).TextColor(p.Muted)
 			}
 			ui.Spacer(c)
 			if overview && (n > 3 || d.page.more) {
 				ui.ButtonBase(c.Key("more")).Label("查看全部" + label).Height(34).PaddingX(7).OnClick(func() { a.changePhoneSearch(r.query, r.kind, true) }).Children(func() { ui.Text(c, "查看全部 ›").FontSize(11).TextColor(a.selectedText(c)) })
 			}
 		})
+		if d.grouped {
+			left := n
+			if overview {
+				left = min(3, left)
+			}
+			for _, g := range d.groups {
+				count := min(left, g.phoneCount(r.kind))
+				if count == 0 && !g.loading && g.err == "" {
+					continue
+				}
+				ui.Column(c.Key(g.info.ID)).FillWidth().Gap(3).Children(func() {
+					a.aggregateSearchHeader(c, g, r.kind)
+					switch {
+					case g.loading:
+						a.aggregateSearchNote(c, "正在搜索…")
+					case g.err != "":
+						a.aggregateSearchNote(c, g.err)
+					default:
+						ui.Column(c).FillWidth().Padding(3, 0).Radius(16).Background(p.Sidebar).Children(func() {
+							for i := range count {
+								a.phoneGroupedResult(c.Key(i), g, r.kind, i)
+							}
+						})
+					}
+				})
+				left -= count
+			}
+			return
+		}
 		if n > 0 {
 			limit := n
 			if overview {
@@ -224,7 +259,6 @@ func (a *app) phoneSearchGroup(c *ui.Context, r route, d *searchData, overview b
 }
 
 func (a *app) phoneSearchResult(c *ui.Context, res *catalogSearchResult, kind catalogSearchType, i int) {
-	p := a.palette(c)
 	var title, sub, art, duration string
 	var open func()
 	radius := float32(8)
@@ -258,16 +292,25 @@ func (a *app) phoneSearchResult(c *ui.Context, res *catalogSearchResult, kind ca
 	default:
 		return
 	}
-	label := "打开搜索结果 " + title
+	var track *catalogTrack
 	if kind == catalogSearchSongs {
+		track = &res.Songs[i]
+	}
+	a.phoneResultRow(c, title, sub, art, duration, radius, track, enabled, open)
+}
+
+func (a *app) phoneResultRow(c *ui.Context, title, sub, art, duration string, radius float32, track *catalogTrack, enabled bool, open func()) {
+	p := a.palette(c)
+	label := "打开搜索结果 " + title
+	if track != nil {
 		label = "搜索播放 " + title
 	}
 	row := ui.ButtonBase(c).Label(label).FillWidth().Height(54).PaddingX(9).AlignItems(ui.Center).Gap(10).OnClick(open)
 	if !enabled {
 		row.Opacity(.48)
 	}
-	if kind == catalogSearchSongs {
-		row.ContextMenu(a.songItems(&res.Songs[i], 0))
+	if track != nil {
+		row.ContextMenu(a.songItems(track, 0))
 	}
 	row.Children(func() {
 		a.cover(c, art, 120, 40, radius).Shrink(0)
@@ -275,11 +318,66 @@ func (a *app) phoneSearchResult(c *ui.Context, res *catalogSearchResult, kind ca
 			ui.Text(c, title).FontSize(13).FontWeight(650).SingleLine()
 			ui.Text(c, sub).FontSize(10).TextColor(p.Muted).SingleLine()
 		})
-		if kind == catalogSearchSongs {
+		if track != nil {
 			ui.Text(c, duration).FontSize(10).TextColor(p.Muted).Shrink(0)
 			ui.Icon(c, iconPlay).Size(14, 14).TextColor(a.selectedText(c)).Shrink(0)
 		} else {
 			ui.Icon(c, iconForward).Size(17, 17).TextColor(p.Muted).Shrink(0)
 		}
 	})
+}
+
+// Grouped song rows use the same playable slice as their click handlers.
+func (g *searchGroup) phoneCount(kind catalogSearchType) int {
+	if kind == catalogSearchSongs {
+		return len(g.tracks)
+	}
+	return g.resultCount(kind)
+}
+
+func (d *searchData) hasGroupError() bool {
+	for _, g := range d.groups {
+		if g.err != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *app) phoneGroupedResult(c *ui.Context, g *searchGroup, kind catalogSearchType, i int) {
+	var title, sub, art string
+	var target route
+	radius := float32(8)
+	switch kind {
+	case catalogSearchSongs:
+		a.phoneSearchResult(c, &catalogSearchResult{Songs: g.tracks}, kind, i)
+		return
+	case catalogSearchArtists:
+		v := g.res.Artists[i]
+		title, sub, art = v.Name, strings.Join(v.Aliases, " / "), v.AvatarURL
+		if art == "" {
+			art = v.HeaderURL
+		}
+		radius = 21
+		target = route{page: pageArtist, ref: v.Ref}
+	case catalogSearchAlbums:
+		v := g.res.Albums[i]
+		title, sub, art = v.Title, aggregateAlbumMeta(v), v.CoverURL
+		target = route{page: pageAlbum, ref: v.Ref}
+	case catalogSearchPlaylists:
+		v := g.res.Playlists[i]
+		title, sub, art = v.Title, fmt.Sprintf("%s · %d 首", v.Owner.Name, v.TrackCount), v.CoverURL
+		target = route{page: pagePlaylist, ref: v.Ref}
+	case catalogSearchUsers:
+		v := g.res.Users[i]
+		title, sub, art = v.Name, v.Signature, v.AvatarURL
+		target = route{page: pageUser, ref: v.Ref}
+	case catalogSearchPodcasts:
+		v := g.res.Podcasts[i]
+		title, sub, art = v.Title, v.Host.Name, v.CoverURL
+		target = route{page: pagePodcast, ref: v.Ref}
+	default:
+		return
+	}
+	a.phoneResultRow(c, title, sub, art, "", radius, nil, true, func() { a.open(target) })
 }

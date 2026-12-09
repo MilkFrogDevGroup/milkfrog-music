@@ -137,16 +137,17 @@ type app struct {
 	homeAt      time.Time // when what the home page shows was asked for
 	catalogGen  int       // changes when the active source does, discarding its old loads
 
-	playlists  map[source.Ref]*netease.Playlist
-	loadingPl  map[source.Ref]bool
-	plErr      map[source.Ref]string
-	artists    map[source.Ref]*artistData
-	artistTab  int // what an artist's page lists: artistHot, artistLatest, artistAlbums or artistEvents
-	albums     map[source.Ref]*albumData
-	users      map[source.Ref]*userData
-	podcasts   map[source.Ref]*podcastData
-	podcastTab *podcastTab // the podcasts tab's lists
-	trackList  ui.ListState
+	playlists        map[source.Ref]*netease.Playlist
+	loadingPl        map[source.Ref]bool
+	plErr            map[source.Ref]string
+	artists          map[source.Ref]*artistData
+	artistTab        int // what an artist's page lists: artistHot, artistLatest, artistAlbums or artistEvents
+	albums           map[source.Ref]*albumData
+	phoneLocalDetail *localSearchDetail
+	users            map[source.Ref]*userData
+	podcasts         map[source.Ref]*podcastData
+	podcastTab       *podcastTab // the podcasts tab's lists
+	trackList        ui.ListState
 	// Where the page and the sidebar are scrolled, kept while Now Playing
 	// covers them, unbuilt.
 	pageScroll ui.ScrollState

@@ -183,6 +183,10 @@ func (a *app) show(r route) {
 
 // load loads what the page of r shows, unless it has.
 func (a *app) load(r route) {
+	if phoneLocalSearchRoute(r) {
+		a.loadPhoneLocalDetail(r)
+		return
+	}
 	switch r.page {
 	case pageLocal:
 		// Rows stay only while their files do, and the folders are read
@@ -440,6 +444,10 @@ func (a *app) content(c *ui.Context) {
 	a.underTop, a.underBottom = false, false
 	if a.selection != nil && a.selection.route == a.route {
 		a.selectionPage(c)
+		return
+	}
+	if phoneLocalSearchRoute(a.route) {
+		a.phoneLocalDetailPage(c)
 		return
 	}
 	switch a.route.page {
