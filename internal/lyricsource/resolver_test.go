@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"milkfrog-music/internal/lyrics"
+	"milkfrog-music/internal/netease"
 )
 
 type fakeProvider struct {
@@ -81,5 +82,25 @@ func TestResolverKeepsQQOriginalWhenNoFallbackTranslationExists(t *testing.T) {
 	got, err := r.Resolve(context.Background(), Metadata{ID: 9, Title: "song"}, []string{QQMusic, NetEase})
 	if err != nil || got.Source != QQMusic || !got.Verbatim || qq.calls != 1 || ne.calls != 1 {
 		t.Fatalf("result=%+v err=%v calls=%d,%d", got, err, qq.calls, ne.calls)
+	}
+}
+
+// A local file's lyrics come from a recording named the same way, unless its
+// length or a second recording of that name says it is another song.
+func TestNetEaseMatchForLocalFile(t *testing.T) {
+	m := Metadata{Title: "Song (Live)", Artists: []string{"Singer"}, Duration: 3 * time.Minute}
+	same := netease.Track{ID: 7, Name: "song (live)", Artists: []netease.Artist{{Name: "Singer"}}, Duration: (3 * time.Minute).Milliseconds()}
+	other := netease.Track{ID: 8, Name: "Song (Live)", Artists: []netease.Artist{{Name: "Singer"}}, Duration: (4 * time.Minute).Milliseconds()}
+	cover := netease.Track{ID: 9, Name: "Song", Artists: []netease.Artist{{Name: "Singer"}}, Duration: (3 * time.Minute).Milliseconds()}
+	if id, ok := matchLocalTrack(m, []netease.Track{other, cover, same}); !ok || id != 7 {
+		t.Fatalf("matched %d, %v", id, ok)
+	}
+	if _, ok := matchLocalTrack(m, []netease.Track{other, cover}); ok {
+		t.Fatal("matched a shorter recording and a song whose title differs by more than its live version")
+	}
+	twin := same
+	twin.ID = 10
+	if _, ok := matchLocalTrack(m, []netease.Track{same, twin}); ok {
+		t.Fatal("two recordings of one name are no answer")
 	}
 }

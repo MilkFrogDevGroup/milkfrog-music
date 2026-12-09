@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -15,6 +18,7 @@ import (
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
 	"milkfrog-music/internal/skin"
+	"milkfrog-music/internal/source"
 )
 
 var openDownloadDirectory = library.OpenDownloadDirectory
@@ -32,9 +36,16 @@ func (a *app) initLibrary() {
 	} else {
 		h := a.recent
 		a.pl.FirstPlayed = func(t netease.Track, at time.Time) {
-			if h.Record(t, at) {
+			if h.Record(t, a.playingChannel(), at) {
 				a.post(func() {})
 			}
+		}
+		a.pl.QueueChanged = func(local bool) {
+			if local {
+				a.playingFrom(library.HistoryLocal)
+				return
+			}
+			a.playingFrom(activeChannel())
 		}
 	}
 	a.downloads, err = library.OpenDownloads(root, library.PlatformStorage{}, player.ExportMP3, func(id int64) {
@@ -66,10 +77,58 @@ func (a *app) initLibrary() {
 	go a.downloads.Refresh()
 }
 
+// activeChannel is the source the listener is browsing, and the channel a
+// queue started from it belongs to.
+func activeChannel() string {
+	if id := source.DefaultRegistry().ActiveID(); id != "" {
+		return string(id)
+	}
+	return library.HistoryCatalog
+}
+
+// channelName is a channel's name for the page's own line.
+func channelName(id string) string {
+	for _, info := range source.DefaultRegistry().OrderedSources() {
+		if string(info.ID) == id {
+			return info.DisplayName
+		}
+	}
+	return ""
+}
+
+// playingFrom records where the queue that just started came from.
+func (a *app) playingFrom(channel string) {
+	if a.historyMu == nil {
+		a.historyMu = new(sync.Mutex)
+	}
+	a.historyMu.Lock()
+	a.historyOf = channel
+	a.historyMu.Unlock()
+}
+
+// playingChannel is the channel the queue playing came from. A play that
+// started before a kernel switch still belongs to the one it started in.
+func (a *app) playingChannel() string {
+	mu := a.historyMu
+	if mu == nil {
+		return activeChannel()
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if a.historyOf != "" {
+		return a.historyOf
+	}
+	return activeChannel()
+}
+
 func (a *app) libraryTracks(local bool) []netease.Track {
 	var ts []netease.Track
 	if local && a.downloads != nil {
 		for _, e := range a.downloads.Entries() {
+			// A file deleted outside the app is no longer a song here.
+			if e.Missing {
+				continue
+			}
 			ts = append(ts, e.Track)
 		}
 	}
@@ -77,7 +136,7 @@ func (a *app) libraryTracks(local bool) []netease.Track {
 		ts = append(ts, a.music.Tracks()...)
 	}
 	if !local && a.recent != nil {
-		for _, e := range a.recent.Plays() {
+		for _, e := range a.recent.PlaysFrom(activeChannel()) {
 			t := e.Track
 			if t.ID < 0 && a.music != nil {
 				if latest, ok := a.music.Track(t.ID); ok {
@@ -91,9 +150,14 @@ func (a *app) libraryTracks(local bool) []netease.Track {
 }
 
 func (a *app) playLibraryRow(ts []netease.Track, i int) {
-	if a.route.page == pageLocal {
+	switch {
+	case a.route.page == pageLocal:
+		// What the page lists: a folder plays its own songs, not the library's.
+		a.pl.PlayLocalQueue(a.localTracks(), i)
+	case a.route.page == pageRecent && activeChannel() == library.HistoryLocal:
+		// A local channel's plays stay files, as they were when recorded.
 		a.pl.PlayLocalQueue(ts, i)
-	} else {
+	default:
 		a.pl.PlayQueueTrack(ts, i)
 	}
 }
@@ -130,13 +194,131 @@ func (a *app) setDownloadDirectory(dir string) {
 	}
 }
 
+// musicRoots are the folders the scan reads: those the listener chose, or the
+// system's music folder when they chose none.
+func (a *app) musicRoots() []string {
+	roots := make([]string, 0, len(a.settings.MusicDirs)+1)
+	// The system's music folder is read unless it was switched off: a folder
+	// added beside it adds to the library, it does not replace it.
+	if root := musicRoot(); root != "" && !a.settings.MusicDefaultOff {
+		roots = append(roots, root)
+	}
+	for _, d := range a.settings.MusicDirs {
+		dir := strings.TrimSpace(d.Path)
+		if dir == "" || slices.Contains(roots, dir) || slices.Contains(a.settings.MusicOff, dir) {
+			continue
+		}
+		roots = append(roots, dir)
+	}
+	return roots
+}
+
+// pickMusicDirectory adds a folder to the library, the same way a download
+// folder is chosen.
+func (a *app) pickMusicDirectory() {
+	win := a.settingsWin
+	if win == nil {
+		win = a.win
+	}
+	go func() {
+		dir, err := library.PickDirectory(win, "选择要扫描的音乐文件夹")
+		a.post(func() {
+			switch {
+			case err != nil:
+				a.toast = "目录选择失败：" + err.Error()
+			case dir != "":
+				a.addMusicDirectory(dir)
+			}
+		})
+	}()
+}
+
+func (a *app) addMusicDirectory(dir string) {
+	dir = strings.TrimSpace(dir)
+	if dir == "" {
+		return
+	}
+	if root := musicRoot(); root != "" && dir == root {
+		// The system folder is read already.
+		return
+	}
+	for _, had := range a.settings.MusicDirs {
+		if had.Path == dir {
+			return
+		}
+	}
+	a.settings.MusicDirs = append(a.settings.MusicDirs, MusicDir{Path: dir})
+	a.musicDirsChanged()
+}
+
+func (a *app) removeMusicDirectory(i int) {
+	if i < 0 || i >= len(a.settings.MusicDirs) {
+		return
+	}
+	dir := a.settings.MusicDirs[i].Path
+	a.settings.MusicDirs = append(a.settings.MusicDirs[:i], a.settings.MusicDirs[i+1:]...)
+	a.settings.MusicOff = slices.DeleteFunc(a.settings.MusicOff, func(off string) bool { return off == dir })
+	a.musicDirsChanged()
+}
+
+// setMusicDirectoryName names one folder, or leaves it going by its path when
+// the name is empty. Nothing is rescanned: only the words changed.
+func (a *app) setMusicDirectoryName(i int, name string) {
+	name = strings.TrimSpace(name)
+	if i < 0 {
+		if musicRoot() == "" {
+			return
+		}
+		a.settings.MusicDefaultName = name
+	} else if i < len(a.settings.MusicDirs) {
+		a.settings.MusicDirs[i].Name = name
+	} else {
+		return
+	}
+	a.settings.save()
+	a.folderNamesChanged()
+	a.invalidateSettings()
+	a.redraw()
+}
+
+// setMusicDirectoryOn switches one folder in or out of the scan, keeping it
+// in the list so it can be switched back on.
+func (a *app) setMusicDirectoryOn(i int, on bool) {
+	if i < 0 || i >= len(a.settings.MusicDirs) {
+		return
+	}
+	dir := a.settings.MusicDirs[i].Path
+	off := slices.Contains(a.settings.MusicOff, dir)
+	switch {
+	case on && off:
+		a.settings.MusicOff = slices.DeleteFunc(a.settings.MusicOff, func(d string) bool { return d == dir })
+	case !on && !off:
+		a.settings.MusicOff = append(a.settings.MusicOff, dir)
+	default:
+		return
+	}
+	a.musicDirsChanged()
+}
+
+// musicDirsChanged reads the new folders now, so the pages show what changed
+// without waiting for the next start.
+func (a *app) musicDirsChanged() {
+	a.settings.save()
+	a.folders.stale = true
+	a.scanStatus = ""
+	a.lastMusicScan = time.Time{}
+	a.invalidateSettings()
+	a.redraw()
+	a.scanMusic(true)
+}
+
 func (a *app) pickDownloadDirectory() {
 	win := a.settingsWin
 	if win == nil {
 		win = a.win
 	}
 	go func() {
-		dir, err := library.PickDirectory(win)
+		dir, err := library.PickDirectory(win, "选择歌曲下载目录")
 		a.post(func() {
 			if err != nil {
 				a.toast = "目录选择失败：" + err.Error()
@@ -194,22 +376,41 @@ func (a *app) libraryDialog(c *ui.Context) {
 
 func (a *app) libraryPage(c *ui.Context) {
 	local := a.route.page == pageLocal
-	ts := a.libraryTracks(local)
+	dir := localFolderDir(a.route)
+	var ts []netease.Track
+	if local {
+		// The missing state is what the disk says now, not when it last looked.
+		a.refreshDownloads()
+		ts = a.localTracks()
+	} else {
+		ts = a.libraryTracks(false)
+	}
 	a.trackRows(c, ts, true, func(c *ui.Context) {
+		if phone && local {
+			// A phone has no sidebar to hold the folders or the page's own
+			// face, so the page carries both.
+			a.phoneLibraryHeader(c, dir, ts)
+			return
+		}
 		inset := float32(0)
 		if phone {
 			inset = 12
 		}
 		ui.Column(c).FillWidth().Padding(0, inset, 18, inset).Gap(12).Children(func() {
 			p := a.palette(c)
-			title := "最近播放"
+			title, sub := "最近播放", ""
 			if local {
 				title = "本地歌曲"
+				if dir != "" {
+					title, sub = a.folderTitle(dir)
+				}
 			}
 			if !phone {
-				a.styleOf().Heading(a.env(c), skin.Heading{Title: title, Size: a.m().heading}).Margin(0)
+				// The page's own heading sits tight against what follows it,
+				// unlike one between sections.
+				a.styleOf().Heading(a.env(c), skin.Heading{Title: title, Sub: sub, Size: a.m().heading}).Margin(0)
 			}
-			if local && a.downloads != nil {
+			if local && dir == "" && a.downloads != nil {
 				a.downloadQueue(c, a.downloads.Tasks())
 			}
 			if local && a.scanStatus != "" {
@@ -218,27 +419,30 @@ func (a *app) libraryPage(c *ui.Context) {
 			if a.libraryIssue != "" {
 				ui.Text(c, a.libraryIssue)
 			}
+			if !local && len(ts) == 0 {
+				note := "这个音源还没有播放记录"
+				if name := channelName(activeChannel()); name != "" {
+					note = name + "还没有播放记录"
+				}
+				ui.Text(c, note).FontSize(13).TextColor(p.Muted)
+			}
 			if local || len(ts) > 0 {
-				ui.Row(c).Gap(10).Children(func() {
+				ui.Row(c).Gap(10).Wrap().Children(func() {
 					pillButton(c.Key("play-all"), iconPlay, "播放全部", p.Accent, p.OnAccent).Disabled(len(ts) == 0).OnClick(func() {
 						if local {
-							a.pl.PlayLocalQueue(ts, 0)
+							a.pl.PlayLocalQueue(a.localTracks(), 0)
 						} else {
 							a.playQueue(ts)
 						}
 					})
 					if local {
-						pillButton(c.Key("open-folder"), nil, "打开本地目录", p.Hover.Over(p.BG), p.Text).OnClick(func() {
-							open, dir := openDownloadDirectory, a.settings.DownloadDir
-							go func() {
-								if err := open(dir); err != nil {
-									a.post(func() { a.toast = "无法打开下载目录：" + err.Error() })
-								}
-							}()
+						pillButton(c.Key("open-folder"), nil, "打开本地目录", p.Hover.Over(p.BG), p.Text).OnClick(func() { a.openLocalFolder(dir) })
+						pillButton(c.Key("rematch"), iconReload, "重新匹配", p.Hover.Over(p.BG), p.Text).OnClick(func() {
+							a.scanMusic(true)
 						})
 					} else {
 						pillButton(c.Key("clear"), nil, "清空记录", p.Hover.Over(p.BG), p.Text).OnClick(func() {
-							a.askLibrary("清空最近播放", "清空本机的最近播放记录？不会改变播放队列。", func() { a.recent.Clear(time.Now()) })
+							a.askLibrary("清空最近播放", "清空这个音源的最近播放记录？不会改变播放队列。", func() { a.recent.Clear(time.Now(), activeChannel()) })
 						})
 					}
 				})
@@ -305,7 +509,7 @@ func (a *app) watchMusic() {
 	if a.music == nil || a.route.page != pageLocal || a.quitting {
 		return
 	}
-	a.scanMusic()
+	a.scanMusic(false)
 	a.musicTimer = time.AfterFunc(time.Minute, func() {
 		a.post(func() {
 			if a.route.page == pageLocal && !a.quitting {
@@ -321,31 +525,41 @@ func (a *app) resetMusicWatch() {
 	}
 	a.watchMusic()
 }
-func (a *app) scanMusic() {
-	if a.music == nil || a.scanCancel != nil || a.quitting || time.Since(a.lastMusicScan) < 20*time.Second {
+
+// scanMusic looks for new files, and matches the unmatched ones. force is a
+// listener asking for it, which waits for no pause between scans; a scan
+// already running is not started twice either way.
+func (a *app) scanMusic(force bool) {
+	if a.music == nil || a.scanCancel != nil || a.quitting || (!force && time.Since(a.lastMusicScan) < 20*time.Second) {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a.lastMusicScan = time.Now()
 	a.scanCancel = cancel
-	a.scanStatus = "正在读取系统音乐目录…"
+	a.scanRunning = true
+	if force {
+		a.scanStatus = "正在重新匹配歌曲信息…"
+	} else {
+		a.scanStatus = "正在读取音乐目录…"
+	}
 	m := a.music
 	before := m.Revision()
 	owned := a.downloads.Entries()
 	go func() {
-		n, matched, err := m.Scan(ctx, owned, func(n int) {
+		n, matched, err := m.Scan(ctx, a.musicRoots(), owned, func(n int) {
 			a.post(func() { a.scanStatus = fmt.Sprintf("已收录 %d 首，正在匹配网易云歌曲信息…", n) })
-		}, netease.MatchCandidates)
+		}, netease.MatchCandidates, force)
 		a.post(func() {
 			cancel()
 			a.scanCancel = nil
+			a.scanRunning = false
 			a.pl.RefreshLocalMetadata()
-			a.scanStatus = fmt.Sprintf("系统音乐 %d 首 · 已匹配网易云 %d 首", n, matched)
+			a.scanStatus = fmt.Sprintf("本地音乐 %d 首 · 已匹配网易云 %d 首", n, matched)
 			if errors.Is(err, context.Canceled) {
 				a.scanStatus = "扫描已停止，已收录的音乐可继续播放"
 			} else if err != nil {
 				if errors.Is(err, os.ErrNotExist) {
-					a.scanStatus = "未找到系统音乐目录，创建后将自动扫描"
+					a.scanStatus = "未找到音乐目录，可在设置里的「本地音乐」添加扫描目录"
 				} else {
 					a.scanStatus = "扫描未全部完成，已保存的音乐仍可播放：" + err.Error()
 				}

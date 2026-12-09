@@ -16,7 +16,7 @@ func storageCall(method string, args map[string]string, result any) error {
 	return mygo.Native("milkfrogDownloads").Call(context.Background(), method, args, result)
 }
 
-func PickDirectory(*mygo.Window) (string, error) {
+func PickDirectory(*mygo.Window, string) (string, error) {
 	var s string
 	err := storageCall("pick", nil, &s)
 	return s, err
@@ -75,9 +75,16 @@ func (PlatformStorage) Recover(dir, name, p string) error {
 	return storageCall("recover", map[string]string{"dir": dir, "name": name, "uri": p}, nil)
 }
 
-func listMusic(ctx context.Context) ([]musicFile, error) {
+// MusicRoot is the folder the scan reads, which the sidebar's tree hangs
+// under. A phone's files are found through the media store rather than a
+// folder, so there is none to name.
+func MusicRoot() string { return "" }
+
+// listMusic reads the device's music library, or the document trees the
+// listener chose in the settings when there are any.
+func listMusic(ctx context.Context, roots []string) ([]musicFile, error) {
 	var files []musicFile
-	err := storageCall("scanMusic", nil, &files)
+	err := storageCall("scanMusic", map[string]string{"roots": strings.Join(roots, "\n")}, &files)
 	if err == nil {
 		err = ctx.Err()
 	}

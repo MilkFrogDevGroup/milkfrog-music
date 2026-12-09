@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strconv"
 	"strings"
 
 	"milkfrog-music/internal/source"
@@ -67,6 +68,9 @@ func (a *app) setSetting(key string, v float64) {
 		}
 		a.pl.PlaybackSettingsChanged()
 		a.changed()
+	case "music-default":
+		s.MusicDefaultOff = v == 0
+		a.musicDirsChanged()
 	case "cache":
 		s.CacheMB = cacheLimits[clampIndex(int(v), len(cacheLimits))].mb
 		a.changed()
@@ -131,6 +135,12 @@ func (a *app) setSetting(key string, v float64) {
 		}
 		if id, ok := strings.CutPrefix(key, "music-source:"); ok {
 			a.setMusicSourceEnabled(source.SourceID(id), v != 0)
+			return
+		}
+		if rest, ok := strings.CutPrefix(key, "music-dir-on:"); ok {
+			if i, err := strconv.Atoi(rest); err == nil {
+				a.setMusicDirectoryOn(i, v != 0)
+			}
 		}
 	}
 }
@@ -140,6 +150,8 @@ func (a *app) pressSetting(key string) {
 	switch key {
 	case "download-dir":
 		a.pickDownloadDirectory()
+	case "music-dir-add":
+		a.pickMusicDirectory()
 	case "download-default":
 		a.setDownloadDirectory("")
 	case "clear-cache":
@@ -172,6 +184,27 @@ func (a *app) pressSetting(key string) {
 	case "phone-check-update":
 		a.startReleaseCheck(false)
 	default:
+		if id, ok := strings.CutPrefix(key, "source-config:"); ok {
+			a.openSourceSettings(id)
+			return
+		}
+		if rest, ok := strings.CutPrefix(key, "music-dir-rename:"); ok {
+			if i, err := strconv.Atoi(rest); err == nil {
+				a.openDirName(i)
+			}
+			return
+		}
+		if key == "music-default-rename" {
+			a.openDirName(-1)
+			return
+		}
+		if rest, ok := strings.CutPrefix(key, "music-dir-remove:"); ok {
+			if i, err := strconv.Atoi(rest); err == nil {
+				a.removeMusicDirectory(i)
+			}
+			return
+		}
+
 		if id, ok := strings.CutPrefix(key, "music-source-up:"); ok {
 			a.moveMusicSource(source.SourceID(id), -1)
 			return

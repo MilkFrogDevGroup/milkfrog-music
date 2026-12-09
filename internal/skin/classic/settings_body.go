@@ -25,7 +25,7 @@ func settingsBody(e *skin.Env, d scene.SettingsBody) ui.Element {
 							continue
 						}
 						e.Style.SettingsRow(e, skin.SettingsRow{
-							Label: r.Label, Desc: r.Desc, Mobile: d.Mobile,
+							Label: r.Label, Desc: r.Desc, Short: r.Short, Mobile: d.Mobile,
 							Control: func(*ui.Context) { settingsControl(e, r.Label, r.Control) },
 						})
 					}
@@ -176,9 +176,15 @@ type lyricSourceDrag struct{ id string }
 // switched off, or moved a place with the arrows.
 func settingsListControl(e *skin.Env, d scene.SettingsControl) {
 	c := e.Context
-	ui.Box(c).Padding(12, 16, 8, 16).Children(func() {
-		ui.Text(c, "按顺序使用第一个可用词源；不会自动优先选择逐字歌词").FontSize(12).TextColor(e.Tokens.Muted)
-	})
+	list := d.Key
+	if list == "" {
+		list = "list"
+	}
+	if d.Text != "" {
+		ui.Box(c).Padding(12, 16, 8, 16).Children(func() {
+			ui.Text(c, d.Text).FontSize(12).TextColor(e.Tokens.Muted)
+		})
+	}
 	var commit func()
 	indexOf := func(id string) int {
 		for i, item := range d.Items {
@@ -190,20 +196,20 @@ func settingsListControl(e *skin.Env, d scene.SettingsControl) {
 	}
 	for i, item := range d.Items {
 		it := item
-		row := ui.Row(c.Key("lyric-row-"+it.Key)).Padding(12, 16).Gap(12).AlignItems(ui.Center).MinHeight(56).Label("歌词来源" + it.Label)
+		row := ui.Row(c.Key(list+"-row-"+it.Key)).Padding(12, 16).Gap(12).AlignItems(ui.Center).MinHeight(56).Label(it.Label)
 		drag, over := ui.DragOver[lyricSourceDrag](row)
 		drop, didDrop := ui.Drop[lyricSourceDrag](row)
 		_, y, _ := row.PointerPosition()
 		after := y >= row.LayoutBounds().H/2
 		row.Children(func() {
-			handle := ui.ButtonBase(c.Key("lyric-drag-"+it.Key)).Size(30, 32).Radius(7).FocusRing(false).Label("拖动调整" + it.Label + "优先级").Drag(lyricSourceDrag{id: it.Key})
+			handle := ui.ButtonBase(c.Key(list+"-drag-"+it.Key)).Size(30, 32).Radius(7).FocusRing(false).Label("拖动调整" + it.Label + "优先级").Drag(lyricSourceDrag{id: it.Key})
 			handle.Children(func() { ui.Text(c, "⠿").FontSize(16).TextColor(e.Tokens.Muted) })
 			ui.Column(c).Grow(1).Gap(3).Children(func() {
 				ui.Text(c, it.Label).FontSize(13.5).FontWeight(500)
 				ui.Text(c, it.Sub).FontSize(12).TextColor(e.Tokens.Muted)
 			})
 			enabled := it.On
-			if ui.Switch(c.Key("lyric-source-"+it.Key), &enabled).Label("启用" + it.Label + "歌词").Changed() {
+			if ui.Switch(c.Key(list+"-"+it.Key), &enabled).Label("启用" + it.Label).Disabled(it.ToggleDisabled).Changed() {
 				act := it.Toggle
 				act.Value = 0
 				if enabled {
@@ -211,17 +217,25 @@ func settingsListControl(e *skin.Env, d scene.SettingsControl) {
 				}
 				commit = func() { e.Do(act) }
 			}
-			up := ui.ButtonBase(c.Key("lyric-up-"+it.Key)).Size(32, 32).Radius(8).FocusRing(false).Label("提高" + it.Label + "优先级").Disabled(!it.Up.Valid() || i == 0)
+			up := ui.ButtonBase(c.Key(list+"-up-"+it.Key)).Size(32, 32).Radius(8).FocusRing(false).Label("提高" + it.Label + "优先级").Disabled(!it.Up.Valid() || i == 0)
 			up.Children(func() { ui.Text(c, "↑").FontSize(16) })
 			if up.Clicked() {
 				act := it.Up
 				commit = func() { e.Do(act) }
 			}
-			down := ui.ButtonBase(c.Key("lyric-down-"+it.Key)).Size(32, 32).Radius(8).FocusRing(false).Label("降低" + it.Label + "优先级").Disabled(!it.Down.Valid() || i == len(d.Items)-1)
+			down := ui.ButtonBase(c.Key(list+"-down-"+it.Key)).Size(32, 32).Radius(8).FocusRing(false).Label("降低" + it.Label + "优先级").Disabled(!it.Down.Valid() || i == len(d.Items)-1)
 			down.Children(func() { ui.Text(c, "↓").FontSize(16) })
 			if down.Clicked() {
 				act := it.Down
 				commit = func() { e.Do(act) }
+			}
+			if it.Open.Valid() {
+				open := ui.ButtonBase(c.Key(list+"-open-"+it.Key)).Size(30, 32).Radius(7).FocusRing(false).Label("设置" + it.Label)
+				open.Children(func() { ui.Text(c, "›").FontSize(17).TextColor(e.Tokens.Muted) })
+				if open.Clicked() {
+					act := it.Open
+					commit = func() { e.Do(act) }
+				}
 			}
 			if over && drag.id != it.Key {
 				marker := ui.Box(c).Absolute().Left(12).Right(12).Height(2).Background(e.Tokens.Accent)
@@ -243,7 +257,7 @@ func settingsListControl(e *skin.Env, d scene.SettingsControl) {
 			}
 			if from >= 0 && from != to {
 				commit = func() {
-					e.Do(scene.Action{Kind: scene.MoveSetting, Target: scene.Target{ID: int64(from)}, Value: float64(to)})
+					e.Do(scene.Action{Kind: scene.MoveSetting, Target: scene.Target{Query: list, ID: int64(from)}, Value: float64(to)})
 				}
 			}
 		}

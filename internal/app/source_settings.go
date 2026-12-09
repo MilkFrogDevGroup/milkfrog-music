@@ -41,8 +41,15 @@ func (a *app) moveMusicSource(id source.SourceID, delta int) {
 	if from < 0 {
 		return
 	}
-	to := from + delta
-	if to < 0 || to >= len(all) {
+	a.reorderMusicSource(from, from+delta)
+}
+
+// reorderMusicSource moves the source at one place to another, as dragging
+// its row asks.
+func (a *app) reorderMusicSource(from, to int) {
+	reg := source.DefaultRegistry()
+	all := reg.OrderedSources()
+	if from < 0 || from >= len(all) || to < 0 || to >= len(all) || from == to {
 		return
 	}
 	if err := reg.MoveSource(context.Background(), from, to); err != nil {

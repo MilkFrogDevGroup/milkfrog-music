@@ -54,8 +54,11 @@ func defaultRecoveryDir(old bool) (string, error) {
 	return systemMusicRoot()
 }
 
-func PickDirectory(parent *mygo.Window) (string, error) {
-	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: parent, Title: "选择歌曲下载目录", Directory: true, CreateDirectories: true})
+func PickDirectory(parent *mygo.Window, title string) (string, error) {
+	if title == "" {
+		title = "选择目录"
+	}
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: parent, Title: title, Directory: true, CreateDirectories: true})
 	if err != nil || len(paths) == 0 {
 		return "", err
 	}

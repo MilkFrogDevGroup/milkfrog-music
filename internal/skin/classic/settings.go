@@ -123,7 +123,10 @@ func settingsRow(e *skin.Env, d skin.SettingsRow) ui.Element {
 		ui.Column(e.Context).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
 			ui.Text(e.Context, d.Label).FontSize(size).FontWeight(500)
 			if d.Desc != "" {
-				ui.Text(e.Context, d.Desc).FontSize(descSize).TextColor(p.Muted).LineHeight(1.4)
+				desc := ui.Text(e.Context, d.Desc).FontSize(descSize).TextColor(p.Muted).LineHeight(1.4)
+				if d.Short {
+					desc.SingleLine()
+				}
 			}
 		})
 		if d.Control != nil {

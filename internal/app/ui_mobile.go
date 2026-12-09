@@ -295,7 +295,7 @@ func (a *app) pageTitle() string {
 	case pageHome:
 		return "发现"
 	case pageLocal:
-		return "本地歌曲"
+		return "本地音乐"
 	case pageRecent:
 		return "最近播放"
 	case pageDaily:

@@ -23,12 +23,50 @@ func systemMusicRoot() (string, error) {
 	return root, nil
 }
 
-func listMusic(ctx context.Context) ([]musicFile, error) {
+// MusicRoot is the folder the scan reads, which the sidebar's tree hangs
+// under. It is empty when there is no such folder to show.
+func MusicRoot() string {
 	root, err := systemMusicRoot()
 	if err != nil {
-		return nil, err
+		return ""
 	}
-	return walkMusic(ctx, root)
+	return root
+}
+
+// listMusic reads every configured root, skipping each that is not there, and
+// reports the first failure only when none could be read. A file under two
+// roots is one file.
+func listMusic(ctx context.Context, roots []string) ([]musicFile, error) {
+	if roots == nil {
+		root, err := systemMusicRoot()
+		if err != nil {
+			return nil, err
+		}
+		roots = []string{root}
+	}
+	var files []musicFile
+	seen := make(map[string]bool)
+	var firstErr error
+	for _, root := range roots {
+		got, err := walkMusic(ctx, root)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		for _, f := range got {
+			if seen[f.Location] {
+				continue
+			}
+			seen[f.Location] = true
+			files = append(files, f)
+		}
+	}
+	if len(files) == 0 && firstErr != nil {
+		return nil, firstErr
+	}
+	return files, nil
 }
 func walkMusic(ctx context.Context, root string) ([]musicFile, error) {
 	var files []musicFile

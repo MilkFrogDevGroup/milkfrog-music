@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo"
 
+	"milkfrog-music/internal/library"
 	"milkfrog-music/internal/player"
 )
 
@@ -115,6 +116,11 @@ func (a *app) restoreSessionIf(localOnly bool) {
 	}
 	a.restored = true
 	a.savedSession = string(b)
+	if s.LocalOnly {
+		a.playingFrom(library.HistoryLocal)
+	} else {
+		a.playingFrom(activeChannel())
+	}
 	a.pl.Restore(s)
 	if s.Radio != "" && a.pl.Current() != nil {
 		a.pl.AttachRadio(s.Radio, a.radioFeed(s.Radio))

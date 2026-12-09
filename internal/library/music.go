@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -21,7 +22,11 @@ import (
 // Locations are read-only. In particular this index has no operation that unlinks an audio file.
 type musicFile struct {
 	Location, Filename, Title, Artist, Album string
-	Duration, Size, Modified                 int64
+	// Dir is the folder the song is filed under, for a scan that does not
+	// read a plain path, as a phone's document trees do. Empty means the
+	// folder of Location.
+	Dir                      string
+	Duration, Size, Modified int64
 }
 type musicEntry struct {
 	Hidden  bool      `json:",omitempty"`
@@ -74,6 +79,32 @@ func (m *Music) Tracks() []netease.Track {
 		if !e.Hidden {
 			out = append(out, e.Track)
 		}
+	}
+	return out
+}
+
+// TrackFile is a scanned song with the folder it sits in: the sidebar's tree
+// is built from what the scan already indexed, not from a second walk.
+type TrackFile struct {
+	Dir   string
+	Track netease.Track
+}
+
+// TrackFiles lists the visible songs with their folders, in the order the
+// index keeps them, which is by name.
+func (m *Music) TrackFiles() []TrackFile {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := make([]TrackFile, 0, len(m.entries))
+	for _, e := range m.entries {
+		if e.Hidden {
+			continue
+		}
+		dir := e.File.Dir
+		if dir == "" {
+			dir = filepath.Dir(e.File.Location)
+		}
+		out = append(out, TrackFile{Dir: dir, Track: e.Track})
 	}
 	return out
 }
@@ -138,8 +169,33 @@ func supported(name string) bool {
 	}
 	return false
 }
+
+// The number a track is named by, as files are written: "01 -", "01.", "01 ",
+// or a disc and a track, "1-01 ". A bare number needs a leading zero, so that
+// "24 Hours" keeps its name.
+var (
+	trackNumberDisc  = regexp.MustCompile(`^\d{1,3}\s*[-.]\s*\d{1,3}[\s._-]+`)
+	trackNumberMark  = regexp.MustCompile(`^\d{1,3}\s*[-.、)]\s+`)
+	trackNumberPoint = regexp.MustCompile(`^\d{1,3}[.)]\s*`)
+	trackNumberPad   = regexp.MustCompile(`^0\d[\s._-]+`)
+)
+
+// fileTitle is the name a file is written under, without the number in front
+// of it: the title, or "Artist - Title" for a file named that way.
+func fileTitle(stem string) string {
+	stem = strings.TrimSpace(stem)
+	for _, re := range []*regexp.Regexp{trackNumberDisc, trackNumberMark, trackNumberPoint, trackNumberPad} {
+		if loc := re.FindStringIndex(stem); loc != nil {
+			if rest := strings.TrimSpace(stem[loc[1]:]); rest != "" {
+				return rest
+			}
+		}
+	}
+	return stem
+}
+
 func fileTrack(f musicFile) netease.Track {
-	stem := strings.TrimSuffix(f.Filename, filepath.Ext(f.Filename))
+	stem := fileTitle(strings.TrimSuffix(f.Filename, filepath.Ext(f.Filename)))
 	title, artist := strings.TrimSpace(f.Title), strings.TrimSpace(f.Artist)
 	if left, right, ok := strings.Cut(stem, " - "); ok && (title == "" || title == stem) {
 		title = strings.TrimSpace(right)
@@ -205,14 +261,17 @@ func catalogMatch(t netease.Track, candidates []netease.Track) (netease.Track, b
 }
 
 // Scan commits the offline catalogue before making any network request. Unchanged matched files need no new lookup.
-func (m *Music) Scan(ctx context.Context, owned []Entry, progress func(int), search func(context.Context, string) ([]netease.Track, error)) (int, int, error) {
-	files, err := listMusic(ctx)
+// roots are the folders to read, in their order; empty means the system music folder.
+// force looks again at those checked in the last day: a listener who asked to match again wants the ones that failed
+// retried, whoever looked recently.
+func (m *Music) Scan(ctx context.Context, roots []string, owned []Entry, progress func(int), search func(context.Context, string) ([]netease.Track, error), force bool) (int, int, error) {
+	files, err := listMusic(ctx, roots)
 	if err != nil {
 		return 0, 0, err
 	}
-	return m.scanFiles(ctx, files, owned, progress, search)
+	return m.scanFiles(ctx, files, owned, progress, search, force)
 }
-func (m *Music) scanFiles(ctx context.Context, files []musicFile, owned []Entry, progress func(int), search func(context.Context, string) ([]netease.Track, error)) (int, int, error) {
+func (m *Music) scanFiles(ctx context.Context, files []musicFile, owned []Entry, progress func(int), search func(context.Context, string) ([]netease.Track, error), force bool) (int, int, error) {
 	var err error
 	skip := map[string]bool{}
 	for _, e := range owned {
@@ -297,7 +356,7 @@ func (m *Music) scanFiles(ctx context.Context, files []musicFile, owned []Entry,
 			matched++
 			continue
 		}
-		if time.Since(e.Checked) < 24*time.Hour {
+		if !force && time.Since(e.Checked) < 24*time.Hour {
 			continue
 		}
 		if err = ctx.Err(); err != nil {

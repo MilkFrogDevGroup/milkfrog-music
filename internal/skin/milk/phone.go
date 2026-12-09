@@ -82,7 +82,7 @@ func phoneHead(e *skin.Env, s scene.Phone) {
 		ui.Text(c, s.Title).FontSize(size).FontWeight(750).SingleLine()
 		ui.Spacer(c)
 		switch s.Page {
-		case scene.PagePlaylist, scene.PageArtist, scene.PageAlbum:
+		case scene.PagePlaylist, scene.PageArtist, scene.PageAlbum, scene.PageLocal, scene.PageRecent:
 			phoneIcon(e, c.Key("settings"), phoneSettingsIcon, 22, "打开设置").OnClick(func() {
 				e.Do(scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PageSettings}})
 			})

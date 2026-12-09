@@ -31,6 +31,7 @@ var (
 	iconCharts    = strokeIcon(`<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>`)
 	iconDownload  = strokeIcon(`<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>`)
 	iconRecent    = strokeIcon(`<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>`)
+	iconFolder    = strokeIcon(`<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h3.9c.5 0 1 .2 1.3.6l1.5 1.8c.3.4.8.6 1.3.6h5.9A1.5 1.5 0 0 1 20 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-14A1.5 1.5 0 0 1 3 17.5z"/>`)
 	iconQueue     = strokeIcon(`<path d="M16 5H3"/><path d="M11 12H3"/><path d="M11 19H3"/><path d="M21 16V5"/><circle cx="18" cy="16" r="3"/>`)
 	iconDown      = strokeIcon(`<path d="m6 9 6 6 6-6"/>`)
 	// The corners of the screen, out to fill it and in to leave it.

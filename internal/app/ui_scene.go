@@ -420,7 +420,11 @@ func (a *app) do(act scene.Action) scene.Receipt {
 		}
 		a.themeChanged()
 	case scene.MoveSetting:
-		a.moveSetting(int(act.Target.ID), int(act.Value))
+		if act.Target.Query == "music-source" {
+			a.reorderMusicSource(int(act.Target.ID), int(act.Value))
+		} else {
+			a.moveSetting(int(act.Target.ID), int(act.Value))
+		}
 	case scene.ExitRadio:
 		a.exitRadio()
 	case scene.PickFM:

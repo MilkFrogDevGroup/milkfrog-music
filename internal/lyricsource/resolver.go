@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -183,7 +184,13 @@ type NetEaseProvider struct{}
 func (NetEaseProvider) Name() string { return NetEase }
 func (NetEaseProvider) Lookup(ctx context.Context, m Metadata) (Result, error) {
 	if m.ID <= 0 {
-		return Result{}, errors.New("netease track id missing")
+		// A local file the scan never matched: its title and singer still
+		// name a recording, whose lyrics are the ones it plays.
+		id, err := matchNetEase(ctx, m)
+		if err != nil {
+			return Result{}, err
+		}
+		m.ID = id
 	}
 	lrc, tr, yrc, err := netease.LyricsContext(ctx, m.ID)
 	if err != nil && lrc == "" && yrc == "" {
@@ -204,4 +211,60 @@ func (NetEaseProvider) Lookup(ctx context.Context, m Metadata) (Result, error) {
 		}
 	}
 	return Result{Source: NetEase, SourceID: fmt.Sprint(m.ID), Lines: lines, Verbatim: verbatim}, nil
+}
+
+// matchNetEase names the recording a local file plays, for the lyrics of a
+// file the scan never matched.
+func matchNetEase(ctx context.Context, m Metadata) (int64, error) {
+	if strings.TrimSpace(m.Title) == "" {
+		return 0, errors.New("netease track id missing")
+	}
+	cands, err := netease.MatchCandidates(ctx, strings.TrimSpace(m.Title+" "+strings.Join(m.Artists, " ")))
+	if err != nil {
+		return 0, err
+	}
+	if id, ok := matchLocalTrack(m, cands); ok {
+		return id, nil
+	}
+	return 0, errors.New("no netease match for local file")
+}
+
+// matchLocalTrack takes a candidate whose title is the file's, once its length
+// rules it out neither: a cover and a live recording wear the same title, and
+// their lyrics belong to another song. Of several that fit, it takes none.
+func matchLocalTrack(m Metadata, cands []netease.Track) (int64, bool) {
+	title := canonical(m.Title)
+	if title == "" {
+		return 0, false
+	}
+	var singers []string
+	for _, a := range m.Artists {
+		if k := canonical(a); k != "" {
+			singers = append(singers, k)
+		}
+	}
+	best, found, tied := -1, int64(0), false
+	for _, c := range cands {
+		if c.ID <= 0 || canonical(c.Name) != title {
+			continue
+		}
+		// The singer scores over the length, which most recordings share.
+		score := 0
+		if slices.ContainsFunc(c.Artists, func(ar netease.Artist) bool { return slices.Contains(singers, canonical(ar.Name)) }) {
+			score += 2
+		}
+		if m.Duration > 0 && c.Duration > 0 {
+			if absDuration(time.Duration(c.Duration)*time.Millisecond-m.Duration) > 3*time.Second {
+				continue
+			}
+			score++
+		}
+		switch {
+		case score > best:
+			best, found, tied = score, c.ID, false
+		case score == best && c.ID != found:
+			tied = true
+		}
+	}
+	return found, found > 0 && !tied
 }

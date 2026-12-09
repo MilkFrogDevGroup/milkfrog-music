@@ -17,6 +17,8 @@ type SettingsBodyGroup struct {
 // SettingsBodyRow is one setting, or a block the group holds whole.
 type SettingsBodyRow struct {
 	Label, Desc string
+	// Short keeps the description to one line, for a value as long as a path.
+	Short bool
 	// Block draws Control without the label and description beside it: a
 	// picker or a list that lays itself out.
 	Block   bool
@@ -85,6 +87,10 @@ type SettingsListItem struct {
 	On       bool
 	Disabled bool
 	Toggle   Action
+	// ToggleDisabled keeps the switch from changing, for the last source on.
+	ToggleDisabled bool
+	// Open adds a chevron at the end that opens what the row is about.
+	Open     Action
 	Up, Down Action
 	// Drag says the row may be dragged to another place.
 	Drag bool

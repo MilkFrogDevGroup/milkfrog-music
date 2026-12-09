@@ -112,8 +112,11 @@ type Player struct {
 	MediaChanged func()
 	// FirstPlayed runs off the main thread, only after a play reaches the mixer.
 	FirstPlayed func(netease.Track, time.Time)
-	firstMix    *audio.FirstMix
-	finished    bool
+	// QueueChanged hears that a new queue started, and whether it is a local
+	// one. It runs where the queue was set, before anything loads.
+	QueueChanged func(local bool)
+	firstMix     *audio.FirstMix
+	finished     bool
 	// report accumulates the time one play is actually audible, and sends
 	// the optional 50% playback report once.
 	report playbackReport
@@ -363,6 +366,9 @@ func (p *Player) playQueue(tracks []netease.Track, start int, localOnly bool) {
 	p.endRadio()
 	p.dropPreparation()
 	p.localOnly = localOnly
+	if p.QueueChanged != nil {
+		p.QueueChanged(localOnly)
+	}
 	start = min(max(start, 0), len(tracks)-1)
 	p.queueRevision++
 	p.source = slices.Clone(tracks)
@@ -1065,9 +1071,6 @@ func (p *Player) startLyrics(t netease.Track, gen int) {
 
 // RefreshLyrics re-runs provider selection for the current track without reloading audio.
 func (p *Player) RefreshLyrics() {
-	if p.localOnly && (p.track == nil || p.track.ID >= 0) {
-		return
-	}
 	if p.track == nil {
 		if p.lyricCancel != nil {
 			p.lyricCancel()
@@ -1177,11 +1180,10 @@ func (p *Player) loadPlay(at, skipped int, play bool, from time.Duration, manual
 				})
 			}
 		}()
-
-		p.startLyrics(t, gen)
-	} else {
-		p.lyricsLoaded = true
 	}
+	// A local queue keeps its audio off the network, not its words: a
+	// downloaded file's lyrics are still the source's to give.
+	p.startLyrics(t, gen)
 	go func() {
 		if src != nil {
 			defer src.release()

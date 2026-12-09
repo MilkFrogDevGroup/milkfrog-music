@@ -282,6 +282,11 @@ func neteaseAccountShown() bool {
 // dropdown to open their page or the settings or sign out, or a way to
 // sign in. It belongs to NetEase and leaves with it.
 func (a *app) accountRow(c *ui.Context) {
+	if source.DefaultRegistry().ActiveID() == source.SourceLocal {
+		a.accountOpen = false
+		a.localSourceRow(c)
+		return
+	}
 	if !neteaseAccountShown() {
 		a.accountOpen = false
 		return
@@ -316,6 +321,32 @@ func (a *app) accountRow(c *ui.Context) {
 	a.accountMenu(c, b)
 }
 
+// localSourceRow sits where the NetEase account sits, when the local source
+// is the one in use: the face of the library, its name, and the way into its
+// settings.
+func (a *app) localSourceRow(c *ui.Context) {
+	p := a.palette(c)
+	b := ui.ButtonBase(c.Key("local-source")).Height(40).PaddingX(8).Gap(10).Radius(10).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label("本地音乐")
+	if b.Hovered() {
+		b.Background(p.Hover)
+	}
+	face := a.firstLocalArt()
+	b.Children(func() {
+		if face != "" {
+			a.cover(c, face, 52, 26, 13)
+		} else {
+			ui.Box(c).Size(26, 26).Radius(13).Background(p.Press).Center().Children(func() {
+				ui.Icon(c, iconFolder).Size(14, 14).TextColor(p.Muted)
+			})
+		}
+		ui.Text(c, "本地音乐").FontSize(13).FontWeight(600).Grow(1).Shrink(1).MinWidth(0).SingleLine()
+		ui.Icon(c, iconUpDown).Size(13, 13).TextColor(p.Faint)
+	})
+	if b.Clicked() {
+		a.openSettingsAt(settingsLocal)
+	}
+}
+
 // accountMenu drops up from the account row, as wide as it, in the skin's
 // raised surface: the listener's own page and the settings, then signing
 // out.
@@ -333,7 +364,8 @@ func (a *app) accountMenu(c *ui.Context, row ui.Element) {
 			}
 			if a.menuItem(c, iconSettings, "设置…", shortcut).Clicked() {
 				a.accountOpen = false
-				a.openSettings()
+				// The account is one source's own settings now.
+				a.openSettingsAt(settingsAccount)
 			}
 			ui.Box(c).Height(0.5).Margin(4, 8).Background(a.palette(c).Hairline)
 			if a.menuItem(c, iconSignOut, "退出登录", "").Clicked() {

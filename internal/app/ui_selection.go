@@ -38,7 +38,10 @@ func (a *app) selectionTracks() []catalogTrack {
 		}
 		return nil
 	}
-	return a.libraryTracks(a.route.page == pageLocal)
+	if a.route.page == pageLocal {
+		return a.localTracks()
+	}
+	return a.libraryTracks(false)
 }
 
 func (a *app) beginSelection(t scene.Target) {
@@ -175,7 +178,7 @@ func (a *app) confirmSelected(s *songSelection, ts []catalogTrack, label string)
 		}
 		switch s.route.page {
 		case pageRecent:
-			a.recent.Remove(ids)
+			a.recent.Remove(activeChannel(), ids)
 			return
 		case pageLocal:
 			go func() {

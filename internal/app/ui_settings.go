@@ -9,7 +9,43 @@ import (
 
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
+	"milkfrog-music/internal/source"
 )
+
+// openSourceSettings shows a source's own settings page. On a phone that is a
+// page over the settings list, so the bar's back returns to it.
+func (a *app) openSourceSettings(id string) {
+	target := int64(0)
+	switch source.SourceID(id) {
+	case source.SourceLocal:
+		target = settingsLocal
+	case source.SourceNetEase:
+		target = settingsAccount
+	default:
+		return
+	}
+	if phone {
+		a.open(route{page: pageSettings, section: target})
+		return
+	}
+	a.settingsSection = target
+	a.invalidateSettings()
+	a.redraw()
+}
+
+// openSettingsAt shows the settings on one of its sections, for a page whose
+// own settings live there.
+func (a *app) openSettingsAt(id int64) {
+	a.settingsSection = id
+	if phone {
+		a.open(route{page: pageSettings, section: id})
+		return
+	}
+	a.openSettings()
+	if a.settingsWin != nil {
+		a.settingsWin.Invalidate()
+	}
+}
 
 // openSettings shows the settings window, opening it the first time.
 func (a *app) openSettings() {
@@ -124,6 +160,7 @@ func (a *app) settingsView(c *ui.Context) {
 		}
 	})
 	a.settingsLayout(c, p)
+	a.askDirName(c)
 }
 
 // The settings sections, as the window's sidebar and the phone's list show
@@ -142,6 +179,7 @@ const (
 	settingsExperimental
 	settingsUpdates
 	settingsAbout
+	settingsLocal
 )
 
 // settingsSectionInfo is a section of the settings: its ID, the title and
@@ -161,12 +199,11 @@ func (a *app) settingsSections() []settingsSectionInfo {
 		{settingsFont, "字体", "主界面、设置与歌词共用的字体。", "通用"},
 		{settingsStart, "启动", "打开应用时先看到哪个页面。", "通用"},
 		{settingsPlayback, "播放", "音质、热评与切歌方式。", "播放"},
-		{settingsLyrics, "歌词来源", "按顺序使用第一个可用的词源。", "播放"},
 		{settingsSources, "音源", "启用并排序音乐源，网易云默认排在最前；灰色歌曲的补源也在这里。", "播放"},
+		{settingsLyrics, "歌词来源", "按顺序使用第一个可用的词源。", "播放"},
 		{settingsCache, "缓存与下载", "管理播放缓存和下载歌曲的保存位置。", "播放"},
 		{settingsNotch, "刘海播放器", "在屏幕顶部显示播放状态。", "设备"},
 		{settingsPodcast, "播客", "播客的转写与字幕。", "设备"},
-		{settingsAccount, "账号", "登录后，每日推荐与歌单按你的口味生成。", "其他"},
 		{settingsExperimental, "实验性功能", "还在打磨的效果，会多用一些电量。", "其他"},
 		{settingsUpdates, "更新", "检查并安装新版本。", "其他"},
 		{settingsAbout, "关于", "版本与项目信息。", "其他"},
@@ -196,6 +233,23 @@ func (a *app) settingsSections() []settingsSectionInfo {
 	return out
 }
 
+// isSourceSection reports whether id is a source's own settings page, which
+// the sidebar does not list: it is opened from that source's row.
+func isSourceSection(id int64) bool {
+	return id == settingsLocal || id == settingsAccount
+}
+
+// sourceSectionInfo names a source's own page, which sits under 音源.
+func sourceSectionInfo(id int64) (settingsSectionInfo, bool) {
+	switch id {
+	case settingsLocal:
+		return settingsSectionInfo{settingsLocal, "本地音乐", "扫描哪些文件夹，多个目录一起收录。", "音源"}, true
+	case settingsAccount:
+		return settingsSectionInfo{settingsAccount, "网易云账号", "登录、退出，以及当前登录的账号。", "音源"}, true
+	}
+	return settingsSectionInfo{}, false
+}
+
 // settingsSectionInfo returns the section asked for, or 外观 when it is not
 // one of the sections this build shows.
 func (a *app) settingsSectionFor(id int64) settingsSectionInfo {
@@ -204,6 +258,9 @@ func (a *app) settingsSectionFor(id int64) settingsSectionInfo {
 		if s.id == id {
 			return s
 		}
+	}
+	if s, ok := sourceSectionInfo(id); ok {
+		return s
 	}
 	return sections[0]
 }
@@ -253,7 +310,7 @@ func (a *app) settingsNav(c *ui.Context, p skin.Tokens) {
 			ui.Text(c, s.group).FontSize(11).FontWeight(600).TextColor(p.Muted).Margin(top, 8, 5, 8)
 			last = s.group
 		}
-		on := s.id == chosen
+		on := s.id == chosen || s.id == settingsSources && isSourceSection(chosen)
 		item := ui.ButtonBase(c.Key("section-" + strconv.FormatInt(s.id, 10))).Height(32).PaddingX(9).Radius(7).Gap(9).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(s.title)
 		bg := ui.Transparent
 		if on {
@@ -291,6 +348,27 @@ func (a *app) settingsPane(c *ui.Context, p skin.Tokens) {
 	id := a.settingsSectionKey()
 	info := a.settingsSectionFor(id)
 	ui.Scroll(c.Key("pane-"+strconv.FormatInt(id, 10))).Fill().Padding(26, 26, 44, 26).Children(func() {
+		if isSourceSection(id) {
+			ui.Row(c.Key("settings-back-row")).FillWidth().Margin(0, 0, 10, 0).Children(func() {
+				b := ui.ButtonBase(c.Key("settings-back")).Shrink(0).Height(22).PaddingX(2).Gap(4).Radius(5).AlignItems(ui.Center).Label("返回音源")
+				bg := ui.Transparent
+				if b.Hovered() {
+					bg = p.Hover
+					b.PaddingX(6)
+				}
+				b.Background(bg)
+				b.Children(func() {
+					ui.Icon(c, iconBack).Size(12, 12).TextColor(p.Faint)
+					ui.Text(c, "音源").FontSize(12).TextColor(p.Faint)
+				})
+				if b.Clicked() {
+					a.settingsSection = settingsSources
+					if a.settingsWin != nil {
+						a.settingsWin.Invalidate()
+					}
+				}
+			})
+		}
 		ui.Text(c, info.title).FontSize(19).FontWeight(600)
 		ui.Text(c, info.lead).FontSize(12.5).TextColor(p.Muted).Margin(5, 0, 0, 0)
 		e := a.env(c)
@@ -355,6 +433,12 @@ func (a *app) settingsSummary(id int64) string {
 		return strconv.Itoa(len(s.LyricsSources)) + " 个"
 	case settingsSources:
 		return strconv.Itoa(enabledSourceCount()) + " 个"
+	case settingsLocal:
+		n := len(s.MusicDirs) - len(s.MusicOff)
+		if !s.MusicDefaultOff && musicRoot() != "" {
+			n++
+		}
+		return strconv.Itoa(n) + " 个目录"
 	case settingsCache:
 		for _, l := range cacheLimits {
 			if l.mb == s.CacheMB {

@@ -54,6 +54,8 @@ func (a *app) view(c *ui.Context) {
 		a.phoneBars(c)
 		a.loginDialog(c)
 		a.playlistNameDialog(c)
+		a.askDirName(c)
+		a.askDirName(c)
 		a.deletePlaylistDialog(c)
 		a.libraryDialog(c)
 		a.releasePrompt(c)
@@ -183,9 +185,10 @@ func (a *app) show(r route) {
 func (a *app) load(r route) {
 	switch r.page {
 	case pageLocal:
-		if a.downloads != nil {
-			go a.downloads.Refresh()
-		}
+		// Rows stay only while their files do, and the folders are read
+		// again: the page was opened, so what it shows is asked for anew.
+		a.downloadsDue = true
+		a.folders.stale = true
 	case pageHome:
 		a.freshenHome()
 	case pagePlaylist:
@@ -279,6 +282,12 @@ func (a *app) sidebar(c *ui.Context) {
 				a.navItem(c, iconSearch, "搜索结果", a.searched)
 			}
 			a.navItem(c, iconRecent, "最近播放", route{page: pageRecent})
+			if shows(pageLocal) {
+				// A folder page is the local page too, so the one that lists
+				// them all is chosen by its own route.
+				a.navItem(c, iconNote, "全部歌曲", route{page: pageLocal})
+				a.foldersSection(c)
+			}
 			if shows(pageMine) {
 				a.myPlaylists(c, "我的歌单", a.mine, true, &a.mineCollapsed)
 				a.myPlaylists(c, "收藏的歌单", a.saved, false, &a.savedCollapsed)
@@ -294,11 +303,23 @@ func (a *app) sidebar(c *ui.Context) {
 }
 
 func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
-	selected := a.route.page == r.page && !a.nowPlaying
-	b := a.styleOf().NavItem(a.env(c.Key(label)), skin.Nav{Icon: icon, Label: label, Selected: selected})
+	b := a.styleOf().NavItem(a.env(c.Key(label)), skin.Nav{Icon: icon, Label: label, Selected: a.navSelected(r)})
 	if b.Clicked() {
 		a.open(r)
 	}
+}
+
+// navSelected reports whether r is the page open. A folder page is the local
+// page too, so the one that lists every song is told apart from it by its
+// folder.
+func (a *app) navSelected(r route) bool {
+	if a.nowPlaying || a.route.page != r.page {
+		return false
+	}
+	if r.page == pageLocal {
+		return localFolderDir(a.route) == localFolderDir(r)
+	}
+	return true
 }
 
 func (a *app) sidebarNowPlaying(c *ui.Context, tr *catalogTrack) {

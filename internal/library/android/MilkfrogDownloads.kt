@@ -10,6 +10,7 @@ import android.os.Environment
 import android.provider.DocumentsContract as Docs
 import android.provider.MediaStore
 import android.provider.MediaStore.MediaColumns as Col
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
@@ -46,6 +47,9 @@ class MilkfrogDownloadsPlugin : MyGoPlugin {
             return
         }
         if (method == "scanMusic") {
+            // The media library is always read; the chosen document trees add
+            // to it, with their own persisted grants.
+            val roots = args.optString("roots")
             val permission = if (Build.VERSION.SDK_INT >= 33) "android.permission.READ_MEDIA_AUDIO" else android.Manifest.permission.READ_EXTERNAL_STORAGE
             if (askedToReadMusic && PluginHost.context.checkSelfPermission(permission) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 reply.failure(PluginFailure("Permission", "请在系统设置中允许读取音乐，返回后会自动扫描"))
@@ -53,7 +57,7 @@ class MilkfrogDownloadsPlugin : MyGoPlugin {
             }
             askedToReadMusic = true
             PluginHost.requestPermissions(arrayOf(permission)) { ok ->
-                if (ok) work(reply) { scanMusic() }
+                if (ok) work(reply) { scanMusic(roots) }
                 else reply.failure(PluginFailure("Permission", "请在系统设置中允许读取音乐后重试"))
             }
             return
@@ -120,15 +124,54 @@ class MilkfrogDownloadsPlugin : MyGoPlugin {
         }
     }
 
-    private fun scanMusic(): org.json.JSONArray {
+    // The system's media library, then the document trees the listener chose
+    // in the settings, with the tree each file came from as its folder. A file
+    // found twice, by name and size, is one file.
+    private fun scanMusic(roots: String): org.json.JSONArray {
+        val rows = JSONArray()
+        val seen = mutableSetOf<String>()
+        for (root in roots.split('\n').filter { it.isNotBlank() }) {
+            val tree = Uri.parse(root)
+            val doc = Docs.buildDocumentUriUsingTree(tree, Docs.getTreeDocumentId(tree))
+            walkTree(tree, doc, root, rows, seen)
+        }
+        appendSystemMusic(rows, seen)
+        return rows
+    }
+
+    private fun musicKey(name: String, size: Long) = "$name\u0000$size"
+
+    private fun walkTree(tree: Uri, dir: Uri, root: String, rows: JSONArray, seen: MutableSet<String>) {
+        val kids = Docs.buildChildDocumentsUriUsingTree(tree, Docs.getDocumentId(dir)) ?: return
+        val cols = arrayOf(Docs.Document.COLUMN_DOCUMENT_ID, Docs.Document.COLUMN_DISPLAY_NAME, Docs.Document.COLUMN_MIME_TYPE,
+            Docs.Document.COLUMN_SIZE, Docs.Document.COLUMN_LAST_MODIFIED)
+        resolver.query(kids, cols, null, null, null)?.use { c ->
+            while (c.moveToNext()) {
+                val id = c.getString(0) ?: continue
+                val name = c.getString(1) ?: continue
+                val child = Docs.buildDocumentUriUsingTree(tree, id)
+                if (c.getString(2) == Docs.Document.MIME_TYPE_DIR) {
+                    walkTree(tree, child, root, rows, seen)
+                    continue
+                }
+                if (name.substringAfterLast('.').lowercase() !in setOf("mp3", "flac", "m4a")) continue
+                seen.add(musicKey(name, c.getLong(3)))
+                // Tags and length are read from the file itself back in Go.
+                rows.put(JSONObject().put("Location", child.toString()).put("Dir", root)
+                    .put("Filename", name).put("Title", "").put("Artist", "").put("Album", "")
+                    .put("Duration", 0).put("Size", c.getLong(3)).put("Modified", c.getLong(4)))
+            }
+        }
+    }
+
+    private fun appendSystemMusic(rows: JSONArray, seen: MutableSet<String>) {
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         val cols = arrayOf(android.provider.BaseColumns._ID, Col.DISPLAY_NAME, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION, Col.SIZE, Col.DATE_MODIFIED)
         val modern = Build.VERSION.SDK_INT >= 29
-        val columns = if (modern) cols + Col.VOLUME_NAME else cols + Col.DATA
+        val columns = if (modern) cols + Col.VOLUME_NAME + Col.RELATIVE_PATH else cols + Col.DATA
         val where = if (modern) "${Col.RELATIVE_PATH} LIKE ? AND ${Col.IS_PENDING}=0" else "${Col.DATA} LIKE ?"
         val root = if (modern) Environment.DIRECTORY_MUSIC else Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC).absolutePath
-        val rows = org.json.JSONArray()
         requireNotNull(resolver.query(collection, columns, where, arrayOf("$root/%"), null)).use { c ->
             while (c.moveToNext()) {
                 val name = c.getString(1) ?: continue
@@ -136,12 +179,17 @@ class MilkfrogDownloadsPlugin : MyGoPlugin {
                 fun text(i:Int) = c.getString(i)?.takeUnless { it == "<unknown>" } ?: ""
                 val location = if (modern) android.content.ContentUris.withAppendedId(
                     MediaStore.Audio.Media.getContentUri(c.getString(cols.size)), c.getLong(0)).toString() else c.getString(cols.size)
-                rows.put(JSONObject().put("Location", location)
+                // The folder a song shows under: its relative path in the
+                // media library, kept as a folder of its own.
+                val size = c.getLong(6)
+                if (!seen.add(musicKey(name, size))) continue
+                val dir = if (modern) c.getString(cols.size + 1)?.trimEnd('/') ?: ""
+                    else c.getString(cols.size)?.let { File(it).parent } ?: ""
+                rows.put(JSONObject().put("Dir", dir).put("Location", location)
                     .put("Filename", name).put("Title", text(2)).put("Artist", text(3)).put("Album", text(4))
-                    .put("Duration", c.getLong(5)).put("Size", c.getLong(6)).put("Modified", c.getLong(7)))
+                    .put("Duration", c.getLong(5)).put("Size", size).put("Modified", c.getLong(7)))
             }
         }
-        return rows
     }
 
     private fun publicFile(name: String, old: Boolean = false) = if (old)

@@ -42,8 +42,49 @@ type sourceSetting struct {
 	Enabled bool   `json:"enabled"`
 }
 
+// MusicDir is a folder the library scans, with the name it is shown by; a
+// folder without one goes by its last part.
+type MusicDir struct {
+	Path string `json:"path"`
+	Name string `json:"name,omitempty"`
+}
+
+// UnmarshalJSON reads the folders saved before they had names, as bare paths.
+func (d *MusicDir) UnmarshalJSON(b []byte) error {
+	if len(b) > 0 && b[0] == '"' {
+		var path string
+		if err := json.Unmarshal(b, &path); err != nil {
+			return err
+		}
+		d.Path = path
+		return nil
+	}
+	type saved MusicDir
+	var s saved
+	if err := json.Unmarshal(b, &s); err != nil {
+		return err
+	}
+	*d = MusicDir(s)
+	return nil
+}
+
+// Display is the folder's name: the one chosen, or its last part.
+func (d MusicDir) Display() string {
+	if d.Name != "" {
+		return d.Name
+	}
+	return filepath.Base(d.Path)
+}
+
 type settings struct {
-	DownloadDir string `json:"download_dir,omitempty"`
+	// MusicDirs are the folders the library scans beside the system's music
+	// folder. MusicOff holds the ones switched off, and MusicDefaultOff the
+	// system folder itself.
+	MusicDirs        []MusicDir `json:"music_dirs,omitempty"`
+	MusicOff         []string   `json:"music_off,omitempty"`
+	MusicDefaultOff  bool       `json:"music_default_off,omitempty"`
+	MusicDefaultName string     `json:"music_default_name,omitempty"`
+	DownloadDir      string     `json:"download_dir,omitempty"`
 	// Notch shows the quick player around the notch: the listener turns
 	// it on.
 	Notch bool `json:"notch"`
