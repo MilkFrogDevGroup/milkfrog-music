@@ -55,9 +55,12 @@ type sourceCloseGestureState struct {
 // pointer is observed rather than consumed, and MyGo's touch pan cancels the
 // press once the finger moves past its slop.
 func (a *app) phoneSourceGesture(c *ui.Context, body ui.Element) {
+	if a.route.page != pageHome {
+		return
+	}
 	st := ui.Local(body, sourceGestureKey{}, func() sourceGestureState { return sourceGestureState{} })
 	m := &a.sourceDrawer
-	if a.route.page != pageHome || len(source.DefaultRegistry().EnabledSources()) < 2 ||
+	if len(source.DefaultRegistry().EnabledSources()) < 2 ||
 		a.sourceChooser || m.shown && !m.gesture || !m.shown && !c.Now().After(m.coolAt) {
 		*st = sourceGestureState{}
 		return
