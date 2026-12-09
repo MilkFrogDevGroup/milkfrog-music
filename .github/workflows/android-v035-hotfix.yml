@@ -1,0 +1,54 @@
+name: Android v0.3.5 search hotfix
+on:
+  push:
+    branches: [codex/v035-android-search-hotfix]
+permissions:
+  contents: read
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {platform: android/arm64, file: milkfrog-music-0.3.5-arm64-v8a.apk}
+          - {platform: android/arm, file: milkfrog-music-0.3.5-armeabi-v7a.apk}
+          - {platform: android, file: milkfrog-music-0.3.5.aab}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools platforms;android-36 ndk;27.2.12479018 cmake;3.22.1
+      - name: Build signed release artifact
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          FILE: ${{ matrix.file }}
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          MYGO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.MYGO_ANDROID_KEYSTORE_PASSWORD }}
+          MYGO_ANDROID_KEY_PASSWORD: ${{ secrets.MYGO_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test "$(jq -r .version mygo.json)" = 0.3.5
+          test -n "$ANDROID_KEYSTORE"
+          mkdir -p android out
+          trap 'rm -f android/rookie.keystore' EXIT
+          (umask 077; printf '%s' "$ANDROID_KEYSTORE" | base64 -d > android/rookie.keystore)
+          unset ANDROID_KEYSTORE
+          scripts/android.sh build -platform "$PLATFORM"
+          cp "build/android/milkfrog-music-0.3.5.${FILE##*.}" "out/$FILE"
+          python3 scripts/check-android-app.py "out/$FILE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.file }}
+          path: out/${{ matrix.file }}
+          if-no-files-found: error
+          retention-days: 5
