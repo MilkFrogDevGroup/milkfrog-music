@@ -188,17 +188,16 @@ type app struct {
 	sig                   playerSig
 	quitting              bool
 
-	collectionExpanded  bool               // the current collection description; reset on navigation
-	tab                 int                // the tab of the phone chosen
-	phoneSearch         bool               // the bar along the top of the phone searches
-	phoneSearchDue      time.Time          // debounce for the mobile search field
-	phoneFocus          bool               // its field comes up focused, its keyboard with it
-	sourceSwitch        sourceSwitchState  // the source switcher over a page's top bar
-	sourceDrawer        sourceDrawerMotion // the phone's source drawer, pulled from the left
-	sourceChooser       bool               // the phone's list of sources on the Mine page
-	sourceChooserScroll ui.ScrollState     // where that list is scrolled
-	npDrag              ui.Point           // how far a swipe pulls Now Playing down
-	npPage              mobile.PageState   // original phone layout: cover or lyrics
+	collectionExpanded  bool              // the current collection description; reset on navigation
+	tab                 int               // the tab of the phone chosen
+	phoneSearch         bool              // the bar along the top of the phone searches
+	phoneSearchDue      time.Time         // debounce for the mobile search field
+	phoneFocus          bool              // its field comes up focused, its keyboard with it
+	sourceSwitch        sourceSwitchState // the source switcher over a page's top bar
+	sourceChooser       bool              // the phone's list of sources on the Mine page
+	sourceChooserScroll ui.ScrollState    // where that list is scrolled
+	npDrag              ui.Point          // how far a swipe pulls Now Playing down
+	npPage              mobile.PageState  // original phone layout: cover or lyrics
 	phoneNow            phoneNowState
 	phoneMini           phoneMiniState
 	miniQueueSheet      bool // the queue over the phone browser

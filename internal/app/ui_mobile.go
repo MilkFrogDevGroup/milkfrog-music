@@ -49,7 +49,6 @@ var phoneTabs = []phoneTab{
 // phoneView is the whole of a phone's window: Now Playing covers it all.
 func (a *app) phoneView(c *ui.Context) {
 	a.phonePages(c)
-	a.phoneSourceDrawer(c)
 	a.phoneSourceChooser(c)
 }
 

@@ -427,16 +427,6 @@ func (a *app) switchMusicSource(id source.SourceID) {
 	a.activeSourceChanged(previous)
 }
 
-// switchMusicSourceFromUI switches from a phone chooser, where the copy in
-// the toast names the source the listener just picked.
-func (a *app) switchMusicSourceFromUI(id source.SourceID) {
-	before := source.DefaultRegistry().ActiveID()
-	a.switchMusicSource(id)
-	if source.DefaultRegistry().ActiveID() != before {
-		a.sourceSwitchToast(id)
-	}
-}
-
 func (a *app) sourceSwitchToast(id source.SourceID) {
 	name := string(id)
 	if info, ok := sourceInfo(source.DefaultRegistry().EnabledSources(), id); ok {

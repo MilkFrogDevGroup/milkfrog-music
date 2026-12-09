@@ -20,16 +20,8 @@ var phoneRadioIcon = strokeIcon(`<path d="M9 15a4 4 0 0 1 0-6m6 0a4 4 0 0 1 0 6M
 func (a *app) phonePages(c *ui.Context) {
 	env := a.env(c)
 	env.Do = a.do
-	home := a.route.page == pageHome
 	body := func(c *ui.Context) ui.Element {
-		if !home {
-			// The source drawer belongs to the home alone. Other pages keep
-			// the plain content column, so their touch panning is untouched.
-			return ui.Column(c).Grow(1).MinHeight(0).Children(func() { a.content(c) })
-		}
-		col := ui.Column(c.Key("phone-content")).Grow(1).MinHeight(0).Children(func() { a.content(c) })
-		a.phoneSourceGesture(c, col)
-		return col
+		return ui.Column(c).Grow(1).MinHeight(0).Children(func() { a.content(c) })
 	}
 	a.pages().Phone(env, skin.PhonePage{Scene: a.phoneScene(c), Body: body})
 	a.phoneMiniQueueSheet(c, &a.miniQueueSheet)
