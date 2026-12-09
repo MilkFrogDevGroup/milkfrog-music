@@ -326,7 +326,7 @@ func (a *app) accountRow(c *ui.Context) {
 // settings.
 func (a *app) localSourceRow(c *ui.Context) {
 	p := a.palette(c)
-	b := ui.ButtonBase(c.Key("local-source")).Height(40).PaddingX(8).Gap(10).Radius(10).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label("本地音乐")
+	b := ui.ButtonBase(c.Key("local-source")).Height(40).PaddingX(8).Gap(10).Radius(10).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label("打开本地音乐设置")
 	if b.Hovered() {
 		b.Background(p.Hover)
 	}

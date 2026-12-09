@@ -97,7 +97,7 @@ func TestLyricSourcesSettingsInteractions(t *testing.T) {
 	check("netease")
 	drag("QQ 音乐", "网易云音乐", false, true)
 	check("netease")
-	if err := tt.Click("启用网易云音乐歌词"); err != nil {
+	if err := tt.Click("启用网易云音乐"); err != nil {
 		t.Fatal(err)
 	}
 	if !a.settings.LyricsSources[0].Enabled {
@@ -151,7 +151,7 @@ func TestLyricSourcesSettingsRefreshCurrent(t *testing.T) {
 	if len(lines) != 1 || lines[0].Text != "qqmusic" || a.pl.LyricsSource() != lyricsource.QQMusic {
 		t.Fatalf("lyrics not replaced: %+v", lines)
 	}
-	if err := tt.Click("启用QQ 音乐歌词"); err != nil {
+	if err := tt.Click("启用QQ 音乐"); err != nil {
 		t.Fatal(err)
 	}
 	if name := <-calls; name != "netease" {
@@ -162,7 +162,7 @@ func TestLyricSourcesSettingsRefreshCurrent(t *testing.T) {
 	if a.pl.LyricsSource() != lyricsource.NetEase {
 		t.Fatal("source label retained disabled QQ provider")
 	}
-	if err := tt.Click("启用网易云音乐歌词"); err != nil {
+	if err := tt.Click("启用网易云音乐"); err != nil {
 		t.Fatal(err)
 	}
 	fn = <-posts
