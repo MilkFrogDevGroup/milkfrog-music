@@ -39,6 +39,7 @@ func (a *app) pickUp(uid int64) {
 			for i := range order {
 				order[i] = i
 			}
+			a.playingFrom(activeChannel())
 			a.pl.Restore(player.Session{Queue: songs, Order: order, At: len(songs) - 1})
 			a.picked = pickedUp{id: last.Track.ID, heard: heardAt(last, time.Now())}
 			where := "上次"

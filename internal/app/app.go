@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"runtime"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -57,12 +58,18 @@ type route struct {
 // app is the state both windows show. Everything in it is read and changed
 // on the main thread: by the views, and by goroutines through post.
 type app struct {
-	selection      *songSelection
-	queueExpanded  bool
-	recent         *library.History
+	selection     *songSelection
+	queueExpanded bool
+	recent        *library.History
+	// The channel the queue playing came from, kept apart from the recent
+	// plays of the other source: playback outlives a kernel switch. The lock
+	// is a pointer so the app can still be copied, as tests copy it.
+	historyMu      *sync.Mutex
+	historyOf      string
 	music          *library.Music
 	scanCancel     context.CancelFunc
 	scanStatus     string
+	scanRunning    bool // a scan is reading the folder right now
 	lastMusicScan  time.Time
 	musicTimer     *time.Timer
 	downloads      *library.Downloads
@@ -72,6 +79,15 @@ type app struct {
 		title, body string
 		apply       func()
 	}
+	// The sidebar's tree of local folders: what it was built from, and the
+	// folders the listener unfolded.
+	folders     folderCache
+	foldersOpen map[string]bool
+	foldersShut bool
+	// downloadsDue asks for the downloads to be checked against the disk,
+	// which the local page does once each time it is opened rather than on
+	// every frame.
+	downloadsDue   bool
 	androidMedia   *androidmedia.Session
 	win            *mygo.Window
 	thumbSet       bool          // whether the window's thumbnail toolbar shows thumbShown
@@ -98,6 +114,7 @@ type app struct {
 	login        loginState
 	accountOpen  bool           // the dropdown of the account row shows
 	naming       nameDialog     // the name of a playlist asked for
+	dirNaming    dirNameDialog  // the name of a scanned folder asked for
 	deleting     deleteDialog   // whether to delete a playlist, asked
 	liked        map[int64]bool // the songs the listener likes
 	toast        string         // a message to show once
@@ -366,7 +383,7 @@ func Run() error {
 		}
 		a.initLibrary()
 		if !phone {
-			a.scanMusic()
+			a.scanMusic(false)
 		}
 		a.boot()
 		if phone {
@@ -387,7 +404,7 @@ func Run() error {
 		a.win.OnFocus(func() {
 			a.freshenHome()
 			if a.route.page == pageLocal {
-				a.scanMusic()
+				a.scanMusic(false)
 			}
 		})
 		// The window's buttons are the app's off macOS: they follow it as it

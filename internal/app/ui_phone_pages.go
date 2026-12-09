@@ -57,7 +57,8 @@ func (a *app) phoneScene(c *ui.Context) scene.Phone {
 		s.ToHome = a.route.page == pageMine
 		s.Back = !s.ToHome && a.canBack()
 		switch a.route.page {
-		case pagePlaylist, pageArtist, pageAlbum:
+		case pagePlaylist, pageArtist, pageAlbum, pageLocal, pageRecent:
+			// The library's own pages lead to the settings that shape it.
 			s.Settings = true
 		case pageSettings:
 			s.Caption = "MILKFROGE"

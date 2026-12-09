@@ -65,7 +65,7 @@ func scanLibrary(t *testing.T, indexDir string) *library.Music {
 		t.Fatal(err)
 	}
 	noSearch := func(context.Context, string) ([]netease.Track, error) { return nil, nil }
-	if _, _, err := m.Scan(context.Background(), nil, func(int) {}, noSearch); err != nil {
+	if _, _, err := m.Scan(context.Background(), nil, nil, func(int) {}, noSearch, false); err != nil {
 		t.Fatal(err)
 	}
 	return m

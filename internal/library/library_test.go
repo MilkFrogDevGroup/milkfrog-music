@@ -21,10 +21,10 @@ func TestRecentRestart(t *testing.T) {
 	}
 	at := time.Unix(12, 0)
 	for i := 1; i <= 301; i++ {
-		h.Record(netease.Track{ID: int64(i)}, at.Add(time.Duration(i)))
+		h.Record(netease.Track{ID: int64(i)}, HistoryCatalog, at.Add(time.Duration(i)))
 	}
-	h.Record(netease.Track{ID: 2}, at.Add(302))
-	h.Record(netease.Track{ID: 2}, at)
+	h.Record(netease.Track{ID: 2}, HistoryCatalog, at.Add(302))
+	h.Record(netease.Track{ID: 2}, HistoryCatalog, at)
 	if err = h.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -37,8 +37,8 @@ func TestRecentRestart(t *testing.T) {
 	if len(p) != 300 || p[0].Track.ID != 2 || p[1].Track.ID != 301 || p[299].Track.ID != 3 {
 		t.Fatalf("history order or retention incorrect (%d entries)", len(p))
 	}
-	h.Clear(at.Add(303))
-	if h.Record(netease.Track{ID: 9}, at.Add(302)) || len(h.Plays()) != 0 {
+	h.Clear(at.Add(303), HistoryCatalog)
+	if h.Record(netease.Track{ID: 9}, HistoryCatalog, at.Add(302)) || len(h.Plays()) != 0 {
 		t.Fatal("clear resurrected a queued notification")
 	}
 }
@@ -234,5 +234,41 @@ func TestFriendlyDownloadCollision(t *testing.T) {
 	b, err := os.ReadFile(want)
 	if err != nil || string(b) != "saved audio" {
 		t.Fatalf("existing file: %q, %v", b, err)
+	}
+}
+
+// Each channel keeps its own plays; clearing one leaves the other, and a file
+// written before the split is filed by the only sign it has.
+func TestRecentChannels(t *testing.T) {
+	dir := t.TempDir()
+	legacy := `[{"track":{"id":-1,"name":"File"},"at":"2026-12-09T00:00:00Z"},{"track":{"id":2,"name":"Cloud"},"at":"2026-12-09T00:01:00Z"}]`
+	if err := os.WriteFile(filepath.Join(dir, "recent-plays.json"), []byte(legacy), 0600); err != nil {
+		t.Fatal(err)
+	}
+	h, err := OpenHistory(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	if p := h.PlaysFrom(HistoryLocal); len(p) != 1 || p[0].Track.ID != -1 {
+		t.Fatalf("legacy local plays %+v", p)
+	}
+	if p := h.PlaysFrom(HistoryCatalog); len(p) != 1 || p[0].Track.ID != 2 {
+		t.Fatalf("legacy catalog plays %+v", p)
+	}
+	// The same song downloaded and played as a file is a play of its own.
+	at := time.Unix(100, 0)
+	if !h.Record(netease.Track{ID: 2, Name: "Cloud"}, HistoryLocal, at) {
+		t.Fatal("local play of a downloaded song refused")
+	}
+	if n := len(h.PlaysFrom(HistoryLocal)); n != 2 {
+		t.Fatalf("local plays %d, want 2", n)
+	}
+	if n := len(h.PlaysFrom(HistoryCatalog)); n != 1 {
+		t.Fatalf("catalog plays %d, want 1", n)
+	}
+	h.Clear(at.Add(time.Minute), HistoryLocal)
+	if len(h.PlaysFrom(HistoryLocal)) != 0 || len(h.PlaysFrom(HistoryCatalog)) != 1 {
+		t.Fatal("clearing the local channel changed the catalog's plays")
 	}
 }

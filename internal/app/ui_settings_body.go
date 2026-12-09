@@ -134,7 +134,9 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 			}
 			items = append(items, item)
 		}
-		group("歌词来源", block(scene.SettingsControl{Kind: scene.SettingsControlList, Items: items}))
+		group("歌词来源", block(scene.SettingsControl{Kind: scene.SettingsControlList, Key: "lyrics",
+			Text:  "按顺序使用第一个可用词源；不会自动优先选择逐字歌词",
+			Items: items}))
 
 	case settingsSources:
 		reg := source.DefaultRegistry()
@@ -145,21 +147,25 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 			enabled[info.ID] = true
 			enabledCount++
 		}
-		musicRows := make([]scene.SettingsBodyRow, 0, len(all))
+		items := make([]scene.SettingsListItem, 0, len(all))
 		for i, info := range all {
 			id := string(info.ID)
-			lastOn := enabled[info.ID] && enabledCount == 1
-			musicRows = append(musicRows, row(info.DisplayName, "优先级 "+strconv.Itoa(i+1), scene.SettingsControl{
-				Kind: scene.SettingsControlCluster,
-				Children: []scene.SettingsControl{
-					toggle("music-source:"+id, enabled[info.ID], lastOn),
-					button("music-source-up:"+id, "上移", false, i == 0),
-					button("music-source-down:"+id, "下移", false, i == len(all)-1),
-				},
-			}))
+			item := scene.SettingsListItem{Key: id, Label: info.DisplayName, Sub: "优先级 " + strconv.Itoa(i+1),
+				On: enabled[info.ID], ToggleDisabled: enabled[info.ID] && enabledCount == 1,
+				Toggle: set("music-source:" + id), Drag: true,
+				Open: scene.Action{Kind: scene.PressSetting, Target: scene.Target{Query: "source-config:" + id}}}
+			if i > 0 {
+				item.Up = scene.Action{Kind: scene.MoveSetting, Target: scene.Target{Query: "music-source", ID: int64(i)}, Value: float64(i - 1)}
+			}
+			if i < len(all)-1 {
+				item.Down = scene.Action{Kind: scene.MoveSetting, Target: scene.Target{Query: "music-source", ID: int64(i)}, Value: float64(i + 1)}
+			}
+			items = append(items, item)
 		}
-		if len(musicRows) > 0 {
-			group("音乐源", musicRows...)
+		if len(items) > 0 {
+			group("音乐源", block(scene.SettingsControl{Kind: scene.SettingsControlList, Key: "music-source",
+				Text:  "按顺序尝试启用的音源；主界面的切换顺序与此一致。",
+				Items: items}))
 		}
 		rows := []scene.SettingsBodyRow{
 			row("解锁灰色歌曲", "网易云没有版权的歌，换平台播放", toggle("unlock", s.Unlock, false)),
@@ -174,6 +180,12 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 			rows = append(rows, row("补源顺序", "", selectOf("source-order", "补源顺序", labels, choice, 120)))
 		}
 		group("补源", rows...)
+
+	case settingsLocal:
+		group("扫描目录", a.localSettingRows()...)
+
+	case settingsAccount:
+		group("账号", a.accountSettingRows()...)
 
 	case settingsCache:
 		dest := s.DownloadDir
@@ -246,16 +258,6 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 			row("播客字幕", "播放节目时在本机转写语音，生成可滚动的字幕；转写时会多用一些电量", toggle("captions", s.Captions, !a.modelReady())),
 			row("语音识别模型", desc, button("model", label, false, false)),
 		)
-
-	case settingsAccount:
-		if a.profile == nil {
-			group("账号", row("未登录", "登录后，每日推荐与歌单将根据你的口味生成", button("login", "扫码登录", true, false)))
-			return d
-		}
-		prof := a.profile
-		group("账号", block(scene.SettingsControl{Kind: scene.SettingsControlAccount, Account: &scene.SettingsAccount{
-			Name: prof.Nickname, Sub: "已登录网易云音乐", Avatar: prof.AvatarURL, Logout: press("logout"),
-		}}))
 
 	case settingsExperimental:
 		// The smoke and the fog show on a desktop only: the phone's player

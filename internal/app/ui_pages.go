@@ -346,6 +346,9 @@ func (a *app) trackRows(c *ui.Context, tracks []catalogTrack, covers bool, heade
 	inset, gap := a.pageInset(), a.shell().PageGap
 	if compact {
 		inset, gap = 0, 0
+		// The player floats over the foot of the list; its room is below the
+		// safe area the padding was measured from.
+		bottom += 56
 	}
 	list := ui.List(c.Key(a.route), &a.trackList, rows, func(i int) {
 		if i == 0 {

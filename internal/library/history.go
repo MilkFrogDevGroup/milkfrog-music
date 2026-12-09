@@ -13,9 +13,25 @@ import (
 
 const HistoryLimit = 300
 
+// The channels the history keeps apart. A catalog source's id is its own; the
+// local kernel's is repeated here because internal/source reads this package
+// rather than the other way round.
+const (
+	HistoryLocal   = "local"
+	HistoryCatalog = "netease"
+)
+
 type Play struct {
-	Track netease.Track `json:"track"`
-	At    time.Time     `json:"at"`
+	Track  netease.Track `json:"track"`
+	Source string        `json:"source,omitempty"` // the channel it played from
+	At     time.Time     `json:"at"`
+}
+
+// playKey names a song in one channel: a downloaded file and its catalog
+// identity are two plays, not one.
+type playKey struct {
+	source string
+	id     int64
 }
 
 // History receives mix notifications asynchronously, so delivery order need
@@ -23,7 +39,7 @@ type Play struct {
 type History struct {
 	mu      sync.Mutex
 	plays   []Play
-	removed map[int64]time.Time
+	removed map[playKey]time.Time
 	cutoff  time.Time
 	path    string
 	wake    chan struct{}
@@ -39,6 +55,18 @@ func OpenHistory(dir string) (*History, error) {
 	h := &History{path: filepath.Join(dir, "recent-plays.json"), wake: make(chan struct{}, 1), done: make(chan struct{})}
 	if err := readJSON(h.path, &h.plays); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
+	}
+	// Files written before the channels were kept apart: a negative identity
+	// is the only sign of where a play came from.
+	for i := range h.plays {
+		p := &h.plays[i]
+		if p.Source != "" {
+			continue
+		}
+		p.Source = HistoryCatalog
+		if p.Track.ID < 0 {
+			p.Source = HistoryLocal
+		}
 	}
 	go func() {
 		defer close(h.done)
@@ -58,19 +86,33 @@ func (h *History) Plays() []Play {
 	return slices.Clone(h.plays)
 }
 
-func (h *History) Record(track netease.Track, mixedAt time.Time) bool {
+// PlaysFrom is Plays of one channel, newest first.
+func (h *History) PlaysFrom(source string) []Play {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	out := make([]Play, 0, len(h.plays))
+	for _, p := range h.plays {
+		if p.Source == source {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func (h *History) Record(track netease.Track, source string, mixedAt time.Time) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.closed || track.ID == 0 || track.ProgramID != 0 || !mixedAt.After(h.cutoff) {
 		return false
 	}
-	if at, ok := h.removed[track.ID]; ok {
+	key := playKey{source, track.ID}
+	if at, ok := h.removed[key]; ok {
 		if !mixedAt.After(at) {
 			return false
 		}
-		delete(h.removed, track.ID)
+		delete(h.removed, key)
 	}
-	if i := slices.IndexFunc(h.plays, func(p Play) bool { return p.Track.ID == track.ID }); i >= 0 {
+	if i := slices.IndexFunc(h.plays, func(p Play) bool { return p.Source == source && p.Track.ID == track.ID }); i >= 0 {
 		if !mixedAt.After(h.plays[i].At) {
 			return false
 		}
@@ -83,7 +125,7 @@ func (h *History) Record(track netease.Track, mixedAt time.Time) bool {
 	if i == HistoryLimit {
 		return false
 	}
-	h.plays = slices.Insert(h.plays, i, Play{track, mixedAt})
+	h.plays = slices.Insert(h.plays, i, Play{Track: track, Source: source, At: mixedAt})
 	if len(h.plays) > HistoryLimit {
 		clear(h.plays[HistoryLimit:])
 		h.plays = h.plays[:HistoryLimit]
@@ -92,32 +134,40 @@ func (h *History) Record(track netease.Track, mixedAt time.Time) bool {
 	return true
 }
 
-// Remove rejects older, in-flight mix callbacks only for the songs removed.
-func (h *History) Remove(ids []int64) {
+// Remove rejects older, in-flight mix callbacks only for the songs removed,
+// in the channel they were listed under.
+func (h *History) Remove(source string, ids []int64) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.closed {
 		return
 	}
 	if h.removed == nil {
-		h.removed = map[int64]time.Time{}
+		h.removed = map[playKey]time.Time{}
 	}
 	at := time.Now()
 	for _, id := range ids {
-		h.removed[id] = at
+		h.removed[playKey{source, id}] = at
 	}
-	h.plays = slices.DeleteFunc(h.plays, func(p Play) bool { _, ok := h.removed[p.Track.ID]; return ok })
+	h.plays = slices.DeleteFunc(h.plays, func(p Play) bool { _, ok := h.removed[playKey{p.Source, p.Track.ID}]; return ok })
 	h.changed()
 }
 
-func (h *History) Clear(at time.Time) {
+// Clear empties one channel's plays, leaving the others as they were.
+func (h *History) Clear(at time.Time, source string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if !h.closed {
-		h.plays, h.cutoff = nil, at
-		clear(h.removed)
-		h.changed()
+	if h.closed {
+		return
 	}
+	h.plays = slices.DeleteFunc(h.plays, func(p Play) bool { return p.Source == source })
+	for k := range h.removed {
+		if k.source == source {
+			delete(h.removed, k)
+		}
+	}
+	h.cutoff = at
+	h.changed()
 }
 
 func (h *History) changed() {

@@ -480,6 +480,7 @@ type SettingsGroup struct {
 type SettingsRow struct {
 	Label  string
 	Desc   string
+	Short  bool // the description is one value, kept to one line
 	Mobile bool
 	// Control draws the control, inside the row; nil leaves it out.
 	Control func(*ui.Context)

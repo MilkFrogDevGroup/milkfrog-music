@@ -19,7 +19,7 @@ func TestLibraryClearFromSidebar(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.recent.Close()
-	a.recent.Record(netease.Track{ID: 10, Name: "Offline"}, time.Unix(1, 0))
+	a.recent.Record(netease.Track{ID: 10, Name: "Offline"}, library.HistoryCatalog, time.Unix(1, 0))
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
 	click := func(s string) {
@@ -63,16 +63,25 @@ func TestLibraryPhoneEntry(t *testing.T) {
 	}
 }
 
-// Opening the folder follows changes to the download preference even in an empty library, without starting playback.
+// Opening the folder opens the music folder the scan reads, and follows the download preference when there is none, without starting playback.
 func TestOpenLocalMusicFolder(t *testing.T) {
 	a := newTestApp()
 	a.route = route{page: pageLocal}
 	opened := make(chan string, 1)
-	orig := openDownloadDirectory
+	orig, origRoot := openDownloadDirectory, musicRoot
 	openDownloadDirectory = func(dir string) error { opened <- dir; return nil }
-	defer func() { openDownloadDirectory = orig }()
+	root := t.TempDir()
+	musicRoot = func() string { return root }
+	defer func() { openDownloadDirectory, musicRoot = orig, origRoot }()
 	tt := ui.NewTester(a.view, 1000, 640)
 	tt.Frame()
+	if err := tt.Click("打开本地目录"); err != nil {
+		t.Fatal(err)
+	}
+	if got := wait(t, opened, "open music folder"); got != root {
+		t.Fatalf("opened %q, want the music folder %q", got, root)
+	}
+	musicRoot = func() string { return "" }
 	for _, dest := range []string{t.TempDir(), ""} {
 		a.settings.DownloadDir = dest
 		if err := tt.Click("打开本地目录"); err != nil {
@@ -85,5 +94,21 @@ func TestOpenLocalMusicFolder(t *testing.T) {
 	}
 	if a.pl.Current() != nil || a.route.page != pageLocal {
 		t.Fatal("opening folder changed playback or navigation")
+	}
+}
+
+// The recent page lists the active source's plays, not every source's.
+func TestRecentPlaysPerChannel(t *testing.T) {
+	a := newTestApp()
+	var err error
+	a.recent, err = library.OpenHistory(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.recent.Close()
+	a.recent.Record(netease.Track{ID: 5, Name: "Cloud"}, library.HistoryCatalog, time.Unix(2, 0))
+	a.recent.Record(netease.Track{ID: -1, Name: "File"}, library.HistoryLocal, time.Unix(3, 0))
+	if got := trackNames(a.libraryTracks(false)); len(got) != 1 || got[0] != "Cloud" {
+		t.Fatalf("catalog recent listed %v", got)
 	}
 }

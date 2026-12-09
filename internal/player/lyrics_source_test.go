@@ -6,6 +6,7 @@ import (
 	"milkfrog-music/internal/lyrics"
 	"milkfrog-music/internal/lyricsource"
 	"milkfrog-music/internal/netease"
+	"os"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -153,4 +154,37 @@ func TestLyricsSourceTransportDoesNotRequestAgain(t *testing.T) {
 			t.Fatal("lyric completion changed transport")
 		}
 	})
+}
+
+// A downloaded file played from the local list still asks for its words: a
+// local queue keeps the audio off the network, not the lyrics.
+func TestLocalQueueDownloadsAskForLyrics(t *testing.T) {
+	p, posts, _ := preloadFixture(t)
+	p.LocalAudio = func(context.Context, int64) (*os.File, int64, error) {
+		f, err := os.Open("testdata/seek.mp3")
+		return f, 0, err
+	}
+	asked := make(chan netease.Track, 1)
+	p.ResolveLyrics = func(_ context.Context, tr netease.Track) (lyricsource.Result, error) {
+		asked <- tr
+		return lyricsource.Result{Source: lyricsource.NetEase, Lines: lyrics.Build("[00:00.00]words", "", "")}, nil
+	}
+	p.PlayLocalQueue([]netease.Track{{ID: 7, Name: "Downloaded", Duration: 5000}}, 0)
+	for p.loading {
+		next(t, posts)
+	}
+	select {
+	case tr := <-asked:
+		if tr.ID != 7 {
+			t.Fatalf("asked for track %d", tr.ID)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("local playback never asked for lyrics")
+	}
+	for {
+		if lines, loaded := p.Lyrics(); loaded && len(lines) == 1 && lines[0].Text == "words" {
+			return
+		}
+		next(t, posts)
+	}
 }
