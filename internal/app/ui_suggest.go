@@ -1,13 +1,13 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
-	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/skin"
 )
 
@@ -41,7 +41,7 @@ func (a *app) suggest(q string) {
 	a.dismissSuggestions()
 	s.query, s.loading = q, true
 	s.timer = time.AfterFunc(suggestDelay, func() {
-		res, err := searchSuggest(q)
+		res, err := catalogService.SearchSuggest(context.Background(), q)
 		a.post(func() {
 			// Typed on, or searched since.
 			if q != s.query {
@@ -63,23 +63,23 @@ func (a *app) dismissSuggestions() {
 
 // suggestionList is the first ten suggestions, the kinds in the order
 // NetEase ranks them.
-func suggestionList(res netease.Suggestions) []suggestion {
+func suggestionList(res catalogSuggestions) []suggestion {
 	byKind := map[string][]suggestion{}
 	for _, t := range res.Songs {
 		byKind["songs"] = append(byKind["songs"], suggestion{fmt.Sprint("song:", t.ID), t.Name, t.ArtistNames(), "单曲",
-			route{page: pageSearch, query: t.Name, kind: netease.SearchSongs}})
+			route{page: pageSearch, query: t.Name, kind: catalogSearchSongs}})
 	}
 	for _, ar := range res.Artists {
 		byKind["artists"] = append(byKind["artists"], suggestion{fmt.Sprint("artist:", ar.ID), ar.Name, "", "歌手",
-			route{page: pageArtist, id: ar.ID}})
+			route{page: pageArtist, ref: catalogRef(ar.ID)}})
 	}
 	for _, al := range res.Albums {
 		byKind["albums"] = append(byKind["albums"], suggestion{fmt.Sprint("album:", al.ID), al.Name, al.ArtistNames(), "专辑",
-			route{page: pageAlbum, id: al.ID}})
+			route{page: pageAlbum, ref: catalogRef(al.ID)}})
 	}
 	for _, pl := range res.Playlists {
 		byKind["playlists"] = append(byKind["playlists"], suggestion{fmt.Sprint("playlist:", pl.ID), pl.Name, pl.Creator.Nickname, "歌单",
-			route{page: pagePlaylist, id: pl.ID}})
+			route{page: pagePlaylist, ref: catalogRef(pl.ID)}})
 	}
 	var out []suggestion
 	for _, kind := range append(res.Order, "songs", "artists", "albums", "playlists") {

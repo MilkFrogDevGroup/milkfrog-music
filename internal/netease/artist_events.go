@@ -50,6 +50,10 @@ type eventJSON struct {
 	} `json:"event"`
 }
 
+// DecodeEventContent decodes an event's content for an adapter that fetches
+// events through its own client and keeps cancellation and session headers.
+func DecodeEventContent(s string) EventContent { return decodeEvent(s) }
+
 func decodeEvent(s string) EventContent {
 	var j eventJSON
 	if json.Unmarshal([]byte(s), &j) != nil {

@@ -1,6 +1,8 @@
 package player
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -12,21 +14,51 @@ import (
 	"time"
 
 	"milkfrog-music/internal/netease"
+	sourcepkg "milkfrog-music/internal/source"
 )
 
-// Older sidecars do not identify their source and may contain a mismatched replacement.
-const cacheVersion = 1
+// v2 sidecars identify the track, the source that served it, the actual
+// quality and format, and when the URL lapses. Older sidecars do not identify
+// their source and may contain a mismatched replacement; version 0 stays
+// rejected, while version 1 is read for migration.
+const (
+	cacheVersion       = 2
+	cacheVersionLegacy = 1
+)
 
 type cacheMetadata struct {
 	netease.Stream
-	Version int `json:"version"`
+	Version     int                   `json:"version"`
+	Source      sourcepkg.SourceID    `json:"source,omitempty"`
+	TrackSource sourcepkg.SourceID    `json:"track_source,omitempty"`
+	TrackID     string                `json:"track_id,omitempty"`
+	Quality     sourcepkg.Quality     `json:"quality,omitempty"`
+	Format      sourcepkg.AudioFormat `json:"format,omitempty"`
+	ExpiresAt   time.Time             `json:"expires_at,omitempty"`
+	Key         string                `json:"key,omitempty"`
+}
+
+// cacheMeta is what the player knows about a stream when it writes the cache.
+// Source is the provider that actually served it; Ref is the track identity.
+type cacheMeta struct {
+	Ref       sourcepkg.Ref
+	Source    sourcepkg.SourceID
+	Quality   sourcepkg.Quality
+	Format    sourcepkg.AudioFormat
+	ExpiresAt time.Time
 }
 
 // Cache keeps the songs played on disk, so that they play again at once,
 // and without the network: each as <id>-<level>.mp3 or .flac, with what
-// its stream was beside it in <id>-<level>.json. Direct YouTube
-// audio keeps a separate <id>-youtube.m4a entry. Once they take more than
-// the limit, those played longest ago go first.
+// its stream was beside it in <id>-<level>.json. Other sources use a
+// hashed s-<source+id>-<level> name. Direct YouTube audio keeps a separate
+// <id>-youtube.m4a entry. Once they take more than the limit, those played
+// longest ago go first.
+//
+// New sidecars are v2: they record the track ref, the actual serving source,
+// quality, format, a canonical key and StreamInfo.ExpiresAt. The filename
+// stays in the old shape for SourceNetEase so v1 files keep playing; a v1
+// sidecar is still read and only rewritten when the song is fetched again.
 type Cache struct {
 	dir string
 
@@ -49,6 +81,37 @@ func (c *Cache) SetLimit(limit int64) {
 
 func cacheKey(id int64, level string) string { return fmt.Sprintf("%d-%s", id, level) }
 
+// cacheFileBase is the filename stem for a cached stream. NetEase numeric
+// tracks keep the historical <id>-<level> name so every file written before
+// the source engine still reads. Other sources hash source and id, so a
+// path, Subsonic string id or any future opaque id is safe on disk and cannot
+// collide with a NetEase track.
+func cacheFileBase(ref sourcepkg.Ref, quality sourcepkg.Quality, format sourcepkg.AudioFormat) string {
+	if ref.Source == "" {
+		ref.Source = sourcepkg.SourceNetEase
+	}
+	slot := levelForQuality(quality)
+	if format == sourcepkg.FormatM4A {
+		slot = "youtube"
+	}
+	if slot == "" {
+		slot = "unknown"
+	}
+	if id, ok := legacyNeteaseID(ref); ok {
+		return cacheKey(id, slot)
+	}
+	sum := sha256.Sum256([]byte(string(ref.Source) + "\x00" + ref.ID))
+	return "s-" + hex.EncodeToString(sum[:16]) + "-" + slot
+}
+
+func legacyNeteaseID(ref sourcepkg.Ref) (int64, bool) {
+	if ref.Source != sourcepkg.SourceNetEase {
+		return 0, false
+	}
+	id, err := strconv.ParseInt(ref.ID, 10, 64)
+	return id, err == nil
+}
+
 // Dir is where the cache keeps its songs, or "" without a cache.
 func (c *Cache) Dir() string {
 	if c == nil {
@@ -69,17 +132,30 @@ func (c *Cache) lookup(id int64, level string) (*download, *netease.Stream, bool
 }
 
 func (c *Cache) lookupAudio(id int64, level string, fallback bool) (*download, *netease.Stream, bool) {
+	return c.lookupRef(sourcepkg.Ref{Source: sourcepkg.SourceNetEase, ID: strconv.FormatInt(id, 10)}, qualityForLevel(level), fallback)
+}
+
+// lookupRef is the v2-aware cache lookup. It searches the requested quality
+// and better, because a cache may hold a higher quality than the listener
+// asked for, and validates the stored identity before using it.
+func (c *Cache) lookupRef(ref sourcepkg.Ref, quality sourcepkg.Quality, fallback bool) (*download, *netease.Stream, bool) {
 	if c == nil {
 		return nil, nil, false
 	}
-	at := max(slices.Index(netease.Levels, level), 0)
-	keys := make([]string, 0, len(netease.Levels)-at+1)
-	for _, lv := range netease.Levels[at:] {
-		keys = append(keys, cacheKey(id, lv))
+	qualities := qualitiesAtLeast(quality)
+	keys := make([]string, 0, len(qualities)+1)
+	for _, q := range qualities {
+		keys = append(keys, cacheFileBase(ref, q, ""))
 	}
-	if supportsM4A && fallback {
-		// Keep AAC separate so it doesn't replace a normal source at the same level.
-		keys = append(keys, cacheKey(id, "youtube"))
+	legacyNetEase := false
+	if ref.Source == "" || ref.Source == sourcepkg.SourceNetEase {
+		_, legacyNetEase = legacyNeteaseID(sourcepkg.Ref{Source: sourcepkg.SourceNetEase, ID: ref.ID})
+	}
+	if supportsM4A && (fallback || !legacyNetEase) {
+		// Keep AAC separate so it doesn't replace a normal source at the same
+		// level. A NetEase numeric track's AAC is the YouTube fallback, gated by
+		// the switches; another source's own M4A is always its own file.
+		keys = append(keys, cacheFileBase(ref, sourcepkg.QualityUnknown, sourcepkg.FormatM4A))
 	}
 	for _, key := range keys {
 		data, err := os.ReadFile(filepath.Join(c.dir, key+".json"))
@@ -87,10 +163,7 @@ func (c *Cache) lookupAudio(id int64, level string, fallback bool) (*download, *
 			continue
 		}
 		var meta cacheMetadata
-		if json.Unmarshal(data, &meta) != nil || meta.Version != cacheVersion || !keepable(meta.Level, meta.Type) {
-			continue
-		}
-		if key != audioCacheKey(id, &meta.Stream) {
+		if json.Unmarshal(data, &meta) != nil || !validCacheMeta(&meta, ref, key) {
 			continue
 		}
 		st := &meta.Stream
@@ -113,35 +186,89 @@ func (c *Cache) lookupAudio(id int64, level string, fallback bool) (*download, *
 	return nil, nil, false
 }
 
-func audioCacheKey(id int64, st *netease.Stream) string {
-	if st.Type == "m4a" {
-		return cacheKey(id, "youtube")
+// validCacheMeta accepts v1 (source unknown, NetEase only) and v2 (identity,
+// quality and format checked). Version 0 is the old unverified accompaniment
+// format and stays rejected.
+func validCacheMeta(meta *cacheMetadata, ref sourcepkg.Ref, key string) bool {
+	if !keepable(meta.Level, meta.Type) {
+		return false
 	}
-	return cacheKey(id, st.Level)
+	quality := meta.Quality
+	if quality == sourcepkg.QualityUnknown {
+		quality = qualityForLevel(meta.Level)
+	}
+	format := meta.Format
+	if format == "" {
+		format = cacheFormat(meta.Type)
+	}
+	if key != cacheFileBase(ref, quality, format) {
+		return false
+	}
+	switch meta.Version {
+	case cacheVersionLegacy:
+		return ref.Source == sourcepkg.SourceNetEase
+	case cacheVersion:
+		if meta.TrackSource != ref.Source || meta.TrackID != ref.ID || meta.Source == "" {
+			return false
+		}
+		if meta.Key == "" || meta.Key != streamCacheKey(ref, quality, format) {
+			return false
+		}
+		return meta.ExpiresAt.IsZero() || time.Now().Before(meta.ExpiresAt)
+	default:
+		return false
+	}
+}
+
+// streamCacheKey is the v2 identity: track source, track id, actual quality,
+// and format. The actual serving provider is stored separately as Source.
+func streamCacheKey(ref sourcepkg.Ref, quality sourcepkg.Quality, format sourcepkg.AudioFormat) string {
+	return string(ref.Source) + "/" + ref.ID + "/" + strconv.Itoa(int(quality)) + "/" + string(format)
+}
+
+func neteaseCacheMeta(id int64, level string) cacheMeta {
+	return cacheMeta{
+		Ref:     sourcepkg.Ref{Source: sourcepkg.SourceNetEase, ID: strconv.FormatInt(id, 10)},
+		Source:  sourcepkg.SourceNetEase,
+		Quality: qualityForLevel(level),
+	}
+}
+
+func audioCacheKey(id int64, st *netease.Stream) string {
+	return cacheFileBase(sourcepkg.Ref{Source: sourcepkg.SourceNetEase, ID: strconv.FormatInt(id, 10)},
+		qualityForLevel(st.Level), cacheFormat(st.Type))
 }
 
 // download fetches the song of the stream st into a file, to keep once it
 // has all come in; or into memory, if the cache would not keep it.
 func (c *Cache) download(id int64, st *netease.Stream) *download {
+	return c.downloadRef(id, st, neteaseCacheMeta(id, st.Level))
+}
+
+func (c *Cache) downloadRef(id int64, st *netease.Stream, meta cacheMeta) *download {
 	part := c.part(st)
 	if part == nil {
 		return startDownload(st.URL, st.Size, nil, nil)
 	}
 	return startDownload(st.URL, st.Size, part, func(path string, n int64) (string, bool) {
-		return c.keep(id, st, path, n)
+		return c.keepRef(id, st, meta, path, n)
 	})
 }
 
 // openLocal opens the song at path, kept in the cache when it may be: a
 // source that fetched it to a file rather than found a URL.
 func (c *Cache) openLocal(id int64, st *netease.Stream, path string) (*download, error) {
+	return c.openLocalRef(id, st, neteaseCacheMeta(id, st.Level), path)
+}
+
+func (c *Cache) openLocalRef(id int64, st *netease.Stream, meta cacheMeta, path string) (*download, error) {
 	size := st.Size
 	if info, err := os.Stat(path); err == nil {
 		size = info.Size()
 		st.Size = size
 	}
 	if c != nil && st.Type != "m4a" {
-		if kept, ok := c.keep(id, st, path, size); ok {
+		if kept, ok := c.keepRef(id, st, meta, path, size); ok {
 			f, err := os.Open(kept)
 			if err != nil {
 				return nil, err
@@ -168,13 +295,17 @@ func openCachedAudio(path, format string) (*os.File, error) {
 // Keep a direct download only once its track has been opened successfully.
 // The AAC file handle allows renaming while its decoders are reading.
 func (c *Cache) keepM4A(id int64, st *netease.Stream, d *download) {
+	c.keepM4ARef(id, st, neteaseCacheMeta(id, st.Level), d)
+}
+
+func (c *Cache) keepM4ARef(id int64, st *netease.Stream, meta cacheMeta, d *download) {
 	if c == nil || !d.localM4A {
 		return
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.part != "" {
-		if _, ok := c.keep(id, st, d.part, d.size); ok {
+		if _, ok := c.keepRef(id, st, meta, d.part, d.size); ok {
 			d.part = ""
 		}
 	}
@@ -208,6 +339,10 @@ func (c *Cache) part(st *netease.Stream) *os.File {
 // is closed, and drops what is over the limit then. It returns where the
 // song is: kept, or still at part.
 func (c *Cache) keep(id int64, st *netease.Stream, part string, n int64) (string, bool) {
+	return c.keepRef(id, st, neteaseCacheMeta(id, st.Level), part, n)
+}
+
+func (c *Cache) keepRef(id int64, st *netease.Stream, meta cacheMeta, part string, n int64) (string, bool) {
 	c.mu.Lock()
 	limit := c.limit
 	c.mu.Unlock()
@@ -222,13 +357,38 @@ func (c *Cache) keep(id int64, st *netease.Stream, part string, n int64) (string
 	if !keepable(kept.Level, kept.Type) {
 		return part, false
 	}
-	key := audioCacheKey(id, &kept)
-	meta, _ := json.Marshal(cacheMetadata{Stream: kept, Version: cacheVersion})
+	if meta.Ref.Source == "" {
+		meta.Ref = sourcepkg.Ref{Source: sourcepkg.SourceNetEase, ID: strconv.FormatInt(id, 10)}
+	}
+	if meta.Ref.ID == "" {
+		meta.Ref.ID = strconv.FormatInt(id, 10)
+	}
+	if meta.Source == "" {
+		meta.Source = sourcepkg.SourceNetEase
+	}
+	if meta.Quality == sourcepkg.QualityUnknown {
+		meta.Quality = qualityForLevel(kept.Level)
+	}
+	if meta.Format == "" {
+		meta.Format = cacheFormat(kept.Type)
+	}
+	key := cacheFileBase(meta.Ref, meta.Quality, meta.Format)
+	metadata, _ := json.Marshal(cacheMetadata{
+		Stream:      kept,
+		Version:     cacheVersion,
+		Source:      meta.Source,
+		TrackSource: meta.Ref.Source,
+		TrackID:     meta.Ref.ID,
+		Quality:     meta.Quality,
+		Format:      meta.Format,
+		ExpiresAt:   meta.ExpiresAt,
+		Key:         streamCacheKey(meta.Ref, meta.Quality, meta.Format),
+	})
 	path := filepath.Join(c.dir, key+"."+kept.Type)
 	if os.Rename(part, path) != nil {
 		return part, false
 	}
-	os.WriteFile(filepath.Join(c.dir, key+".json"), meta, 0o600)
+	os.WriteFile(filepath.Join(c.dir, key+".json"), metadata, 0o600)
 	c.prune(path)
 	return path, true
 }
@@ -263,14 +423,11 @@ func (c *Cache) songs() []cachedSong {
 		if ext != ".mp3" && ext != ".flac" && ext != ".m4a" {
 			continue
 		}
-		// Only the cache's own songs, <id>-<level>: a source may leave
-		// the file it fetched beside them.
+		// Only the cache's own songs: the historical <id>-<level>, or the
+		// hashed <source>-<id> name used by other sources. A source may
+		// leave the file it fetched beside them.
 		base := strings.TrimSuffix(e.Name(), ext)
-		id, level, ok := strings.Cut(base, "-")
-		if !ok || !(ext == ".m4a" && level == "youtube" || ext != ".m4a" && slices.Contains(netease.Levels, level)) {
-			continue
-		}
-		if _, err := strconv.ParseInt(id, 10, 64); err != nil {
+		if !cacheFileBaseName(base, ext) {
 			continue
 		}
 		info, err := e.Info()
@@ -280,6 +437,24 @@ func (c *Cache) songs() []cachedSong {
 		out = append(out, cachedSong{filepath.Join(c.dir, e.Name()), info.Size(), info.ModTime()})
 	}
 	return out
+}
+
+func cacheFileBaseName(base, ext string) bool {
+	if id, slot, ok := strings.Cut(base, "-"); ok && cacheSlot(slot, ext) {
+		if _, err := strconv.ParseInt(id, 10, 64); err == nil {
+			return true
+		}
+	}
+	parts := strings.Split(base, "-")
+	if len(parts) != 3 || parts[0] != "s" || len(parts[1]) != 32 || !cacheSlot(parts[2], ext) {
+		return false
+	}
+	_, err := hex.DecodeString(parts[1])
+	return err == nil
+}
+
+func cacheSlot(slot, ext string) bool {
+	return ext == ".m4a" && slot == "youtube" || ext != ".m4a" && (slices.Contains(netease.Levels, slot) || slot == "unknown")
 }
 
 func (c *Cache) remove(path string) {

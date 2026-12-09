@@ -21,7 +21,8 @@ type songSelection struct {
 func (a *app) canSelectSongs() bool {
 	switch a.route.page {
 	case pagePlaylist:
-		return a.profile != nil && a.route.id > 0 && (a.editable(a.route.id) != nil || a.likedPlaylist() == a.route.id)
+		pid := routeLegacyID(a.route)
+		return a.profile != nil && pid > 0 && (a.editable(pid) != nil || a.likedPlaylist() == pid)
 	case pageLocal:
 		return a.downloads != nil
 	case pageRecent:
@@ -30,9 +31,9 @@ func (a *app) canSelectSongs() bool {
 	return false
 }
 
-func (a *app) selectionTracks() []netease.Track {
+func (a *app) selectionTracks() []catalogTrack {
 	if a.route.page == pagePlaylist {
-		if pl := a.playlists[a.route.id]; pl != nil {
+		if pl := a.playlists[a.route.ref]; pl != nil {
 			return pl.Tracks
 		}
 		return nil
@@ -41,10 +42,10 @@ func (a *app) selectionTracks() []netease.Track {
 }
 
 func (a *app) beginSelection(t scene.Target) {
-	if !a.canSelectSongs() || t.Page != phoneScenePage(a.route.page) || t.ID != a.route.id {
+	if !a.canSelectSongs() || t.Page != phoneScenePage(a.route.page) || t.ID != routeLegacyID(a.route) {
 		return
 	}
-	i := slices.IndexFunc(a.selectionTracks(), func(tr netease.Track) bool { return tr.ID == t.Song && tr.ProgramID == 0 })
+	i := slices.IndexFunc(a.selectionTracks(), func(tr catalogTrack) bool { return tr.ID == t.Song && !isEpisode(&tr) })
 	if i < 0 {
 		return
 	}
@@ -52,10 +53,10 @@ func (a *app) beginSelection(t scene.Target) {
 	a.selection.list.ScrollTo(i, ui.Center)
 }
 
-func selectedTracks(ts []netease.Track, ids map[int64]bool) []netease.Track {
-	var selected []netease.Track
+func selectedTracks(ts []catalogTrack, ids map[int64]bool) []catalogTrack {
+	var selected []catalogTrack
 	for _, t := range ts {
-		if ids[t.ID] && t.ProgramID == 0 {
+		if ids[t.ID] && !isEpisode(&t) {
 			selected = append(selected, t)
 		}
 	}
@@ -79,7 +80,7 @@ func (a *app) selectionPage(c *ui.Context) {
 			ui.Button(c, "退出多选").OnClick(func() { a.selection = nil })
 		})
 		ui.Row(c).Wrap().Gap(8).Children(func() {
-			all := len(selected) > 0 && !slices.ContainsFunc(ts, func(t netease.Track) bool { return t.ProgramID == 0 && !s.ids[t.ID] })
+			all := len(selected) > 0 && !slices.ContainsFunc(ts, func(t catalogTrack) bool { return !isEpisode(&t) && !s.ids[t.ID] })
 			label := "全选"
 			if all {
 				label = "取消全选"
@@ -88,7 +89,7 @@ func (a *app) selectionPage(c *ui.Context) {
 				clear(s.ids)
 				if !all {
 					for _, t := range ts {
-						if t.ProgramID == 0 {
+						if !isEpisode(&t) {
 							s.ids[t.ID] = true
 						}
 					}
@@ -103,7 +104,7 @@ func (a *app) selectionPage(c *ui.Context) {
 				remove = "删除音频"
 			case a.route.page == pageRecent:
 				remove = "移除记录"
-			case a.route.id == a.likedPlaylist():
+			case routeLegacyID(a.route) == a.likedPlaylist():
 				remove = "取消喜欢"
 			}
 			ui.Button(c, remove).Disabled(len(selected) == 0).OnClick(func() { a.confirmSelected(s, selected, remove) })
@@ -115,7 +116,7 @@ func (a *app) selectionPage(c *ui.Context) {
 			if checked {
 				bg = p.Accent.Alpha(.1)
 			}
-			row := ui.ButtonBase(c.Key(tr.ID)).Label(tr.Name).Checked(checked).Height(54).PaddingX(10).Radius(10).Gap(12).AlignItems(ui.Center).Background(bg).Disabled(tr.ProgramID != 0)
+			row := ui.ButtonBase(c.Key(tr.ID)).Label(tr.Name).Checked(checked).Height(54).PaddingX(10).Radius(10).Gap(12).AlignItems(ui.Center).Background(bg).Disabled(isEpisode(&tr))
 			row.OnClick(func() {
 				if s.ids[tr.ID] {
 					delete(s.ids, tr.ID)
@@ -137,7 +138,7 @@ func (a *app) selectionPage(c *ui.Context) {
 	})
 }
 
-func (a *app) downloadSelected(ts []netease.Track) {
+func (a *app) downloadSelected(ts []catalogTrack) {
 	if a.downloads == nil {
 		a.toast = "下载目录不可用"
 		return
@@ -155,7 +156,7 @@ func (a *app) downloadSelected(ts []netease.Track) {
 	a.selection = nil
 }
 
-func (a *app) confirmSelected(s *songSelection, ts []netease.Track, label string) {
+func (a *app) confirmSelected(s *songSelection, ts []catalogTrack, label string) {
 	body := "仅改变当前歌单，不删除已下载的文件。"
 	switch s.route.page {
 	case pageLocal:
@@ -188,7 +189,7 @@ func (a *app) confirmSelected(s *songSelection, ts []netease.Track, label string
 			}()
 			return
 		}
-		pid := s.route.id
+		pid := routeLegacyID(s.route)
 		prof := a.profile
 		if pid == a.likedPlaylist() {
 			a.unlikeSelected(prof, pid, ids, 0, 0)

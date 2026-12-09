@@ -1,14 +1,15 @@
 package app
 
 import (
+	"context"
 	"math/rand/v2"
 	"time"
 
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 
-	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/skin"
+	"milkfrog-music/internal/source"
 	"milkfrog-music/resources"
 )
 
@@ -188,17 +189,17 @@ func (a *app) load(r route) {
 	case pageHome:
 		a.freshenHome()
 	case pagePlaylist:
-		a.loadPlaylist(r.id, false)
+		a.loadPlaylist(r.ref, false)
 	case pageSearch:
 		a.loadSearch(r, false)
 	case pageArtist:
-		a.loadArtist(r.id)
+		a.loadArtist(r.ref)
 	case pageAlbum:
-		a.loadAlbum(r.id)
+		a.loadAlbum(r.ref)
 	case pageUser:
-		a.loadUser(r.id)
+		a.loadUser(r.ref)
 	case pagePodcast:
-		a.loadPodcast(r.id)
+		a.loadPodcast(r.ref)
 	case pagePodcasts:
 		a.loadPodcastTab()
 	}
@@ -227,7 +228,7 @@ func (a *app) back() {
 		a.selection = nil
 		return
 	}
-	if a.route.page == pageSettings && a.route.id != 0 {
+	if a.route.page == pageSettings && a.route.section != 0 {
 		a.settingsBack = true
 	}
 	a.nav().back(a)
@@ -255,18 +256,33 @@ func (a *app) sidebar(c *ui.Context) {
 		a.searchField(c)
 
 		ui.Scroll(c.Key("nav")).TrackScroll(&a.navScroll).Grow(1).Margin(0, -6).Padding(0, 6).Gap(4).Children(func() {
-			a.navItem(c, iconHome, "为你推荐", route{page: pageHome})
-			a.navItem(c, iconDaily, "每日推荐", route{page: pageDaily})
-			a.navItem(c, iconRadio, "私人 FM", route{page: pageFM})
-			a.navItem(c, iconCharts, "排行榜", route{page: pageCharts})
-			a.navItem(c, iconPodcast, "播客", route{page: pagePodcasts})
+			active := source.DefaultRegistry().ActiveID()
+			shows := func(page pageKind) bool {
+				return sourceSupportsPage(active, route{page: page})
+			}
+			if shows(pageHome) {
+				a.navItem(c, iconHome, "为你推荐", route{page: pageHome})
+			}
+			if shows(pageDaily) {
+				a.navItem(c, iconDaily, "每日推荐", route{page: pageDaily})
+			}
+			if shows(pageFM) {
+				a.navItem(c, iconRadio, "私人 FM", route{page: pageFM})
+			}
+			if shows(pageCharts) {
+				a.navItem(c, iconCharts, "排行榜", route{page: pageCharts})
+			}
+			if shows(pagePodcasts) {
+				a.navItem(c, iconPodcast, "播客", route{page: pagePodcasts})
+			}
 			if a.searched.query != "" {
 				a.navItem(c, iconSearch, "搜索结果", a.searched)
 			}
 			a.navItem(c, iconRecent, "最近播放", route{page: pageRecent})
-			a.navItem(c, iconDownload, "本地歌曲", route{page: pageLocal})
-			a.myPlaylists(c, "我的歌单", a.mine, true, &a.mineCollapsed)
-			a.myPlaylists(c, "收藏的歌单", a.saved, false, &a.savedCollapsed)
+			if shows(pageMine) {
+				a.myPlaylists(c, "我的歌单", a.mine, true, &a.mineCollapsed)
+				a.myPlaylists(c, "收藏的歌单", a.saved, false, &a.savedCollapsed)
+			}
 		})
 
 		// What plays, as a card at the foot of the sidebar, over who listens.
@@ -285,7 +301,7 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	}
 }
 
-func (a *app) sidebarNowPlaying(c *ui.Context, tr *netease.Track) {
+func (a *app) sidebarNowPlaying(c *ui.Context, tr *catalogTrack) {
 	p := a.palette(c)
 	card := ui.ButtonBase(c.Key("np-card")).Gap(10).Padding(8).Radius(12).AlignItems(ui.Center).FocusRing(false).Label("正在播放")
 	bg := p.Hover
@@ -389,6 +405,7 @@ func (a *app) pageTop(c *ui.Context) {
 			}
 		})
 	}
+	a.sourceSwitcher(c)
 	a.windowControls(c, a.palette(c).Muted)
 }
 
@@ -464,15 +481,19 @@ func (a *app) loadHome() {
 	a.homeLoading, a.homeErr = true, ""
 	signedIn := a.profile != nil
 	at := time.Now()
+	gen := a.catalogGen
 	go func() {
-		featured, err1 := netease.FeaturedPlaylists(30)
-		charts, err2 := netease.Charts()
-		daily, _ := netease.DailySongs()
-		var rec []netease.Playlist
+		featured, err1 := catalogService.FeaturedPlaylists(context.Background(), 30)
+		charts, err2 := catalogService.Charts(context.Background())
+		daily, _ := catalogService.DailySongs(context.Background())
+		var rec []catalogPlaylist
 		if signedIn {
-			rec, _ = netease.RecommendedPlaylists()
+			rec, _ = catalogService.RecommendedPlaylists(context.Background())
 		}
 		a.post(func() {
+			if gen != a.catalogGen {
+				return
+			}
 			a.homeLoading = false
 			if err1 != nil && err2 != nil {
 				// Loading the new day's again, what shows stays, to try
@@ -510,27 +531,27 @@ func dailyRenewed(loaded, now time.Time) bool {
 	return loaded.Before(six)
 }
 
-func (a *app) loadPlaylist(id int64, thenPlay bool) {
-	if pl := a.playlists[id]; pl != nil {
+func (a *app) loadPlaylist(ref source.Ref, thenPlay bool) {
+	if pl := a.playlists[ref]; pl != nil {
 		if thenPlay {
 			a.playQueue(pl.Tracks)
 		}
 		return
 	}
-	if a.loadingPl[id] {
+	if a.loadingPl[ref] {
 		return
 	}
-	a.loadingPl[id] = true
-	delete(a.plErr, id)
+	a.loadingPl[ref] = true
+	delete(a.plErr, ref)
 	go func() {
-		pl, err := netease.PlaylistDetail(id)
+		pl, err := catalogService.Playlist(context.Background(), ref)
 		a.post(func() {
-			delete(a.loadingPl, id)
+			delete(a.loadingPl, ref)
 			if err != nil {
-				a.plErr[id] = "歌单加载失败"
+				a.plErr[ref] = "歌单加载失败"
 				return
 			}
-			a.playlists[id] = pl
+			a.playlists[ref] = pl
 			if thenPlay {
 				a.playQueue(pl.Tracks)
 			}
@@ -538,7 +559,7 @@ func (a *app) loadPlaylist(id int64, thenPlay bool) {
 	}()
 }
 
-func (a *app) firstPlayable(tracks []netease.Track) int {
+func (a *app) firstPlayable(tracks []catalogTrack) int {
 	for i := range tracks {
 		if a.canPlay(&tracks[i]) {
 			return i
@@ -550,7 +571,7 @@ func (a *app) firstPlayable(tracks []netease.Track) int {
 // playQueue plays tracks from the top, or from somewhere among them when
 // shuffle is on: the order was shuffled, but it started on the first song
 // every time, so shuffle never changed what played.
-func (a *app) playQueue(tracks []netease.Track) {
+func (a *app) playQueue(tracks []catalogTrack) {
 	start := a.firstPlayable(tracks)
 	if a.pl.Shuffle() {
 		start = a.shuffledStart(tracks)
@@ -561,11 +582,11 @@ func (a *app) playQueue(tracks []netease.Track) {
 // shuffledStart returns the index a shuffled queue starts on: one of those
 // NetEase plays, so a random start does not land on a song only another
 // platform may have. When there is none, any song unlocking may play will do.
-func (a *app) shuffledStart(tracks []netease.Track) int {
+func (a *app) shuffledStart(tracks []catalogTrack) int {
 	native := make([]int, 0, len(tracks))
 	unlockable := make([]int, 0, len(tracks))
 	for i := range tracks {
-		if tracks[i].Playable() {
+		if availabilityOf(&tracks[i]).Available() {
 			native = append(native, i)
 		} else if a.canPlay(&tracks[i]) {
 			unlockable = append(unlockable, i)

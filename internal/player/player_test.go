@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo/audio"
 
 	"milkfrog-music/internal/netease"
+	sourcepkg "milkfrog-music/internal/source"
 )
 
 func TestPlayEmptyQueue(t *testing.T) {
@@ -295,8 +296,8 @@ func TestBrokeRetriesOnce(t *testing.T) {
 	defer srv.Close()
 	old := songURL
 	defer func() { songURL = old }()
-	songURL = func(context.Context, int64, string) (*netease.Stream, error) {
-		return &netease.Stream{URL: srv.URL, Size: int64(len(b)), Level: "exhigh", Type: "mp3"}, nil
+	songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
+		return infoFromLegacy(&netease.Stream{URL: srv.URL, Size: int64(len(b)), Level: "exhigh", Type: "mp3"}), nil
 	}
 	waited := stubFetch(t)
 	defer waited()

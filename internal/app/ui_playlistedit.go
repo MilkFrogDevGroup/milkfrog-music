@@ -106,7 +106,7 @@ func (a *app) toggleSaved(pl netease.Playlist) {
 // where a saved one goes at index at, and returns where it was there, or
 // -1.
 func (a *app) setSaved(pl netease.Playlist, save bool, at int) int {
-	if loaded := a.playlists[pl.ID]; loaded != nil {
+	if loaded := a.playlists[catalogRef(pl.ID)]; loaded != nil {
 		loaded.Subscribed = save
 	}
 	// A new slice, not shifting the one the sidebar may be listing.
@@ -139,9 +139,9 @@ func (a *app) loadMine(uid int64) {
 // playlistChanged forgets what was loaded of playlist id, which NetEase
 // changed: loaded anew if shown, and the sidebar's covers with it.
 func (a *app) playlistChanged(id int64) {
-	delete(a.playlists, id)
-	if a.route.page == pagePlaylist && a.route.id == id {
-		a.loadPlaylist(id, false)
+	delete(a.playlists, catalogRef(id))
+	if a.route.page == pagePlaylist && a.route.ref == catalogRef(id) {
+		a.loadPlaylist(catalogRef(id), false)
 	}
 	if a.profile != nil {
 		a.loadMine(a.profile.UserID)
@@ -210,8 +210,8 @@ func (a *app) submitName() {
 			}
 			a.mine = slices.Insert(a.mine, at, *pl)
 			pl.Tracks = nil
-			a.playlists[pl.ID] = pl
-			a.open(route{page: pagePlaylist, id: pl.ID})
+			a.playlists[catalogRef(pl.ID)] = pl
+			a.open(route{page: pagePlaylist, ref: catalogRef(pl.ID)})
 			if add != nil {
 				a.addTo(pl.ID, add)
 			}
@@ -237,7 +237,7 @@ func (a *app) deleteChosen() {
 	pl := a.mine[i]
 	a.mine = slices.Delete(slices.Clone(a.mine), i, i+1)
 	// Leave no way back to its page, and leave it for the page before.
-	gone := func(r route) bool { return r.page == pagePlaylist && r.id == id }
+	gone := func(r route) bool { return r.page == pagePlaylist && r.ref == catalogRef(id) }
 	a.nav().forget(a, gone)
 	go func() {
 		err := deletePlaylist(id)
@@ -247,7 +247,7 @@ func (a *app) deleteChosen() {
 				a.toast = "删除失败，请稍后再试"
 				return
 			}
-			delete(a.playlists, id)
+			delete(a.playlists, catalogRef(id))
 			a.toast = "已删除歌单"
 		})
 	}()
@@ -257,7 +257,7 @@ func (a *app) setPlaylistName(id int64, name string) {
 	if pl := a.editable(id); pl != nil {
 		pl.Name = name
 	}
-	if pl := a.playlists[id]; pl != nil {
+	if pl := a.playlists[catalogRef(id)]; pl != nil {
 		pl.Name = name
 	}
 }
@@ -289,7 +289,7 @@ func (a *app) addTo(pid int64, tr *netease.Track) {
 // app and then with NetEase, which may refuse: the song comes back then.
 func (a *app) removeFrom(pid int64, tr *netease.Track) {
 	id := tr.ID
-	pl := a.playlists[pid]
+	pl := a.playlists[catalogRef(pid)]
 	var before []netease.Track
 	if pl != nil {
 		// A new list: the player may be playing the old one.
@@ -300,7 +300,7 @@ func (a *app) removeFrom(pid int64, tr *netease.Track) {
 		err := removeFromPlaylist(pid, id)
 		a.post(func() {
 			if err != nil {
-				if pl != nil && a.playlists[pid] == pl {
+				if pl != nil && a.playlists[catalogRef(pid)] == pl {
 					pl.Tracks = before
 				}
 				a.toast = "移除失败，请稍后再试"

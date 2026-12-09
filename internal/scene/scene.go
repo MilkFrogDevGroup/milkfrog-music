@@ -130,6 +130,8 @@ const (
 	PhoneHome
 	// OpenMiniQueue shows the queue over the mini player.
 	OpenMiniQueue
+	// OpenSourceSheet opens the phone's source chooser over the page.
+	OpenSourceSheet
 	// ShowCover and ShowLyrics turn a phone's Now Playing to that page.
 	ShowCover
 	ShowLyrics

@@ -4,7 +4,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/lyrics"
-	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/scene"
 )
 
@@ -12,7 +11,7 @@ import (
 // song playing, and the controls along its foot. The wall itself is drawn
 // by the skin; the app gives it the scene, the state the pointer moves,
 // and the parts that hold its own.
-func (a *app) wallPane(c *ui.Context, tr *netease.Track, art *artwork, accent ui.Color, w, h float32, pointerIn bool) {
+func (a *app) wallPane(c *ui.Context, tr *catalogTrack, art *artwork, accent ui.Color, w, h float32, pointerIn bool) {
 	// The song starts under the tabs, which are over its left.
 	top := a.topBar(c) + npTabsHeight
 	lines, _ := a.pl.Lyrics()

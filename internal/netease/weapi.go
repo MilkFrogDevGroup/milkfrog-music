@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -27,7 +28,21 @@ const (
 
 func weapiSongURL(ctx context.Context, id int64, level string) (*Stream, error) {
 	const path = "/weapi/song/enhance/player/url/v1"
-	data := songURLData(id, level)
+	body, err := weapiPostContext(ctx, path, songURLData(id, level))
+	if err != nil {
+		return nil, err
+	}
+	var result songURL
+	if err := json.Unmarshal(body, &result); err != nil {
+		return nil, fmt.Errorf("netease: %s: %w", path, err)
+	}
+	return result.stream(level)
+}
+
+// weapiPostContext sends data through the Web API and returns its body. The
+// caller decodes the body into its own response type; the Web API uses this
+// for the song URL fallback and for play reports.
+func weapiPostContext(ctx context.Context, path string, data map[string]any) ([]byte, error) {
 	data["csrf_token"] = ""
 	for _, cookie := range httpClient.Jar.Cookies(siteURL) {
 		if cookie.Name == "__csrf" {
@@ -55,13 +70,9 @@ func weapiSongURL(ctx context.Context, id int64, level string) (*Stream, error) 
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return nil, &HTTPStatusError{Status: res.StatusCode, path: path}
+		return nil, newHTTPStatusError(path, res)
 	}
-	var result songURL
-	if err := json.NewDecoder(res.Body).Decode(&result); err != nil {
-		return nil, fmt.Errorf("netease: %s: %w", path, err)
-	}
-	return result.stream(level)
+	return io.ReadAll(res.Body)
 }
 
 func weapiForm(payload []byte, key [aes.BlockSize]byte) url.Values {

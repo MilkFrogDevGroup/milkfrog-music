@@ -23,7 +23,7 @@ func TestMilkThemeSelection(t *testing.T) {
 	a := phoneApp()
 	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
 	a.settings.Appearance = "light"
-	a.open(route{page: pageSettings, id: settingsAppearance})
+	a.open(route{page: pageSettings, section: settingsAppearance})
 	current, pos := a.pl.Current().ID, a.pl.Position()
 	var visible ui.Theme
 	tt := ui.NewTester(func(c *ui.Context) { a.view(c); visible = *c.Theme() }, 414, 896)
@@ -69,7 +69,7 @@ func TestPhoneSettingsNavigation(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.route != (route{page: pageSettings, id: settingsCache}) {
+	if a.route != (route{page: pageSettings, section: settingsCache}) {
 		t.Fatalf("opened %+v", a.route)
 	}
 	if err := tt.Click("返回"); err != nil {
@@ -91,9 +91,9 @@ func TestPhoneCollectionExpansion(t *testing.T) {
 		t.Run(theme, func(t *testing.T) {
 			a := phoneApp()
 			a.settings.MobileTheme = theme
-			a.playlists[30].Description = "歌单简介。" + strings.Repeat("这是一段用于展开的真实简介。", 18)
+			a.playlists[catalogRef(30)].Description = "歌单简介。" + strings.Repeat("这是一段用于展开的真实简介。", 18)
 			tt := phoneFrame(a)
-			for _, r := range []route{{page: pagePlaylist, id: 30}, {page: pageArtist, id: 7}, {page: pageAlbum, id: 8}} {
+			for _, r := range []route{{page: pagePlaylist, ref: catalogRef(30)}, {page: pageArtist, ref: catalogRef(7)}, {page: pageAlbum, ref: catalogRef(8)}} {
 				a.open(r)
 				tt.Frame()
 				if a.collectionExpanded {
@@ -142,7 +142,7 @@ func TestPhoneHomeDestinations(t *testing.T) {
 				t.Fatal(err)
 			}
 			tt.Frame()
-			if a.route != (route{page: pagePlaylist, id: a.mine[0].ID}) {
+			if a.route != (route{page: pagePlaylist, ref: catalogRef(a.mine[0].ID)}) {
 				t.Fatalf("opened %+v", a.route)
 			}
 			a.back()
@@ -186,15 +186,15 @@ func TestPhoneAlbumArtistLink(t *testing.T) {
 		t.Run(theme, func(t *testing.T) {
 			a := phoneApp()
 			a.settings.MobileTheme = theme
-			a.open(route{page: pageAlbum, id: 8})
+			a.open(route{page: pageAlbum, ref: catalogRef(8)})
 			current, pos := a.pl.Current().ID, a.pl.Position()
 			tt := phoneFrame(a)
 			tt.Frame()
-			if err := tt.Click(a.albums[8].album.Artists[0].Name); err != nil {
+			if err := tt.Click(a.albums[catalogRef(8)].album.Artists[0].Name); err != nil {
 				t.Fatal(err)
 			}
 			tt.Frame()
-			if a.route != (route{page: pageArtist, id: 7}) {
+			if a.route != (route{page: pageArtist, ref: catalogRef(7)}) {
 				t.Fatalf("opened %+v", a.route)
 			}
 			if a.pl.Current().ID != current || a.pl.Position() != pos {
@@ -243,13 +243,13 @@ func TestPhoneSearchResultBack(t *testing.T) {
 	a.settings.SearchHistory = []string{r.query}
 	tt := phoneFrame(a)
 	tt.Frame()
-	for _, label := range []string{"打开搜索", "搜索 " + r.query, "搜索分类 歌手", "打开搜索结果 " + a.artists[7].profile.Name} {
+	for _, label := range []string{"打开搜索", "搜索 " + r.query, "搜索分类 歌手", "打开搜索结果 " + a.artists[catalogRef(7)].profile.Name} {
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
 	}
-	if a.route != (route{page: pageArtist, id: 7}) {
+	if a.route != (route{page: pageArtist, ref: catalogRef(7)}) {
 		t.Fatalf("opened %+v", a.route)
 	}
 	if err := tt.Click("返回"); err != nil {
@@ -466,9 +466,9 @@ func phoneSearchFixture(a *app) route {
 	r := route{page: pageSearch, query: "夜晚"}
 
 	for i, res := range []netease.SearchResult{
-		{Songs: a.playlists[30].Tracks},
-		{Artists: []netease.ArtistProfile{*a.artists[7].profile}},
-		{Albums: []netease.AlbumProfile{*a.albums[8].album}},
+		{Songs: a.playlists[catalogRef(30)].Tracks},
+		{Artists: []netease.ArtistProfile{*a.artists[catalogRef(7)].profile}},
+		{Albums: []netease.AlbumProfile{*a.albums[catalogRef(8)].album}},
 		{Playlists: a.mine},
 	} {
 		part := r
@@ -513,7 +513,7 @@ func TestPhonePageFrames(t *testing.T) {
 		if scene.page == pageSearch {
 			a.open(phoneSearchFixture(a))
 		} else if scene.page != pageHome {
-			a.open(route{page: scene.page, id: scene.id})
+			a.open(route{page: scene.page, ref: catalogRef(scene.id)})
 		}
 		tt := ui.NewTester(func(c *ui.Context) {
 			if scene.dark {
@@ -581,7 +581,7 @@ func phoneArtwork() *app {
 	for i := range a.daily {
 		a.daily[i].Album.PicURL = url
 	}
-	a.pl.Cue(a.playlists[30].Tracks)
+	a.pl.Cue(a.playlists[catalogRef(30)].Tracks)
 	a.pl.Hold(42 * time.Second)
 	art := &artwork{bmp: ui.NewBitmap(img), backdrop: ui.NewBitmap(blurImage(img)), tint: dominantColor(img)}
 	for _, size := range []int{96, 120, 200, 240, 400, 600} {
@@ -723,7 +723,7 @@ func TestPhoneHomeShortDragOnCard(t *testing.T) {
 		route route
 	}{
 		{"每日推荐", route{page: pageDaily}},
-		{"通勤路上", route{page: pagePlaylist, id: 30}},
+		{"通勤路上", route{page: pagePlaylist, ref: catalogRef(30)}},
 	} {
 		t.Run(card.label, func(t *testing.T) {
 			a := phoneApp()

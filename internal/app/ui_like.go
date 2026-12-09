@@ -40,8 +40,8 @@ func (a *app) loadLiked(uid int64) {
 // and then with NetEase, which may refuse: the heart goes back then. Signed
 // out, it asks the listener to sign in.
 func (a *app) toggleLike(tr *netease.Track) {
-	if tr.ProgramID != 0 {
-		a.toggleLikeID(tr.ProgramID, true)
+	if isEpisode(tr) {
+		a.toggleLikeID(programIDOf(tr), true)
 		return
 	}
 	a.toggleLikeID(tr.CatalogID(), false)
@@ -118,9 +118,10 @@ func (a *app) toggleLikeID(id int64, program bool) {
 			// The liked songs' playlist changed: load it anew when shown.
 			for _, pl := range a.mine {
 				if pl.SpecialType == 5 {
-					delete(a.playlists, pl.ID)
-					if a.route.page == pagePlaylist && a.route.id == pl.ID {
-						a.loadPlaylist(pl.ID, false)
+					ref := catalogRef(pl.ID)
+					delete(a.playlists, ref)
+					if a.route.page == pagePlaylist && a.route.ref == ref {
+						a.loadPlaylist(ref, false)
 					}
 				}
 			}
@@ -145,8 +146,8 @@ func (a *app) toggleProgramLike(id int64, key likeKey) {
 
 // isLiked reports whether the listener likes tr, a song or an episode.
 func (a *app) isLiked(tr *netease.Track) bool {
-	if tr.ProgramID != 0 {
-		return a.likedPrograms[tr.ProgramID]
+	if isEpisode(tr) {
+		return a.likedPrograms[programIDOf(tr)]
 	}
 	return a.liked[tr.CatalogID()]
 }
@@ -167,7 +168,7 @@ func (a *app) likeCurrent() {
 		return // asked to sign in
 	case !a.isLiked(tr):
 		a.toast = "已取消喜欢"
-	case tr.ProgramID != 0:
+	case isEpisode(tr):
 		a.toast = "已喜欢这期节目"
 	default:
 		a.toast = "已添加到我喜欢的音乐"
@@ -240,10 +241,10 @@ func (a *app) programLikesAnswered(uid int64, asked []int64, liked map[int64]boo
 // likeOf is the heart of tr as a scene: whether it is filled, whether the
 // listener may change it, and the command a press sends.
 func (a *app) likeOf(tr *netease.Track) scene.Like {
-	program := tr.ProgramID != 0
+	program := isEpisode(tr)
 	id := tr.CatalogID()
 	if program {
-		id = tr.ProgramID
+		id = programIDOf(tr)
 	}
 	key := likeKey{id, program}
 	return scene.Like{
@@ -262,8 +263,8 @@ func (a *app) likeOf(tr *netease.Track) scene.Like {
 
 // askLikeOf is likeOf, asking NetEase first whether it likes an episode.
 func (a *app) askLikeOf(tr *netease.Track) scene.Like {
-	if tr.ProgramID != 0 {
-		a.askProgramLikes([]int64{tr.ProgramID})
+	if isEpisode(tr) {
+		a.askProgramLikes([]int64{programIDOf(tr)})
 	}
 	return a.likeOf(tr)
 }

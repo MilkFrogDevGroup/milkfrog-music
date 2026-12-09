@@ -1,21 +1,16 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
-	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
-)
-
-// searchResults and searchSuggest search NetEase; tests replace them.
-var (
-	searchResults = netease.SearchPage
-	searchSuggest = netease.SearchSuggest
+	"milkfrog-music/internal/source"
 )
 
 // searchLimit is how many results load at a time.
@@ -23,21 +18,23 @@ const searchLimit = 60
 
 // searchKinds are the kinds of search, as their tabs show them.
 var searchKinds = []struct {
-	kind        netease.SearchType
+	kind        catalogSearchType
 	label, unit string
 }{
-	{netease.SearchSongs, "单曲", "首单曲"},
-	{netease.SearchArtists, "歌手", "位歌手"},
-	{netease.SearchAlbums, "专辑", "张专辑"},
-	{netease.SearchPlaylists, "歌单", "个歌单"},
-	{netease.SearchUsers, "用户", "位用户"},
-	{netease.SearchPodcasts, "播客", "个播客"},
+	{catalogSearchSongs, "单曲", "首单曲"},
+	{catalogSearchArtists, "歌手", "位歌手"},
+	{catalogSearchAlbums, "专辑", "张专辑"},
+	{catalogSearchPlaylists, "歌单", "个歌单"},
+	{catalogSearchUsers, "用户", "位用户"},
+	{catalogSearchPodcasts, "播客", "个播客"},
 }
 
 // searchData is what a search found, as far as its pages have loaded.
 type searchData struct {
-	res  netease.SearchResult
-	page paged
+	res     catalogSearchResult
+	page    paged
+	grouped bool
+	groups  []*searchGroup
 }
 
 // search searches for q, of the kind last searched for.
@@ -48,7 +45,7 @@ func (a *app) search(q string) {
 	}
 	kind := a.searched.kind
 	if kind == 0 {
-		kind = netease.SearchSongs
+		kind = catalogSearchSongs
 	}
 	a.searchFor(route{page: pageSearch, query: q, kind: kind})
 }
@@ -82,6 +79,10 @@ func (a *app) loadSearch(r route, again bool) {
 	}
 	d := &searchData{}
 	a.searches[r] = d
+	if sources := aggregateSearchSources(r.kind); len(sources) > 1 || len(sources) == 1 && sources[0].ID != source.DefaultRegistry().ActiveID() {
+		a.loadAggregateSearch(r, d, sources)
+		return
+	}
 	a.moreResults(r, d)
 }
 
@@ -94,7 +95,7 @@ func (a *app) moreResults(r route, d *searchData) {
 	d.page.loading, d.page.err = true, ""
 	offset := d.res.Len()
 	go func() {
-		res, err := searchResults(r.query, r.kind, searchLimit, offset)
+		res, err := catalogService.Search(context.Background(), r.query, sourceSearchKind(r.kind), searchLimit, offset)
 		a.post(func() {
 			d.page.loading = false
 			if err != nil {
@@ -131,8 +132,15 @@ func (a *app) clearSearchHistory() {
 func (a *app) searchPage(c *ui.Context) {
 	r := a.route
 	d := a.searches[r]
+	if d == nil {
+		return
+	}
+	if d.grouped {
+		a.aggregateSearchPage(c, r, d)
+		return
+	}
 	more := func() { a.moreResults(r, d) }
-	if r.kind == netease.SearchSongs && !d.page.loaded && d.page.loading {
+	if r.kind == catalogSearchSongs && !d.page.loaded && d.page.loading {
 		a.trackSkeleton(c, a.pageShimmer(c), true, func(c *ui.Context) { a.searchHeader(c, d) })
 		return
 	}
@@ -171,7 +179,7 @@ func (a *app) resultsScene(r route, d *searchData) scene.Results {
 	q.Loading = !d.page.loaded && d.page.loading
 	q.Empty = d.page.loaded && d.res.Len() == 0
 	res := &d.res
-	q.SongsShown = r.kind == netease.SearchSongs
+	q.SongsShown = r.kind == catalogSearchSongs
 	if q.SongsShown {
 		cur := a.pl.Current()
 		for i := range res.Songs {
@@ -199,7 +207,7 @@ func (a *app) resultsScene(r route, d *searchData) scene.Results {
 		return q
 	}
 	switch r.kind {
-	case netease.SearchArtists:
+	case catalogSearchArtists:
 		for i := range res.Artists {
 			ar := &res.Artists[i]
 			photo := ar.Avatar
@@ -211,7 +219,7 @@ func (a *app) resultsScene(r route, d *searchData) scene.Results {
 				Open: scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PageArtist, ID: ar.ID}},
 			})
 		}
-	case netease.SearchAlbums:
+	case catalogSearchAlbums:
 		for i := range res.Albums {
 			al := &res.Albums[i]
 			var meta []string
@@ -226,7 +234,7 @@ func (a *app) resultsScene(r route, d *searchData) scene.Results {
 				Open: scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PageAlbum, ID: al.ID}},
 			})
 		}
-	case netease.SearchPlaylists:
+	case catalogSearchPlaylists:
 		for i := range res.Playlists {
 			pl := &res.Playlists[i]
 			sub := fmt.Sprintf("%d 首", pl.TrackCount)
@@ -244,7 +252,7 @@ func (a *app) resultsScene(r route, d *searchData) scene.Results {
 				Play: scene.Action{Kind: scene.Play, Target: scene.Target{Page: scene.PagePlaylist, ID: pl.ID}},
 			})
 		}
-	case netease.SearchUsers:
+	case catalogSearchUsers:
 		for i := range res.Users {
 			u := &res.Users[i]
 			q.Users = append(q.Users, scene.UserRow{
@@ -252,7 +260,7 @@ func (a *app) resultsScene(r route, d *searchData) scene.Results {
 				Open: scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PageUser, ID: u.UserID}},
 			})
 		}
-	case netease.SearchPodcasts:
+	case catalogSearchPodcasts:
 		for i := range res.Podcasts {
 			pod := &res.Podcasts[i]
 			meta := []string{fmt.Sprintf("%d 期", pod.ProgramCount)}
@@ -279,12 +287,13 @@ func firstAlias(alias []string) string {
 
 // sceneLinks describes a song's artists as links; an episode's credits open
 // its podcast instead.
-func sceneLinks(tr *netease.Track, artists []netease.Artist) []scene.Link {
+func sceneLinks(tr *catalogTrack, artists []catalogArtist) []scene.Link {
 	out := make([]scene.Link, len(artists))
+	podcastID := podcastIDOf(tr)
 	for i, ar := range artists {
 		out[i] = scene.Link{Name: ar.Name, Page: scene.PageArtist, ID: ar.ID}
-		if tr.PodcastID != 0 {
-			out[i] = scene.Link{Name: ar.Name, Page: scene.PagePodcast, ID: tr.PodcastID}
+		if podcastID != 0 {
+			out[i] = scene.Link{Name: ar.Name, Page: scene.PagePodcast, ID: podcastID}
 		}
 	}
 	return out
@@ -292,9 +301,9 @@ func sceneLinks(tr *netease.Track, artists []netease.Artist) []scene.Link {
 
 // sceneAlbum is the album a song's row opens, or the podcast an episode's
 // does.
-func sceneAlbum(tr *netease.Track) scene.Link {
-	if tr.PodcastID != 0 {
-		return scene.Link{Name: tr.Album.Name, Page: scene.PagePodcast, ID: tr.PodcastID}
+func sceneAlbum(tr *catalogTrack) scene.Link {
+	if podcastID := podcastIDOf(tr); podcastID != 0 {
+		return scene.Link{Name: tr.Album.Name, Page: scene.PagePodcast, ID: podcastID}
 	}
 	return scene.Link{Name: tr.Album.Name, Page: scene.PageAlbum, ID: tr.Album.ID}
 }
@@ -308,7 +317,9 @@ func (a *app) searchHeader(c *ui.Context, d *searchData) {
 	for i, k := range searchKinds {
 		if k.kind == r.kind {
 			at = i
-			if d.page.loaded {
+			if d.grouped {
+				sub = d.groupedSubtitle(k.kind)
+			} else if d.page.loaded {
 				sub = fmt.Sprintf("搜索 · 找到 %d %s", d.res.Total, k.unit)
 			}
 		}
@@ -327,26 +338,26 @@ func (a *app) searchHeader(c *ui.Context, d *searchData) {
 }
 
 // artistCard is an artist's round photo over their name, opening their page.
-func (a *app) artistCard(c *ui.Context, ar *netease.ArtistProfile) {
+func (a *app) artistCard(c *ui.Context, ar *catalogArtistProfile) {
 	photo := ar.Avatar
 	if photo == "" {
 		photo = ar.PicURL
 	}
 	d := skin.ArtistCard{Name: ar.Name, Cover: skin.Cover{URL: photo, PX: 400}}
 	if a.styleOf().ArtistCard(a.env(c), d).Clicked() {
-		a.open(route{page: pageArtist, id: ar.ID})
+		a.open(route{page: pageArtist, ref: catalogRef(ar.ID)})
 	}
 }
 
 // foundPlaylistCard is a playlist a search found: its card, with how many
 // songs it has and who made it under its name, as strangers' playlists
 // are told apart by their makers.
-func (a *app) foundPlaylistCard(c *ui.Context, pl *netease.Playlist) {
+func (a *app) foundPlaylistCard(c *ui.Context, pl *catalogPlaylist) {
 	sub := fmt.Sprintf("%d 首", pl.TrackCount)
 	if pl.Creator.Nickname != "" {
 		sub += " · " + pl.Creator.Nickname
 	}
-	if a.coverCard(c, pl.Name, pl.Cover(), pl.PlayCount, sub, func() { a.loadPlaylist(pl.ID, true) }) {
-		a.open(route{page: pagePlaylist, id: pl.ID})
+	if a.coverCard(c, pl.Name, pl.Cover(), pl.PlayCount, sub, func() { a.loadPlaylist(catalogRef(pl.ID), true) }) {
+		a.open(route{page: pagePlaylist, ref: catalogRef(pl.ID)})
 	}
 }

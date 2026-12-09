@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
 )
@@ -92,17 +91,18 @@ func (a *app) chartsScene() scene.Charts {
 // trackOf describes a song as the row that lists it: its cover, its credits,
 // and the pages its artists and album open. An episode's hosts and podcast
 // open the podcast's page.
-func trackOf(tr *netease.Track, number int, covers, wide, playing, playable bool, like scene.Like) skin.Track {
+func trackOf(tr *catalogTrack, number int, covers, wide, playing, playable bool, like scene.Like) skin.Track {
 	artists := make([]skin.Link, len(tr.Artists))
+	podcastID := podcastIDOf(tr)
 	for i, ar := range tr.Artists {
 		artists[i] = skin.Link{Name: ar.Name, Page: scene.PageArtist, ID: ar.ID}
-		if tr.PodcastID != 0 {
-			artists[i] = skin.Link{Name: ar.Name, Page: scene.PagePodcast, ID: tr.PodcastID}
+		if podcastID != 0 {
+			artists[i] = skin.Link{Name: ar.Name, Page: scene.PagePodcast, ID: podcastID}
 		}
 	}
 	album := skin.Link{Name: tr.Album.Name, Page: scene.PageAlbum, ID: tr.Album.ID}
-	if tr.PodcastID != 0 {
-		album = skin.Link{Name: tr.Album.Name, Page: scene.PagePodcast, ID: tr.PodcastID}
+	if podcastID != 0 {
+		album = skin.Link{Name: tr.Album.Name, Page: scene.PagePodcast, ID: podcastID}
 	}
 	alias := ""
 	if len(tr.Alias) > 0 {
@@ -126,7 +126,7 @@ func trackOf(tr *netease.Track, number int, covers, wide, playing, playable bool
 }
 
 // playlistCards describes playlists as the cards that open and play them.
-func playlistCards(playlists []netease.Playlist) []scene.Card {
+func playlistCards(playlists []catalogPlaylist) []scene.Card {
 	cards := make([]scene.Card, len(playlists))
 	for i := range playlists {
 		pl := &playlists[i]
@@ -148,7 +148,7 @@ func playlistCards(playlists []netease.Playlist) []scene.Card {
 }
 
 // chartCards describes charts as the cards that open them.
-func chartCards(charts []netease.Playlist) []scene.Chart {
+func chartCards(charts []catalogPlaylist) []scene.Chart {
 	out := make([]scene.Chart, len(charts))
 	for i := range charts {
 		pl := &charts[i]
@@ -182,7 +182,7 @@ func (a *app) podcastsScene() scene.Podcasts {
 	}
 	bands := []struct {
 		title string
-		pods  []netease.Podcast
+		pods  []catalogPodcast
 	}{{"我的订阅", t.subs}, {"精选播客", t.picks}, {"热门播客", t.hot}}
 	for _, b := range bands {
 		if len(b.pods) == 0 {
@@ -194,7 +194,7 @@ func (a *app) podcastsScene() scene.Podcasts {
 }
 
 // podcastCards describes podcasts as the cards that open and play them.
-func podcastCards(pods []netease.Podcast) []scene.Card {
+func podcastCards(pods []catalogPodcast) []scene.Card {
 	cards := make([]scene.Card, len(pods))
 	for i := range pods {
 		pod := &pods[i]
@@ -234,18 +234,18 @@ func (a *app) do(act scene.Action) scene.Receipt {
 		case scene.PagePodcasts:
 			a.loadPodcastTab()
 		case scene.PageArtist:
-			a.loadLatest(act.Target.ID)
+			a.loadLatest(refFromID(act.Target.ID))
 		default:
 			a.loadHome()
 		}
 	case scene.Play:
 		switch act.Target.Page {
 		case scene.PagePlaylist:
-			a.loadPlaylist(act.Target.ID, true)
+			a.loadPlaylist(refFromID(act.Target.ID), true)
 		case scene.PagePodcast:
-			a.playPodcast(act.Target.ID)
+			a.playPodcast(refFromID(act.Target.ID))
 		case scene.PageAlbum:
-			if d := a.albums[act.Target.ID]; d != nil && d.album != nil {
+			if d := a.albums[refFromID(act.Target.ID)]; d != nil && d.album != nil {
 				if a.pl.Shuffle() {
 					a.pl.ToggleShuffle()
 				}
@@ -253,7 +253,7 @@ func (a *app) do(act scene.Action) scene.Receipt {
 			}
 		}
 	case scene.PlayProgram:
-		if d := a.podcasts[act.Target.ID]; d != nil {
+		if d := a.podcasts[refFromID(act.Target.ID)]; d != nil {
 			a.playProgram(d, act.Target.Index)
 		}
 	case scene.PickTab:
@@ -267,17 +267,17 @@ func (a *app) do(act scene.Action) scene.Receipt {
 		}
 		a.artistTab = act.Target.Index
 		if act.Target.ID != 0 {
-			a.loadArtist(act.Target.ID)
+			a.loadArtist(refFromID(act.Target.ID))
 		}
 	case scene.PlayTrack:
-		r := route{page: pageSearch, query: act.Target.Query, kind: netease.SearchSongs}
+		r := route{page: pageSearch, query: act.Target.Query, kind: catalogSearchSongs}
 		if d := a.searches[r]; d != nil && act.Target.Index >= 0 && act.Target.Index < len(d.res.Songs) {
 			a.pl.PlayQueueTrack(d.res.Songs, act.Target.Index)
 		}
 	case scene.PlayAt:
 		switch act.Target.Page {
 		case scene.PageArtist:
-			if d := a.artists[act.Target.ID]; d != nil && d.profile != nil {
+			if d := a.artists[refFromID(act.Target.ID)]; d != nil && d.profile != nil {
 				songs := a.artistSongs(d)
 				if act.Target.Index >= 0 && act.Target.Index < len(songs) {
 					a.pl.PlayQueueTrack(songs, act.Target.Index)
@@ -288,11 +288,11 @@ func (a *app) do(act scene.Action) scene.Receipt {
 				a.pl.PlayQueueTrack(a.daily, act.Target.Index)
 			}
 		case scene.PageAlbum:
-			if d := a.albums[act.Target.ID]; d != nil && d.album != nil && act.Target.Index >= 0 && act.Target.Index < len(d.album.Songs) {
+			if d := a.albums[refFromID(act.Target.ID)]; d != nil && d.album != nil && act.Target.Index >= 0 && act.Target.Index < len(d.album.Songs) {
 				a.pl.PlayQueueTrack(d.album.Songs, act.Target.Index)
 			}
 		case scene.PagePlaylist:
-			if pl := a.playlists[act.Target.ID]; pl != nil && act.Target.Index >= 0 && act.Target.Index < len(pl.Tracks) {
+			if pl := a.playlists[refFromID(act.Target.ID)]; pl != nil && act.Target.Index >= 0 && act.Target.Index < len(pl.Tracks) {
 				a.pl.PlayQueueTrack(pl.Tracks, act.Target.Index)
 			}
 		}
@@ -300,7 +300,7 @@ func (a *app) do(act scene.Action) scene.Receipt {
 		want := act.Kind == scene.ShuffleList
 		switch act.Target.Page {
 		case scene.PageArtist:
-			if d := a.artists[act.Target.ID]; d != nil && d.profile != nil {
+			if d := a.artists[refFromID(act.Target.ID)]; d != nil && d.profile != nil {
 				if songs := a.artistSongs(d); len(songs) > 0 {
 					if a.pl.Shuffle() != want {
 						a.pl.ToggleShuffle()
@@ -316,7 +316,7 @@ func (a *app) do(act scene.Action) scene.Receipt {
 				a.playQueue(a.daily)
 			}
 		default:
-			if pl := a.playlists[act.Target.ID]; pl != nil {
+			if pl := a.playlists[refFromID(act.Target.ID)]; pl != nil {
 				if a.pl.Shuffle() != want {
 					a.pl.ToggleShuffle()
 				}
@@ -324,7 +324,7 @@ func (a *app) do(act scene.Action) scene.Receipt {
 			}
 		}
 	case scene.SavePlaylist:
-		if pl := a.playlists[act.Target.ID]; pl != nil {
+		if pl := a.playlists[refFromID(act.Target.ID)]; pl != nil {
 			a.toggleSaved(*pl)
 		}
 	case scene.HeartRadio:
@@ -342,7 +342,7 @@ func (a *app) do(act scene.Action) scene.Receipt {
 			a.confirmDelete(mine)
 		}
 	case scene.Subscribe:
-		if d := a.podcasts[act.Target.ID]; d != nil {
+		if d := a.podcasts[refFromID(act.Target.ID)]; d != nil {
 			a.toggleSubscribe(d)
 			r.Pending, r.Error = d.subscribing, d.subErr
 			r.Undo = &act
@@ -365,6 +365,9 @@ func (a *app) do(act scene.Action) scene.Receipt {
 		a.phoneHome()
 	case scene.OpenMiniQueue:
 		a.miniQueueSheet = true
+	case scene.OpenSourceSheet:
+		a.sourceChooser = true
+		a.sourceChooserScroll = ui.ScrollState{}
 	case scene.OpenComments:
 		a.nowPlaying, a.npPane = true, paneComments
 	case scene.OpenQueue:
@@ -487,7 +490,13 @@ func (a *app) do(act scene.Action) scene.Receipt {
 		if !ok {
 			return r
 		}
-		a.open(route{page: page, id: act.Target.ID, query: act.Target.Query})
+		r := route{page: page, query: act.Target.Query}
+		if page == pageSettings {
+			r.section = act.Target.ID
+		} else if act.Target.ID != 0 {
+			r.ref = refFromID(act.Target.ID)
+		}
+		a.open(r)
 	}
 	return r
 }
@@ -495,7 +504,7 @@ func (a *app) do(act scene.Action) scene.Receipt {
 // trackByID finds the song with id among what the app holds: the song
 // playing, the queue, a search's results, a playlist's songs or the daily
 // list.
-func (a *app) trackByID(id int64) (netease.Track, bool) {
+func (a *app) trackByID(id int64) (catalogTrack, bool) {
 	if tr := a.pl.Current(); tr != nil && tr.ID == id {
 		return *tr, true
 	}
@@ -548,7 +557,7 @@ func (a *app) trackByID(id int64) (netease.Track, bool) {
 			}
 		}
 	}
-	return netease.Track{}, false
+	return catalogTrack{}, false
 }
 
 // pageOf names the route a scene's page means.

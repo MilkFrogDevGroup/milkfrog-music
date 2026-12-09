@@ -20,8 +20,8 @@ func TestSidebarPlaylistCollapse(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := editTestApp()
-			a.playlists[tc.playlist] = &netease.Playlist{ID: tc.playlist, Name: tc.row}
-			a.pl.Cue(a.playlists[10].Tracks)
+			a.playlists[catalogRef(tc.playlist)] = &netease.Playlist{ID: tc.playlist, Name: tc.row}
+			a.pl.Cue(a.playlists[catalogRef(10)].Tracks)
 			before := a.route
 			tt := ui.NewTester(a.view, 1200, 800)
 			tt.Frame()
@@ -46,7 +46,7 @@ func TestSidebarPlaylistCollapse(t *testing.T) {
 				t.Fatalf("the restored playlist cannot be opened: %v", err)
 			}
 			tt.Frame()
-			if a.route != (route{page: pagePlaylist, id: tc.playlist}) {
+			if a.route != (route{page: pagePlaylist, ref: catalogRef(tc.playlist)}) {
 				t.Errorf("opened %+v, want playlist %d", a.route, tc.playlist)
 			}
 		})

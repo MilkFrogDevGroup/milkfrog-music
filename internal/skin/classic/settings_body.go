@@ -109,12 +109,12 @@ func settingsControl(e *skin.Env, label string, d scene.SettingsControl) {
 }
 
 // settingsSkinPicker offers every registered skin as a card drawn in its own
-// colours, the one in use marked.
+// colours, the one in use first and marked.
 func settingsSkinPicker(e *skin.Env, d scene.SettingsControl) {
 	c := e.Context
 	p := e.Tokens
 	ui.Row(c).FillWidth().Padding(6, 12, 12, 12).Gap(10).Children(func() {
-		for _, s := range skin.All() {
+		for _, s := range skinsActiveFirst(d.Skin) {
 			on := s.ID == d.Skin
 			bg, border := p.BG, p.Hairline
 			if on {
@@ -148,6 +148,25 @@ func settingsSkinPicker(e *skin.Env, d scene.SettingsControl) {
 			})
 		}
 	})
+}
+
+// skinsActiveFirst lists the registered skins with the one in use at the
+// front, so the picker does not look like another skin is the default. The
+// others keep the registration order.
+func skinsActiveFirst(active string) []skin.Skin {
+	all := skin.All()
+	ordered := make([]skin.Skin, 0, len(all))
+	for _, s := range all {
+		if s.ID == active {
+			ordered = append(ordered, s)
+		}
+	}
+	for _, s := range all {
+		if s.ID != active {
+			ordered = append(ordered, s)
+		}
+	}
+	return ordered
 }
 
 // lyricSourceDrag is a lyric source on its way to another place in the list.

@@ -11,6 +11,7 @@ import (
 func (p *Player) newPlay(t netease.Track) {
 	p.firstMix = nil
 	p.finished = false
+	p.report.reset(t)
 	if notify := p.FirstPlayed; notify != nil {
 		p.firstMix = audio.NewFirstMix(func(at time.Time) { notify(t, at) })
 	}

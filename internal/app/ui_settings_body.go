@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"milkfrog-music/internal/scene"
+	"milkfrog-music/internal/source"
 	"milkfrog-music/internal/speech"
 )
 
@@ -136,6 +137,30 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 		group("歌词来源", block(scene.SettingsControl{Kind: scene.SettingsControlList, Items: items}))
 
 	case settingsSources:
+		reg := source.DefaultRegistry()
+		all := reg.OrderedSources()
+		enabled := make(map[source.SourceID]bool, len(all))
+		enabledCount := 0
+		for _, info := range reg.EnabledSources() {
+			enabled[info.ID] = true
+			enabledCount++
+		}
+		musicRows := make([]scene.SettingsBodyRow, 0, len(all))
+		for i, info := range all {
+			id := string(info.ID)
+			lastOn := enabled[info.ID] && enabledCount == 1
+			musicRows = append(musicRows, row(info.DisplayName, "优先级 "+strconv.Itoa(i+1), scene.SettingsControl{
+				Kind: scene.SettingsControlCluster,
+				Children: []scene.SettingsControl{
+					toggle("music-source:"+id, enabled[info.ID], lastOn),
+					button("music-source-up:"+id, "上移", false, i == 0),
+					button("music-source-down:"+id, "下移", false, i == len(all)-1),
+				},
+			}))
+		}
+		if len(musicRows) > 0 {
+			group("音乐源", musicRows...)
+		}
 		rows := []scene.SettingsBodyRow{
 			row("解锁灰色歌曲", "网易云没有版权的歌，换平台播放", toggle("unlock", s.Unlock, false)),
 			row("YouTube 音源", youtubeHint(), toggle("youtube", s.YouTube, false)),
@@ -148,7 +173,7 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 			}
 			rows = append(rows, row("补源顺序", "", selectOf("source-order", "补源顺序", labels, choice, 120)))
 		}
-		group("音源", rows...)
+		group("补源", rows...)
 
 	case settingsCache:
 		dest := s.DownloadDir

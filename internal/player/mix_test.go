@@ -15,6 +15,7 @@ import (
 
 	"milkfrog-music/internal/analysis"
 	"milkfrog-music/internal/netease"
+	sourcepkg "milkfrog-music/internal/source"
 )
 
 // heard is an analysis of a song of 120 beats a minute, four bars to a
@@ -192,8 +193,8 @@ func TestPrepareFetches(t *testing.T) {
 	defer srv.Close()
 	oldURL := songURL
 	defer func() { songURL = oldURL }()
-	songURL = func(context.Context, int64, string) (*netease.Stream, error) {
-		return &netease.Stream{URL: srv.URL, Size: int64(len(b)), Level: "exhigh", Type: "mp3"}, nil
+	songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
+		return infoFromLegacy(&netease.Stream{URL: srv.URL, Size: int64(len(b)), Level: "exhigh", Type: "mp3"}), nil
 	}
 	posts := make(chan func(), 32)
 	p := &Player{post: func(fn func()) { posts <- fn }, at: 0, playing: true}

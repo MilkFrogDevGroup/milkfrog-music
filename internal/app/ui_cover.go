@@ -7,8 +7,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
-
-	"milkfrog-music/internal/netease"
 )
 
 // The cover of Now Playing is a thing to touch. It tilts toward the
@@ -88,7 +86,7 @@ const swipeRest = 140 * time.Millisecond
 
 // npCover shows the cover of tr, size across, which the pointer tilts,
 // drags and flings.
-func (a *app) npCover(c *ui.Context, tr *netease.Track, art *artwork, size float32) {
+func (a *app) npCover(c *ui.Context, tr *catalogTrack, art *artwork, size float32) {
 	cs, pl := &a.npCoverState, a.pl
 	far := size * 1.5 // where a cover flies off to
 	fling := func(dir int) {

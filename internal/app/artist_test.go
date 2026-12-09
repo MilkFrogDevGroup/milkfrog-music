@@ -20,7 +20,7 @@ func TestArtistNameOpensTheirPage(t *testing.T) {
 	duet := netease.Track{ID: 1, Name: "广寒宫", Artists: []netease.Artist{{ID: 11, Name: "甲"}, {ID: 12, Name: "乙"}}, Duration: 200000}
 	a.pl.Cue([]netease.Track{duet})
 	a.pl.SetLyrics(nil)
-	a.artists[12] = &artistData{profile: &netease.ArtistProfile{
+	a.artists[catalogRef(12)] = &artistData{profile: &netease.ArtistProfile{
 		Artist: netease.Artist{ID: 12, Name: "乙"},
 		Songs:  []netease.Track{{ID: 2, Name: "起风了", Artists: []netease.Artist{{ID: 13, Name: "丙"}}, Duration: 200000}},
 	}}
@@ -35,7 +35,7 @@ func TestArtistNameOpensTheirPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.nowPlaying || a.route != (route{page: pageArtist, id: 12}) {
+	if a.nowPlaying || a.route != (route{page: pageArtist, ref: catalogRef(12)}) {
 		t.Fatalf("after the click: Now Playing open %v, page %+v", a.nowPlaying, a.route)
 	}
 
@@ -45,7 +45,7 @@ func TestArtistNameOpensTheirPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.route != (route{page: pageArtist, id: 13}) {
+	if a.route != (route{page: pageArtist, ref: catalogRef(13)}) {
 		t.Fatalf("a row's artist opened %+v", a.route)
 	}
 	if cur := a.pl.Current(); cur == nil || cur.ID != duet.ID {
@@ -55,7 +55,7 @@ func TestArtistNameOpensTheirPage(t *testing.T) {
 	// Back goes to the artist before.
 	tt.Key(0, ui.KeyBack)
 	tt.Frame()
-	if a.route.id != 12 {
+	if routeLegacyID(a.route) != 12 {
 		t.Errorf("back went to %+v", a.route)
 	}
 }
@@ -72,8 +72,8 @@ func TestArtistSongsByLatest(t *testing.T) {
 		return netease.Track{ID: id, Name: name, Artists: []netease.Artist{{ID: 12, Name: "乙"}}, Duration: 200000}
 	}
 	d := &artistData{profile: &netease.ArtistProfile{Artist: netease.Artist{ID: 12, Name: "乙"}, Songs: []netease.Track{song(1, "老歌")}}}
-	a.artists[12] = d
-	a.open(route{page: pageArtist, id: 12})
+	a.artists[catalogRef(12)] = d
+	a.open(route{page: pageArtist, ref: catalogRef(12)})
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
 

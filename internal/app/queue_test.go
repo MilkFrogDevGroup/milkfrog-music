@@ -57,8 +57,8 @@ func queueRect(t *testing.T, tt *ui.Tester, i int) ui.Rect {
 func TestQueueNextFromPlaylist(t *testing.T) {
 	a, tt := editableQueue(t, 4)
 	a.nowPlaying = false
-	a.playlists[42] = &netease.Playlist{ID: 42, Name: "歌单", Tracks: []netease.Track{{ID: 9, Name: "歌单中的新歌", Duration: 200000}}}
-	a.route = route{page: pagePlaylist, id: 42}
+	a.playlists[catalogRef(42)] = &netease.Playlist{ID: 42, Name: "歌单", Tracks: []netease.Track{{ID: 9, Name: "歌单中的新歌", Duration: 200000}}}
+	a.route = route{page: pagePlaylist, ref: catalogRef(42)}
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()

@@ -156,7 +156,7 @@ func eapiBody(path string, res *http.Response) ([]byte, error) {
 		return nil, err
 	}
 	if res.StatusCode != http.StatusOK {
-		return nil, &HTTPStatusError{Status: res.StatusCode, path: path}
+		return nil, newHTTPStatusError(path, res)
 	}
 	return body, nil
 }

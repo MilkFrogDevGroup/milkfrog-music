@@ -86,7 +86,7 @@ func TestRecentPlaysLive(t *testing.T) {
 		t.Fatalf("%d plays, %v", len(plays), err)
 	}
 	for _, p := range plays[:min(5, len(plays))] {
-		t.Logf("%s %s %q playable %v", p.At.Format("01-02 15:04"), p.Device, p.Track.Name, p.Track.Playable())
+		t.Logf("%s %s %q privilege %+v", p.At.Format("01-02 15:04"), p.Device, p.Track.Name, p.Track.Privilege)
 	}
 	if plays[0].Track.ID == 0 || plays[0].Device == "" || plays[0].At.Year() < 2020 {
 		t.Fatalf("latest play %+v", plays[0])
@@ -122,8 +122,8 @@ func TestVIPSongPlayableLive(t *testing.T) {
 	if err != nil || len(songs) != 1 {
 		t.Fatalf("%d songs, %v", len(songs), err)
 	}
-	if !songs[0].Playable() {
-		t.Fatalf("Stan not playable: %+v", songs[0].Privilege)
+	if stream, err := SongURL(17572422, "exhigh"); err != nil || stream.URL == "" {
+		t.Fatalf("Stan not playable: %+v %v", songs[0].Privilege, err)
 	}
 }
 

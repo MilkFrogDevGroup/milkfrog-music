@@ -9,12 +9,11 @@ import (
 	"github.com/egoist/mygo/ui/shader"
 
 	"milkfrog-music/internal/lyrics"
-	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
 )
 
-func (a *app) phoneLyricsPage(c *ui.Context, tr *netease.Track, art *artwork, moving, visible bool) {
+func (a *app) phoneLyricsPage(c *ui.Context, tr *catalogTrack, art *artwork, moving, visible bool) {
 	e := a.env(c)
 	e.Do = a.do
 	a.pages().PhoneLyrics(e, a.phoneLyricsScene(tr, art, moving, visible))
@@ -23,7 +22,7 @@ func (a *app) phoneLyricsPage(c *ui.Context, tr *netease.Track, art *artwork, mo
 // phoneLyricsScene is the lyrics page of a phone's Now Playing: the song
 // above the lyrics, and the controls under them. The lyrics themselves stay
 // here because they hold the list's scroll, its follow and its word sweep.
-func (a *app) phoneLyricsScene(tr *netease.Track, art *artwork, moving, visible bool) skin.PhoneLyrics {
+func (a *app) phoneLyricsScene(tr *catalogTrack, art *artwork, moving, visible bool) skin.PhoneLyrics {
 	return skin.PhoneLyrics{
 		Title:   tr.Name,
 		Artists: phoneCoverLinks(tr),

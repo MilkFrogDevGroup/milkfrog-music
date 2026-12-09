@@ -1,6 +1,10 @@
 package app
 
-import "strings"
+import (
+	"strings"
+
+	"milkfrog-music/internal/source"
+)
 
 // setSetting applies the value a settings control chose. The key says which
 // setting; the value is the switch's 0 or 1, or the index of the choice.
@@ -125,6 +129,9 @@ func (a *app) setSetting(key string, v float64) {
 				}
 			}
 		}
+		if id, ok := strings.CutPrefix(key, "music-source:"); ok {
+			a.setMusicSourceEnabled(source.SourceID(id), v != 0)
+		}
 	}
 }
 
@@ -164,6 +171,14 @@ func (a *app) pressSetting(key string) {
 		a.showReleasePrompt()
 	case "phone-check-update":
 		a.startReleaseCheck(false)
+	default:
+		if id, ok := strings.CutPrefix(key, "music-source-up:"); ok {
+			a.moveMusicSource(source.SourceID(id), -1)
+			return
+		}
+		if id, ok := strings.CutPrefix(key, "music-source-down:"); ok {
+			a.moveMusicSource(source.SourceID(id), 1)
+		}
 	}
 }
 

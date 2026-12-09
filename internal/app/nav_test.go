@@ -10,13 +10,13 @@ func TestPhoneForgetDropsDeletedPlaylist(t *testing.T) {
 	a := phoneApp()
 	a.homeLoading = true
 	a.tab = 2
-	a.route = route{page: pagePlaylist, id: 30}
+	a.route = route{page: pagePlaylist, ref: catalogRef(30)}
 	a.stacks = [][]route{
 		{},
-		{{page: pagePlaylist, id: 30}},
-		{{page: pageHome}, {page: pagePlaylist, id: 30}},
+		{{page: pagePlaylist, ref: catalogRef(30)}},
+		{{page: pageHome}, {page: pagePlaylist, ref: catalogRef(30)}},
 	}
-	gone := func(r route) bool { return r.page == pagePlaylist && r.id == 30 }
+	gone := func(r route) bool { return r.page == pagePlaylist && routeLegacyID(r) == 30 }
 	a.nav().forget(a, gone)
 	if len(a.stacks[1]) != 0 {
 		t.Errorf("another tab keeps the page: %v", a.stacks[1])

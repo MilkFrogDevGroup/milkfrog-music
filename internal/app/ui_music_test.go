@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"milkfrog-music/internal/library"
+	"milkfrog-music/internal/source"
 	"path/filepath"
 	"testing"
 )
@@ -26,9 +27,19 @@ func TestAutomaticMusicEntry(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.downloads.Stop()
+	a.settings = defaultSettings()
+	a.settings.path = filepath.Join(root, "settings.json")
+	reg, err := newActiveSourceRegistry(&a.settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldSource := source.DefaultRegistry()
+	source.SetDefaultRegistry(reg)
+	defer source.SetDefaultRegistry(oldSource)
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if err = tt.Click("本地歌曲"); err != nil {
+	expandSourceSwitcher(t, tt, "网易云音乐")
+	if err = tt.Click("本地音乐"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

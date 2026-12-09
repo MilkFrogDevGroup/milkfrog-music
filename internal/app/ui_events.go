@@ -6,8 +6,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-
-	"milkfrog-music/internal/netease"
 )
 
 // artistEvents lists what an artist posted, a page at a time.
@@ -21,7 +19,7 @@ func (a *app) artistEvents(c *ui.Context, d *artistData) {
 			a.event(c.Key(d.events[i].ID), &d.events[i])
 		}
 		id := d.profile.ID
-		a.pageFoot(c, &d.eventsPage, func() { a.loadEvents(id) })
+		a.pageFoot(c, &d.eventsPage, func() { a.loadEvents(catalogRef(id)) })
 		if d.eventsPage.loaded && len(d.events) == 0 {
 			a.empty(c, "暂无动态")
 		}
@@ -30,7 +28,7 @@ func (a *app) artistEvents(c *ui.Context, d *artistData) {
 
 // event is a post: who posted it, when, what it says, its pictures and
 // what it shares, which opens its page.
-func (a *app) event(c *ui.Context, e *netease.Event) {
+func (a *app) event(c *ui.Context, e *catalogEvent) {
 	p := a.palette(c)
 	ui.Column(c).Gap(12).Padding(20, 0).BorderWidth(0, 0, 1, 0).BorderColor(p.Hairline).Children(func() {
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
@@ -58,13 +56,13 @@ func (a *app) event(c *ui.Context, e *netease.Event) {
 		case ct.Song != nil:
 			// A song has no page: its album's shows it.
 			s := ct.Song
-			a.shared(c, s.Name, "单曲 · "+s.ArtistNames(), s.Album.PicURL, route{page: pageAlbum, id: s.Album.ID})
+			a.shared(c, s.Name, "单曲 · "+s.ArtistNames(), s.Album.PicURL, route{page: pageAlbum, ref: catalogRef(s.Album.ID)})
 		case ct.Album != nil:
-			a.shared(c, ct.Album.Name, "专辑 · "+ct.Album.ArtistNames(), ct.Album.PicURL, route{page: pageAlbum, id: ct.Album.ID})
+			a.shared(c, ct.Album.Name, "专辑 · "+ct.Album.ArtistNames(), ct.Album.PicURL, route{page: pageAlbum, ref: catalogRef(ct.Album.ID)})
 		case ct.Playlist != nil:
-			a.shared(c, ct.Playlist.Name, "歌单 · "+ct.Playlist.Creator.Nickname, ct.Playlist.Cover(), route{page: pagePlaylist, id: ct.Playlist.ID})
+			a.shared(c, ct.Playlist.Name, "歌单 · "+ct.Playlist.Creator.Nickname, ct.Playlist.Cover(), route{page: pagePlaylist, ref: catalogRef(ct.Playlist.ID)})
 		case ct.Artist != nil:
-			a.shared(c, ct.Artist.Name, "歌手", ct.Artist.Avatar, route{page: pageArtist, id: ct.Artist.ID})
+			a.shared(c, ct.Artist.Name, "歌手", ct.Artist.Avatar, route{page: pageArtist, ref: catalogRef(ct.Artist.ID)})
 		case ct.Video:
 			ui.Text(c, "分享了视频，暂不支持在应用内观看").FontSize(12.5).TextColor(p.Muted)
 		}
@@ -78,7 +76,7 @@ func (a *app) event(c *ui.Context, e *netease.Event) {
 func (a *app) shared(c *ui.Context, name, sub, pic string, r route) {
 	p := a.palette(c)
 	card := ui.ButtonBase(c.Key("shared")).Gap(12).Padding(8).Radius(10).AlignItems(ui.Center).Background(p.Hover).
-		FocusRing(false).Label(name).Disabled(r.id == 0).MaxWidth(480)
+		FocusRing(false).Label(name).Disabled(!routeHasRef(r)).MaxWidth(480)
 	if card.Hovered() {
 		card.Background(p.Press)
 	}

@@ -15,6 +15,7 @@ import (
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
 	"milkfrog-music/internal/skin"
+	"milkfrog-music/internal/source"
 )
 
 type pageKind int
@@ -42,8 +43,12 @@ const (
 
 type route struct {
 	page pageKind
-	// id is the playlist, artist, album, user or podcast the page shows.
-	id int64
+	// ref names the playlist, artist, album, user or podcast the page shows.
+	// It carries the source, so a local file and a NetEase object with the
+	// same source-local id never share a page.
+	ref source.Ref
+	// section is the settings section a settings page shows.
+	section int64
 	// query and kind are what a search page searched for.
 	query string
 	kind  netease.SearchType
@@ -113,15 +118,16 @@ type app struct {
 	homeErr     string
 	homeLoading bool
 	homeAt      time.Time // when what the home page shows was asked for
+	catalogGen  int       // changes when the active source does, discarding its old loads
 
-	playlists  map[int64]*netease.Playlist
-	loadingPl  map[int64]bool
-	plErr      map[int64]string
-	artists    map[int64]*artistData
+	playlists  map[source.Ref]*netease.Playlist
+	loadingPl  map[source.Ref]bool
+	plErr      map[source.Ref]string
+	artists    map[source.Ref]*artistData
 	artistTab  int // what an artist's page lists: artistHot, artistLatest, artistAlbums or artistEvents
-	albums     map[int64]*albumData
-	users      map[int64]*userData
-	podcasts   map[int64]*podcastData
+	albums     map[source.Ref]*albumData
+	users      map[source.Ref]*userData
+	podcasts   map[source.Ref]*podcastData
 	podcastTab *podcastTab // the podcasts tab's lists
 	trackList  ui.ListState
 	// Where the page and the sidebar are scrolled, kept while Now Playing
@@ -182,18 +188,22 @@ type app struct {
 	sig                   playerSig
 	quitting              bool
 
-	collectionExpanded bool             // the current collection description; reset on navigation
-	tab                int              // the tab of the phone chosen
-	phoneSearch        bool             // the bar along the top of the phone searches
-	phoneSearchDue     time.Time        // debounce for the mobile search field
-	phoneFocus         bool             // its field comes up focused, its keyboard with it
-	npDrag             ui.Point         // how far a swipe pulls Now Playing down
-	npPage             mobile.PageState // original phone layout: cover or lyrics
-	phoneNow           phoneNowState
-	phoneMini          phoneMiniState
-	miniQueueSheet     bool // the queue over the phone browser
-	queueSheet         bool // the queue, up over Now Playing on a phone
-	commentsSheet      bool // the comments, up over it too
+	collectionExpanded  bool               // the current collection description; reset on navigation
+	tab                 int                // the tab of the phone chosen
+	phoneSearch         bool               // the bar along the top of the phone searches
+	phoneSearchDue      time.Time          // debounce for the mobile search field
+	phoneFocus          bool               // its field comes up focused, its keyboard with it
+	sourceSwitch        sourceSwitchState  // the source switcher over a page's top bar
+	sourceDrawer        sourceDrawerMotion // the phone's source drawer, pulled from the left
+	sourceChooser       bool               // the phone's list of sources on the Mine page
+	sourceChooserScroll ui.ScrollState     // where that list is scrolled
+	npDrag              ui.Point           // how far a swipe pulls Now Playing down
+	npPage              mobile.PageState   // original phone layout: cover or lyrics
+	phoneNow            phoneNowState
+	phoneMini           phoneMiniState
+	miniQueueSheet      bool // the queue over the phone browser
+	queueSheet          bool // the queue, up over Now Playing on a phone
+	commentsSheet       bool // the comments, up over it too
 
 	settings    settings
 	settingsWin *mygo.Window
@@ -219,7 +229,10 @@ type app struct {
 // canPlay reports whether the listener may play t: as NetEase lets them,
 // or else as another platform has it, when unlocking is on.
 func (a *app) canPlay(t *netease.Track) bool {
-	return (a.music != nil && a.music.Has(t.ID)) || (a.downloads != nil && a.downloads.Has(t.ID)) || t.Playable() || (a.settings.Unlock && t.Unlockable())
+	availability := availabilityOf(t)
+	return (a.music != nil && a.music.Has(t.ID)) || (a.downloads != nil && a.downloads.Has(t.ID)) ||
+		availability.Available() ||
+		(a.settings.Unlock && !isEpisode(t) && t.Name != "" && availability.Unlockable())
 }
 
 // post runs fn on the main thread and redraws both windows. Without a
@@ -266,19 +279,28 @@ func Run() error {
 		return nil
 	}
 	a := &app{
-		playlists:  map[int64]*netease.Playlist{},
-		loadingPl:  map[int64]bool{},
-		plErr:      map[int64]string{},
-		artists:    map[int64]*artistData{},
-		albums:     map[int64]*albumData{},
-		users:      map[int64]*userData{},
-		podcasts:   map[int64]*podcastData{},
+		playlists:  map[source.Ref]*netease.Playlist{},
+		loadingPl:  map[source.Ref]bool{},
+		plErr:      map[source.Ref]string{},
+		artists:    map[source.Ref]*artistData{},
+		albums:     map[source.Ref]*albumData{},
+		users:      map[source.Ref]*userData{},
+		podcasts:   map[source.Ref]*podcastData{},
 		podcastTab: &podcastTab{},
 		searches:   map[route]*searchData{},
 		lyricAt:    -1,
 		queueView:  skin.QueueState{At: -1},
 		cacheUsed:  -1,
 	}
+	// The pages and playback read the active source through the process-wide
+	// registry, so restore it before either asks anything.
+	a.settings = loadSettings()
+	registry, err := newActiveSourceRegistry(&a.settings)
+	if err != nil {
+		return err
+	}
+	source.SetDefaultRegistry(registry)
+	a.keepSupportedPage()
 	mygo.App.OnSecondInstance(func([]string, string) { a.showMain() })
 	// A phone's app is not quit: the system ends it as it leaves the screen.
 	// Keep where playback is then, or a song played and left within the
@@ -290,9 +312,7 @@ func Run() error {
 	// The warning is the last word before the system ends a background app.
 	mygo.App.OnMemoryWarning(a.saveSessionNow)
 	// The updater's channel comes from the settings, and its first check runs
-	// as the app starts: read them before it does. Path answers before the app
-	// is ready, and the settings' window reads them once it opens.
-	a.settings = loadSettings()
+	// as the app starts: start it before the window opens.
 	a.useUpdater()
 	mygo.App.WhenReady(func() {
 		a.settings.applyAppearance()

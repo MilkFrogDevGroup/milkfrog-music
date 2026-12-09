@@ -44,7 +44,10 @@ func phoneHead(e *skin.Env, s scene.Phone) {
 	c := e.Context
 	if s.Home {
 		ui.Row(c).FillWidth().Height(62).PaddingX(20).AlignItems(ui.Center).Shrink(0).Children(func() {
-			ui.Text(c, s.Greet).Grow(1).FontSize(25).FontWeight(750)
+			ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(14).Children(func() {
+				ui.Text(c, s.Greet).Shrink(1).MinWidth(0).FontSize(25).FontWeight(750).SingleLine()
+				ui.Spacer(c)
+			})
 			phoneIcon(e, c.Key("search"), e.Icon(skin.IconSearch), 22, "打开搜索").OnClick(func() {
 				e.Do(scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PageSearch}})
 			})

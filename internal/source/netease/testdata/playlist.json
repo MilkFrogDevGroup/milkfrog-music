@@ -1,0 +1,30 @@
+{
+  "code": 200,
+  "playlist": {
+    "id": 24381616,
+    "name": "测试歌单",
+    "coverImgUrl": "https://p1.music.126.net/playlist.jpg",
+    "description": "一段说明",
+    "playCount": 12.5,
+    "trackCount": 3,
+    "updateFrequency": "每周一更新",
+    "specialType": 0,
+    "privacy": 10,
+    "subscribed": true,
+    "creator": {"userId": 42, "nickname": "小明"},
+    "tracks": [
+      {
+        "id": 186016,
+        "name": "晴天",
+        "ar": [{"id": 6452, "name": "周杰伦"}],
+        "al": {"id": 18916, "name": "叶惠美", "picUrl": "https://p1.music.126.net/cover.jpg"},
+        "dt": 269000,
+        "fee": 0
+      }
+    ],
+    "trackIds": [{"id": 186016}, {"id": 1002}, {"id": 1003}]
+  },
+  "privileges": [
+    {"id": 186016, "st": 0, "pl": 320000}
+  ]
+}

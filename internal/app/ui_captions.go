@@ -7,14 +7,13 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/lyrics"
-	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/speech"
 )
 
 // captionsPane shows the episode playing's captions as lyrics show, in
 // Now Playing: written down on the device as it plays. Without the model,
 // it offers to download it.
-func (a *app) captionsPane(c *ui.Context, tr *netease.Track, h float32) {
+func (a *app) captionsPane(c *ui.Context, tr *catalogTrack, h float32) {
 	pl := a.pl
 	cs := &a.captions
 	if !a.modelReady() {
@@ -32,13 +31,13 @@ func (a *app) captionsPane(c *ui.Context, tr *netease.Track, h float32) {
 	// Until the player says the episode changed, what the app has is the
 	// last one's: none of it shows.
 	var lines []lyrics.Line
-	if cs.program == tr.ProgramID {
+	if cs.program == programIDOf(tr) {
 		lines = cs.lines
 	}
 	pos := pl.Position()
 	if len(lines) == 0 {
 		switch {
-		case cs.program != tr.ProgramID:
+		case cs.program != programIDOf(tr):
 			a.captionsNote(c, "正在识别…", "", nil)
 		case cs.failed == cs.program:
 			a.captionsNote(c, "字幕生成失败", "", nil)

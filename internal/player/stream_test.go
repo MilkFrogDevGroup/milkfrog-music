@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"milkfrog-music/internal/netease"
+	sourcepkg "milkfrog-music/internal/source"
 )
 
 func TestFrameSize(t *testing.T) {
@@ -407,7 +408,7 @@ func TestOpenKeepsItsOwnLevel(t *testing.T) {
 	}
 	oldURL := songURL
 	defer func() { songURL = oldURL }()
-	songURL = func(context.Context, int64, string) (*netease.Stream, error) { return kept, nil }
+	songURL = func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) { return infoFromLegacy(kept), nil }
 	p := &Player{Cache: c}
 	info, s, err := p.open(netease.Track{ID: 1, Duration: ms}, "exhigh")
 	if err != nil {

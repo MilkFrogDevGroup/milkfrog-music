@@ -7,7 +7,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
@@ -91,9 +90,9 @@ func (a *app) chartsSkeleton(c *ui.Context) {
 
 // playlistCard is a square cover with the playlist's name below: it lifts
 // under the pointer, where a play button shows on it.
-func (a *app) playlistCard(c *ui.Context, pl *netease.Playlist) {
-	if a.coverCard(c, pl.Name, pl.Cover(), pl.PlayCount, pl.UpdateFreq, func() { a.loadPlaylist(pl.ID, true) }) {
-		a.open(route{page: pagePlaylist, id: pl.ID})
+func (a *app) playlistCard(c *ui.Context, pl *catalogPlaylist) {
+	if a.coverCard(c, pl.Name, pl.Cover(), pl.PlayCount, pl.UpdateFreq, func() { a.loadPlaylist(catalogRef(pl.ID), true) }) {
+		a.open(route{page: pagePlaylist, ref: catalogRef(pl.ID)})
 	}
 }
 
@@ -113,7 +112,7 @@ func (a *app) coverCard(c *ui.Context, name, cover string, playCount float64, su
 // The cover rounds itself rather than its parent clipping it: a clip moved
 // by a transform, as a card lifting under the pointer, is drawn on the CPU.
 func (a *app) coverFill(c *ui.Context, url string, px int, radius ...float32) {
-	bmp := bitmap(a.art.get(netease.Sized(url, px), false))
+	bmp := bitmap(a.art.get(artworkSize(url, px), false))
 	box := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(radius...)
 	in := artIn(box, bmp)
 	if in < 1 {
@@ -123,11 +122,11 @@ func (a *app) coverFill(c *ui.Context, url string, px int, radius ...float32) {
 }
 
 func (a *app) playlistPage(c *ui.Context) {
-	id := a.route.id
-	pl := a.playlists[id]
+	ref := a.route.ref
+	pl := a.playlists[ref]
 	if pl == nil {
-		if !a.loadingPl[id] {
-			a.centered(c, a.plErr[id], func() { a.loadPlaylist(id, false) })
+		if !a.loadingPl[ref] {
+			a.centered(c, a.plErr[ref], func() { a.loadPlaylist(ref, false) })
 			return
 		}
 		s := a.pageShimmer(c)
@@ -138,11 +137,11 @@ func (a *app) playlistPage(c *ui.Context) {
 		a.trackRows(c, pl.Tracks, true, func(c *ui.Context) { a.playlistHeader(c, pl) })
 		return
 	}
-	a.pages().Playlist(a.pageEnv(c), a.playlistScene(id, pl))
+	a.pages().Playlist(a.pageEnv(c), a.playlistScene(routeLegacyID(a.route), pl))
 }
 
 // playlistScene describes a playlist's page as the skin draws it.
-func (a *app) playlistScene(id int64, pl *netease.Playlist) scene.Playlist {
+func (a *app) playlistScene(id int64, pl *catalogPlaylist) scene.Playlist {
 	kind := "PLAYLIST"
 	if pl.UpdateFreq != "" {
 		kind = "榜单 · " + pl.UpdateFreq
@@ -184,7 +183,7 @@ func (a *app) playlistScene(id int64, pl *netease.Playlist) scene.Playlist {
 	}
 }
 
-func (a *app) playlistHeader(c *ui.Context, pl *netease.Playlist) {
+func (a *app) playlistHeader(c *ui.Context, pl *catalogPlaylist) {
 	if phone {
 		a.playlistHeaderPhone(c, pl)
 		return
@@ -213,7 +212,7 @@ func (a *app) playlistHeader(c *ui.Context, pl *netease.Playlist) {
 }
 
 // playlistHeaderPhone shares the compact artist and album layout.
-func (a *app) playlistHeaderPhone(c *ui.Context, pl *netease.Playlist) {
+func (a *app) playlistHeaderPhone(c *ui.Context, pl *catalogPlaylist) {
 	kind := "PLAYLIST"
 	if pl.UpdateFreq != "" {
 		kind = "榜单 · " + pl.UpdateFreq
@@ -266,7 +265,7 @@ func (a *app) playlistHeaderPhone(c *ui.Context, pl *netease.Playlist) {
 	})
 }
 
-func (a *app) playlistActions(c *ui.Context, pl *netease.Playlist) {
+func (a *app) playlistActions(c *ui.Context, pl *catalogPlaylist) {
 	p := a.palette(c)
 	shuffle, heart := "随机播放", "心动模式"
 	if pillButton(c.Key("play"), iconPlay, "播放", p.Accent, p.OnAccent).Clicked() {
@@ -321,12 +320,12 @@ func (a *app) playlistActions(c *ui.Context, pl *netease.Playlist) {
 
 // trackRows lists tracks under a header, which scrolls with them; a click
 // plays the list from the track clicked.
-func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, header func(c *ui.Context), footer ...func(c *ui.Context)) {
+func (a *app) trackRows(c *ui.Context, tracks []catalogTrack, covers bool, header func(c *ui.Context), footer ...func(c *ui.Context)) {
 	cur := a.pl.Current()
 	// A song's menu can take it out of the playlist it is listed in.
 	var pid int64
 	if a.route.page == pagePlaylist {
-		pid = a.route.id
+		pid = routeLegacyID(a.route)
 	}
 	w, _ := c.Size()
 	// An album's page has no column of the album its songs are on.
@@ -337,8 +336,8 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 	a.underTop, a.underBottom = true, true
 	var programIDs []int64
 	for i := range tracks {
-		if tracks[i].ProgramID != 0 {
-			programIDs = append(programIDs, tracks[i].ProgramID)
+		if tr := &tracks[i]; isEpisode(tr) {
+			programIDs = append(programIDs, programIDOf(tr))
 		}
 	}
 	a.askProgramLikes(programIDs)

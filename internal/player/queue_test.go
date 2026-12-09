@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/audio"
 
 	"milkfrog-music/internal/netease"
+	sourcepkg "milkfrog-music/internal/source"
 )
 
 func queueFixture() *Player {
@@ -278,7 +279,7 @@ func TestQueueMoveWhileLoadingFailure(t *testing.T) {
 		defer fetched.Done()
 		return "", "", "", errors.New("none")
 	}
-	songURL = func(ctx context.Context, id int64, level string) (*netease.Stream, error) {
+	songURL = func(ctx context.Context, id int64, level string) (*sourcepkg.StreamInfo, error) {
 		if id == 1 {
 			once.Do(func() { close(entered) })
 			<-release

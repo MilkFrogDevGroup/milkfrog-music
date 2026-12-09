@@ -8,9 +8,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mobile"
 
-	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
+	"milkfrog-music/internal/source"
 )
 
 // phone is where the window is a phone's: the view lays it out as one
@@ -49,6 +49,8 @@ var phoneTabs = []phoneTab{
 // phoneView is the whole of a phone's window: Now Playing covers it all.
 func (a *app) phoneView(c *ui.Context) {
 	a.phonePages(c)
+	a.phoneSourceDrawer(c)
+	a.phoneSourceChooser(c)
 }
 
 // phoneTop is the bar along the top of the phone: where the page goes back
@@ -301,7 +303,7 @@ func (a *app) pageTitle() string {
 	case pageCharts:
 		return "排行榜"
 	case pagePlaylist:
-		if pl := a.playlists[r.id]; pl != nil {
+		if pl := a.playlists[r.ref]; pl != nil {
 			return pl.Name
 		}
 		return "歌单"
@@ -315,17 +317,17 @@ func (a *app) pageTitle() string {
 	case pageFM:
 		return "私人 FM"
 	case pageArtist:
-		if ar := a.artists[r.id]; ar != nil && ar.profile != nil && ar.profile.Name != "" {
+		if ar := a.artists[r.ref]; ar != nil && ar.profile != nil && ar.profile.Name != "" {
 			return ar.profile.Name
 		}
 		return "歌手"
 	case pageAlbum:
-		if al := a.albums[r.id]; al != nil && al.album != nil && al.album.Name != "" {
+		if al := a.albums[r.ref]; al != nil && al.album != nil && al.album.Name != "" {
 			return al.album.Name
 		}
 		return "专辑"
 	case pageUser:
-		if u := a.users[r.id]; u != nil && u.user != nil && u.user.Nickname != "" {
+		if u := a.users[r.ref]; u != nil && u.user != nil && u.user.Nickname != "" {
 			return u.user.Nickname
 		}
 		return "用户"
@@ -336,8 +338,8 @@ func (a *app) pageTitle() string {
 	case pageMine:
 		return "我的"
 	case pageSettings:
-		if r.id != 0 {
-			return a.settingsSectionFor(r.id).title
+		if r.section != 0 {
+			return a.settingsSectionFor(r.section).title
 		}
 		return "设置"
 	}
@@ -361,7 +363,9 @@ func (a *app) pageInset() float32 {
 // playlists they made and saved.
 func (a *app) minePage(c *ui.Context) {
 	e := a.pageEnv(c)
-	a.pages().Mine(e, a.mineScene())
+	ui.Column(c).Grow(1).MinHeight(0).Children(func() {
+		a.pages().Mine(e, a.mineScene())
+	})
 }
 
 // mineScene describes the listener's own page: their name, the places they
@@ -371,21 +375,35 @@ func (a *app) mineScene() scene.Mine {
 	if a.profile != nil {
 		d.Hello = a.profile.Nickname
 	}
+	active := source.DefaultRegistry().ActiveID()
 	for _, en := range []struct {
 		label string
 		page  scene.Page
 	}{
-		{"最近播放", scene.PageRecent}, {"本地歌曲", scene.PageLocal},
+		{"最近播放", scene.PageRecent},
 		{"每日推荐", scene.PageDaily},
 		{"私人 FM", scene.PageFM},
 		{"排行榜", scene.PageCharts},
-		{"设置", scene.PageSettings},
 	} {
+		page, ok := pageOf(en.page)
+		if !ok || !sourceSupportsPage(active, route{page: page}) {
+			continue
+		}
 		d.Entries = append(d.Entries, scene.MineEntry{
 			Label: en.label,
 			Open:  scene.Action{Kind: scene.Open, Target: scene.Target{Page: en.page}},
 		})
 	}
+	if phone && len(source.DefaultRegistry().EnabledSources()) > 1 {
+		d.Entries = append(d.Entries, scene.MineEntry{
+			Label: "切换音源",
+			Open:  scene.Action{Kind: scene.OpenSourceSheet},
+		})
+	}
+	d.Entries = append(d.Entries, scene.MineEntry{
+		Label: "设置",
+		Open:  scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PageSettings}},
+	})
 	d.Created = playlistRows(a.mine)
 	d.Saved = playlistRows(a.saved)
 	return d
@@ -393,7 +411,7 @@ func (a *app) mineScene() scene.Mine {
 
 // playlistRows describes playlists as the rows that open them, under the
 // name of who made them or how many songs they hold.
-func playlistRows(playlists []netease.Playlist) []scene.PlaylistRow {
+func playlistRows(playlists []catalogPlaylist) []scene.PlaylistRow {
 	out := make([]scene.PlaylistRow, len(playlists))
 	for i := range playlists {
 		pl := &playlists[i]
@@ -414,7 +432,7 @@ func playlistRows(playlists []netease.Playlist) []scene.PlaylistRow {
 
 // playlistRow is a playlist in a list on a phone, which the sheets the app
 // still draws use: its cover, its name, and a line under it.
-func (a *app) playlistRow(c *ui.Context, pl *netease.Playlist) ui.Element {
+func (a *app) playlistRow(c *ui.Context, pl *catalogPlaylist) ui.Element {
 	sub := pl.Creator.Nickname
 	if sub == "" {
 		sub = count(int(pl.TrackCount)) + "首"
@@ -440,7 +458,7 @@ func (a *app) npBase() ui.Color {
 	switch tr := a.pl.Current(); {
 	case tr == nil:
 	case tr.Album.PicURL != "":
-		if art := a.art.get(netease.Sized(tr.Album.PicURL, 600), !milk); art != nil && !art.failed {
+		if art := a.art.get(artworkSize(tr.Album.PicURL, 600), !milk); art != nil && !art.failed {
 			tint = art.tint
 		} else if a.npArt != nil && !a.npArt.failed {
 			tint = a.npArt.tint
@@ -465,7 +483,7 @@ func (a *app) phoneNowPlaying(c *ui.Context) {
 	top, _, bottom, left := c.SafeArea()
 	pl := a.pl
 	tr := pl.Current()
-	art := a.art.get(netease.Sized(tr.Album.PicURL, 600), true)
+	art := a.art.get(artworkSize(tr.Album.PicURL, 600), true)
 	shown := art
 	if art == nil && tr.Album.PicURL != "" {
 		shown = a.npArt
@@ -537,14 +555,14 @@ func (a *app) phoneNowPlaying(c *ui.Context) {
 
 // npCoverPage is the page of the cover: the artwork in the middle of the
 // page, and a tap on it turning to the lyrics.
-func (a *app) npCoverPage(c *ui.Context, tr *netease.Track, art *artwork) {
+func (a *app) npCoverPage(c *ui.Context, tr *catalogTrack, art *artwork) {
 	w, h := c.Size()
 	// A square a little inside the page's edges, the air above and under it
 	// even: no wider than the room it has.
 	size := min(w*0.9, h)
 	ui.Column(c).Fill().Justify(ui.Center).AlignItems(ui.Center).Children(func() {
 		// Start, not stretched: a square is what it stays.
-		a.cover(c, netease.Sized(tr.Album.PicURL, 600), int(size*3), size, 12).AlignSelf(ui.Start)
+		a.cover(c, artworkSize(tr.Album.PicURL, 600), int(size*3), size, 12).AlignSelf(ui.Start)
 	})
 }
 
@@ -564,10 +582,10 @@ func (a *app) npIcon(c *ui.Context, icon *ui.SVG, label string, run func()) {
 // npSheets are the queue and the comments, which come up over Now Playing
 // rather than taking a page of it. They are part of a screen that is always
 // dark, so each sheet sets the chosen skin's dark tokens on its own content.
-func (a *app) npSheets(c *ui.Context, tr *netease.Track) {
+func (a *app) npSheets(c *ui.Context, tr *catalogTrack) {
 	_, _, bottom, _ := c.SafeArea()
 	a.phoneQueueSheet(c, &a.queueSheet)
-	if phone && tr.ProgramID == 0 {
+	if phone && !isEpisode(tr) {
 		a.phonePlaylistSheet(c, bottom)
 	}
 	bg := a.skinOf().Dark.Sheet

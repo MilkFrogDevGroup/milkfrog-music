@@ -8,6 +8,7 @@ import (
 
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/skin"
+	"milkfrog-music/internal/source"
 )
 
 // loginState is a QR code login under way.
@@ -67,13 +68,16 @@ func (a *app) signedIn(prof *netease.Profile) {
 	a.likedPrograms, a.askedPrograms = nil, nil
 	// What the listener may play, and follows, changed: load the pages
 	// again.
-	a.playlists = map[int64]*netease.Playlist{}
-	a.plErr = map[int64]string{}
-	a.artists, a.albums, a.users, a.podcasts = map[int64]*artistData{}, map[int64]*albumData{}, map[int64]*userData{}, map[int64]*podcastData{}
+	a.playlists = map[source.Ref]*netease.Playlist{}
+	a.plErr = map[source.Ref]string{}
+	a.artists, a.albums, a.users, a.podcasts = map[source.Ref]*artistData{}, map[source.Ref]*albumData{}, map[source.Ref]*userData{}, map[source.Ref]*podcastData{}
 	a.podcastTab = &podcastTab{}
 	a.searches = map[route]*searchData{}
+	a.keepSupportedPage()
 	a.load(a.route)
-	a.loadHome()
+	if sourceSupportsPage(source.DefaultRegistry().ActiveID(), route{page: pageHome}) {
+		a.loadHome()
+	}
 	if prof == nil {
 		return
 	}
@@ -266,10 +270,22 @@ func (a *app) profileName() string {
 	return a.profile.Nickname
 }
 
+// neteaseAccountShown reports whether the NetEase account belongs to the
+// active source. An empty registry keeps the old behaviour while startup has
+// not registered a source yet.
+func neteaseAccountShown() bool {
+	id := source.DefaultRegistry().ActiveID()
+	return id == "" || id == source.SourceNetEase
+}
+
 // accountRow sits at the foot of the sidebar: who is signed in, with a
 // dropdown to open their page or the settings or sign out, or a way to
-// sign in.
+// sign in. It belongs to NetEase and leaves with it.
 func (a *app) accountRow(c *ui.Context) {
+	if !neteaseAccountShown() {
+		a.accountOpen = false
+		return
+	}
 	p := a.palette(c)
 	b := ui.ButtonBase(c.Key("account")).Height(40).PaddingX(8).Gap(10).Radius(10).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false)
 	if (!phone && b.Hovered()) || b.Pressed() || a.accountOpen && a.profile != nil {
@@ -313,7 +329,7 @@ func (a *app) accountMenu(c *ui.Context, row ui.Element) {
 			}
 			if a.menuItem(c, iconUser, "我的主页", "").AutoFocus().Clicked() {
 				a.accountOpen = false
-				a.open(route{page: pageUser, id: a.profile.UserID})
+				a.open(route{page: pageUser, ref: catalogRef(a.profile.UserID)})
 			}
 			if a.menuItem(c, iconSettings, "设置…", shortcut).Clicked() {
 				a.accountOpen = false
@@ -382,7 +398,7 @@ func (a *app) myPlaylists(c *ui.Context, title string, lists []netease.Playlist,
 	}
 	for i := range lists {
 		pl := &lists[i]
-		selected := a.route.page == pagePlaylist && a.route.id == pl.ID && !a.nowPlaying
+		selected := a.route.page == pagePlaylist && routeLegacyID(a.route) == pl.ID && !a.nowPlaying
 		b := ui.ButtonBase(c.Key(pl.ID)).Height(34).PaddingX(8).Gap(10).Radius(8).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(pl.Name)
 		switch {
 		case selected:
@@ -413,7 +429,7 @@ func (a *app) myPlaylists(c *ui.Context, title string, lists []netease.Playlist,
 			})
 		}
 		if b.Clicked() {
-			a.open(route{page: pagePlaylist, id: pl.ID})
+			a.open(route{page: pagePlaylist, ref: catalogRef(pl.ID)})
 		}
 	}
 }

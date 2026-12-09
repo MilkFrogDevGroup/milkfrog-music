@@ -11,6 +11,7 @@ import (
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
+	"milkfrog-music/internal/source"
 )
 
 // These load a podcast and its episodes from NetEase, and subscribe to it,
@@ -40,20 +41,21 @@ type podcastData struct {
 	thenPlay    bool   // its card's play button waits for it to load
 }
 
-func (a *app) loadPodcast(id int64) {
-	d := a.podcasts[id]
+func (a *app) loadPodcast(ref source.Ref) {
+	d := a.podcasts[ref]
 	if d == nil {
 		d = &podcastData{}
-		a.podcasts[id] = d
+		a.podcasts[ref] = d
 	}
 	if !d.page.loaded {
-		a.loadPrograms(id)
+		a.loadPrograms(ref)
 	}
 	if d.podcast != nil || d.loading {
 		return
 	}
 	d.loading, d.err = true, ""
 	go func() {
+		id, _ := legacyID(ref)
 		pod, err := podcastDetail(id)
 		a.post(func() {
 			d.loading = false
@@ -68,14 +70,15 @@ func (a *app) loadPodcast(id int64) {
 }
 
 // loadPrograms loads the next page of a podcast's episodes.
-func (a *app) loadPrograms(id int64) {
-	d := a.podcasts[id]
+func (a *app) loadPrograms(ref source.Ref) {
+	d := a.podcasts[ref]
 	if d.page.loading {
 		return
 	}
 	d.page.loading, d.page.err = true, ""
 	offset := len(d.programs)
 	go func() {
+		id, _ := legacyID(ref)
 		programs, more, err := podcastPrograms(id, programsPage, offset)
 		a.post(func() {
 			d.page.loading = false
@@ -117,9 +120,9 @@ func (a *app) playProgram(d *podcastData, i int) {
 
 // playPodcast plays a podcast's episodes from the newest, from its card,
 // once it and they have loaded.
-func (a *app) playPodcast(id int64) {
-	a.loadPodcast(id)
-	d := a.podcasts[id]
+func (a *app) playPodcast(ref source.Ref) {
+	a.loadPodcast(ref)
+	d := a.podcasts[ref]
 	d.thenPlay = true
 	a.playLoaded(d)
 }
@@ -178,14 +181,14 @@ func (a *app) toggleSubscribe(d *podcastData) {
 }
 
 func (a *app) podcastPage(c *ui.Context) {
-	id := a.route.id
-	d := a.podcasts[id]
+	ref := a.route.ref
+	d := a.podcasts[ref]
 	if d == nil {
 		d = &podcastData{}
 	}
 	if d.podcast == nil {
 		if !d.loading {
-			a.centered(c, d.err, func() { a.loadPodcast(id) })
+			a.centered(c, d.err, func() { a.loadPodcast(ref) })
 			return
 		}
 		s := a.pageShimmer(c)
@@ -194,19 +197,20 @@ func (a *app) podcastPage(c *ui.Context) {
 	}
 	e := a.pageEnv(c)
 	e.Bars = a.nowPlayingBars
-	e.Foot = func(c *ui.Context) { a.pageFoot(c, &d.page, func() { a.loadPrograms(id) }) }
-	a.pages().Podcast(e, a.podcastScene(id))
+	e.Foot = func(c *ui.Context) { a.pageFoot(c, &d.page, func() { a.loadPrograms(ref) }) }
+	a.pages().Podcast(e, a.podcastScene(ref))
 }
 
 // podcastScene describes a podcast's page: its cover and what it is, then
 // its episodes, the newest first, with the one playing marked.
-func (a *app) podcastScene(id int64) scene.Podcast {
-	d := a.podcasts[id]
+func (a *app) podcastScene(ref source.Ref) scene.Podcast {
+	d := a.podcasts[ref]
 	out := scene.Podcast{}
 	if d == nil || d.podcast == nil {
 		return out
 	}
 	pod := d.podcast
+	id, _ := legacyID(ref)
 	kind := "播客"
 	if pod.Category != "" {
 		kind += " · " + pod.Category
@@ -253,7 +257,7 @@ func (a *app) podcastScene(id int64) scene.Podcast {
 			Date:     time.UnixMilli(pr.CreateTime).Format("2006-01-02"),
 			Length:   clock(time.Duration(pr.Duration) * time.Millisecond),
 			Picture:  scene.Picture{URL: cover, PX: 96},
-			Playing:  cur != nil && cur.ProgramID == pr.ID,
+			Playing:  cur != nil && programIDOf(cur) == pr.ID,
 			Playable: pr.MainSong.ID != 0,
 			Like:     a.likeOf(&tr),
 			Play:     scene.Action{Kind: scene.PlayProgram, Target: scene.Target{Page: scene.PagePodcast, ID: id, Index: i}},
@@ -273,14 +277,14 @@ func (a *app) podcastRow(c *ui.Context, pod *netease.Podcast) {
 		Cover: skin.Cover{URL: pod.PicURL, PX: 160},
 	}
 	if a.styleOf().PodcastRow(a.env(c), d).Clicked() {
-		a.open(route{page: pagePodcast, id: pod.ID})
+		a.open(route{page: pagePodcast, ref: catalogRef(pod.ID)})
 	}
 }
 
 // programPane is what the episode playing is about, in Now Playing, in
 // place of a song's lyrics.
 func (a *app) programPane(c *ui.Context, tr *netease.Track) {
-	ui.Scroll(c.Key(tr.ProgramID)).Grow(1).Padding(4, 12, 48, 0).Children(func() {
+	ui.Scroll(c.Key(programIDOf(tr))).Grow(1).Padding(4, 12, 48, 0).Children(func() {
 		desc := strings.TrimSpace(tr.Description)
 		if desc == "" {
 			desc = "这期节目没有简介"

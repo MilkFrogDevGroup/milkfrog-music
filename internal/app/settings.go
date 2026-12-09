@@ -35,6 +35,13 @@ type lyricSourceSetting struct {
 	Enabled bool   `json:"enabled"`
 }
 
+// sourceSetting is one music source in the listener's order, and whether it is
+// enabled. The order of the slice is the order sources are offered in.
+type sourceSetting struct {
+	ID      string `json:"id"`
+	Enabled bool   `json:"enabled"`
+}
+
 type settings struct {
 	DownloadDir string `json:"download_dir,omitempty"`
 	// Notch shows the quick player around the notch: the listener turns
@@ -130,6 +137,12 @@ type settings struct {
 	VolumeMigrated bool `json:"volumeMigrated,omitempty"`
 	// CheckUpdates looks for a new release as the app starts.
 	CheckUpdates bool `json:"checkUpdates"`
+	// ActiveSource is the source the catalog pages and playback name, by the
+	// id the source registry knows it by. Empty is NetEase.
+	ActiveSource string `json:"activeSource,omitempty"`
+	// Sources is the listener's source order and enabled set; the array order
+	// is the order. A source missing here is new and enabled at the end.
+	Sources []sourceSetting `json:"sources,omitempty"`
 	// AlphaUpdates follows the alpha channel, the builds of main that are
 	// released as prereleases. Turning it off leaves the app on the alpha it
 	// runs until a release newer than it comes.

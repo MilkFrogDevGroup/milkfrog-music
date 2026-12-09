@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/artcolor"
-	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/skin"
 	"milkfrog-music/resources"
 )
@@ -95,7 +94,7 @@ func phoneMiniParticleAt(track, serial int64, seconds float64) (phoneMiniParticl
 
 func (a *app) phoneMiniCover(c *ui.Context, url string) ui.Element {
 	tok := a.palette(c)
-	art := a.art.get(netease.Sized(url, 120), false)
+	art := a.art.get(artworkSize(url, 120), false)
 	bmp := bitmap(art)
 	tint := phoneMiniParticleTint(art, tok)
 	atlas := resources.GlowAtlas()

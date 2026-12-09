@@ -162,7 +162,7 @@ func (a *app) settingsSections() []settingsSectionInfo {
 		{settingsStart, "启动", "打开应用时先看到哪个页面。", "通用"},
 		{settingsPlayback, "播放", "音质、热评与切歌方式。", "播放"},
 		{settingsLyrics, "歌词来源", "按顺序使用第一个可用的词源。", "播放"},
-		{settingsSources, "音源", "灰色歌曲的补源。", "播放"},
+		{settingsSources, "音源", "启用并排序音乐源，网易云默认排在最前；灰色歌曲的补源也在这里。", "播放"},
 		{settingsCache, "缓存与下载", "管理播放缓存和下载歌曲的保存位置。", "播放"},
 		{settingsNotch, "刘海播放器", "在屏幕顶部显示播放状态。", "设备"},
 		{settingsPodcast, "播客", "播客的转写与字幕。", "设备"},
@@ -302,7 +302,7 @@ func (a *app) settingsPane(c *ui.Context, p skin.Tokens) {
 // settingsPage shows the settings as a page of the phone: the sections as a
 // list, or the one opened as a page of its own.
 func (a *app) settingsPage(c *ui.Context) {
-	if a.route.id == 0 && a.cacheUsed < 0 {
+	if a.route.section == 0 && a.cacheUsed < 0 {
 		a.measureCache()
 	}
 	a.pages().Settings(a.pageEnv(c), a.settingsScene())
@@ -311,7 +311,7 @@ func (a *app) settingsPage(c *ui.Context) {
 // settingsScene describes the settings page: the sections grouped as the
 // window groups them, with what each holds now.
 func (a *app) settingsScene() scene.Settings {
-	d := scene.Settings{Section: a.route.id, Back: a.settingsBack}
+	d := scene.Settings{Section: a.route.section, Back: a.settingsBack}
 	if d.Section != 0 {
 		d.Body = a.settingsBody(d.Section, true)
 		return d
@@ -353,6 +353,8 @@ func (a *app) settingsSummary(id int64) string {
 		}
 	case settingsLyrics:
 		return strconv.Itoa(len(s.LyricsSources)) + " 个"
+	case settingsSources:
+		return strconv.Itoa(enabledSourceCount()) + " 个"
 	case settingsCache:
 		for _, l := range cacheLimits {
 			if l.mb == s.CacheMB {

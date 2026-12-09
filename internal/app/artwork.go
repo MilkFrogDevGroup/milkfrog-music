@@ -148,6 +148,11 @@ func (c *artCache) get(url string, backdrop bool) *artwork {
 // frame that first shows it, and the smaller copies it shows from there.
 const artRelease = 2 * time.Second
 
+// artworkSize asks the active cover service for a copy of the picture at n
+// pixels. It keeps the NetEase sizing rule out of the pages while artwork is
+// still served by NetEase's CDN.
+func artworkSize(url string, n int) string { return netease.Sized(url, n) }
+
 // loadArt fetches the cover at url, as a bitmap to draw and an image to
 // measure, with the bytes of its data.
 func loadArt(url string) (*ui.Bitmap, image.Image, int, error) {
