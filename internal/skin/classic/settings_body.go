@@ -196,7 +196,7 @@ func settingsListControl(e *skin.Env, d scene.SettingsControl) {
 	}
 	for i, item := range d.Items {
 		it := item
-		row := ui.Row(c.Key(list+"-row-"+it.Key)).Padding(12, 16).Gap(12).AlignItems(ui.Center).MinHeight(56).Label(it.Label)
+		row := ui.Row(c.Key(list+"-row-"+it.Key)).Padding(12, 16).Gap(12).AlignItems(ui.Center).MinHeight(56).Label(d.Label + it.Label)
 		drag, over := ui.DragOver[lyricSourceDrag](row)
 		drop, didDrop := ui.Drop[lyricSourceDrag](row)
 		_, y, _ := row.PointerPosition()

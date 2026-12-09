@@ -45,9 +45,7 @@ func TestSourcePillsSwitchAndFallBack(t *testing.T) {
 		t.Fatalf("checked before switching: NetEase=%v, local=%v", netease.Checked, local.Checked)
 	}
 
-	if err := tt.Click("本地音乐"); err != nil {
-		t.Fatal(err)
-	}
+	tapSource(t, tt, "本地音乐")
 	tt.Advance(200 * time.Millisecond)
 	tt.Frame()
 	if got := reg.ActiveID(); got != source.SourceLocal {
@@ -67,9 +65,7 @@ func TestSourcePillsSwitchAndFallBack(t *testing.T) {
 
 	a.show(route{page: pageRecent})
 	tt.Frame()
-	if err := tt.Click("本地音乐"); err != nil {
-		t.Fatal(err)
-	}
+	tapSource(t, tt, "本地音乐")
 	if a.route.page != pageLocal {
 		t.Fatalf("clicking the active local pill opened %v, want local", a.route.page)
 	}
@@ -186,16 +182,12 @@ func TestAccountRowFollowsSource(t *testing.T) {
 		t.Fatal("NetEase's account row is missing while NetEase is active")
 	}
 	expandSourceSwitcher(t, tt, "网易云音乐")
-	if err := tt.Click("本地音乐"); err != nil {
-		t.Fatal(err)
-	}
+	tapSource(t, tt, "本地音乐")
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "小明"); ok {
 		t.Fatal("NetEase's account row stayed after switching to local")
 	}
-	if err := tt.Click("网易云音乐"); err != nil {
-		t.Fatal(err)
-	}
+	tapSource(t, tt, "网易云音乐")
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "小明"); !ok {
 		t.Fatal("NetEase's account row did not return with NetEase")
@@ -301,6 +293,17 @@ func TestPhoneSourceChooserSignsIn(t *testing.T) {
 
 // expandSourceSwitcher hovers the active tile long enough for the others to
 // settle into view.
+// tapSource presses a source's tile where it was measured: the sidebar's own
+// local entry can show the same words, so the words alone are no target.
+func tapSource(t *testing.T, tt *ui.Tester, name string) {
+	t.Helper()
+	n, ok := tt.AccessByRole(ui.RoleRadio, name)
+	if !ok {
+		t.Fatalf("the %q tile is not in the switcher", name)
+	}
+	tt.ClickAt(n.Bounds.X+n.Bounds.W/2, n.Bounds.Y+n.Bounds.H/2)
+}
+
 func expandSourceSwitcher(t *testing.T, tt *ui.Tester, active string) {
 	t.Helper()
 	node, ok := tt.AccessByRole(ui.RoleRadio, active)

@@ -135,7 +135,7 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 			items = append(items, item)
 		}
 		group("歌词来源", block(scene.SettingsControl{Kind: scene.SettingsControlList, Key: "lyrics",
-			Text:  "按顺序使用第一个可用词源；不会自动优先选择逐字歌词",
+			Text: "按顺序使用第一个可用词源；不会自动优先选择逐字歌词", Label: "歌词来源",
 			Items: items}))
 
 	case settingsSources:
@@ -164,7 +164,7 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 		}
 		if len(items) > 0 {
 			group("音乐源", block(scene.SettingsControl{Kind: scene.SettingsControlList, Key: "music-source",
-				Text:  "按顺序尝试启用的音源；主界面的切换顺序与此一致。",
+				Text: "按顺序尝试启用的音源；主界面的切换顺序与此一致。", Label: "音乐源",
 				Items: items}))
 		}
 		rows := []scene.SettingsBodyRow{

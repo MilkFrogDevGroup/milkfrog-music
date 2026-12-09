@@ -58,8 +58,10 @@ type SettingsControl struct {
 	Key      string
 	On       bool
 	Disabled bool
-	// Text is a button's words or a line of text.
+	// Text is a button's words or a line of text; a list's hint.
 	Text string
+	// Label names what a list's rows are, for their labels.
+	Label string
 	// Primary draws a button as the row's main action.
 	Primary bool
 	Options []string

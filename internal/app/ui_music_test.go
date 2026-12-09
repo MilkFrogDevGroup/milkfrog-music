@@ -39,9 +39,7 @@ func TestAutomaticMusicEntry(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
 	expandSourceSwitcher(t, tt, "网易云音乐")
-	if err = tt.Click("本地音乐"); err != nil {
-		t.Fatal(err)
-	}
+	tapSource(t, tt, "本地音乐")
 	tt.Frame()
 	if a.scanCancel == nil || a.musicTimer == nil {
 		t.Fatal("entry did not start automatic scan")
