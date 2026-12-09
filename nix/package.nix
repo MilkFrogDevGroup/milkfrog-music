@@ -39,6 +39,13 @@ in
       vendorHash = "sha256-rCLYMl6/UjeMGau8+cMRwel5oOudpaWCRakwxZJzpJg=";
 
       # Patch the vendored source after configurePhase has copied goModules.
+      #
+      # buildGoModule hands this hook to the fixed-output go-modules
+      # derivation as well, and there it runs at the top of buildPhase --
+      # before `go mod vendor` has created vendor/, so the chmod would fail
+      # with "No such file or directory" and no vendorHash to show for it.
+      # Cleared below in overrideModAttrs: the modules derivation only has to
+      # record the pristine module set, patching happens in the real build.
       preBuild = ''
         chmod -R u+w vendor/github.com/egoist/mygo
         for fix in patches/*.patch; do
@@ -48,15 +55,17 @@ in
 
       env.CGO_ENABLED = "0";
 
-      postInstall = ''
-        mkdir -p $out/share/licenses/${pname}
-        install -m644 ${source}/resources/{Desktop-Audio-Notices.md,go-aac-*.txt,go-m4a-MIT.txt,go-mp3-MIT.txt,simd-MIT.txt} \
-          $out/share/licenses/${pname}/
-      '' + lib.optionalString stdenv.hostPlatform.isLinux ''
-        test -x $out/bin/${pname}
-        install -Dm644 ${source}/resources/milkfrog.png \
-          $out/share/icons/hicolor/1024x1024/apps/${pname}.png
-      '';
+      postInstall =
+        ''
+          mkdir -p $out/share/licenses/${pname}
+          install -m644 ${source}/resources/{Desktop-Audio-Notices.md,go-aac-*.txt,go-m4a-MIT.txt,go-mp3-MIT.txt,simd-MIT.txt} \
+            $out/share/licenses/${pname}/
+        ''
+        + lib.optionalString stdenv.hostPlatform.isLinux ''
+          test -x $out/bin/${pname}
+          install -Dm644 ${source}/resources/milkfrog.png \
+            $out/share/icons/hicolor/1024x1024/apps/${pname}.png
+        '';
 
       # Only the app's main package, not icon/, scripts/sherpa/ and the like.
       subPackages = ["."];
@@ -80,6 +89,19 @@ in
       # The suite includes GUI and live-network tests that the build sandbox
       # cannot run.
       doCheck = false;
+
+      # `preBuild` above is meaningless in the modules derivation (see there);
+      # blank it out, and keep the Linux-only library list in the same
+      # attribute because `//` merges passthru shallowly.
+      passthru =
+        {
+          overrideModAttrs = _final: _previous: {
+            preBuild = "";
+          };
+        }
+        // lib.optionalAttrs stdenv.hostPlatform.isLinux {
+          inherit runtimeLibs;
+        };
 
       meta = {
         description = "Third-party NetEase Cloud Music desktop client built with MyGo";
@@ -124,6 +146,4 @@ in
           --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath runtimeLibs}"
         )
       '';
-
-      passthru.runtimeLibs = runtimeLibs;
     })
