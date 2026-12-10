@@ -12,7 +12,7 @@ import "errors"
 
 // Version is what the analysis means: bump it when the results change, so
 // that what was kept of an older one is made again.
-const Version = 4
+const Version = 7
 
 // ErrShort reports a song too short to hear a tempo in.
 var ErrShort = errors.New("analysis: the song is too short")
@@ -23,8 +23,11 @@ type Analysis struct {
 	ID      int64 `json:"id"`
 
 	// BPM is the tempo, folded into 70 to 180, and Beat is where the first
-	// beat falls, in seconds. Confidence says how well the beats fitted a
-	// steady grid, from 0 to 1.
+	// beat falls, in seconds. Confidence says how surely the song was in
+	// that tempo rather than another: how far its grid beat the best one at
+	// a different tempo, and how much of the song falls on it. It is not
+	// how much of the song lands on the beat, which syncopation lowers
+	// however clear the tempo is.
 	BPM        float64 `json:"bpm"`
 	Beat       float64 `json:"beat"`
 	Period     float64 `json:"period"` // seconds a beat takes
@@ -76,7 +79,7 @@ func Analyze(mono []float32, rate int) (Analysis, error) {
 		BPM:        g.bpm,
 		Beat:       g.beat,
 		Period:     g.period,
-		Confidence: g.conf,
+		Confidence: g.sure,
 		Duration:   d,
 	}
 	if g.period > 0 {

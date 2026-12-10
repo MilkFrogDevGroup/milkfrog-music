@@ -115,6 +115,19 @@ func TestCadenceKey(t *testing.T) {
 	}
 }
 
+// Chords alone have no beat: plenty of what they do falls on some grid,
+// but the grid the song is in is not one of them, and it is heard as
+// unsure however much lands on it.
+func TestCadenceIsUnsure(t *testing.T) {
+	a, err := Analyze(cadence(44100), 44100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Confidence > 0.3 {
+		t.Errorf("a cadence was heard at %v confidence", a.Confidence)
+	}
+}
+
 // A beat under triplet hats is heard at the beat: the hats repeat three
 // to it, so what repeats fastest is the hat, and a song of 168 a minute
 // was heard as 112, three quarters of it, with its bars counted in the
