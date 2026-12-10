@@ -43,6 +43,36 @@ func (p *Player) HearAhead() {
 	p.hearNext()
 }
 
+// HearNow hears the song that plays now, asked for by what shows it rather
+// than by a mix: the analysis Now Playing shows, which a song would
+// otherwise be heard for only if the next one were mixed into it.
+func (p *Player) HearNow() {
+	if p.Analyses == nil || p.track == nil {
+		return
+	}
+	p.hearNow()
+}
+
+// Hearing reports whether a song is being heard now.
+func (p *Player) Hearing() bool { return p.hearing }
+
+// HearAgain drops what was heard of the song id, and hears it again: for
+// when what it was heard to be is worth checking, or was heard wrong.
+func (p *Player) HearAgain(id int64) {
+	if p.Analyses == nil {
+		return
+	}
+	if err := p.Analyses.Forget(id); err != nil {
+		return
+	}
+	p.hearNow()
+}
+
+// Analysis returns what the song id was heard to be, if it was heard.
+func (p *Player) Analysis(id int64) (analysis.Analysis, bool) {
+	return p.Analyses.Get(id)
+}
+
 // hearNow analyzes the song playing, from the stream it plays from: the
 // one song whose sound is here already.
 func (p *Player) hearNow() {

@@ -171,7 +171,7 @@ type app struct {
 	pendingFullScreen bool
 	npOpen            bool      // Now Playing as it last showed: open or not
 	npChangedAt       time.Time // when it last opened or closed
-	npPane            int       // paneLyrics, paneQueue, paneStage, paneComments, paneProgram or paneCaptions
+	npPane            int       // paneLyrics, paneQueue, paneStage, paneAnalysis, paneComments, paneProgram or paneCaptions
 	npPaneTop         float32   // how far the cover beside the pane starts below its top
 	lyricScroll       ui.ScrollState
 	lyricGlide        lyricGlide
@@ -180,7 +180,8 @@ type app struct {
 	lyricsView        skin.LyricsState // the lyric pane's scroll and glide
 	queueView         skin.QueueState  // the queue pane's scroll and rows, -1 row while hidden
 	comments          commentState
-	tabCount          rollState // the count on the comments' tab, as it rolls
+	analysis          analysisView // the analysis pane of what plays: what was heard of it, and its spectrum
+	tabCount          rollState    // the count on the comments' tab, as it rolls
 
 	fmMode        int    // the FM mode chosen, in fmModes
 	radioStarting string // the radio asked for its first songs, or ""

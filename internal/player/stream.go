@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	algofft "github.com/cwbudde/algo-fft"
 	"github.com/egoist/mygo/audio"
 	gomp3 "github.com/hajimehoshi/go-mp3"
 
@@ -687,6 +688,7 @@ type spectrum struct {
 	acc    []float32 // mono samples of the chunk being filled
 	accAt  int64     // its first frame
 	edges  [Bands + 1]int
+	plan   *algofft.Plan[complex128] // nil if it could not be made
 	fft    []complex128
 }
 
@@ -706,6 +708,7 @@ func newSpectrum(rate int, frames int64) *spectrum {
 		s.edges[i] = max(s.edges[i], s.edges[i-1]+1)
 	}
 	s.fft = make([]complex128, fftSize)
+	s.plan, _ = algofft.NewPlan[complex128](fftSize)
 	return s
 }
 
@@ -744,7 +747,11 @@ func (s *spectrum) analyze(chunk int64) {
 	for i, v := range s.acc {
 		s.fft[i] = complex(float64(v*s.window[i]), 0)
 	}
-	fft(s.fft)
+	if s.plan != nil {
+		s.plan.ForwardInPlace(s.fft)
+	} else {
+		fft(s.fft) // the plan could not be made: this is the same transform
+	}
 	var bands [Bands]float32
 	for b := range Bands {
 		var sum float64

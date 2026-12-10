@@ -2,7 +2,9 @@ package analysis
 
 import (
 	"math"
-	"math/cmplx"
+
+	"github.com/cwbudde/algo-dsp/measure/music/chroma"
+	feat "github.com/cwbudde/algo-dsp/measure/music/features"
 )
 
 // The analysis listens at a lower rate than the song plays: 11 kHz is
@@ -24,74 +26,65 @@ type spectral struct {
 	chroma [12]float64
 }
 
-// features measures the song's spectrum, frame by frame.
+// features measures the song's spectrum, frame by frame: where it changes,
+// which the library hears as spectral flux, and how much of it is low, for
+// the kick a bar starts on. What it holds is heard as chroma, through a
+// constant-Q transform that puts a bin on every semitone instead of on the
+// bins the FFT happens to give.
 func features(mono []float32, rate int) spectral {
 	x, rate := downsample(mono, rate)
 	s := spectral{rate: rate, fps: float64(rate) / hopSize}
 	if len(x) < frameSize {
 		return s
 	}
-	// Half a frame of silence on either side, so that each frame is heard
-	// around its middle: frame i is the song at i/hop a second, and an
-	// onset at the very start is not lost off the edge.
-	x = append(make([]float32, frameSize/2, len(x)+frameSize), x...)
-	x = append(x, make([]float32, frameSize/2)...)
-	n := 1 + (len(x)-frameSize)/hopSize
-	s.flux = make([]float32, n)
-	s.low = make([]float32, n)
-
-	window := make([]float64, frameSize)
-	for i := range window {
-		window[i] = 0.5 - 0.5*math.Cos(2*math.Pi*float64(i)/float64(frameSize-1))
+	f, err := feat.Extract([][]float64{f64s(x)}, feat.Config{
+		SampleRate: float64(rate),
+		FFTSize:    frameSize,
+		Hop:        hopSize,
+		BandEdges:  []float64{40, 150}, // the kick under the beat
+	})
+	if err != nil || len(f.Flux) == 0 || len(f.Bands) == 0 {
+		return s
 	}
-	buf := make([]complex128, frameSize)
-	prev := make([]float64, frameSize/2+1)
-	mag := make([]float64, frameSize/2+1)
-	binHz := float64(rate) / frameSize
-
-	for i := range n {
-		off := i * hopSize
-		for k := range frameSize {
-			buf[k] = complex(float64(x[off+k])*window[k], 0)
-		}
-		fft(buf)
-		var flux, low float64
-		for k := 0; k <= frameSize/2; k++ {
-			m := cmplx.Abs(buf[k])
-			mag[k] = m
-			// Change heard as loudness: what grew, not what shrank.
-			if d := math.Log1p(10*m) - math.Log1p(10*prev[k]); d > 0 {
-				flux += d
-			}
-			if hz := float64(k) * binHz; hz < 150 {
-				low += m * m
-			}
-		}
-		copy(prev, mag)
-		s.flux[i] = float32(flux / float64(frameSize/2+1))
-		s.low[i] = float32(low)
-		// Notes, from the bins a listener hears as pitch, weighed by
-		// their energy.
-		for k := 1; k <= frameSize/2; k++ {
-			hz := float64(k) * binHz
-			if hz < 55 || hz > 2000 {
-				continue
-			}
-			pc := pitchClass(hz)
-			s.chroma[pc] += mag[k] * mag[k]
-		}
-	}
+	s.flux = float32s(f.Flux)
+	s.low = float32s(f.Bands[0])
+	s.chroma = chromaOf(x, rate)
 	return s
 }
 
-// pitchClass returns the note a frequency is, 0 for C.
-func pitchClass(hz float64) int {
-	midi := 69 + 12*math.Log2(hz/440)
-	pc := int(math.Round(midi)) % 12
-	if pc < 0 {
-		pc += 12
+// chromaOf pools the song's notes into one chroma, for the key it is in.
+// The constant-Q transform puts a bin on every semitone of what is heard,
+// so a low note counts as the note it is and not as the bins around it.
+func chromaOf(x []float32, rate int) [12]float64 {
+	var out [12]float64
+	f, _, err := chroma.Compute(f64s(x), float64(rate))
+	if err != nil {
+		return out
 	}
-	return pc
+	for pc := range out {
+		for _, v := range f[pc] {
+			out[pc] += v
+		}
+	}
+	return out
+}
+
+// f64s is the signal as the library reads it.
+func f64s(x []float32) []float64 {
+	out := make([]float64, len(x))
+	for i, v := range x {
+		out[i] = float64(v)
+	}
+	return out
+}
+
+// float32s is the signal as this package reads it.
+func float32s(x []float64) []float32 {
+	out := make([]float32, len(x))
+	for i, v := range x {
+		out[i] = float32(v)
+	}
+	return out
 }
 
 // A Downsampler brings a song to the rate the analysis hears at, a chunk
@@ -150,30 +143,4 @@ func downsample(x []float32, rate int) ([]float32, int) {
 	d := NewDownsampler(rate)
 	d.Write(x)
 	return d.Mono(), d.Rate()
-}
-
-// fft transforms x in place; len(x) is a power of two.
-func fft(x []complex128) {
-	n := len(x)
-	for i, j := 1, 0; i < n; i++ {
-		bit := n >> 1
-		for ; j&bit != 0; bit >>= 1 {
-			j ^= bit
-		}
-		j ^= bit
-		if i < j {
-			x[i], x[j] = x[j], x[i]
-		}
-	}
-	for size := 2; size <= n; size <<= 1 {
-		w := cmplx.Exp(complex(0, -2*math.Pi/float64(size)))
-		for start := 0; start < n; start += size {
-			wk := complex(1, 0)
-			for k := range size / 2 {
-				a, b := x[start+k], x[start+k+size/2]*wk
-				x[start+k], x[start+k+size/2] = a+b, a-b
-				wk *= w
-			}
-		}
-	}
 }

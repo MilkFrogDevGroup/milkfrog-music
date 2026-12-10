@@ -1,13 +1,6 @@
 package analysis
 
-import "math"
-
-// The notes a major and a minor key lean on, as Krumhansl and Kessler
-// measured them: the tonic most, the third and the fifth after it.
-var (
-	majorProfile = [12]float64{6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88}
-	minorProfile = [12]float64{6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17}
-)
+import "github.com/cwbudde/algo-dsp/measure/music/harmony"
 
 // noteNames are the twelve notes, sharps only, from C.
 var noteNames = [12]string{"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}
@@ -19,37 +12,22 @@ var (
 	minorCamelot = [12]int{5, 12, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10}
 )
 
-// key names the key the song's notes lean to, and how well they did.
+// key names the key the song's notes lean to, and how well they did: the
+// Krumhansl–Kessler profiles in all twenty-four rotations, as the library
+// hears them, and where that key sits on the wheel a DJ mixes by.
 func key(chroma [12]float64) (name, mode string, tonic, camelot int, keyness float64) {
-	var best, second float64
-	bestTonic, bestMajor := 0, true
-	for t := range 12 {
-		for _, major := range []bool{true, false} {
-			profile := minorProfile
-			if major {
-				profile = majorProfile
-			}
-			// The profile as this tonic would have it.
-			var turned [12]float64
-			for i := range 12 {
-				turned[i] = profile[(i-t+12)%12]
-			}
-			c := correlate(chroma[:], turned[:])
-			if c > best {
-				second = best
-				best, bestTonic, bestMajor = c, t, major
-			} else if c > second {
-				second = c
-			}
-		}
+	k, err := harmony.EstimateKey(harmony.Normalize(chroma))
+	if err != nil {
+		return "", "", 0, 0, 0
 	}
-	mode = "minor"
-	camelot = minorCamelot[bestTonic]
-	if bestMajor {
-		mode = "major"
-		camelot = majorCamelot[bestTonic]
+	tonic = int(k.Tonic)
+	mode = k.Mode.String()
+	if k.Mode == harmony.Major {
+		camelot = majorCamelot[tonic]
+	} else {
+		camelot = minorCamelot[tonic]
 	}
-	return noteNames[bestTonic] + " " + mode, mode, bestTonic, camelot, clamp01(best)
+	return noteNames[tonic] + " " + mode, mode, tonic, camelot, clamp01(k.Correlation)
 }
 
 // keySure is how much a key must stand out to be told apart from its
@@ -84,26 +62,4 @@ func KeyGap(a, b Analysis) int {
 	// A step across the wheel, and from major to minor with it: the
 	// energy boost a DJ takes, not a neighbour.
 	return d + 1
-}
-
-// correlate is Pearson's: how much two sets of values move together, from
-// -1 to 1.
-func correlate(a, b []float64) float64 {
-	var sa, sb float64
-	for i := range a {
-		sa += a[i]
-		sb += b[i]
-	}
-	ma, mb := sa/float64(len(a)), sb/float64(len(b))
-	var num, da, db float64
-	for i := range a {
-		x, y := a[i]-ma, b[i]-mb
-		num += x * y
-		da += x * x
-		db += y * y
-	}
-	if da == 0 || db == 0 {
-		return 0
-	}
-	return num / math.Sqrt(da*db)
 }

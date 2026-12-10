@@ -233,7 +233,7 @@ func (a *app) settleNPPane(tr *catalogTrack) {
 	switch program := isEpisode(tr); {
 	case program && a.npPane == paneWall:
 		a.npPane = paneQueue
-	case program && (a.npPane == paneLyrics || a.npPane == paneStage):
+	case program && (a.npPane == paneLyrics || a.npPane == paneStage || a.npPane == paneAnalysis):
 		a.npPane = paneProgram
 		if a.captionsOn() {
 			a.npPane = paneCaptions
@@ -312,6 +312,8 @@ func (a *app) nowPlayingPane(c *ui.Context, tr *catalogTrack, h float32) {
 		a.lyricsPane(c, tr, h)
 	case paneComments:
 		a.commentsPane(c, tr)
+	case paneAnalysis:
+		a.analysisPane(c, tr, h)
 	case paneProgram:
 		a.programPane(c, tr)
 	case paneCaptions:
@@ -460,6 +462,8 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *catalogTrack, art *artwork, acce
 					a.lyricsPane(c, tr, h)
 				case paneComments:
 					a.commentsPane(c, tr)
+				case paneAnalysis:
+					a.analysisPane(c, tr, h)
 				case paneProgram:
 					a.programPane(c, tr)
 				case paneCaptions:
@@ -523,6 +527,7 @@ const (
 	paneProgram
 	paneCaptions
 	paneWall
+	paneAnalysis
 )
 
 // npTab is a tab of Now Playing: its pane, and what it says.
@@ -552,11 +557,11 @@ func (a *app) npTabs() []npTab {
 		return append(tabs, npTab{paneQueue, "待播清单"}, npTab{paneComments, "评论"})
 	}
 	if phone {
-		// The stage and the wall are rooms of a desktop's Now Playing: a
-		// phone shows the lyrics, what plays next and the comments.
+		// The stage, the analysis and the wall are rooms of a desktop's Now
+		// Playing: a phone shows the lyrics, what plays next and the comments.
 		return []npTab{{paneLyrics, "歌词"}, {paneQueue, "待播清单"}, {paneComments, "评论"}}
 	}
-	return []npTab{{paneLyrics, "歌词"}, {paneStage, "律动"}, {paneQueue, "待播清单"}, {paneWall, "选歌"}, {paneComments, "评论"}}
+	return []npTab{{paneLyrics, "歌词"}, {paneStage, "律动"}, {paneAnalysis, "分析"}, {paneQueue, "待播清单"}, {paneWall, "选歌"}, {paneComments, "评论"}}
 }
 
 func (a *app) paneTabs(c *ui.Context) {
