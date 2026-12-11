@@ -41,6 +41,9 @@ func (a *app) phoneNowLayout() bool {
 // build, before the window's content.
 func (a *app) npState(c *ui.Context) (open, settled bool) {
 	open = a.nowPlaying && a.pl.Current() != nil
+	if !open {
+		a.resetEffectsPage()
+	}
 	now := c.Now()
 	settle := npSettle
 	if a.phoneNowLayout() {
@@ -101,7 +104,7 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 // holds it.
 func (a *app) nowPlayingLayerIn(c *ui.Context, open, settled bool) {
 	layer := ui.Box(c.Key("now-playing-layer")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
-	pose, motion := ui.Pose{Y: 60, Fade: 1}, npSpring
+	pose, motion := layerSlidePose(open)
 	milk := a.phoneNowLayout()
 	if milk {
 		// Fade the whole cached page, not just its decorations. Both the cover
@@ -150,7 +153,18 @@ func (a *app) nowPlayingLayerIn(c *ui.Context, open, settled bool) {
 			return
 		}
 		a.nowPlayingView(c)
+		a.effectsLayer(c)
 	})
+}
+
+// layerSlidePose is the motion a full-screen layer uses: rising the last
+// 60 px into view and fading in as it opens, and sinking back out as it
+// closes. The effects page uses the same curve and duration as Now Playing.
+func layerSlidePose(open bool) (ui.Pose, ui.Animation) {
+	if open {
+		return ui.Pose{}, npSpring
+	}
+	return ui.Pose{Y: 60, Fade: 1}, npSpring
 }
 
 // nowPlayingView fills the window with what plays: its cover over a slow
@@ -331,7 +345,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *catalogTrack, art *artwork, acce
 	switch program := isEpisode(tr); {
 	case program && a.npPane == paneWall:
 		a.npPane = paneQueue
-	case program && (a.npPane == paneLyrics || a.npPane == paneStage):
+	case program && (a.npPane == paneLyrics || a.npPane == paneStage || a.npPane == paneAnalysis):
 		a.npPane = paneProgram
 		if a.captionsOn() {
 			a.npPane = paneCaptions

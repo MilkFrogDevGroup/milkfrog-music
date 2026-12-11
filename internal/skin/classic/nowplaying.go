@@ -133,12 +133,15 @@ func nowPlayingBody(e *skin.Env, p scene.NowPlaying, white ui.Color, pointerIn b
 				playerControls(e, scene.Player{Playing: p.Playing, Shuffle: p.Shuffle, Repeat: p.Repeat},
 					white, white.Alpha(0.45), accent, 28)
 			})
-			ui.Row(ctx).Justify(ui.Center).Children(func() {
+			ui.Row(ctx).Justify(ui.Center).Gap(10).Children(func() {
 				if e.Style.NowPlayingVolume != nil {
 					e.Style.NowPlayingVolume(e, skin.Volume{
 						Key: "np-volume", Value: p.Volume, Muted: p.Muted, Width: 180,
 						Color: white.Alpha(0.7), Track: white.Alpha(0.18), AccessLabel: "音量",
 					})
+				}
+				if e.OpenEffects != nil {
+					npEffectsButton(e)
 				}
 			})
 		})
@@ -248,5 +251,30 @@ func nowPlayingIconButton(e *skin.Env, key string, icon skin.Icon, size, box flo
 	}
 	b.AnimatePose(pose, ui.Snappy)
 	b.Children(func() { ui.Icon(e.Context, e.Icon(icon)).Size(size, size) })
+	return b
+}
+
+// npEffectsButton is the square beside the volume that opens the full-screen
+// effects page: three faders drawn in the hardware style, with no label of
+// its own.
+func npEffectsButton(e *skin.Env) ui.Element {
+	b := ui.ButtonBase(e.Context.Key("np-effects")).Size(28, 28).Center().Radius(6).
+		FocusRing(false).Label("效果器链").Role(ui.RoleButton)
+	border := ui.Hex("#34393c")
+	if b.Hovered() {
+		border = ui.Hex("#4b5255")
+	}
+	b.Draw(func(p *ui.Painter, r ui.Rect) {
+		p.Stroke(r, border, 6, 1)
+		cx, cy := r.X+r.W/2, r.Y+r.H/2
+		for i, dy := range []float32{-5, 2, -1} {
+			x := cx - 5 + float32(i)*5
+			p.Line(x, cy-7, x, cy+7, 1, ui.Hex("#6a716e"))
+			p.Fill(ui.Rect{X: x - 2, Y: cy + dy - 2, W: 4, H: 4}, ui.Hex("#f0a030"), 1)
+		}
+	})
+	if b.Clicked() {
+		e.OpenEffects()
+	}
 	return b
 }

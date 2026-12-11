@@ -180,8 +180,17 @@ type app struct {
 	lyricsView        skin.LyricsState // the lyric pane's scroll and glide
 	queueView         skin.QueueState  // the queue pane's scroll and rows, -1 row while hidden
 	comments          commentState
-	analysis          analysisView // the analysis pane of what plays: what was heard of it, and its spectrum
-	tabCount          rollState    // the count on the comments' tab, as it rolls
+	analysis          analysisView     // the analysis pane of what plays: what was heard of it, and its spectrum
+	effects           stripState       // the effects page's chain and local control values
+	effectsOpen       bool             // the effects page is open, or its close is still animating
+	effectsClose      bool             // the effects page was asked to close
+	effectsShown      bool             // the effects layer was open on the last frame
+	effectsChangedAt  time.Time        // when the effects layer last opened or closed
+	effectsPull       effectsPullState // the top strip's drag as the page is pulled down
+	effectsWire       stripWiring      // what the player and settings already hold from that pane
+	effectsSaveTimer  *time.Timer      // the debounced write of a changed chain
+	spectrum          spectrumState    // the EQ page's analyzer bars and capture state
+	tabCount          rollState        // the count on the comments' tab, as it rolls
 
 	fmMode        int    // the FM mode chosen, in fmModes
 	radioStarting string // the radio asked for its first songs, or ""
@@ -358,6 +367,7 @@ func Run() error {
 		}
 		a.volume = a.settings.Volume
 		a.pl.SetVolume(a.volume)
+		a.loadEffectsSettings()
 		a.win = mygo.NewWindow(mygo.WindowOptions{
 			Title:         mygo.App.Name(),
 			Width:         1180,
@@ -468,6 +478,7 @@ func Run() error {
 	})
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
+		a.setSpectrumCapture(false)
 		if a.musicTimer != nil {
 			a.musicTimer.Stop()
 		}
@@ -479,6 +490,9 @@ func Run() error {
 		}
 		if a.downloads != nil {
 			a.downloads.Stop()
+		}
+		if a.effectsSaveTimer != nil {
+			a.effectsSaveTimer.Stop()
 		}
 		if a.androidMedia != nil {
 			a.androidMedia.Close()

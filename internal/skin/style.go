@@ -126,6 +126,9 @@ type Env struct {
 	NowPlayingCount          func(*ui.Context, int, string, ui.Color)
 	NowPlayingRadio          func(*ui.Context)
 	NowPlayingWindowControls func(*ui.Context, ui.Color)
+	// OpenEffects opens the full-screen effects page, where the chain and
+	// the selected effect's panel are edited.
+	OpenEffects func()
 	// QueueView is the scroll and rows of the queue pane, kept from one
 	// frame to the next.
 	QueueView *QueueState

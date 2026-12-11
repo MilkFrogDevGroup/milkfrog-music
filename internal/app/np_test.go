@@ -2,6 +2,9 @@ package app
 
 import (
 	"fmt"
+	"image/png"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -173,7 +176,7 @@ func TestNowPlayingActiveTabFollowsPane(t *testing.T) {
 		track netease.Track
 		panes []int
 	}{
-		{"song", netease.Track{ID: 1, Name: "宝船", Duration: 200000}, []int{paneLyrics, paneStage, paneQueue, paneWall, paneComments}},
+		{"song", netease.Track{ID: 1, Name: "宝船", Duration: 200000}, []int{paneLyrics, paneStage, paneAnalysis, paneQueue, paneWall, paneComments}},
 		{"episode", netease.Track{ID: 2, Name: "节目", ProgramID: 9, Duration: 200000}, []int{paneProgram, paneQueue, paneComments}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -301,4 +304,186 @@ func TestPhonePlayerInterruptedTransitions(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The button beside the volume opens the full-screen effects page, and a
+// library item dropped on its chain joins it; Bypass greys that node out, and
+// its cross removes it.
+func TestEffectsChainDropBypassRemove(t *testing.T) {
+	a := newTestApp()
+	a.settings = defaultSettings()
+	a.pl.Cue([]netease.Track{{ID: 1, Name: "宝船", Duration: 200000}})
+	a.pl.SetLyrics(nil)
+	a.effects = stripState{Seq: 1} // an emptied chain keeps its sequence
+	a.nowPlaying = true
+	tt := ui.NewTester(a.view, 1200, 900)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	if err := tt.Click("效果器链"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.effectsOpen {
+		t.Fatal("the volume button did not open the effects page")
+	}
+	src, ok := tt.Find("拖动 Channel Strip 到效果器链")
+	if !ok {
+		t.Fatalf("no library item in %q", tt.Texts())
+	}
+	dst, ok := tt.Find("空效果器槽")
+	if !ok {
+		t.Fatal("no chain drop target")
+	}
+	x, y := src.X+src.W/2, src.Y+src.H/2
+	tx, ty := dst.X+dst.W*0.55, dst.Y+dst.H/2
+	tt.Press(x, y)
+	tt.Move(x+8, y)
+	tt.Move(tx, ty)
+	tt.Frame()
+	tt.Release(tx, ty)
+	tt.Frame()
+	tt.Frame()
+	if n := len(a.effects.Chain); n != 1 {
+		t.Fatalf("dropped into the chain: %d nodes, want 1", n)
+	}
+	if a.effects.Selected != a.effects.Chain[0].ID {
+		t.Error("the dropped effect is not selected")
+	}
+	if err := tt.Click("Bypass"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.effects.Chain[0].Bypass {
+		t.Error("Bypass did not bypass the node")
+	}
+	if err := tt.Click("移除 Channel Strip"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(a.effects.Chain) != 0 || a.effects.Selected != 0 {
+		t.Fatalf("removed node: %d left, selected %d", len(a.effects.Chain), a.effects.Selected)
+	}
+}
+
+// Dragging one chain node past another reorders the chain.
+func TestEffectsChainReordersNodes(t *testing.T) {
+	a := newTestApp()
+	a.settings = defaultSettings()
+	a.pl.Cue([]netease.Track{{ID: 1, Name: "宝船", Duration: 200000}})
+	a.pl.SetLyrics(nil)
+	a.effects = newStripState()
+	a.effects.insert(stripChannelStrip, 1)
+	a.nowPlaying, a.effectsOpen = true, true
+	tt := ui.NewTester(a.view, 1200, 900)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	first, ok := tt.Find("Channel Strip 效果器节点 1")
+	if !ok {
+		t.Fatalf("no first node in %q", tt.Texts())
+	}
+	second, ok := tt.Find("Channel Strip 效果器节点 2")
+	if !ok {
+		t.Fatal("no second node")
+	}
+	x, y := first.X+first.W/2, first.Y+first.H/2
+	tx, ty := second.X+second.W*0.8, second.Y+second.H/2
+	tt.Press(x, y)
+	tt.Move(x+8, y)
+	tt.Move(tx, ty)
+	tt.Frame()
+	tt.Release(tx, ty)
+	tt.Frame()
+	tt.Frame()
+	if len(a.effects.Chain) != 2 || a.effects.Chain[0].ID != 2 || a.effects.Chain[1].ID != 1 {
+		t.Fatalf("order after drag: %+v", []uint64{a.effects.Chain[0].ID, a.effects.Chain[1].ID})
+	}
+}
+
+// A knob moves by a relative vertical drag: the control beside the chain
+// takes the pointer, rather than the draggable card under it.
+func TestStripKnobDragIsRelative(t *testing.T) {
+	a := newTestApp()
+	a.settings = defaultSettings()
+	a.pl.Cue([]netease.Track{{ID: 1, Name: "宝船", Duration: 200000}})
+	a.pl.SetLyrics(nil)
+	a.effects = newStripState()
+	a.nowPlaying, a.effectsOpen = true, true
+	tt := ui.NewTester(a.view, 1440, 1000)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	knob, ok := tt.Find("High Gain")
+	if !ok {
+		t.Fatalf("no High Gain knob in %q", tt.Texts())
+	}
+	was := a.effects.Chain[0].Params.HighGain
+	x, y := knob.X+knob.W/2, knob.Y+knob.H/2
+	tt.Press(x, y)
+	tt.Move(x, y-20)
+	tt.Frame()
+	tt.Release(x, y-20)
+	tt.Frame()
+	want := was + 20.0/160*30
+	if got := a.effects.Chain[0].Params.HighGain; got < want-0.2 || got > want+0.2 {
+		t.Errorf("High Gain after 20 px up: %.2f dB, want %.2f", got, want)
+	}
+	// The arrows step a fortieth of the range once the dial has the focus.
+	beforeKey := a.effects.Chain[0].Params.HighGain
+	tt.Key(0, ui.KeyUp)
+	tt.Frame()
+	if got, want := a.effects.Chain[0].Params.HighGain, beforeKey+30.0/40; got < want-0.05 || got > want+0.05 {
+		t.Errorf("High Gain after ArrowUp: %.2f dB, want %.2f", got, want)
+	}
+	// A double click restores the default.
+	tt.Advance(600 * time.Millisecond)
+	if err := tt.Click("High Gain"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("High Gain"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := a.effects.Chain[0].Params.HighGain; got != 3 {
+		t.Errorf("double click left High Gain at %.2f dB, want its 3 dB default", got)
+	}
+}
+
+// With NM_FRAMES set, saves the effects page with its chain and strip.
+func TestEffectsFrames(t *testing.T) {
+	dir := os.Getenv("NM_FRAMES")
+	if dir == "" {
+		t.Skip("set NM_FRAMES for visual review")
+	}
+	a := newTestApp()
+	a.settings = defaultSettings()
+	a.pl.Cue([]netease.Track{{ID: 1, Name: "宝船", Artists: []netease.Artist{{Name: "DOUDOU"}}, Duration: 200000}})
+	a.pl.SetLyrics(nil)
+	a.effects = newStripState()
+	a.nowPlaying, a.effectsOpen = true, true
+	tt := ui.NewTester(a.view, 1440, 1000)
+	tt.Advance(time.Second)
+	tt.Frame()
+	save := func(name string) {
+		t.Helper()
+		f, err := os.Create(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = png.Encode(f, tt.Image())
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("effects-top.png")
+	a.effects.Scroll.Y = 430
+	tt.Frame()
+	save("effects-strip.png")
+	a.effects.Scroll.Y = 900
+	tt.Frame()
+	save("effects-level.png")
 }

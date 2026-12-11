@@ -134,9 +134,13 @@ func (a *app) shortcuts(c *ui.Context) {
 	} else {
 		c.OnShortcut(0, ui.KeyF11, a.toggleFullscreen)
 	}
-	// Escape leaves the screen first, then the view.
+	// Escape leaves the effects page first, then the screen, then the view.
 	if a.fullscreen || a.nowPlaying {
 		c.OnShortcut(0, ui.KeyEscape, func() {
+			if a.effectsOpen {
+				a.requestEffectsClose()
+				return
+			}
 			if a.fullscreen {
 				a.exitFullscreen()
 				return
@@ -145,6 +149,8 @@ func (a *app) shortcuts(c *ui.Context) {
 		})
 	}
 	if a.nowPlaying {
+		// ⌘E opens and closes the full-screen effects page.
+		c.OnShortcut(ui.Cmd, ui.KeyE, a.toggleEffectsPage)
 		// ⌘ and a number choose Now Playing's tab of that place.
 		if a.pl.Current() != nil {
 			for i, t := range a.npTabs() {
