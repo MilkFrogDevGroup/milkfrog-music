@@ -2,6 +2,8 @@ github.com/ProtonMail/go-crypto v1.4.1 h1:9RfcZHqEQUvP8RzecWEUafnZVtEvrBVL9BiF67
 github.com/ProtonMail/go-crypto v1.4.1/go.mod h1:e1OaTyu5SYVrO9gKOEhTc+5UcXtTUa+P3uLudwcgPqo=
 github.com/cloudflare/circl v1.6.2 h1:hL7VBpHHKzrV5WTfHCaBsgx/HGbBYlgrwvNXEVDYYsQ=
 github.com/cloudflare/circl v1.6.2/go.mod h1:2eXP6Qfat4O/Yhh8BznvKnJ+uzEoTQ6jVKJRn81BiS4=
+github.com/cwbudde/algo-approx v0.2.0 h1:XVd8THKkpJBAEFJh2TUPBDx8UsHNV5ktjDCXrnmCFYU=
+github.com/cwbudde/algo-approx v0.2.0/go.mod h1:iqvmR8xtzQ0z9VefP1sf+96dEuMAtbzshIM7e7b2lH4=
 github.com/cwbudde/algo-dsp v0.13.0 h1:MITxaAHCSzRNA5Q0/UPXoMhLYEG5nREiFp4vnC8z3Fk=
 github.com/cwbudde/algo-dsp v0.13.0/go.mod h1:WHf7IHUr1XZza4oQbGAymnuVM+gqbtRbIB7bMjvQHSc=
 github.com/cwbudde/algo-fft v0.8.0 h1:kmjmSYdYYC0cELjORwUV5Qd02KQB91sTLFC4ifm07D4=

@@ -23,6 +23,7 @@ require (
 require (
 	github.com/ProtonMail/go-crypto v1.4.1 // indirect
 	github.com/cloudflare/circl v1.6.2 // indirect
+	github.com/cwbudde/algo-approx v0.2.0 // indirect
 	github.com/cwbudde/algo-vecmath v0.1.3 // indirect
 	github.com/go-text/typesetting v0.3.5 // indirect
 	github.com/icza/bitio v1.1.0 // indirect
