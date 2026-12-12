@@ -560,9 +560,10 @@ func (a *app) effectStrip(c *ui.Context, meter stripMeterFrame, narrow bool, wid
 		})
 	})
 	if n.Kind == stripDigitalEQ {
-		eqPanelViewWidth(c, fmt.Sprintf("eq-%d", n.ID), n, width, &a.spectrum)
+		eqPanelViewWidth(c, fmt.Sprintf("eq-%d", n.ID), n, width, &a.spectrum, a)
 		return
 	}
+	a.stripPresetStrip(c, fmt.Sprintf("strip-%d-presets", n.ID), n)
 	eqBypassed, dynBypassed := n.Params.EQBypass, n.Params.DynBypass
 	stripPanel(c, fmt.Sprintf("strip-%d", n.ID), &n.Params, meter, narrow, a.effects.gesture)
 	// The saved default node is bypassed as a whole while both stages are

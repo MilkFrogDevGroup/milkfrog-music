@@ -213,8 +213,10 @@ type stripState struct {
 	Selected uint64
 	Scroll   ui.ScrollState
 
-	drags map[string]*stripGesture
-	meter stripMeterRun
+	drags        map[string]*stripGesture
+	meter        stripMeterRun
+	presets      presetStore
+	presetNaming presetNaming
 }
 
 func newStripState() stripState {
@@ -292,6 +294,10 @@ func (s *stripState) remove(id uint64) {
 			continue
 		}
 		s.Chain = append(s.Chain[:i], s.Chain[i+1:]...)
+		// The gesture cache holds a copy of every knob's value from the press
+		// that started the drag. A deleted node must not leave those behind
+		// for a later node that happens to use the same key.
+		purgePresetGestures(s, id)
 		if s.Selected != id {
 			return
 		}
@@ -518,7 +524,13 @@ func (a *app) loadEffectsSettings() {
 	if a.settings.EffectsChain != nil {
 		c = a.settings.EffectsChain.Sanitize(0)
 	}
+	presets := a.effects.presets
+	naming := a.effects.presetNaming
 	a.effects = stripStateFromChain(c)
+	a.effects.presets, a.effects.presetNaming = presets, naming
+	if !a.effects.presets.loaded {
+		a.loadEffectPresets()
+	}
 	a.effects.ensure()
 	// Hand the player the same rounded display-domain chain the first frame
 	// will rebuild, so loading does not cause a second write on that frame.
@@ -534,18 +546,17 @@ func (a *app) loadEffectsSettings() {
 // and chain change that frame has already landed in a.effects. Audio follows
 // now; only the disk write waits out the debounce.
 func (a *app) syncEffectsAudio() {
-	if a.pl == nil {
-		return
-	}
 	a.effects.ensure()
 	c := stripChainEffects(a.effects.Chain).Sanitize(0)
 	if a.effectsWire.ready && sameEffectChains(a.effectsWire.chain, c) {
 		return
 	}
-	a.pl.SetEffectChain(c)
 	a.effectsWire = stripWiring{ready: true, chain: c}
 	a.settings.EffectsChain = &c
 	a.scheduleEffectsSave()
+	if a.pl != nil {
+		a.pl.SetEffectChain(c)
+	}
 }
 
 func sameEffectChains(a, b effects.Chain) bool {

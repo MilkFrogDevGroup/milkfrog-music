@@ -36,12 +36,12 @@ const (
 // eqPanelView draws the whole Digital EQ for one node. Every edit lifts the
 // node's bypass: a listener moving a node asked to hear it.
 func eqPanelView(c *ui.Context, key string, n *stripNode) ui.Element {
-	return eqPanelViewWidth(c, key, n, effectsContentWidth, nil)
+	return eqPanelViewWidth(c, key, n, effectsContentWidth, nil, nil)
 }
 
 // eqPanelViewWidth draws the EQ at width, so the full-screen page can give it
 // the room its curve needs while the old fixed 480 px card stays unchanged.
-func eqPanelViewWidth(c *ui.Context, key string, n *stripNode, width float32, spec *spectrumState) ui.Element {
+func eqPanelViewWidth(c *ui.Context, key string, n *stripNode, width float32, spec *spectrumState, a *app) ui.Element {
 	e := &n.EQ
 	e.ensure()
 	panel := ui.Column(c.Key(key)).FillWidth().MaxWidth(width).Radius(12).
@@ -49,7 +49,11 @@ func eqPanelViewWidth(c *ui.Context, key string, n *stripNode, width float32, sp
 	panel.Children(func() {
 		eqTopbar(c, key, e, spec)
 		eqScopeView(c, key+"-scope", e, &n.Bypass, width, spec)
-		eqPresetStrip(c, key+"-presets", e, &n.Bypass)
+		if a != nil {
+			a.eqPresetArea(c, key+"-presets", n)
+		} else {
+			eqPresetStrip(c, key+"-presets", e, &n.Bypass)
+		}
 		eqBandStrip(c, key+"-bands", e, &n.Bypass)
 		eqEditorDeck(c, key+"-editor", e, &n.Bypass)
 	})
@@ -364,27 +368,7 @@ func eqPresetStrip(c *ui.Context, key string, e *eqPanel, bypass *bool) ui.Eleme
 			for _, preset := range eqPresetList() {
 				item := preset
 				active := e.Preset == item.Name
-				b := ui.ButtonBase(c.Key(key+"-"+item.Name)).Height(22).Padding(3, 9).Radius(4).
-					Grow(1).FocusRing(false).Label("预设 " + item.Label).Role(ui.RoleButton)
-				b.Draw(func(p *ui.Painter, r ui.Rect) {
-					if active {
-						p.Fill(r, eqAccent, 4)
-					} else {
-						p.Fill(r, eqChassis, 4)
-						p.Stroke(r, eqSubtle, 4, 1)
-					}
-				})
-				if b.Hovered() && !active {
-					b.Border(1, eqStrong)
-				}
-				b.Children(func() {
-					col := eqMuted
-					if active {
-						col = ui.Hex("#17120c")
-					}
-					ui.Text(c.Key(key+"-"+item.Name+"-text"), item.Label).Font(eqDisplayFont).FontSize(11.5).
-						FontWeight(600).LetterSpacing(0.4).TextColor(col).SingleLine()
-				})
+				b := presetChip(c, key+"-"+item.Name, item.Label, active, eqWidgetPalette)
 				if b.Clicked() {
 					e.applyPreset(item.Name)
 					*bypass = false
@@ -633,118 +617,12 @@ func eqMiniButton(c *ui.Context, key, label string, active bool, accent ui.Color
 	return b
 }
 
-// eqNumberBox is a TextInputBase that commits on Enter or blur. Illegal
-// text reverts to the current value's formatted form; a valid value is
-// rounded to step and clamped by the caller's range.
+// eqNumberBox keeps the Digital EQ's existing call sites; the shared
+// palette-aware number box does the work.
 func eqNumberBox(c *ui.Context, key, label string, v *float32, lo, hi, step float32, format func(float32) string, disabled bool) (ui.Element, func()) {
-	col := ui.Column(c.Key(key)).FillWidth()
-	text := ui.Local(col, "text", func() string { return format(*v) })
-	shown := ui.Local(col, "shown", func() float32 { return *v })
-	wasFocused := ui.Local(col, "focused", func() bool { return false })
-	commit := func() {
-		raw := strings.TrimSpace(*text)
-		n, err := strconv.ParseFloat(strings.ReplaceAll(raw, ",", "."), 64)
-		if err == nil {
-			n = math.Round(n/float64(step)) * float64(step)
-		}
-		if err != nil || n < float64(lo) || n > float64(hi) {
-			*text = format(*v)
-			return
-		}
-		*v = float32(n)
-		*shown = *v
-		*text = format(*v)
-	}
-	col.Children(func() {
-		var ring bool
-		in := ui.TextInputBase(c.Key(key+"-field"), text).Height(27).Padding(3, 6).Radius(5).
-			Background(eqScope).Border(1, eqSubtle).Font(eqMonoFont).FontSize(13).FontWeight(600).
-			TextColor(eqAccent).CaretColor(eqAccent).FocusRing(false).Label(label)
-		in.Disabled(disabled)
-		if disabled {
-			in.TextColor(eqMuted.Alpha(0.5))
-		}
-		in.Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(r, eqScope, 5)
-			col := eqSubtle
-			switch {
-			case disabled:
-				col = ui.Hex("#2a241e")
-			case ring:
-				col = eqAccent
-			case in.Hovered():
-				col = eqStrong
-			}
-			p.Stroke(r, col, 5, 1)
-		})
-		focused := in.Focused()
-		if !disabled && *wasFocused && !focused {
-			commit()
-		}
-		*wasFocused = focused
-		if !disabled && in.Submitted() {
-			commit()
-		}
-		if !focused && *v != *shown {
-			*text = format(*v)
-			*shown = *v
-		}
-		ring = in.FocusVisible()
-	})
-	sync := func() {
-		*text = format(*v)
-		*shown = *v
-	}
-	return col, sync
+	return numberBox(c, key, label, "", v, lo, hi, step, format, disabled, eqWidgetPalette)
 }
 
 func eqSlider(c *ui.Context, key, label string, v *float32, lo, hi, step float32, disabled bool, apply func(), sync func()) ui.Element {
-	col := ui.Column(c.Key(key + "-wrap")).FillWidth()
-	// The slider's own value lives in an element local, not a fresh stack
-	// copy per build: a pointer drag writes it between frames, and a new
-	// local each build would lose the moved value until the pointer let go.
-	value := ui.Local(col, "value", func() float64 { return float64(*v) })
-	var ring bool
-	col.Children(func() {
-		s := ui.SliderBase(c.Key(key), value, float64(lo), float64(hi)).Height(15).PaddingX(5).FocusRing(false).
-			Label(label).Cursor(ui.CursorPointer).Step(float64(step))
-		if len(label) > 0 && strings.Contains(label, "滑杆") {
-			s.Role(ui.RoleSlider)
-		}
-		s.Draw(func(p *ui.Painter, r ui.Rect) {
-			sv := *value
-			f := float32(0)
-			if hi > lo {
-				f = clamp(float32((sv-float64(lo))/(float64(hi)-float64(lo))), 0, 1)
-			}
-			cy := r.Y + r.H/2
-			p.Fill(ui.Rect{X: r.X, Y: cy - 2, W: r.W, H: 4}, eqGrid, 2)
-			x := r.X + r.W*f
-			thumb, track := eqText, eqAccent.Alpha(0.9)
-			if disabled {
-				thumb, track = eqMuted, eqAccent.Alpha(0.35)
-			}
-			p.Fill(ui.Rect{X: r.X, Y: cy - 2, W: r.W * f, H: 4}, track, 2)
-			p.Fill(ui.Rect{X: x - 5, Y: cy - 5, W: 10, H: 10}, thumb, 5)
-			p.Stroke(ui.Rect{X: x - 5, Y: cy - 5, W: 10, H: 10}, eqSubtle, 5, 1)
-			if ring {
-				p.Stroke(ui.Rect{X: r.X, Y: r.Y + 1, W: r.W, H: r.H - 2}, eqAccent, 4, 1)
-			}
-		})
-		if s.Changed() {
-			*v = float32(*value)
-			if apply != nil {
-				apply()
-			}
-			if sync != nil {
-				sync()
-			}
-		}
-		if !s.Pressed() && *value != float64(*v) {
-			*value = float64(*v)
-		}
-		s.Disabled(disabled)
-		ring = s.FocusVisible()
-	})
-	return col
+	return slider(c, key, label, v, lo, hi, step, disabled, nil, apply, sync, eqWidgetPalette)
 }
