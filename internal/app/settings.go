@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 
 	"github.com/egoist/mygo"
+
+	"milkfrog-music/internal/effects"
 )
 
 // legacyVolume is the volume every platform used to default to, before full
@@ -153,6 +155,12 @@ type settings struct {
 	// rising and swelling with the bass: an experiment the listener turns
 	// on.
 	Fog bool `json:"fog"`
+	// ProMode shows the song analysis and the effects chain in Now Playing:
+	// an experiment the listener turns on.
+	ProMode bool `json:"pro_mode"`
+	// EffectsOn is the whole effect chain's power switch. Off hands the
+	// player an empty chain, while the pane keeps every node's parameters.
+	EffectsOn bool `json:"effectsOn"`
 	// AppIcon is where the app's icon shows on macOS (appIcons); elsewhere
 	// it is always in the notification area.
 	AppIcon string `json:"appIcon"`
@@ -188,12 +196,16 @@ type settings struct {
 	// released as prereleases. Turning it off leaves the app on the alpha it
 	// runs until a release newer than it comes.
 	AlphaUpdates bool `json:"alphaUpdates,omitempty"`
+	// EffectsChain is the whole channel-strip chain, in processing order. A
+	// missing or broken value falls back to the bypassed defaults.
+	EffectsChain *effects.Chain `json:"effectsChain,omitempty"`
 
 	path string // where they were loaded from, and are saved to
 }
 
 func defaultSettings() settings {
-	return settings{LyricsSources: defaultLyricSources(), NotchActivity: true, Quality: "exhigh", Unlock: true, YouTube: true, Appearance: "system", DesktopTheme: defaultSkin, MobileTheme: defaultSkin, Volume: 1, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, Captions: true, CheckUpdates: true}
+	chain := effects.DefaultChain()
+	return settings{LyricsSources: defaultLyricSources(), NotchActivity: true, Quality: "exhigh", Unlock: true, YouTube: true, Appearance: "system", DesktopTheme: defaultSkin, MobileTheme: defaultSkin, Volume: 1, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, Captions: true, CheckUpdates: true, EffectsOn: true, EffectsChain: &chain}
 }
 
 func settingsPath() (string, error) {
@@ -236,11 +248,28 @@ func loadSettings() settings {
 
 func loadSettingsFile(path string) settings {
 	s := defaultSettings()
+	// Missing effectsChain means the default chain, or an old file's single
+	// `effects` value, rather than the default shadowing that value.
+	s.EffectsChain = nil
 	loaded := false
 	if b, err := os.ReadFile(path); err == nil {
-		json.Unmarshal(b, &s)
+		var file struct {
+			*settings
+			LegacyEffects *effects.Params `json:"effects"`
+		}
+		file.settings = &s
+		if err := json.Unmarshal(b, &file); err != nil {
+			// A broken effects value must not take the rest of the file or a
+			// panic down with it; the audio defaults take its place.
+			s.EffectsChain = nil
+		} else if s.EffectsChain == nil && file.LegacyEffects != nil {
+			// Unreleased builds wrote one selected strip under `effects`.
+			c := effects.Chain{Nodes: []effects.Node{{ID: "strip-1", Kind: effects.KindStrip, Params: *file.LegacyEffects}}}
+			s.EffectsChain = &c
+		}
 		loaded = true
 	}
+	s.normalizeEffects()
 	s.path = path
 	s.LyricsSources = normalizeLyricSources(s.LyricsSources)
 	// A file that still holds the old default never chose it, so it plays at
@@ -254,6 +283,18 @@ func loadSettingsFile(path string) settings {
 		_ = s.save()
 	}
 	return s
+}
+
+// normalizeEffects clamps whatever was on disk and fills in a missing or
+// null value with the bypassed defaults.
+func (s *settings) normalizeEffects() {
+	if s.EffectsChain != nil {
+		c := s.EffectsChain.Sanitize(0)
+		s.EffectsChain = &c
+	} else {
+		c := effects.DefaultChain()
+		s.EffectsChain = &c
+	}
 }
 
 // save keeps the settings where they were loaded from; defaults that were

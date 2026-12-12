@@ -38,7 +38,7 @@ static AAC *aac_open(int fd, int64_t size) {
 		int64_t duration;
 		int ok = AMediaFormat_getString(f, AMEDIAFORMAT_KEY_MIME, &mime) && !strcmp(mime, "audio/mp4a-latm") &&
 			AMediaFormat_getInt32(f, AMEDIAFORMAT_KEY_SAMPLE_RATE, &rate) && rate > 0 && rate <= 192000 &&
-			AMediaFormat_getInt32(f, AMEDIAFORMAT_KEY_CHANNEL_COUNT, &channels) && (channels == 1 || channels == 2) &&
+			AMediaFormat_getInt32(f, AMEDIAFORMAT_KEY_CHANNEL_COUNT, &channels) && channels >= 1 && channels <= 8 &&
 			AMediaFormat_getInt64(f, AMEDIAFORMAT_KEY_DURATION, &duration) && duration > 0 && duration <= INT64_MAX/rate;
 		if (ok) {
 			ok = AMediaExtractor_selectTrack(a->extractor, i) == AMEDIA_OK &&
@@ -193,7 +193,7 @@ func openM4AStream(d *download, shared bool) (stream, error) {
 }
 
 func (s *m4aStream) SampleRate() int                { return s.rate }
-func (s *m4aStream) Channels() int                  { return 2 }
+func (s *m4aStream) Channels() int                  { return s.input }
 func (s *m4aStream) Len() int64                     { return s.frames }
 func (s *m4aStream) declaredFrames() int64          { return s.frames }
 func (s *m4aStream) Err() error                     { return s.dl.Err() }
@@ -201,7 +201,8 @@ func (s *m4aStream) source() (*download, *spectrum) { return s.dl, s.spec }
 func (s *m4aStream) enableSpectrum()                { s.spec = newSpectrum(s.rate, s.frames) }
 
 func (s *m4aStream) Read(dst []float32) (int, error) {
-	if len(dst) < 2 {
+	ch := s.input
+	if len(dst) < ch {
 		return 0, nil
 	}
 	if s.pos >= s.frames {
@@ -210,15 +211,16 @@ func (s *m4aStream) Read(dst []float32) (int, error) {
 	if err := s.next(); err != nil {
 		return 0, err
 	}
-	frames := int(min(int64(min(len(dst)/2, len(s.pend)/s.input)), s.frames-s.pos))
+	frames := int(min(int64(min(len(dst)/ch, len(s.pend)/ch)), s.frames-s.pos))
 	for i := range frames {
-		dst[2*i] = float32(s.pend[i*s.input]) / 32768
-		dst[2*i+1] = float32(s.pend[i*s.input+s.input-1]) / 32768
+		for c := 0; c < ch; c++ {
+			dst[i*ch+c] = float32(s.pend[i*ch+c]) / 32768
+		}
 	}
-	s.pend = s.pend[frames*s.input:]
-	s.spec.feed(s.pos, dst[:2*frames])
+	s.pend = s.pend[frames*ch:]
+	s.spec.feed(s.pos, dst[:frames*ch], ch)
 	s.pos += int64(frames)
-	return 2 * frames, nil
+	return frames * ch, nil
 }
 
 func (s *m4aStream) next() error {

@@ -123,6 +123,7 @@ type incoming struct {
 	stream  stream
 	split   *split
 	st      *stretch
+	fx      *fxStage
 	out     *audio.Player
 	from    time.Duration
 }
@@ -347,7 +348,8 @@ func (p *Player) prepare(plan mixPlan, force bool) {
 			})
 			return
 		}
-		st := newStretch(s)
+		fx := p.newFXStageForPlayer(s, false)
+		st := newStretch(fx)
 		sp := newSplit(st)
 		out := audio.NewPlayer(sp)
 		out.SetVolume(0)
@@ -366,7 +368,7 @@ func (p *Player) prepare(plan mixPlan, force bool) {
 			if p.next != nil {
 				p.next.out.Close()
 			}
-			p.next = &incoming{entryID: entryID, key: key, id: next.ID, at: plan.at, info: info, stream: s, split: sp, st: st, out: out, from: plan.from}
+			p.next = &incoming{entryID: entryID, key: key, id: next.ID, at: plan.at, info: info, stream: s, split: sp, st: st, fx: fx, out: out, from: plan.from}
 		})
 	}()
 }

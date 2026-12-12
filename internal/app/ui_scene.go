@@ -391,6 +391,8 @@ func (a *app) do(act scene.Action) scene.Receipt {
 		if a.pl.Current() != nil {
 			a.toggleFullscreen()
 		}
+	case scene.OpenEffects:
+		a.toggleEffectsPage()
 	case scene.QueueJump:
 		if a.pl.QueueRevision() != act.Revision {
 			return r

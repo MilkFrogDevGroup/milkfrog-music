@@ -133,12 +133,15 @@ func nowPlayingBody(e *skin.Env, p scene.NowPlaying, white ui.Color, pointerIn b
 				playerControls(e, scene.Player{Playing: p.Playing, Shuffle: p.Shuffle, Repeat: p.Repeat},
 					white, white.Alpha(0.45), accent, 28)
 			})
-			ui.Row(ctx).Justify(ui.Center).Children(func() {
+			ui.Row(ctx).Justify(ui.Center).Gap(10).Children(func() {
 				if e.Style.NowPlayingVolume != nil {
 					e.Style.NowPlayingVolume(e, skin.Volume{
 						Key: "np-volume", Value: p.Volume, Muted: p.Muted, Width: 180,
 						Color: white.Alpha(0.7), Track: white.Alpha(0.18), AccessLabel: "音量",
 					})
+				}
+				if e.ToggleEffects != nil {
+					npEffectsButton(e, ui.Hex("#c2c2c4"), p.EffectsOn)
 				}
 			})
 		})
@@ -170,11 +173,33 @@ func npReveal(e ui.Element, shown bool) ui.Element {
 	return e.AnimatePose(pose, ui.Animation{Duration: 200 * time.Millisecond})
 }
 
-// nowPlayingTabs draws the tabs of Now Playing, the one showing filled.
+// nowPlayingTabs draws the tabs of Now Playing, the one showing filled. The
+// effects entrance is tab-shaped but not a pane: while its page is open it
+// shows an underline instead of filling.
 func nowPlayingTabs(e *skin.Env, p scene.NowPlaying) {
+	white := ui.RGB(255, 255, 255)
 	for i, t := range p.Tabs {
 		b := ui.ButtonBase(e.Context.Key(i)).Padding(6, 14).Radius(999).FocusRing(false).Label(t.Label + t.CountText)
-		white := ui.RGB(255, 255, 255)
+		if t.Entry {
+			bg, fg := ui.Transparent, white.Alpha(0.55)
+			if p.EffectsOpen {
+				fg = white
+			} else if b.Hovered() {
+				bg = white.Alpha(0.06)
+			}
+			b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
+			if p.EffectsOpen {
+				b.Draw(func(paint *ui.Painter, r ui.Rect) {
+					paint.Fill(ui.Rect{X: r.X + 14, Y: r.Y + r.H - 1.5, W: r.W - 28, H: 1.5}, white.Alpha(0.9), 0.75)
+				})
+			}
+			b.Children(func() { ui.Text(e.Context, t.Label).FontSize(13).FontWeight(600).TextColor(fg) })
+			act := t.Open
+			if b.Clicked() {
+				e.Do(act)
+			}
+			continue
+		}
 		bg, fg := ui.Transparent, white.Alpha(0.55)
 		if i == p.Active {
 			bg, fg = white.Alpha(0.14), white
@@ -248,5 +273,33 @@ func nowPlayingIconButton(e *skin.Env, key string, icon skin.Icon, size, box flo
 	}
 	b.AnimatePose(pose, ui.Snappy)
 	b.Children(func() { ui.Icon(e.Context, e.Icon(icon)).Size(size, size) })
+	return b
+}
+
+// npEffectsButton is the square beside the volume that switches the whole
+// chain: three faders in one solid colour, dimmed and slashed when off.
+func npEffectsButton(e *skin.Env, color ui.Color, on bool) ui.Element {
+	label := "效果器 关"
+	tint := color.Alpha(0.35)
+	if on {
+		label, tint = "效果器 开", color
+	}
+	b := ui.ButtonBase(e.Context.Key("np-effects")).Size(28, 28).Center().Radius(6).
+		FocusRing(false).Label(label).Tooltip(label).Role(ui.RoleButton)
+	b.Draw(func(p *ui.Painter, r ui.Rect) {
+		cx, cy := r.X+r.W/2, r.Y+r.H/2
+		for i, dy := range []float32{-4, 1, -1} {
+			x := cx - 5 + float32(i)*5
+			p.Fill(ui.Rect{X: x - 0.75, Y: cy - 7, W: 1.5, H: 14}, tint, 1)
+			p.Fill(ui.Rect{X: x - 2.5, Y: cy + dy - 2, W: 5, H: 4}, tint, 1)
+		}
+		if !on {
+			slash := (&ui.Path{}).MoveTo(cx-7, cy+7).LineTo(cx+7, cy-7)
+			p.StrokePath(slash, 1.5, color.Alpha(0.85))
+		}
+	})
+	if b.Clicked() {
+		e.ToggleEffects()
+	}
 	return b
 }

@@ -89,7 +89,7 @@ func (a *app) env(c *ui.Context) *skin.Env {
 		platform = skin.Phone
 	}
 	s := a.skinOf()
-	return &skin.Env{
+	e := &skin.Env{
 		Context:        c,
 		Tokens:         a.tokens(c.Theme()),
 		Type:           s.Type,
@@ -119,6 +119,10 @@ func (a *app) env(c *ui.Context) *skin.Env {
 			return a.phoneMiniCover(c, cov.URL)
 		},
 	}
+	if a.settings.ProMode {
+		e.ToggleEffects = a.toggleEffectsOn
+	}
+	return e
 }
 
 // styleOf is the chosen skin's drawing over the classic one, which fills

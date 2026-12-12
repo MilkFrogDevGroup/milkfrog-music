@@ -116,6 +116,8 @@ const (
 	CloseNowPlaying
 	// ToggleFullscreen turns the whole screen on or off.
 	ToggleFullscreen
+	// OpenEffects opens the full-screen effects chain over Now Playing.
+	OpenEffects
 	// QueueJump starts the entry of the queue being played.
 	QueueJump
 	// QueueRemove takes the entry out of the queue.
@@ -664,6 +666,9 @@ type Track struct {
 // Tab is one kind a search may look for, and what choosing it asks.
 type Tab struct {
 	Label string
+	// Entry marks a tab-shaped entrance that opens something over the view
+	// rather than showing a pane. Choosing it leaves the pane alone.
+	Entry bool
 	// Count and CountText are the number the tab shows beside its label,
 	// and that number as it reads; a zero Count shows nothing.
 	Count     int
@@ -695,12 +700,14 @@ type NowPlaying struct {
 	Repeat  Repeat
 	// Tabs are what Now Playing can show, Active the index in Tabs of the
 	// pane that shows.
-	Tabs     []Tab
-	Active   int
-	Menu     Menu
-	Progress Progress
-	Volume   float64
-	Muted    bool
+	Tabs        []Tab
+	Active      int
+	EffectsOpen bool
+	EffectsOn   bool
+	Menu        Menu
+	Progress    Progress
+	Volume      float64
+	Muted       bool
 }
 
 // Lyrics are the words of what plays, timed: the line at Active lights as

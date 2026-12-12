@@ -18,6 +18,7 @@ import (
 	"github.com/egoist/mygo/audio"
 
 	"milkfrog-music/internal/analysis"
+	"milkfrog-music/internal/effects"
 	"milkfrog-music/internal/loudness"
 	"milkfrog-music/internal/lyrics"
 	"milkfrog-music/internal/lyricsource"
@@ -154,6 +155,10 @@ type Player struct {
 	out           *audio.Player
 	stream        stream
 	info          *netease.Stream // what the current track streams
+	fxChain       atomic.Pointer[effects.Chain]
+	fxStage       atomic.Pointer[fxStage]
+	headphone     atomic.Bool // crossfeed/ITD after a wide downmix
+	spectrum      atomic.Pointer[spectrumCollector]
 	fade          fader
 	gain          float64         // the current track's normalizing gain
 	loadingSource *preparedSource // phase notifications come only from the foreground load
@@ -340,6 +345,7 @@ func (p *Player) ended() {
 	if len(p.queue) <= 1 && p.repeat == RepeatOff {
 		p.finished = true
 		p.playing = false
+		p.clearSpectrum()
 		p.sync()
 		return
 	}
@@ -736,8 +742,8 @@ func (p *Player) Downloaded() (float64, bool) {
 }
 
 // Audio is the current track's sound decoded apart from what plays, as
-// OpenAudio opens it: interleaved stereo at its rate, read as it
-// downloads.
+// OpenAudio opens it: interleaved at the source's real channel count and
+// rate, read as it downloads.
 type Audio interface {
 	SampleRate() int
 	Channels() int
@@ -850,6 +856,7 @@ const seekGap = 30 * time.Millisecond
 // cutting from one sound to the other with a click.
 func (p *Player) Seek(t time.Duration) {
 	p.timelineJump++
+	p.clearSpectrum()
 	if p.out == nil {
 		p.pending = t
 		return
@@ -1028,6 +1035,11 @@ func (p *Player) stop() {
 	}
 	p.mixFade = 0
 	p.out, p.stream, p.info, p.split, p.st = nil, nil, nil, nil, nil
+	if f := p.fxStage.Load(); f != nil {
+		f.collecting.Store(false)
+	}
+	p.fxStage.Store(nil)
+	p.clearSpectrum()
 	p.seeking = false
 	p.fade.attach(nil, 1)
 }
@@ -1267,8 +1279,12 @@ func (p *Player) loadPlay(at, skipped int, play bool, from time.Duration, manual
 			p.gain, p.normalizing = gain, normalized
 			if prep != nil && prep.out != nil {
 				p.out, p.split, p.st = prep.out, prep.split, prep.st
+				if prep.fx != nil {
+					prep.fx.collecting.Store(true)
+					p.fxStage.Store(prep.fx)
+				}
 			} else {
-				p.st = newStretch(s)
+				p.st = newStretch(p.newFXStageForPlayer(s, true))
 				p.split = newSplit(p.st)
 				p.out = audio.NewPlayer(p.split)
 			}

@@ -103,6 +103,15 @@ func (a *app) setSetting(key string, v float64) {
 	case "fog":
 		s.Fog = v != 0
 		a.changed()
+	case "pro-mode":
+		s.ProMode = v != 0
+		if !s.ProMode {
+			if a.npPane == paneAnalysis {
+				a.npPane = a.lyricsPaneChosen()
+			}
+			a.resetEffectsPage()
+		}
+		a.changed()
 	case "update-alpha":
 		s.AlphaUpdates = v != 0
 		a.applyUpdateChannel()

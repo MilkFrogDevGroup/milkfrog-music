@@ -110,7 +110,7 @@ func compareAAC(t *testing.T, s stream, from int64, frames int, want []float32) 
 }
 
 // The presentation window trims encoder priming and final padding, and mono
-// delivers both output channels without reading past the last playable sample.
+// stays one channel without reading past the last playable sample.
 func TestDesktopM4AMonoPresentation(t *testing.T) {
 	f, err := os.Open("testdata/desktop-mono.m4a")
 	if err != nil {
@@ -134,10 +134,7 @@ func TestDesktopM4AMonoPresentation(t *testing.T) {
 		t.Fatalf("first read: %d, %v", n, err)
 	}
 	peak := float32(0)
-	for i := 0; i < n; i += 2 {
-		if pcm[i] != pcm[i+1] {
-			t.Fatal("mono channels differ")
-		}
+	for i := 0; i < n; i++ {
 		peak = max(peak, pcm[i], -pcm[i])
 	}
 	if peak < 0.05 {
@@ -146,7 +143,7 @@ func TestDesktopM4AMonoPresentation(t *testing.T) {
 	if err := s.SetPosition(s.Len() - 1); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := s.Read(pcm); n != 2 || err != nil {
+	if n, err := s.Read(pcm); n != 1 || err != nil {
 		t.Fatalf("last frame: %d, %v", n, err)
 	}
 	if n, err := s.Read(pcm); n != 0 || err != io.EOF {

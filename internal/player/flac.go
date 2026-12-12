@@ -24,7 +24,7 @@ type flacStream struct {
 	r     *bufio.Reader
 	pos   int64     // the frame Read returns next
 	skip  int64     // frames to drop before it, after a seek
-	pend  []float32 // decoded, and not yet read: stereo
+	pend  []float32 // decoded, and not yet read: info.NChannels interleaved
 	spec  *spectrum
 	drop  func() // lets the download go, as the stream closes
 	once  sync.Once
@@ -74,7 +74,7 @@ func flacDataStart(dl *download) (int64, error) {
 }
 
 func (s *flacStream) SampleRate() int { return int(s.info.SampleRate) }
-func (s *flacStream) Channels() int   { return 2 }
+func (s *flacStream) Channels() int   { return int(s.info.NChannels) }
 
 func (s *flacStream) Len() int64 {
 	if s.info.NSamples == 0 {
@@ -113,37 +113,64 @@ func (s *flacStream) Read(dst []float32) (int, error) {
 			}
 			return 0, err
 		}
-		s.decode(f)
+		if err := s.decode(f); err != nil {
+			return 0, err
+		}
 	}
-	n := copy(dst[:len(dst)/2*2], s.pend)
+	ch := int(s.info.NChannels)
+	n := copy(dst[:len(dst)/ch*ch], s.pend)
 	s.pend = s.pend[n:]
-	s.spec.feed(s.pos, dst[:n])
-	s.pos += int64(n / 2)
+	s.spec.feed(s.pos, dst[:n], ch)
+	s.pos += int64(n / ch)
 	return n, nil
 }
 
-// decode adds a frame's samples to those pending, in stereo, but those to
-// skip.
-func (s *flacStream) decode(f *frame.Frame) {
+// decode adds a frame's samples to those pending, interleaved by channel and
+// in the frame's own order, but those to skip.
+func (s *flacStream) decode(f *frame.Frame) error {
 	n := int64(f.BlockSize)
 	from := min(s.skip, n)
 	s.skip -= from
 	if from == n {
-		return
+		return nil
 	}
-	left, right := f.Subframes[0].Samples, f.Subframes[0].Samples
-	if len(f.Subframes) > 1 {
-		right = f.Subframes[1].Samples
-	}
+	ch := int(s.info.NChannels)
 	scale := float32(1 / math.Exp2(float64(f.BitsPerSample-1)))
-	if cap(s.pend) < int(n)*2 {
-		s.pend = make([]float32, 0, n*2)
-	}
-	out := s.pend[:0]
-	for i := from; i < n; i++ {
-		out = append(out, float32(left[i])*scale, float32(right[i])*scale)
+	out, err := interleaveFLAC(f.Subframes, int(n), int(from), ch, scale, s.pend[:0])
+	if err != nil {
+		return err
 	}
 	s.pend = out
+	return nil
+}
+
+// interleaveFLAC maps one frame's subframes to interleaved float32, from the
+// frame's sample from through its end. It is separate from the stream so the
+// 5.1 order can be checked without a real multichannel file.
+func interleaveFLAC(subframes []*frame.Subframe, blockSize, from, ch int, scale float32, out []float32) ([]float32, error) {
+	if ch < 1 || len(subframes) < ch {
+		return nil, errors.New("flac: frame channel count does not match stream info")
+	}
+	if from < 0 {
+		from = 0
+	}
+	if from > blockSize {
+		from = blockSize
+	}
+	if cap(out) < (blockSize-from)*ch {
+		out = make([]float32, 0, (blockSize-from)*ch)
+	}
+	out = out[:0]
+	for i := from; i < blockSize; i++ {
+		for c := 0; c < ch; c++ {
+			samples := subframes[c].Samples
+			if i >= len(samples) {
+				return nil, errors.New("flac: subframe shorter than its block")
+			}
+			out = append(out, float32(samples[i])*scale)
+		}
+	}
+	return out, nil
 }
 
 // SetPosition goes to frame: to the frame of FLAC holding it, then drops

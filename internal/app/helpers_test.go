@@ -19,3 +19,11 @@ func newTestApp() *app {
 	a.pl.SetVolume(0.5)
 	return a
 }
+
+// proTestApp is newTestApp with the professional mode on.
+func proTestApp() *app {
+	a := newTestApp()
+	a.settings = defaultSettings()
+	a.settings.ProMode = true
+	return a
+}

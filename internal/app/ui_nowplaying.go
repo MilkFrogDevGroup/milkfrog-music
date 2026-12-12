@@ -41,6 +41,9 @@ func (a *app) phoneNowLayout() bool {
 // build, before the window's content.
 func (a *app) npState(c *ui.Context) (open, settled bool) {
 	open = a.nowPlaying && a.pl.Current() != nil
+	if !open {
+		a.resetEffectsPage()
+	}
 	now := c.Now()
 	settle := npSettle
 	if a.phoneNowLayout() {
@@ -101,7 +104,7 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 // holds it.
 func (a *app) nowPlayingLayerIn(c *ui.Context, open, settled bool) {
 	layer := ui.Box(c.Key("now-playing-layer")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
-	pose, motion := ui.Pose{Y: 60, Fade: 1}, npSpring
+	pose, motion := layerSlidePose(open)
 	milk := a.phoneNowLayout()
 	if milk {
 		// Fade the whole cached page, not just its decorations. Both the cover
@@ -150,7 +153,18 @@ func (a *app) nowPlayingLayerIn(c *ui.Context, open, settled bool) {
 			return
 		}
 		a.nowPlayingView(c)
+		a.effectsLayer(c)
 	})
+}
+
+// layerSlidePose is the motion a full-screen layer uses: rising the last
+// 60 px into view and fading in as it opens, and sinking back out as it
+// closes. The effects page uses the same curve and duration as Now Playing.
+func layerSlidePose(open bool) (ui.Pose, ui.Animation) {
+	if open {
+		return ui.Pose{}, npSpring
+	}
+	return ui.Pose{Y: 60, Fade: 1}, npSpring
 }
 
 // nowPlayingView fills the window with what plays: its cover over a slow
@@ -243,6 +257,9 @@ func (a *app) settleNPPane(tr *catalogTrack) {
 	case !program && (a.npPane == paneProgram || a.npPane == paneCaptions):
 		a.npPane = a.lyricsPaneChosen()
 	}
+	if !a.settings.ProMode && a.npPane == paneAnalysis {
+		a.npPane = a.lyricsPaneChosen()
+	}
 	if a.npPane != paneQueue {
 		a.queueView.Reset()
 	}
@@ -289,7 +306,17 @@ func (a *app) nowPlayingScene(c *ui.Context, tr *catalogTrack) scene.NowPlaying 
 	// Active is the tab's place in Tabs, not the pane's number: the tabs
 	// put the stage before the queue and the wall before the comments.
 	p.Active = npTabIndex(tabs, a.npPane)
+	p.EffectsOpen = a.effectsOpen && !a.effectsClose
+	p.EffectsOn = a.settings.EffectsOn
 	for _, t := range tabs {
+		if t.effects {
+			p.Tabs = append(p.Tabs, scene.Tab{
+				Label: t.label,
+				Entry: true,
+				Open:  scene.Action{Kind: scene.OpenEffects},
+			})
+			continue
+		}
 		tab := scene.Tab{
 			Label: t.label,
 			Open:  scene.Action{Kind: scene.ShowPane, Target: scene.Target{Index: t.pane}},
@@ -331,7 +358,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *catalogTrack, art *artwork, acce
 	switch program := isEpisode(tr); {
 	case program && a.npPane == paneWall:
 		a.npPane = paneQueue
-	case program && (a.npPane == paneLyrics || a.npPane == paneStage):
+	case program && (a.npPane == paneLyrics || a.npPane == paneStage || a.npPane == paneAnalysis):
 		a.npPane = paneProgram
 		if a.captionsOn() {
 			a.npPane = paneCaptions
@@ -530,10 +557,13 @@ const (
 	paneAnalysis
 )
 
-// npTab is a tab of Now Playing: its pane, and what it says.
+// npTab is a tab of Now Playing: its pane, and what it says. An effects
+// tab is the entrance after the analysis: it opens the full-screen chain
+// instead of showing a pane.
 type npTab struct {
-	pane  int
-	label string
+	pane    int
+	label   string
+	effects bool
 }
 
 // npTabIndex is the place in tabs of pane, and the tab Now Playing fills.
@@ -546,31 +576,102 @@ func npTabIndex(tabs []npTab, pane int) int {
 	return 0
 }
 
-// npTabs returns the tabs of Now Playing, in order, for what plays: ⌘1
-// chooses the first, ⌘2 the second, and on.
+// npTabs returns the tabs of Now Playing, in order, for what plays. The
+// effects entrance follows the analysis; it is not a pane, and has no ⌘
+// number of its own.
 func (a *app) npTabs() []npTab {
 	if tr := a.pl.Current(); tr != nil && isEpisode(tr) {
-		tabs := []npTab{{paneProgram, "简介"}}
+		tabs := []npTab{{pane: paneProgram, label: "简介"}}
 		if a.captionsShown() {
-			tabs = append(tabs, npTab{paneCaptions, "字幕"})
+			tabs = append(tabs, npTab{pane: paneCaptions, label: "字幕"})
 		}
-		return append(tabs, npTab{paneQueue, "待播清单"}, npTab{paneComments, "评论"})
+		return append(tabs, npTab{pane: paneQueue, label: "待播清单"}, npTab{pane: paneComments, label: "评论"})
 	}
 	if phone {
 		// The stage, the analysis and the wall are rooms of a desktop's Now
 		// Playing: a phone shows the lyrics, what plays next and the comments.
-		return []npTab{{paneLyrics, "歌词"}, {paneQueue, "待播清单"}, {paneComments, "评论"}}
+		return []npTab{{pane: paneLyrics, label: "歌词"}, {pane: paneQueue, label: "待播清单"}, {pane: paneComments, label: "评论"}}
 	}
-	return []npTab{{paneLyrics, "歌词"}, {paneStage, "律动"}, {paneAnalysis, "分析"}, {paneQueue, "待播清单"}, {paneWall, "选歌"}, {paneComments, "评论"}}
+	tabs := []npTab{{pane: paneLyrics, label: "歌词"}, {pane: paneStage, label: "律动"}}
+	if a.settings.ProMode {
+		tabs = append(tabs,
+			npTab{pane: paneAnalysis, label: "分析"},
+			npTab{pane: -1, label: "效果器", effects: true},
+		)
+	}
+	return append(tabs, npTab{pane: paneQueue, label: "待播清单"}, npTab{pane: paneWall, label: "选歌"}, npTab{pane: paneComments, label: "评论"})
+}
+
+// npShortcut is the ⌘ number that chooses pane. It is fixed to the pane,
+// not to its place in the row, so hiding a tab never moves the others. The
+// numbers are those of a song's six tabs, or an episode's four with its
+// captions.
+func (a *app) npShortcut(pane int) (ui.Key, bool) {
+	if tr := a.pl.Current(); tr != nil && isEpisode(tr) {
+		switch pane {
+		case paneProgram:
+			return ui.Key1, true
+		case paneCaptions:
+			return ui.Key2, true
+		case paneQueue:
+			return ui.Key3, true
+		case paneComments:
+			return ui.Key4, true
+		}
+		return 0, false
+	}
+	switch pane {
+	case paneLyrics:
+		return ui.Key1, true
+	case paneStage:
+		return ui.Key2, true
+	case paneAnalysis:
+		return ui.Key3, true
+	case paneQueue:
+		return ui.Key4, true
+	case paneWall:
+		return ui.Key5, true
+	case paneComments:
+		return ui.Key6, true
+	}
+	return 0, false
 }
 
 func (a *app) paneTabs(c *ui.Context) {
 	for _, t := range a.npTabs() {
+		if t.effects {
+			a.npEffectsTab(c)
+			continue
+		}
 		label := t.label
 		if t.pane == paneComments {
 			label = a.commentsTab()
 		}
 		a.paneTab(c, t.pane, label)
+	}
+}
+
+// npEffectsTab is the entrance after the analysis: it looks like a tab,
+// but opens the effects page and leaves the pane alone. While that page is
+// open it keeps an underline under its label.
+func (a *app) npEffectsTab(c *ui.Context) {
+	b := ui.ButtonBase(c.Key("effects-entry")).Padding(6, 14).Radius(999).FocusRing(false).Label("效果器")
+	bg, fg := ui.Transparent, white.Alpha(0.55)
+	open := a.effectsOpen && !a.effectsClose
+	if open {
+		fg = white
+	} else if b.Hovered() {
+		bg = white.Alpha(0.06)
+	}
+	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
+	if open {
+		b.Draw(func(p *ui.Painter, r ui.Rect) {
+			p.Fill(ui.Rect{X: r.X + 14, Y: r.Y + r.H - 1.5, W: r.W - 28, H: 1.5}, white.Alpha(0.9), 0.75)
+		})
+	}
+	b.Children(func() { ui.Text(c, "效果器").FontSize(13).FontWeight(600).TextColor(fg) })
+	if b.Clicked() {
+		a.toggleEffectsPage()
 	}
 }
 

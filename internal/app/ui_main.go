@@ -56,6 +56,7 @@ func (a *app) view(c *ui.Context) {
 		a.playlistNameDialog(c)
 		a.askDirName(c)
 		a.askDirName(c)
+		a.presetNameDialog(c)
 		a.deletePlaylistDialog(c)
 		a.libraryDialog(c)
 		a.releasePrompt(c)
@@ -97,6 +98,7 @@ func (a *app) view(c *ui.Context) {
 	})
 	a.loginDialog(c)
 	a.playlistNameDialog(c)
+	a.presetNameDialog(c)
 	a.deletePlaylistDialog(c)
 	a.libraryDialog(c)
 	a.toastLayer(c)
@@ -134,9 +136,13 @@ func (a *app) shortcuts(c *ui.Context) {
 	} else {
 		c.OnShortcut(0, ui.KeyF11, a.toggleFullscreen)
 	}
-	// Escape leaves the screen first, then the view.
+	// Escape leaves the effects page first, then the screen, then the view.
 	if a.fullscreen || a.nowPlaying {
 		c.OnShortcut(0, ui.KeyEscape, func() {
+			if a.effectsOpen {
+				a.requestEffectsClose()
+				return
+			}
 			if a.fullscreen {
 				a.exitFullscreen()
 				return
@@ -145,10 +151,21 @@ func (a *app) shortcuts(c *ui.Context) {
 		})
 	}
 	if a.nowPlaying {
-		// ⌘ and a number choose Now Playing's tab of that place.
+		// ⌘E opens and closes the full-screen effects page.
+		c.OnShortcut(ui.Cmd, ui.KeyE, a.toggleEffectsPage)
+		// ⌘ and a number choose a pane, by the pane rather than its place
+		// in the row, so hiding a tab does not move the others.
 		if a.pl.Current() != nil {
-			for i, t := range a.npTabs() {
-				c.OnShortcut(ui.Cmd, ui.Key1+ui.Key(i), func() { a.choosePane(t.pane) })
+			for _, t := range a.npTabs() {
+				if t.effects {
+					continue
+				}
+				key, ok := a.npShortcut(t.pane)
+				if !ok {
+					continue
+				}
+				pane := t.pane
+				c.OnShortcut(ui.Cmd, key, func() { a.choosePane(pane) })
 			}
 		}
 	}

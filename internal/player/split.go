@@ -79,6 +79,12 @@ func (s *split) Read(dst []float32) (int, error) {
 	for i := 0; i < n; i += ch {
 		for c := range ch {
 			x := float64(dst[i+c])
+			// The LFE is effects-only and is dropped by the stereo downmix,
+			// so cutting the low band must not take it with the kick and the
+			// bass line. A 5.1 split leaves it as it is; stereo is unchanged.
+			if isLFEChannel(ch, c) {
+				continue
+			}
 			s.z[c] += a * (x - s.z[c])
 			s.z[ch+c] += a * (s.z[c] - s.z[ch+c])
 			low := s.z[ch+c]

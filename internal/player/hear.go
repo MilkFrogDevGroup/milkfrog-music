@@ -213,7 +213,14 @@ func readMono(s Audio) ([]float32, int, error) {
 				mono = append(mono, buf[i])
 				continue
 			}
-			mono = append(mono, (buf[i]+buf[i+1])/2)
+			if ch == 2 {
+				mono = append(mono, (buf[i]+buf[i+1])/2)
+				continue
+			}
+			// A wide song folds down by the same table as playback, so the
+			// center channel, where the voice and the beat sit, is not lost.
+			left, right := downmixFrame(ch, buf[i:i+ch])
+			mono = append(mono, float32((left+right)/2))
 		}
 		d.Write(mono)
 		if err == io.EOF {
