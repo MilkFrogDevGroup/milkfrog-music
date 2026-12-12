@@ -18,11 +18,10 @@ func (a *app) effectsPage(c *ui.Context) {
 		// The analyzer's state advances in the build, so ask for another
 		// build at display rate rather than a paint-only AnimationFrame.
 		c.After(spectrumFrame)
-	} else if a.pl.Playing() && a.effectsOpen && !a.effectsClose && a.nowPlaying {
-		if n := a.effects.selectedNode(); n != nil && n.Kind == stripChannelStrip {
-			// The channel strip's meters are a separate, slower loop.
-			c.After(50 * time.Millisecond)
-		}
+	} else if n := a.effects.selectedNode(); a.pl.Playing() && a.effectsOpen && !a.effectsClose && a.nowPlaying &&
+		n != nil && n.Kind == stripChannelStrip {
+		// The channel strip's meters are a separate, slower loop.
+		c.After(50 * time.Millisecond)
 	}
 	ui.Column(c).Fill().TextColor(stripFG).Children(func() {
 		a.effectsPageTopbar(c, contentW)
@@ -275,7 +274,7 @@ func (a *app) effectsPageChain(c *ui.Context, width float32) {
 // effectsPageLibrary is the compact library beside the chain: one small card
 // per effect, each a drag source for the chain.
 func (a *app) effectsPageLibrary(c *ui.Context) ui.Element {
-	card := ui.Column(c.Key("effects-page-library")).Width(176).Padding(12).Radius(12).
+	card := ui.Column(c.Key("effects-page-library")).Width(232).Padding(12).Radius(12).
 		Background(stripBG).Border(1, stripLine).Gap(8)
 	card.Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
@@ -283,20 +282,17 @@ func (a *app) effectsPageLibrary(c *ui.Context) ui.Element {
 			ui.Spacer(c)
 			ui.Text(c, "拖").FontSize(9).FontWeight(700).TextColor(stripAmber).LetterSpacing(0.8)
 		})
-		a.libraryItemSmall(c, effectLibraryEntry{
-			Key: "channel", Kind: stripChannelStrip, Title: "Channel Strip",
-			Subtitle: "EQ · 动态 · 电平表",
-		})
-		a.libraryItemSmall(c, effectLibraryEntry{
-			Key: "eq", Kind: stripDigitalEQ, Title: "Digital EQ",
-			Subtitle: "7 段参量 · 频响曲线",
-		})
+		for _, m := range effectKindMetas {
+			a.libraryItemSmall(c, effectLibraryEntry{
+				Key: string(m.Kind), Kind: m.Kind, Title: m.Label, Subtitle: m.Subtitle,
+			})
+		}
 	})
 	return card
 }
 
 func (a *app) libraryItemSmall(c *ui.Context, entry effectLibraryEntry) {
-	item := ui.ButtonBase(c.Key("effect-library-"+entry.Key)).Row().Width(150).Height(52).Padding(6, 8).Radius(8).
+	item := ui.ButtonBase(c.Key("effect-library-"+entry.Key)).Row().FillWidth().Height(58).Padding(6, 8).Radius(8).
 		Background(stripPanelFill).Border(1, stripLine).AlignItems(ui.Center).Gap(8).
 		Label("拖动 " + entry.Title + " 到效果器链")
 	item.Drag(stripDrag{From: stripDragLibrary, Kind: entry.Kind})
@@ -307,11 +303,11 @@ func (a *app) libraryItemSmall(c *ui.Context, entry effectLibraryEntry) {
 		item.Opacity(0.35)
 	}
 	item.Children(func() {
-		stripLibraryGlyph(c, "library-glyph-"+entry.Key, entry.Kind == stripDigitalEQ)
+		stripLibraryGlyph(c, "library-glyph-"+entry.Key, entry.Kind)
 		col := ui.Column(c).Grow(1).MinWidth(0).Gap(2)
 		col.Children(func() {
-			ui.Text(c, entry.Title).FontSize(11).FontWeight(700).LetterSpacing(0.2).TextColor(stripFG).SingleLine()
-			ui.Text(c, entry.Subtitle).FontSize(9).TextColor(stripDim).SingleLine()
+			ui.Text(c, entry.Title).FontSize(11).FontWeight(700).LetterSpacing(0.2).TextColor(stripFG).MaxLines(1)
+			ui.Text(c, entry.Subtitle).FontSize(9).LineHeight(1.3).TextColor(stripDim).MaxLines(2)
 		})
 	})
 }

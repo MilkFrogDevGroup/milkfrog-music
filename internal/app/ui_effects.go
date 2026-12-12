@@ -11,18 +11,10 @@ import (
 
 const effectsContentWidth float32 = 480
 
-// effectsPageMaxWidth is the full-screen page's content width, and
-// effectsPanelWidth is how wide the selected effect's panel is inside it: the
-// channel strip keeps its dense 480 px console, while the Digital EQ takes the
-// whole page so its curve and editor do not squeeze.
+// effectsPageMaxWidth is the full-screen page's content width. Each kind's
+// panel width lives in the metadata table: the channel strip keeps its dense
+// 480 px console, while the EQ and the three new editors take the whole page.
 const effectsPageMaxWidth float32 = 960
-
-func effectsPanelWidth(kind stripEffectKind) float32 {
-	if kind == stripDigitalEQ {
-		return effectsPageMaxWidth
-	}
-	return effectsContentWidth
-}
 
 // effectsPageWidth fits the page's content between the window's sides.
 func effectsPageWidth(w float32) float32 {
@@ -103,15 +95,15 @@ func (a *app) effectChain(c *ui.Context) {
 			out := outEl.LayoutBounds()
 			if len(nodes) == 0 {
 				empty = emptyEl.LayoutBounds()
-				stripConnector(p, in, empty)
-				stripConnector(p, empty, out)
+				stripLink(p, in, empty)
+				stripLink(p, empty, out)
 			} else {
 				prev := in
 				for i := range nodes {
-					stripConnector(p, prev, nodes[i].slot)
+					stripLink(p, prev, nodes[i].slot)
 					prev = nodes[i].slot
 				}
-				stripConnector(p, prev, out)
+				stripLink(p, prev, out)
 			}
 			if over {
 				a.drawStripDropMarker(p, to, empty, nodes)
@@ -181,11 +173,30 @@ func (o *stripChainOps) apply(a *app) {
 	}
 	if o.hasRemove {
 		a.effects.remove(o.remove)
+		// Drop the removed node from the saved chain on the click's own frame,
+		// even when there is no player to hand it to yet. The debounced write
+		// then only ever sees the shortened chain.
+		a.syncEffectsAudio()
 	}
 }
 
+// stripLink joins two pieces on the same row, or folds down to the next row
+// when the chain wraps.
+func stripLink(p *ui.Painter, from, to ui.Rect) {
+	if from.W <= 0 || to.W <= 0 {
+		return
+	}
+	y0, y1 := from.Y+from.H/2, to.Y+to.H/2
+	if math.Abs(float64(y0-y1)) <= 1 {
+		stripConnector(p, from, to)
+		return
+	}
+	stripWrapConnector(p, from, to)
+}
+
 // stripConnector joins two adjacent chain pieces on the same row with a short
-// hardware line and an amber arrow.
+// hardware line and an amber arrow. The line is capped instead of stretching
+// across a SpaceBetween gap.
 func stripConnector(p *ui.Painter, from, to ui.Rect) {
 	if from.W <= 0 || to.W <= 0 {
 		return
@@ -198,10 +209,35 @@ func stripConnector(p *ui.Painter, from, to ui.Rect) {
 	if x1-x0 < 2 {
 		return
 	}
+	const maxSpan = 34
+	if span := x1 - x0; span > maxSpan {
+		mid := (x0 + x1) / 2
+		x0, x1 = mid-maxSpan/2, mid+maxSpan/2
+	}
 	y := (y0 + y1) / 2
 	p.Line(x0, y, x1, y, 1, stripLine)
 	mid := (x0 + x1) / 2
 	arrow := (&ui.Path{}).MoveTo(mid-2, y-2.5).LineTo(mid+2.5, y).LineTo(mid-2, y+2.5).Close()
+	p.FillPath(arrow, stripAmber)
+}
+
+// stripWrapConnector draws the fold from the right side of a wrapped row down
+// to the left side of the next row.
+func stripWrapConnector(p *ui.Painter, from, to ui.Rect) {
+	y0 := from.Y + from.H/2
+	y1 := to.Y + to.H/2
+	x0 := from.X + from.W + 4
+	x1 := to.X - 4
+	foldX := x0 + 12
+	backX := x1 - 12
+	foldY := (from.Y + from.H + to.Y) / 2
+	path := (&ui.Path{}).MoveTo(x0, y0).
+		LineTo(foldX, y0).LineTo(foldX, foldY).
+		LineTo(backX, foldY).LineTo(backX, y1).LineTo(x1, y1)
+	// A wrapped link is easy to lose against the card's own border. Draw the
+	// fold in the chain's amber so it reads as one continuous signal path.
+	p.StrokePath(path, 1.2, stripAmber.Alpha(0.55))
+	arrow := (&ui.Path{}).MoveTo(x1-4, y1-2.5).LineTo(x1, y1).LineTo(x1-4, y1+2.5).Close()
 	p.FillPath(arrow, stripAmber)
 }
 
@@ -375,10 +411,7 @@ func (a *app) stripNodeCard(c *ui.Context, n *stripNode, shift float32, ops *str
 				stripGrip(c)
 			}
 		})
-		subtitle := "EQ · 动态 · 电平表"
-		if n.Kind == stripDigitalEQ {
-			subtitle = "7 段参量 · 频响曲线"
-		}
+		subtitle := n.Kind.info().Subtitle
 		ui.Text(c, subtitle).FontSize(10).LetterSpacing(0.4).TextColor(stripDim).
 			Margin(2, 0, 7, 0)
 		bottom := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6)
@@ -387,7 +420,7 @@ func (a *app) stripNodeCard(c *ui.Context, n *stripNode, shift float32, ops *str
 				ops.hasBypass, ops.bypassID = true, n.ID
 			}
 			ui.Spacer(c)
-			if stripRemoveButton(c, n.ID).Clicked() {
+			if stripRemoveButton(c, n.ID, n.Kind).Clicked() {
 				ops.hasRemove, ops.remove = true, n.ID
 			}
 		})
@@ -408,9 +441,9 @@ func stripGrip(c *ui.Context) ui.Element {
 	return e
 }
 
-func stripRemoveButton(c *ui.Context, id uint64) ui.Element {
+func stripRemoveButton(c *ui.Context, id uint64, kind stripEffectKind) ui.Element {
 	b := ui.ButtonBase(c.Key(fmt.Sprintf("effect-remove-%d", id))).Size(22, 22).Radius(11).
-		FocusRing(false).Label("移除 Channel Strip").Center()
+		FocusRing(false).Label("移除 " + kind.label()).Center()
 	b.Background(ui.Hex("#2c3032"))
 	b.Children(func() {
 		ui.Text(c, "×").FontSize(16).FontWeight(600).TextColor(stripDim).SingleLine()
@@ -430,14 +463,11 @@ func (a *app) effectLibrary(c *ui.Context) {
 		})
 		row := ui.Row(c.Key("effects-library")).FillWidth().Wrap().Gap(8)
 		row.Children(func() {
-			a.libraryItem(c, effectLibraryEntry{
-				Key: "channel", Kind: stripChannelStrip, Title: "Channel Strip",
-				Subtitle: "EQ · 动态 · 电平表",
-			})
-			a.libraryItem(c, effectLibraryEntry{
-				Key: "eq", Kind: stripDigitalEQ, Title: "Digital EQ",
-				Subtitle: "7 段参量 · 频响曲线",
-			})
+			for _, m := range effectKindMetas {
+				a.libraryItem(c, effectLibraryEntry{
+					Key: string(m.Kind), Kind: m.Kind, Title: m.Label, Subtitle: m.Subtitle,
+				})
+			}
 		})
 	})
 }
@@ -459,7 +489,7 @@ func (a *app) libraryItem(c *ui.Context, entry effectLibraryEntry) {
 		item.Opacity(0.35)
 	}
 	item.Children(func() {
-		stripLibraryGlyph(c, "library-glyph-"+entry.Key, entry.Kind == stripDigitalEQ)
+		stripLibraryGlyph(c, "library-glyph-"+entry.Key, entry.Kind)
 		col := ui.Column(c).Grow(1).MinWidth(0).Gap(2)
 		col.Children(func() {
 			ui.Text(c, entry.Title).FontSize(13).FontWeight(700).LetterSpacing(0.3).TextColor(stripFG).SingleLine()
@@ -470,12 +500,13 @@ func (a *app) libraryItem(c *ui.Context, entry effectLibraryEntry) {
 	})
 }
 
-func stripLibraryGlyph(c *ui.Context, key string, eq bool) ui.Element {
+func stripLibraryGlyph(c *ui.Context, key string, kind stripEffectKind) ui.Element {
 	e := ui.Box(c.Key(key)).Size(34, 38).Center()
 	e.Draw(func(p *ui.Painter, r ui.Rect) {
 		p.Fill(r, stripBG, 6)
 		p.Stroke(r, stripLine, 6, 1)
-		if eq {
+		switch kind {
+		case stripDigitalEQ:
 			curve := (&ui.Path{}).MoveTo(r.X+5, r.Y+27)
 			curve.LineTo(r.X+13, r.Y+16).LineTo(r.X+21, r.Y+20).LineTo(r.X+29, r.Y+9)
 			p.StrokePath(curve, 1.5, stripAmber)

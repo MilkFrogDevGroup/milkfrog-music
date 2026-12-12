@@ -37,9 +37,10 @@ func DefaultChain() Chain {
 }
 
 // Validate returns a chain that is safe to play. Unknown kinds and repeated
-// IDs are dropped, a missing ID is made from its position, and a node whose
-// parameters are the zero value is treated as an empty node: the bypassed
-// defaults take its place rather than a filter with every field at zero.
+// IDs are dropped, a missing ID is made from its position, and a strip whose
+// Params are the zero value is treated as an empty node: the bypassed defaults
+// take its place rather than a filter with every field at zero. An EQ node is
+// clamped and is never forced to bypass.
 func (c Chain) Validate() Chain {
 	out := Chain{Nodes: make([]Node, 0, len(c.Nodes))}
 	seen := make(map[string]bool, len(c.Nodes))
@@ -51,6 +52,8 @@ func (c Chain) Validate() Chain {
 		case KindEQ:
 			prefix = "eq-"
 		default:
+			// A kind this version no longer knows is dropped silently, so an
+			// old settings file still loads the rest of its chain.
 			continue
 		}
 		id := n.ID

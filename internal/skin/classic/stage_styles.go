@@ -41,7 +41,11 @@ func stageSparks(e ui.Element, since float32, seed float64, last bool, accent ui
 			edge := r.W/2*0.7*abs32(dx) + r.H/2*0.7*abs32(dy)
 			head := edge + reach*(0.55+0.45*lineRandom(seed, float64(i)+50))*out
 			tail := max(edge, head-reach*0.3*(1-t))
-			p.Line(cx+dx*tail, cy+dy*tail, cx+dx*head, cy+dy*head, 0.8+1.6*(1-t), color.Alpha(0.9*fade))
+			// These streaks radiate at arbitrary angles; Painter.Line would
+			// flatten them, so each one is a stroked segment.
+			p.StrokePath((&ui.Path{}).
+				MoveTo(cx+dx*tail, cy+dy*tail).
+				LineTo(cx+dx*head, cy+dy*head), 0.8+1.6*(1-t), color.Alpha(0.9*fade))
 		}
 	})
 }

@@ -61,21 +61,27 @@ func kFilters(rate int) [2]biquad {
 // Meter keeps channel filters, a short interpolation delay and one energy
 // value per 100 ms block. Left and right never cancel each other.
 type Meter struct {
-	channels, hop, within, segments int
-	filters                         [][2]biquad
-	energy                          float64
-	recent                          [4]float64
-	blocks                          []float64
-	peak                            float64
-	tp                              peakMeter
-	bad                             bool
+	channels, inChannels, hop, within, segments int
+	filters                                     [][2]biquad
+	energy                                      float64
+	recent                                      [4]float64
+	blocks                                      []float64
+	peak                                        float64
+	tp                                          peakMeter
+	bad                                         bool
 }
 
 func New(rate, channels int) (*Meter, error) {
-	if rate < 8000 || rate > 384000 || channels < 1 || channels > 2 {
+	if rate < 8000 || rate > 384000 || channels < 1 || channels > 8 {
 		return nil, errors.New("loudness: unsupported audio format")
 	}
-	m := &Meter{channels: channels, hop: (rate + 5) / 10, filters: make([][2]biquad, channels), tp: newPeakMeter(rate, channels)}
+	// A wider programme is folded to stereo before measurement; the K-weighting
+	// and gating below stay a mono/stereo algorithm.
+	analysis := channels
+	if analysis > 2 {
+		analysis = 2
+	}
+	m := &Meter{channels: analysis, inChannels: channels, hop: (rate + 5) / 10, filters: make([][2]biquad, analysis), tp: newPeakMeter(rate, analysis)}
 	for i := range m.filters {
 		m.filters[i] = kFilters(rate)
 	}
@@ -83,20 +89,21 @@ func New(rate, channels int) (*Meter, error) {
 }
 
 func (m *Meter) Write(pcm []float32) error {
-	if len(pcm)%m.channels != 0 {
+	if len(pcm)%m.inChannels != 0 {
 		return errors.New("loudness: incomplete sample frame")
 	}
-	for i := 0; i < len(pcm); i += m.channels {
-		for ch := 0; ch < m.channels; ch++ {
-			x := float64(pcm[i+ch])
-			if !finite(x) {
-				m.bad = true
+	for i := 0; i < len(pcm); i += m.inChannels {
+		if m.inChannels > 2 {
+			left, right := downmixFrame(m.inChannels, pcm[i:i+m.inChannels])
+			if !m.writeSample(0, left) || !m.writeSample(1, right) {
 				return errors.New("loudness: non-finite sample")
 			}
-			m.peak = max(m.peak, math.Abs(x), m.tp.sample(ch, x))
-			f := &m.filters[ch]
-			y := f[1].run(f[0].run(x))
-			m.energy += y * y
+		} else {
+			for ch := 0; ch < m.channels; ch++ {
+				if !m.writeSample(ch, float64(pcm[i+ch])) {
+					return errors.New("loudness: non-finite sample")
+				}
+			}
 		}
 		m.tp.advance()
 		m.within++
@@ -114,6 +121,20 @@ func (m *Meter) Write(pcm []float32) error {
 		}
 	}
 	return nil
+}
+
+// writeSample runs one analysis sample through the unchanged K-weighting and
+// peak path, reporting false for a non-finite value.
+func (m *Meter) writeSample(ch int, x float64) bool {
+	if !finite(x) {
+		m.bad = true
+		return false
+	}
+	m.peak = max(m.peak, math.Abs(x), m.tp.sample(ch, x))
+	f := &m.filters[ch]
+	y := f[1].run(f[0].run(x))
+	m.energy += y * y
+	return true
 }
 
 // Finish must only be called after the caller has verified a complete EOF.

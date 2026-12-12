@@ -268,22 +268,28 @@ func transcode(ctx context.Context, dl *download, path string, want time.Duratio
 	var count int64
 	var phase int
 	var sum [2]float64
-	samples := make([]float32, 8192)
+	ch := s.Channels()
+	if ch < 1 {
+		return errors.New("player: decoded stream has no channels")
+	}
+	samples := make([]float32, 8192/ch*ch)
 	out := make([]byte, 0, 32768)
-	// Area-average each output frame across the input interval (also handles hires FLAC).
+	// Area-average each output frame across the input interval (also handles
+	// hires FLAC). Wide sources are folded to stereo with the playback table;
+	// mono is duplicated, as the stereo encoder expects.
 	for {
 		if err = ctx.Err(); err != nil {
 			return err
 		}
 		n, e := s.Read(samples)
 		out = out[:0]
-		for j := 0; j < n; j += 2 {
+		for j := 0; j+ch <= n; j += ch {
+			leftIn, rightIn := stereoFromFrame(ch, samples[j:j+ch])
 			left := target
 			for left > 0 {
 				w := min(left, rate-phase)
-				for ch := range 2 {
-					sum[ch] += float64(samples[j+ch]) * float64(w)
-				}
+				sum[0] += leftIn * float64(w)
+				sum[1] += rightIn * float64(w)
 				phase += w
 				left -= w
 				if phase == rate {
@@ -296,7 +302,7 @@ func transcode(ctx context.Context, dl *download, path string, want time.Duratio
 				}
 			}
 		}
-		count += int64(n / 2)
+		count += int64(n / ch)
 		if len(out) > 0 {
 			if _, err = enc.Write(out); err != nil {
 				return err

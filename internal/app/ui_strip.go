@@ -48,16 +48,24 @@ var (
 )
 
 type stripKnobSpec struct {
-	ID     string
-	Label  string
-	Lo     float32
-	Hi     float32
-	Def    float32
-	Value  *float32
-	Format func(float32) string
-	Visual string
-	Tone   stripTone
-	Cell   float32 // column width; 0 uses the 58 px default
+	ID    string
+	Label string
+	Lo    float32
+	Hi    float32
+	Def   float32
+	Value *float32
+	// Value64 binds a knob directly to an effects field, whose parameters are
+	// float64, without a lossy display copy that could go stale mid-drag.
+	Value64     *float64
+	Format      func(float32) string
+	Visual      string
+	Tone        stripTone
+	ValueColor  ui.Color // zero uses the strip's amber readout
+	Cell        float32  // column width; 0 uses the 58 px default
+	LabelSize   float32  // 0 keeps the hardware 9 px label
+	LabelWeight int      // 0 leaves the label at its default weight
+	LabelColor  ui.Color // zero uses the strip's dim grey
+	TickColor   ui.Color // zero uses the hardware tick grey
 }
 
 type stripGestureAt func(key string) *stripGesture
@@ -135,12 +143,24 @@ func stripKnob(c *ui.Context, spec stripKnobSpec, gestures stripGestureAt) ui.El
 	if spec.Format == nil {
 		spec.Format = fmtKnobValue
 	}
-	if spec.Value == nil {
+	if spec.Value == nil && spec.Value64 == nil {
 		spec.Value = new(float32)
 	}
 	key := spec.ID
-	v := spec.Value
-	set := func(n float32) { *v = clamp(n, spec.Lo, spec.Hi) }
+	value := func() float32 {
+		if spec.Value64 != nil {
+			return float32(*spec.Value64)
+		}
+		return *spec.Value
+	}
+	set := func(n float32) {
+		n = clamp(n, spec.Lo, spec.Hi)
+		if spec.Value64 != nil {
+			*spec.Value64 = float64(n)
+			return
+		}
+		*spec.Value = n
+	}
 	cell := spec.Cell
 	if cell <= 0 {
 		cell = stripKnobCell
@@ -150,18 +170,22 @@ func stripKnob(c *ui.Context, spec stripKnobSpec, gestures stripGestureAt) ui.El
 	col.Children(func() {
 		var focus ui.Handle
 		dial := ui.Box(c.Key(key)).Size(52, 52).Bind(&focus).
-			Role(ui.RoleSlider).Label(spec.Label).Range(float64(spec.Lo), float64(spec.Hi), float64(*v)).
+			Role(ui.RoleSlider).Label(spec.Label).Range(float64(spec.Lo), float64(spec.Hi), float64(value())).
 			Orientation(ui.Vertical).Focusable().FocusRing(false)
 		dial.Draw(func(p *ui.Painter, r ui.Rect) {
 			f := float32(0)
 			if spec.Hi > spec.Lo {
-				f = clamp((*v-spec.Lo)/(spec.Hi-spec.Lo), 0, 1)
+				f = clamp((value()-spec.Lo)/(spec.Hi-spec.Lo), 0, 1)
 			}
 			cx, cy := r.X+r.W/2, r.Y+r.H/2
+			tick := spec.TickColor
+			if tick.A == 0 {
+				tick = ui.Hex("#6a716e")
+			}
 			for i := 0; i <= 10; i++ {
 				a := float64(-135+i*27) * math.Pi / 180
 				x, y := cx+22.5*float32(math.Sin(a)), cy-22.5*float32(math.Cos(a))
-				p.Fill(ui.Rect{X: x - 1.4, Y: y - 1.4, W: 2.8, H: 2.8}, ui.Hex("#6a716e"), 1.4)
+				p.Fill(ui.Rect{X: x - 1.4, Y: y - 1.4, W: 2.8, H: 2.8}, tick, 1.4)
 			}
 			const d = 40
 			dr := ui.Rect{X: cx - d/2, Y: cy - d/2, W: d, H: d}
@@ -200,7 +224,7 @@ func stripKnob(c *ui.Context, spec stripKnobSpec, gestures stripGestureAt) ui.El
 					set(spec.Def)
 					return true
 				}
-				g.held, g.startY, g.startValue = true, ev.Y, *v
+				g.held, g.startY, g.startValue = true, ev.Y, value()
 				return true
 			case ui.InputPointerMove:
 				if !g.held {
@@ -226,7 +250,7 @@ func stripKnob(c *ui.Context, spec stripKnobSpec, gestures stripGestureAt) ui.El
 				if ev.DY > 0 {
 					sign = -1
 				}
-				set(*v + sign*(spec.Hi-spec.Lo)/60)
+				set(value() + sign*(spec.Hi-spec.Lo)/60)
 				return true
 			case ui.InputKeyDown:
 				step := (spec.Hi - spec.Lo) / 40
@@ -235,9 +259,9 @@ func stripKnob(c *ui.Context, spec stripKnobSpec, gestures stripGestureAt) ui.El
 				}
 				switch ev.Key {
 				case ui.KeyUp, ui.KeyRight:
-					set(*v + step)
+					set(value() + step)
 				case ui.KeyDown, ui.KeyLeft:
-					set(*v - step)
+					set(value() - step)
 				case ui.KeyHome:
 					set(spec.Lo)
 				case ui.KeyEnd:
@@ -250,14 +274,29 @@ func stripKnob(c *ui.Context, spec stripKnobSpec, gestures stripGestureAt) ui.El
 			return false
 		})
 		ring = dial.FocusVisible()
-		ui.Text(c.Key(key+"-value"), spec.Format(*v)).Font(stripMonoFont).FontSize(10).
-			TextColor(stripAmber).FillWidth().TextAlign(ui.Center).Height(14).SingleLine()
+		valueColor := spec.ValueColor
+		if valueColor.A == 0 {
+			valueColor = stripAmber
+		}
+		ui.Text(c.Key(key+"-value"), spec.Format(value())).Font(stripMonoFont).FontSize(10).
+			TextColor(valueColor).FillWidth().TextAlign(ui.Center).Height(14).SingleLine()
 		visual := spec.Visual
 		if visual == "" {
 			visual = spec.Label
 		}
-		ui.Text(c.Key(key+"-label"), strings.ToUpper(visual)).FontSize(9).LetterSpacing(1.2).
-			TextColor(stripDim).Width(cell + 30).TextAlign(ui.Center).Height(13).SingleLine()
+		labelSize := spec.LabelSize
+		if labelSize <= 0 {
+			labelSize = 9
+		}
+		labelColor := spec.LabelColor
+		if labelColor.A == 0 {
+			labelColor = stripDim
+		}
+		label := ui.Text(c.Key(key+"-label"), strings.ToUpper(visual)).FontSize(labelSize).LetterSpacing(1.2).
+			TextColor(labelColor).Width(cell + 30).TextAlign(ui.Center).Height(15).SingleLine()
+		if spec.LabelWeight > 0 {
+			label.FontWeight(spec.LabelWeight)
+		}
 	})
 	return col
 }

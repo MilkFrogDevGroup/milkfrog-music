@@ -157,6 +157,7 @@ type Player struct {
 	info          *netease.Stream // what the current track streams
 	fxChain       atomic.Pointer[effects.Chain]
 	fxStage       atomic.Pointer[fxStage]
+	headphone     atomic.Bool // crossfeed/ITD after a wide downmix
 	spectrum      atomic.Pointer[spectrumCollector]
 	fade          fader
 	gain          float64         // the current track's normalizing gain
@@ -741,8 +742,8 @@ func (p *Player) Downloaded() (float64, bool) {
 }
 
 // Audio is the current track's sound decoded apart from what plays, as
-// OpenAudio opens it: interleaved stereo at its rate, read as it
-// downloads.
+// OpenAudio opens it: interleaved at the source's real channel count and
+// rate, read as it downloads.
 type Audio interface {
 	SampleRate() int
 	Channels() int

@@ -37,6 +37,7 @@ type fxNode struct {
 	id     string
 	kind   string
 	bypass bool
+	rate   int
 	params effects.Params
 	eq     effects.EQParams
 	ready  bool
@@ -63,7 +64,8 @@ type fxNode struct {
 type fxStage struct {
 	src   source
 	rate  int
-	ch    int
+	ch    int // the source's real channels
+	outCh int // what the output can play: 2 for anything wider than stereo
 	chain *atomic.Pointer[effects.Chain]
 
 	spectrum   *atomic.Pointer[spectrumCollector]
@@ -71,6 +73,11 @@ type fxStage struct {
 
 	currentPtr *effects.Chain
 	nodes      []*fxNode
+	matrices   []fxMatrix
+
+	// in holds a block read from a source wider than stereo, interleaved at
+	// the source's channel count. Stereo and mono read straight into dst.
+	in []float32
 
 	// work holds the whole block planar (channel-major) in float64, so every
 	// node works in place and no node allocates. warm is the discarded wet
@@ -90,24 +97,48 @@ type fxStage struct {
 	grBits   atomic.Uint64
 }
 
+// fxMatrix is a node that sees the whole planar block once per call, for work
+// that cannot be done a channel at a time: the final N-to-2 downmix, and
+// later spatial effects that route every channel. Per-channel nodes keep
+// going through processAudible.
+type fxMatrix interface {
+	matrix(work []float64, frames int, gains, warm []float64) float64
+	transparent() bool
+	reset()
+}
+
 // newFXStage plays src through the chain. It reports the chain's output peak
 // and its accumulated gain reduction through Metrics.
 func newFXStage(src source, chain *atomic.Pointer[effects.Chain]) *fxStage {
+	return newFXStageWithHeadphone(src, chain, nil)
+}
+
+// newFXStageWithHeadphone is newFXStage plus the headphone virtualization
+// switch. The switch is owned by the Player so a newly loaded stage keeps it.
+func newFXStageWithHeadphone(src source, chain *atomic.Pointer[effects.Chain], headphone *atomic.Bool) *fxStage {
 	rate := src.SampleRate()
 	if rate <= 0 {
 		rate = 48000
 	}
 	ch := max(src.Channels(), 1)
+	outCh := ch
+	if ch > 2 {
+		outCh = 2
+	}
 	f := &fxStage{
 		src:      src,
 		rate:     rate,
 		ch:       ch,
+		outCh:    outCh,
 		chain:    chain,
 		work:     make([]float64, 4096*ch),
 		warm:     make([]float64, 4096),
 		gains:    make([]float64, 4096),
-		peakHist: make([][4]float64, ch),
-		peakSeen: make([]int, ch),
+		peakHist: make([][4]float64, outCh),
+		peakSeen: make([]int, outCh),
+	}
+	if ch > 2 {
+		f.matrices = append(f.matrices, newFXDownmix(rate, ch, headphone))
 	}
 	f.peakBits.Store(math.Float64bits(fxMeterFloorDB))
 	f.applyChain(f.snapshot())
@@ -115,7 +146,7 @@ func newFXStage(src source, chain *atomic.Pointer[effects.Chain]) *fxStage {
 }
 
 func newFXNode(rate, ch int) *fxNode {
-	n := &fxNode{gain: 1, target: 1}
+	n := &fxNode{rate: rate, gain: 1, target: 1}
 	for c := 0; c < ch; c++ {
 		for s := 0; s < fxSections; s++ {
 			n.sections[s] = append(n.sections[s], biquad.NewSection(biquad.Identity()))
@@ -144,13 +175,16 @@ func newFXNode(rate, ch int) *fxNode {
 }
 
 func (f *fxStage) SampleRate() int { return f.src.SampleRate() }
-func (f *fxStage) Channels() int   { return f.ch }
+func (f *fxStage) Channels() int   { return f.outCh }
 func (f *fxStage) Len() int64      { return f.src.Len() }
 
 func (f *fxStage) SetPosition(frame int64) error {
 	// Nothing filtered before a jump says anything of what comes after it.
 	for _, n := range f.nodes {
 		n.resetState()
+	}
+	for _, m := range f.matrices {
+		m.reset()
 	}
 	if f.spectrum != nil && f.collecting.Load() {
 		if c := f.spectrum.Load(); c != nil {
@@ -160,9 +194,14 @@ func (f *fxStage) SetPosition(frame int64) error {
 	return f.src.SetPosition(frame)
 }
 
-func (f *fxStage) Close() error { return f.src.Close() }
+func (f *fxStage) Close() error {
+	return f.src.Close()
+}
 
 func (f *fxStage) Read(dst []float32) (int, error) {
+	if f.ch > f.outCh {
+		return f.readDownmixed(dst)
+	}
 	n, err := f.src.Read(dst)
 	if n <= 0 {
 		return n, err
@@ -181,6 +220,33 @@ func (f *fxStage) Read(dst []float32) (int, error) {
 	return n, err
 }
 
+// readDownmixed reads a wide source into a scratch block, runs the chain and
+// the matrix node over all its channels, and leaves the two-channel result in
+// dst. A source wider than stereo cannot take the zero-copy path, because the
+// downmix has to see every channel.
+func (f *fxStage) readDownmixed(dst []float32) (int, error) {
+	frames := len(dst) / f.outCh
+	if frames == 0 {
+		return 0, nil
+	}
+	need := frames * f.ch
+	if cap(f.in) < need {
+		f.in = make([]float32, need)
+	}
+	f.in = f.in[:need]
+	n, err := f.src.Read(f.in)
+	n -= n % f.ch
+	if n <= 0 {
+		return 0, err
+	}
+	f.loadChain()
+	f.process(f.in[:n])
+	outN := n / f.ch * f.outCh
+	copy(dst, f.in[:outN])
+	f.captureSpectrum(dst[:outN])
+	return outN, err
+}
+
 // captureSpectrum appends the post-chain output to the collector. Only the
 // current song's stage collects: a prepared mix stage runs silently and must
 // not replace the frame the listener is looking at.
@@ -189,7 +255,7 @@ func (f *fxStage) captureSpectrum(buf []float32) {
 		return
 	}
 	if c := f.spectrum.Load(); c != nil {
-		c.add(buf, f.ch, f.rate)
+		c.add(buf, f.outCh, f.rate)
 	}
 }
 
@@ -392,7 +458,8 @@ func (n *fxNode) resetGates() {
 // transparent reports whether this node leaves the audible signal exactly as
 // it found it and has no state that still needs feeding.
 func (n *fxNode) transparent() bool {
-	if n.kind == effects.KindEQ {
+	switch n.kind {
+	case effects.KindEQ:
 		if n.bypass {
 			return !n.eqWasActive
 		}
@@ -410,6 +477,11 @@ func (n *fxNode) transparent() bool {
 func (f *fxStage) transparent() bool {
 	for _, n := range f.nodes {
 		if !n.transparent() {
+			return false
+		}
+	}
+	for _, m := range f.matrices {
+		if !m.transparent() {
 			return false
 		}
 	}
@@ -459,22 +531,26 @@ func (f *fxStage) process(buf []float32) {
 				continue
 			}
 			g := n.processAudible(ch, b, f.gains, f.warm)
-			if n.kind != effects.KindEQ {
+			if n.reportsGR() {
 				minGain = min(minGain, g)
 			}
 		}
-		if !n.bypass && n.kind != effects.KindEQ && minGain < 1 {
-			// Serial compressors stack their reduction: the chain's meter is
-			// the sum of every audible node's reduction in dB.
+		if !n.bypass && n.reportsGR() && minGain < 1 {
 			grDB += -effects.GainToDB(minGain)
 		}
 	}
 
-	for ch := 0; ch < f.ch; ch++ {
+	for _, m := range f.matrices {
+		if !m.transparent() {
+			m.matrix(f.work, frames, f.gains, f.warm)
+		}
+	}
+
+	for ch := 0; ch < f.outCh; ch++ {
 		base := ch * frames
 		for i := 0; i < frames; i++ {
 			v := f.work[base+i]
-			buf[i*f.ch+ch] = float32(v)
+			buf[i*f.outCh+ch] = float32(v)
 			f.measureSample(ch, v)
 		}
 	}
@@ -537,6 +613,12 @@ func (n *fxNode) processBypassed(ch int, buf, warm []float64) {
 	}
 }
 
+// reportsGR says whose gain reduction belongs in the chain meter. Only the
+// strip's dynamics stage compresses the signal; the digital EQ does not.
+func (n *fxNode) reportsGR() bool {
+	return n.kind == effects.KindStrip
+}
+
 func (n *fxNode) runEQ(ch int, buf []float64) {
 	n.sections[fxHPF][ch].ProcessBlock(buf)
 	n.sections[fxLF][ch].ProcessBlock(buf)
@@ -570,10 +652,10 @@ func (n *fxNode) runDyn(ch int, buf []float64) float64 {
 // measure reads a bypassed buffer as it is, without touching it.
 func (f *fxStage) measure(buf []float32) {
 	f.blockPeak = 0
-	frames := len(buf) / f.ch
+	frames := len(buf) / f.outCh
 	for i := 0; i < frames; i++ {
-		for ch := 0; ch < f.ch; ch++ {
-			f.measureSample(ch, float64(buf[i*f.ch+ch]))
+		for ch := 0; ch < f.outCh; ch++ {
+			f.measureSample(ch, float64(buf[i*f.outCh+ch]))
 		}
 	}
 	f.finishMetrics(frames, 0)
@@ -614,7 +696,7 @@ func (f *fxStage) finishMetrics(frames int, grDB float64) {
 // newFXStageForPlayer wraps src and, when primary, makes it the stage whose
 // meters the UI reads.
 func (p *Player) newFXStageForPlayer(src source, primary bool) *fxStage {
-	f := newFXStage(src, &p.fxChain)
+	f := newFXStageWithHeadphone(src, &p.fxChain, &p.headphone)
 	f.spectrum = &p.spectrum
 	if primary {
 		f.collecting.Store(true)
@@ -622,6 +704,14 @@ func (p *Player) newFXStageForPlayer(src source, primary bool) *fxStage {
 	}
 	return f
 }
+
+// SetHeadphoneVirtualization turns the crossfeed/ITD stage on after a wide
+// source has been folded down to stereo. It has no effect on stereo sources,
+// which keep the zero-copy path.
+func (p *Player) SetHeadphoneVirtualization(on bool) { p.headphone.Store(on) }
+
+// HeadphoneVirtualization reports whether the switch is on.
+func (p *Player) HeadphoneVirtualization() bool { return p.headphone.Load() }
 
 // SetEffectChain replaces the chain. It is safe to call from the UI thread
 // while audio reads the previous snapshot. Unknown kinds and duplicate IDs
@@ -663,7 +753,7 @@ func (p *Player) Effects() effects.Params {
 	return effects.Default()
 }
 
-// EffectMetrics returns the chain's output peak and accumulated compressor
+// EffectMetrics returns the chain's output peak and accumulated strip
 // gain reduction in dB, or a silent meter when nothing plays through a chain.
 func (p *Player) EffectMetrics() (peakDB, grDB float64) {
 	if f := p.fxStage.Load(); f != nil {

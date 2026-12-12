@@ -512,7 +512,7 @@ func (s *mp3Stream) Read(dst []float32) (int, error) {
 		dst[i] = float32(int16(binary.LittleEndian.Uint16(b[2*i:]))) / (1 << 15)
 	}
 	frames := int64(samples / 2)
-	s.spec.feed(s.pos, dst[:samples])
+	s.spec.feed(s.pos, dst[:samples], 2)
 	s.pos += frames
 	if samples > 0 {
 		return samples, nil
@@ -712,26 +712,34 @@ func newSpectrum(rate int, frames int64) *spectrum {
 	return s
 }
 
-// feed takes stereo samples decoded from frame at, unless the stream
-// measures no spectrum.
-func (s *spectrum) feed(at int64, stereo []float32) {
+// feed takes samples interleaved at ch channels decoded from frame at, unless
+// the stream measures no spectrum. It averages every channel to mono, so two
+// channels give exactly the old (left+right)/2.
+func (s *spectrum) feed(at int64, samples []float32, ch int) {
 	if s == nil {
+		return
+	}
+	if ch <= 0 {
 		return
 	}
 	if s.accAt < 0 || at != s.accAt+int64(len(s.acc)) {
 		// The start, or a seek: begin a chunk at a chunk's boundary.
 		s.acc = s.acc[:0]
 		skip := (fftSize - at%fftSize) % fftSize
-		if int(skip)*2 >= len(stereo) {
+		if skip*int64(ch) >= int64(len(samples)) {
 			s.accAt = -1
 			return
 		}
-		stereo = stereo[skip*2:]
+		samples = samples[int(skip)*ch:]
 		at += skip
 		s.accAt = at
 	}
-	for i := 0; i+1 < len(stereo); i += 2 {
-		s.acc = append(s.acc, (stereo[i]+stereo[i+1])/2)
+	for i := 0; i+ch <= len(samples); i += ch {
+		var sum float32
+		for c := 0; c < ch; c++ {
+			sum += samples[i+c]
+		}
+		s.acc = append(s.acc, sum/float32(ch))
 		if len(s.acc) == fftSize {
 			s.analyze(s.accAt / fftSize)
 			s.accAt += fftSize

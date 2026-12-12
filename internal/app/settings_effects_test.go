@@ -142,3 +142,39 @@ func TestEffectsSettingsFallback(t *testing.T) {
 		})
 	}
 }
+
+// A file saved while the four removed effects existed still loads: their nodes
+// disappear silently, and the strip and EQ remain in order.
+func TestEffectsSettingsDropsRemovedKinds(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	body := `{"effectsChain":{"nodes":[
+		{"id":"compressor-1","kind":"compressor","compressor":{"thresholdDB":-18}},
+		{"id":"strip-1","kind":"strip","params":{}},
+		{"id":"widener-1","kind":"widener","widener":{"width":2}},
+		{"id":"eq-9","kind":"eq","eq":{}},
+		{"id":"reverb-1","kind":"reverb","reverb":{"wet":0.5}},
+		{"id":"surround-1","kind":"surround","surround":{"orbit":true}}
+	]}}`
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	loaded := loadSettingsFile(path)
+	if loaded.EffectsChain == nil || len(loaded.EffectsChain.Nodes) != 2 {
+		t.Fatalf("loaded chain = %+v, want strip and EQ only", loaded.EffectsChain)
+	}
+
+	a := newTestApp()
+	a.settings = loaded
+	a.loadEffectsSettings()
+	if len(a.effects.Chain) != 2 {
+		t.Fatalf("pane chain = %+v, want strip and EQ only", a.effects.Chain)
+	}
+	if a.effects.Chain[0].Kind != stripChannelStrip || a.effects.Chain[1].Kind != stripDigitalEQ {
+		t.Fatalf("pane kinds = %q, %q, want strip then EQ", a.effects.Chain[0].Kind, a.effects.Chain[1].Kind)
+	}
+	if pc := a.pl.EffectChain(); len(pc.Nodes) != 2 ||
+		pc.Nodes[0].Kind != effects.KindStrip || pc.Nodes[1].Kind != effects.KindEQ {
+		t.Fatalf("player chain = %+v, want strip and EQ only", pc.Nodes)
+	}
+}

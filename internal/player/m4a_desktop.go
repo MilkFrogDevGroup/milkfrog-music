@@ -23,7 +23,7 @@ type desktopM4AStream struct {
 	rate, input int
 	frames, pos int64
 	spec        *spectrum
-	pcm         [4096]byte
+	pcm         []byte
 	pending     []byte
 	drop        func()
 	closed      sync.Once
@@ -71,7 +71,7 @@ func newDesktopM4A(f io.ReaderAt, size int64) (*desktopM4AStream, error) {
 	if err != nil {
 		return nil, err
 	}
-	if info.SampleRate <= 0 || info.Channels < 1 || info.Channels > 2 || info.Duration <= 0 || info.StartOffset != 0 {
+	if info.SampleRate <= 0 || info.Channels < 1 || info.Channels > 8 || info.Duration <= 0 || info.StartOffset != 0 {
 		return nil, errors.New("player: unsupported AAC output timeline")
 	}
 	rate := int64(info.SampleRate)
@@ -81,7 +81,8 @@ func newDesktopM4A(f io.ReaderAt, size int64) (*desktopM4AStream, error) {
 	if frames <= 0 || frames > int64(info.FrameCount)*1024-int64(info.EncoderDelay) {
 		return nil, errors.New("player: invalid AAC presentation length")
 	}
-	s := &desktopM4AStream{decoder: dec, rate: info.SampleRate, input: info.Channels, frames: frames}
+	s := &desktopM4AStream{decoder: dec, rate: info.SampleRate, input: info.Channels, frames: frames,
+		pcm: make([]byte, 4096*info.Channels)}
 	if err := s.SetPosition(0); err != nil {
 		return nil, err
 	}
@@ -94,7 +95,7 @@ func newDesktopM4A(f io.ReaderAt, size int64) (*desktopM4AStream, error) {
 }
 
 func (s *desktopM4AStream) SampleRate() int                { return s.rate }
-func (s *desktopM4AStream) Channels() int                  { return 2 }
+func (s *desktopM4AStream) Channels() int                  { return s.input }
 func (s *desktopM4AStream) Len() int64                     { return s.frames }
 func (s *desktopM4AStream) declaredFrames() int64          { return s.frames }
 func (s *desktopM4AStream) source() (*download, *spectrum) { return s.dl, s.spec }
@@ -126,7 +127,8 @@ func (s *desktopM4AStream) fill() error {
 }
 
 func (s *desktopM4AStream) Read(dst []float32) (int, error) {
-	if len(dst) < 2 {
+	ch := s.input
+	if len(dst) < ch {
 		return 0, nil
 	}
 	if s.pos >= s.frames {
@@ -137,17 +139,18 @@ func (s *desktopM4AStream) Read(dst []float32) (int, error) {
 			return 0, err
 		}
 	}
-	stride := 2 * s.input
-	frames := int(min(int64(min(len(dst)/2, len(s.pending)/stride)), s.frames-s.pos))
+	stride := 2 * ch
+	frames := int(min(int64(min(len(dst)/ch, len(s.pending)/stride)), s.frames-s.pos))
 	for i := range frames {
 		p := s.pending[i*stride:]
-		dst[2*i] = float32(int16(binary.LittleEndian.Uint16(p))) / 32768
-		dst[2*i+1] = float32(int16(binary.LittleEndian.Uint16(p[stride-2:]))) / 32768
+		for c := 0; c < ch; c++ {
+			dst[i*ch+c] = float32(int16(binary.LittleEndian.Uint16(p[c*2:]))) / 32768
+		}
 	}
 	s.pending = s.pending[frames*stride:]
-	s.spec.feed(s.pos, dst[:2*frames])
+	s.spec.feed(s.pos, dst[:frames*ch], ch)
 	s.pos += int64(frames)
-	return 2 * frames, nil
+	return frames * ch, nil
 }
 
 func (s *desktopM4AStream) SetPosition(frame int64) error {

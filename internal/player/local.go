@@ -137,7 +137,7 @@ func (s *savedMP3) Read(dst []float32) (int, error) {
 		s.dl.err = err
 		s.dl.mu.Unlock()
 	}
-	s.spec.feed(s.pos, dst[:frames*2])
+	s.spec.feed(s.pos, dst[:frames*2], 2)
 	s.pos += int64(frames)
 	return frames * 2, err
 }

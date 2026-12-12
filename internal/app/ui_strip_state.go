@@ -21,25 +21,6 @@ const (
 	stripDigitalEQ    stripEffectKind = "eq"
 )
 
-func (k stripEffectKind) label() string {
-	switch k {
-	case stripChannelStrip:
-		return "Channel Strip"
-	case stripDigitalEQ:
-		return "Digital EQ"
-	default:
-		return string(k)
-	}
-}
-
-func (k stripEffectKind) known() bool {
-	switch k {
-	case stripChannelStrip, stripDigitalEQ:
-		return true
-	}
-	return false
-}
-
 // channelStrip holds every control of the channel strip in the display
 // domain: physical units for gains, thresholds, ratios and times, and 0..1
 // for the controls Ferrite maps exponentially (filters and band frequencies).
@@ -443,38 +424,6 @@ func channelStripFromEffects(p effects.Params) channelStrip {
 	c.InputTrim = float32(p.InputTrimDB)
 	c.OutputFader = float32(p.OutputDB)
 	return c
-}
-
-// stripKindFromEffects is the whitelist from the audio layer's kind to the
-// pane's. A kind this build does not know is dropped rather than silently
-// rendered as a channel strip.
-func stripKindFromEffects(k effects.Kind) (stripEffectKind, bool) {
-	switch k {
-	case effects.KindStrip:
-		return stripChannelStrip, true
-	case effects.KindEQ:
-		return stripDigitalEQ, true
-	}
-	return "", false
-}
-
-// effectsKind is stripKindFromEffects' inverse.
-func (k stripEffectKind) effectsKind() (effects.Kind, bool) {
-	switch k {
-	case stripChannelStrip:
-		return effects.KindStrip, true
-	case stripDigitalEQ:
-		return effects.KindEQ, true
-	}
-	return "", false
-}
-
-func stripNodeIDFor(kind stripEffectKind, id uint64) string {
-	prefix := "strip-"
-	if kind == stripDigitalEQ {
-		prefix = "eq-"
-	}
-	return prefix + strconv.FormatUint(id, 10)
 }
 
 func stripNodeIDSuffix(id string, fallback uint64) uint64 {

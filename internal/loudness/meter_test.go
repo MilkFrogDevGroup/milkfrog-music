@@ -177,3 +177,51 @@ func TestTruePeakFlushesTail(t *testing.T) {
 		t.Fatal("missed between-sample peak")
 	}
 }
+
+// The loudness meter folds 5.1 to the same stereo rule as playback, and a loud
+// LFE changes nothing because it is dropped.
+func TestMultichannelDownmix(t *testing.T) {
+	const rate, frames = 48000, 48000
+	wide := make([]float32, frames*6)
+	noLFE := make([]float32, frames*6)
+	stereo := make([]float32, frames*2)
+	for i := 0; i < frames; i++ {
+		fl := 0.10 * math.Sin(2*math.Pi*300*float64(i)/rate)
+		fr := 0.12 * math.Sin(2*math.Pi*500*float64(i)/rate)
+		fc := 0.20 * math.Sin(2*math.Pi*1000*float64(i)/rate)
+		lfe := 0.90 * math.Sin(2*math.Pi*60*float64(i)/rate)
+		bl := 0.15 * math.Sin(2*math.Pi*700*float64(i)/rate)
+		br := 0.14 * math.Sin(2*math.Pi*900*float64(i)/rate)
+		wide[i*6+0], wide[i*6+1], wide[i*6+2], wide[i*6+3], wide[i*6+4], wide[i*6+5] =
+			float32(fl), float32(fr), float32(fc), float32(lfe), float32(bl), float32(br)
+		noLFE[i*6+0], noLFE[i*6+1], noLFE[i*6+2], noLFE[i*6+3], noLFE[i*6+4], noLFE[i*6+5] =
+			float32(fl), float32(fr), float32(fc), 0, float32(bl), float32(br)
+		l := fl + downmixCenter*fc + downmixSurround*bl
+		r := fr + downmixCenter*fc + downmixSurround*br
+		stereo[i*2], stereo[i*2+1] = float32(l), float32(r)
+	}
+	measure := func(ch int, pcm []float32) Result {
+		m, err := New(rate, ch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := m.Write(pcm); err != nil {
+			t.Fatal(err)
+		}
+		r, err := m.Finish()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	a, b, c := measure(6, wide), measure(2, stereo), measure(6, noLFE)
+	if math.Abs(a.Integrated-b.Integrated) > 0.001 || math.Abs(a.TruePeak-b.TruePeak) > 0.01 {
+		t.Fatalf("5.1 %+v, stereo equivalent %+v", a, b)
+	}
+	if a != c {
+		t.Fatalf("LFE changed the measurement: %+v vs %+v", a, c)
+	}
+	if downmixCenter != math.Sqrt2/2 || downmixSurround != math.Sqrt2/2 || downmixLFE != 0 {
+		t.Fatalf("weights center=%v surround=%v lfe=%v", downmixCenter, downmixSurround, downmixLFE)
+	}
+}

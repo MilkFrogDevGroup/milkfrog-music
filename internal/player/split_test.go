@@ -82,6 +82,28 @@ func TestSplitCut(t *testing.T) {
 	}
 }
 
+// Cut 5.1, the low band goes but the LFE does not: it is effects-only and is
+// dropped by the stereo downmix, so the split must not filter it.
+func TestSplitLeavesLFE(t *testing.T) {
+	s := newSplit(&tone{hz: 60, rate: 48000, ch: 6, n: 1 << 20})
+	s.cut(0)
+	buf := make([]float32, 4096*6)
+	for range 8 {
+		s.Read(buf)
+	}
+	var low, lfe float64
+	for i := 0; i < len(buf); i += 6 {
+		low = max(low, math.Abs(float64(buf[i])))
+		lfe = max(lfe, math.Abs(float64(buf[i+3])))
+	}
+	if low > 0.5 {
+		t.Errorf("front left low end = %v, want it cut", low)
+	}
+	if math.Abs(lfe-1) > 0.05 {
+		t.Errorf("LFE = %v, want it left whole", lfe)
+	}
+}
+
 // level is how loud src reads at hz, in decibels against the tone alone:
 // the band a mix moves, measured rather than worked out from the gains.
 func level(t *testing.T, src audio.Decoder, hz float64, n int) float64 {

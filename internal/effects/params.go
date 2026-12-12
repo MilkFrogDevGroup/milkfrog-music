@@ -1,4 +1,4 @@
-// Package effects holds the channel strip's parameters and its pure
+// Package effects holds the effect chain's parameters and their pure
 // conversions, apart from the player and the audio thread.
 package effects
 
@@ -165,6 +165,15 @@ func clamp(v, lo, hi float64) float64 {
 		return lo
 	}
 	return min(max(v, lo), hi)
+}
+
+// clampFinite treats NaN and either infinity as a missing value, falling back
+// to the field's default before applying the range.
+func clampFinite(v, fallback, lo, hi float64) float64 {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		v = fallback
+	}
+	return clamp(v, lo, hi)
 }
 
 // clampOff leaves a cut off when it is set below 20 Hz.
