@@ -1,7 +1,9 @@
 package app
 
 import (
+	"encoding/json"
 	"image"
+	"image/color"
 	"image/draw"
 	"image/png"
 	"math"
@@ -10,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/netease"
@@ -19,8 +22,7 @@ import (
 // The volume button opens the full-screen page, and Escape closes it before
 // Now Playing itself.
 func TestEffectsPageOpensFromVolumeButtonAndEscape(t *testing.T) {
-	a := newTestApp()
-	a.settings = defaultSettings()
+	a := proTestApp()
 	a.pl.Cue([]netease.Track{{ID: 1, Name: "宝船", Duration: 200000}})
 	a.pl.SetLyrics(nil)
 	a.effects = newStripState()
@@ -72,8 +74,7 @@ func TestEffectsPageOpensFromVolumeButtonAndEscape(t *testing.T) {
 
 // ⌘E toggles the page while Now Playing is open.
 func TestEffectsPageCmdEToggles(t *testing.T) {
-	a := newTestApp()
-	a.settings = defaultSettings()
+	a := proTestApp()
 	a.pl.Cue([]netease.Track{{ID: 1, Name: "宝船", Duration: 200000}})
 	a.pl.SetLyrics(nil)
 	a.nowPlaying = true
@@ -101,8 +102,7 @@ func TestEffectsPageCmdEToggles(t *testing.T) {
 // The chevron button in the top bar closes the page, keeping it on screen
 // until the slide-out settles.
 func TestEffectsPageCloseButton(t *testing.T) {
-	a := newTestApp()
-	a.settings = defaultSettings()
+	a := proTestApp()
 	a.pl.Cue([]netease.Track{{ID: 1, Name: "宝船", Duration: 200000}})
 	a.pl.SetLyrics(nil)
 	a.effects = stripState{Seq: 1}
@@ -144,8 +144,7 @@ func TestEffectsPageCloseButton(t *testing.T) {
 // Pulling the top strip down past the threshold starts the slide-out, and
 // effectsOpen stays true until the close animation settles.
 func TestEffectsPagePullDownCloses(t *testing.T) {
-	a := newTestApp()
-	a.settings = defaultSettings()
+	a := proTestApp()
 	a.pl.Cue([]netease.Track{{ID: 1, Name: "宝船", Duration: 200000}})
 	a.pl.SetLyrics(nil)
 	a.effects = stripState{Seq: 1}
@@ -185,8 +184,7 @@ func TestEffectsPagePullDownCloses(t *testing.T) {
 
 // A pull under the threshold springs back and leaves the page open.
 func TestEffectsPageShortPullSpringsBack(t *testing.T) {
-	a := newTestApp()
-	a.settings = defaultSettings()
+	a := proTestApp()
 	a.pl.Cue([]netease.Track{{ID: 1, Name: "宝船", Duration: 200000}})
 	a.pl.SetLyrics(nil)
 	a.effects = stripState{Seq: 1}
@@ -217,22 +215,203 @@ func TestEffectsPageShortPullSpringsBack(t *testing.T) {
 	}
 }
 
-// The effects page is not a tab of Now Playing any more.
-func TestEffectsPageIsNotATab(t *testing.T) {
+// The effects entrance follows the analysis in the row, but choosing it
+// opens the page without changing the pane.
+func TestEffectsEntryIsNotAPaneTab(t *testing.T) {
+	a := proTestApp()
+	a.pl.Cue([]netease.Track{{ID: 1, Name: "宝船", Duration: 200000}})
+	entries := a.npTabs()
+	analysis, effects := -1, -1
+	for i, tab := range entries {
+		switch {
+		case tab.label == "分析":
+			analysis = i
+		case tab.label == "效果器":
+			effects = i
+			if !tab.effects || tab.pane != -1 {
+				t.Fatalf("the effects entry is a pane: %+v", tab)
+			}
+		}
+	}
+	if analysis < 0 || effects != analysis+1 {
+		t.Fatalf("analysis at %d, effects entry at %d: want them adjacent", analysis, effects)
+	}
+
+	a.pl.SetLyrics(nil)
+	a.nowPlaying, a.npPane = true, paneLyrics
+	tt := ui.NewTester(a.view, 1200, 900)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	aTab, ok := tt.Find("分析")
+	if !ok {
+		t.Fatalf("no analysis tab in %q", tt.Texts())
+	}
+	entry, ok := tt.Find("效果器")
+	if !ok {
+		t.Fatalf("no effects entry in %q", tt.Texts())
+	}
+	if entry.X <= aTab.X || entry.Y != aTab.Y {
+		t.Errorf("effects entry at %v,%v, analysis at %v,%v: want it to its right", entry.X, entry.Y, aTab.X, aTab.Y)
+	}
+	if err := tt.Click("效果器"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.npPane != paneLyrics {
+		t.Errorf("the effects entrance chose pane %d", a.npPane)
+	}
+	if !a.effectsOpen {
+		t.Fatal("the effects entrance did not open the page")
+	}
+}
+
+// With the professional mode off, its analysis, effects entrance and volume
+// icon are all gone, and ⌘E leaves the page closed.
+func TestProModeOffHidesAnalysisAndEffects(t *testing.T) {
 	a := newTestApp()
 	a.settings = defaultSettings()
 	a.pl.Cue([]netease.Track{{ID: 1, Name: "宝船", Duration: 200000}})
+	a.pl.SetLyrics(nil)
+	a.nowPlaying = true
 	for _, tab := range a.npTabs() {
-		if tab.label == "效果器" {
-			t.Fatal("the effects tab is still in Now Playing")
+		if tab.label == "分析" || tab.label == "效果器" {
+			t.Fatalf("professional mode is off, but npTabs has %q", tab.label)
 		}
+	}
+	tt := ui.NewTester(a.view, 1200, 900)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	for _, label := range []string{"分析", "效果器", "效果器链"} {
+		if _, ok := tt.Find(label); ok {
+			t.Errorf("professional mode is off, but %q is shown", label)
+		}
+	}
+	tt.Key(ui.Cmd, ui.KeyE)
+	tt.Frame()
+	if a.effectsOpen {
+		t.Fatal("⌘E opened the effects page while professional mode was off")
+	}
+}
+
+// The professional mode switch applies in the same process: the row and the
+// volume icon come back, and turning it off closes a page already open.
+func TestProModeSwitchAppliesImmediately(t *testing.T) {
+	oldSource := setThemeSource
+	setThemeSource = func(mygo.ThemeSource) {}
+	defer func() { setThemeSource = oldSource }()
+	a := newTestApp()
+	a.settings = defaultSettings()
+	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+	a.settingsSection = settingsExperimental
+	a.pl.Cue([]netease.Track{{ID: 1, Name: "宝船", Duration: 200000}})
+	a.pl.SetLyrics(nil)
+	a.nowPlaying = true
+
+	settingsTT := ui.NewTester(a.settingsView, 760, 720)
+	settingsTT.Frame()
+	settingsTT.Advance(250 * time.Millisecond)
+	settingsTT.Frame()
+	if err := settingsTT.Click("切换：专业模式"); err != nil {
+		t.Fatal(err)
+	}
+	settingsTT.Frame()
+	if !a.settings.ProMode {
+		t.Fatal("the professional mode switch did not turn on")
+	}
+	saved, err := os.ReadFile(a.settings.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var onDisk settings
+	if err := json.Unmarshal(saved, &onDisk); err != nil {
+		t.Fatal(err)
+	}
+	if !onDisk.ProMode {
+		t.Fatal("the professional mode was not saved")
+	}
+
+	tt := ui.NewTester(a.view, 1200, 900)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	if !tt.HasText("分析") {
+		t.Fatal("the analysis tab did not come back without a restart")
+	}
+	if _, ok := tt.Find("效果器链"); !ok {
+		t.Fatal("the volume icon did not come back without a restart")
+	}
+	if err := tt.Click("效果器"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.effectsOpen {
+		t.Fatal("the effects entrance did not open the page")
+	}
+
+	if err := settingsTT.Click("切换：专业模式"); err != nil {
+		t.Fatal(err)
+	}
+	settingsTT.Frame()
+	if a.settings.ProMode {
+		t.Fatal("the professional mode switch did not turn off")
+	}
+	if a.effectsOpen {
+		t.Fatal("turning professional mode off left the effects page open")
+	}
+	tt.Advance(npSettle + 50*time.Millisecond)
+	tt.Frame()
+	if tt.HasText("分析") {
+		t.Fatal("the analysis tab stayed after professional mode went off")
+	}
+	if _, ok := tt.Find("效果器链"); ok {
+		t.Fatal("the volume icon stayed after professional mode went off")
+	}
+}
+
+// Hiding the analysis with professional mode off does not move the ⌘
+// numbers of the other panes.
+func TestProModeShortcutsStayOnTheirPanes(t *testing.T) {
+	for _, pro := range []bool{false, true} {
+		t.Run(map[bool]string{false: "off", true: "on"}[pro], func(t *testing.T) {
+			a := newTestApp()
+			a.settings = defaultSettings()
+			a.settings.ProMode = pro
+			a.pl.Cue([]netease.Track{{ID: 1, Name: "宝船", Duration: 200000}})
+			a.pl.SetLyrics(nil)
+			a.nowPlaying = true
+			tt := ui.NewTester(a.view, 1200, 900)
+			tt.Frame()
+			tt.Advance(time.Second)
+			tt.Frame()
+			for key, pane := range map[ui.Key]int{
+				ui.Key1: paneLyrics, ui.Key2: paneStage, ui.Key4: paneQueue,
+				ui.Key5: paneWall, ui.Key6: paneComments,
+			} {
+				a.npPane = paneLyrics
+				tt.Key(ui.Cmd, key)
+				tt.Frame()
+				if a.npPane != pane {
+					t.Errorf("⌘%v chose pane %d, want %d", key-ui.Key1+1, a.npPane, pane)
+				}
+			}
+			a.npPane = paneLyrics
+			tt.Key(ui.Cmd, ui.Key3)
+			tt.Frame()
+			if pro && a.npPane != paneAnalysis {
+				t.Errorf("⌘3 chose pane %d, want the analysis", a.npPane)
+			}
+			if !pro && a.npPane != paneLyrics {
+				t.Errorf("⌘3 chose hidden pane %d with professional mode off", a.npPane)
+			}
+		})
 	}
 }
 
 // Both library cards drag into the full-screen chain, in the order dropped.
 func TestEffectsPageDropsBothEffects(t *testing.T) {
-	a := newTestApp()
-	a.settings = defaultSettings()
+	a := proTestApp()
 	a.pl.Cue([]netease.Track{{ID: 1, Name: "宝船", Duration: 200000}})
 	a.pl.SetLyrics(nil)
 	a.effects = stripState{Seq: 1}
@@ -298,8 +477,7 @@ func TestEffectsPagePanelWidths(t *testing.T) {
 // the page, so switching between empty and selected states does not shift the
 // panel sideways.
 func TestEffectsPageEmptyPanelIsCentered(t *testing.T) {
-	a := newTestApp()
-	a.settings = defaultSettings()
+	a := proTestApp()
 	a.pl.Cue([]netease.Track{{ID: 1, Name: "宝船", Duration: 200000}})
 	a.pl.SetLyrics(nil)
 	a.effects = newStripState()
@@ -330,8 +508,7 @@ func TestEffectsPageFrames(t *testing.T) {
 	if dir == "" {
 		t.Skip("set NM_FRAMES for visual review")
 	}
-	a := newTestApp()
-	a.settings = defaultSettings()
+	a := proTestApp()
 	a.pl.Cue([]netease.Track{{ID: 1, Name: "宝船", Artists: []netease.Artist{{Name: "DOUDOU"}}, Duration: 200000}})
 	a.pl.SetLyrics(nil)
 	a.effects = newStripState()
@@ -481,4 +658,94 @@ func TestEffectsPageFrames(t *testing.T) {
 	a.effects.Selected = 0
 	tt.Frame()
 	save("effects-page-empty.png")
+}
+
+// With NM_FRAMES set, saves Now Playing with professional mode on and off,
+// and the volume-side effects icon at twice the scale.
+func TestProModeFrames(t *testing.T) {
+	dir := os.Getenv("NM_FRAMES")
+	if dir == "" {
+		t.Skip("set NM_FRAMES for visual review")
+	}
+	page := func(pro bool, name string) image.Image {
+		t.Helper()
+		a := newTestApp()
+		a.settings = defaultSettings()
+		a.settings.ProMode = pro
+		a.pl.Cue([]netease.Track{{ID: 1, Name: "宝船", Artists: []netease.Artist{{Name: "DOUDOU"}}, Duration: 200000}})
+		a.pl.SetLyrics(nil)
+		a.nowPlaying = true
+		tt := ui.NewTester(a.view, 1200, 900)
+		tt.Move(600, 450)
+		tt.Advance(time.Second)
+		tt.Frame()
+		img := tt.Image()
+		f, err := os.Create(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(f, img); err != nil {
+			f.Close()
+			t.Fatal(err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return img
+	}
+
+	page(true, "pro-mode-on.png")
+	page(false, "pro-mode-off.png")
+
+	a := newTestApp()
+	a.settings = defaultSettings()
+	a.settings.ProMode = true
+	a.pl.Cue([]netease.Track{{ID: 1, Name: "宝船", Artists: []netease.Artist{{Name: "DOUDOU"}}, Duration: 200000}})
+	a.pl.SetLyrics(nil)
+	a.nowPlaying = true
+	tt := ui.NewTester(a.view, 1200, 900)
+	tt.SetScale(2)
+	tt.Move(600, 450)
+	tt.Advance(time.Second)
+	tt.Frame()
+	icon, ok := tt.Find("效果器链")
+	if !ok {
+		t.Fatalf("no volume-side effects icon in %q", tt.Texts())
+	}
+	img := tt.Image()
+	scale := float32(img.Bounds().Dx()) / 1200
+	pad := float32(8)
+	r := image.Rect(
+		int((icon.X-pad)*scale), int((icon.Y-pad)*scale),
+		int((icon.X+icon.W+pad)*scale), int((icon.Y+icon.H+pad)*scale),
+	)
+	crop := image.NewRGBA(image.Rect(0, 0, r.Dx(), r.Dy()))
+	draw.Draw(crop, crop.Bounds(), img, r.Min, draw.Src)
+	f, err := os.Create(filepath.Join(dir, "pro-mode-effects-icon-2x.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(f, crop); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	colors := map[color.RGBA]int{}
+	for y := crop.Bounds().Min.Y; y < crop.Bounds().Max.Y; y++ {
+		for x := crop.Bounds().Min.X; x < crop.Bounds().Max.X; x++ {
+			r, g, b, a := crop.At(x, y).RGBA()
+			colors[color.RGBA{uint8(r >> 8), uint8(g >> 8), uint8(b >> 8), uint8(a >> 8)}]++
+		}
+	}
+	t.Logf("effects icon crop: %d x %d, %d unique RGBA values", crop.Bounds().Dx(), crop.Bounds().Dy(), len(colors))
+	stroke, strokeN := color.RGBA{}, 0
+	for c, n := range colors {
+		if int(c.R)+int(c.G)+int(c.B) > 0x180 && n > strokeN {
+			stroke, strokeN = c, n
+		}
+	}
+	t.Logf("dominant stroke colour #%02x%02x%02x, %d px", stroke.R, stroke.G, stroke.B, strokeN)
 }

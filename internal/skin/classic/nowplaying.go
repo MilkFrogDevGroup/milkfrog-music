@@ -141,7 +141,7 @@ func nowPlayingBody(e *skin.Env, p scene.NowPlaying, white ui.Color, pointerIn b
 					})
 				}
 				if e.OpenEffects != nil {
-					npEffectsButton(e)
+					npEffectsButton(e, ui.Hex("#c2c2c4"))
 				}
 			})
 		})
@@ -173,11 +173,33 @@ func npReveal(e ui.Element, shown bool) ui.Element {
 	return e.AnimatePose(pose, ui.Animation{Duration: 200 * time.Millisecond})
 }
 
-// nowPlayingTabs draws the tabs of Now Playing, the one showing filled.
+// nowPlayingTabs draws the tabs of Now Playing, the one showing filled. The
+// effects entrance is tab-shaped but not a pane: while its page is open it
+// shows an underline instead of filling.
 func nowPlayingTabs(e *skin.Env, p scene.NowPlaying) {
+	white := ui.RGB(255, 255, 255)
 	for i, t := range p.Tabs {
 		b := ui.ButtonBase(e.Context.Key(i)).Padding(6, 14).Radius(999).FocusRing(false).Label(t.Label + t.CountText)
-		white := ui.RGB(255, 255, 255)
+		if t.Entry {
+			bg, fg := ui.Transparent, white.Alpha(0.55)
+			if p.EffectsOpen {
+				fg = white
+			} else if b.Hovered() {
+				bg = white.Alpha(0.06)
+			}
+			b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
+			if p.EffectsOpen {
+				b.Draw(func(paint *ui.Painter, r ui.Rect) {
+					paint.Fill(ui.Rect{X: r.X + 14, Y: r.Y + r.H - 1.5, W: r.W - 28, H: 1.5}, white.Alpha(0.9), 0.75)
+				})
+			}
+			b.Children(func() { ui.Text(e.Context, t.Label).FontSize(13).FontWeight(600).TextColor(fg) })
+			act := t.Open
+			if b.Clicked() {
+				e.Do(act)
+			}
+			continue
+		}
 		bg, fg := ui.Transparent, white.Alpha(0.55)
 		if i == p.Active {
 			bg, fg = white.Alpha(0.14), white
@@ -255,22 +277,16 @@ func nowPlayingIconButton(e *skin.Env, key string, icon skin.Icon, size, box flo
 }
 
 // npEffectsButton is the square beside the volume that opens the full-screen
-// effects page: three faders drawn in the hardware style, with no label of
-// its own.
-func npEffectsButton(e *skin.Env) ui.Element {
+// effects page: three faders in one solid colour and one opacity.
+func npEffectsButton(e *skin.Env, color ui.Color) ui.Element {
 	b := ui.ButtonBase(e.Context.Key("np-effects")).Size(28, 28).Center().Radius(6).
 		FocusRing(false).Label("效果器链").Role(ui.RoleButton)
-	border := ui.Hex("#34393c")
-	if b.Hovered() {
-		border = ui.Hex("#4b5255")
-	}
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
-		p.Stroke(r, border, 6, 1)
 		cx, cy := r.X+r.W/2, r.Y+r.H/2
-		for i, dy := range []float32{-5, 2, -1} {
+		for i, dy := range []float32{-4, 1, -1} {
 			x := cx - 5 + float32(i)*5
-			p.Line(x, cy-7, x, cy+7, 1, ui.Hex("#6a716e"))
-			p.Fill(ui.Rect{X: x - 2, Y: cy + dy - 2, W: 4, H: 4}, ui.Hex("#f0a030"), 1)
+			p.Fill(ui.Rect{X: x - 0.75, Y: cy - 7, W: 1.5, H: 14}, color, 1)
+			p.Fill(ui.Rect{X: x - 2.5, Y: cy + dy - 2, W: 5, H: 4}, color, 1)
 		}
 	})
 	if b.Clicked() {

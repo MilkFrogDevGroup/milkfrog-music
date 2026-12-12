@@ -155,6 +155,9 @@ type settings struct {
 	// rising and swelling with the bass: an experiment the listener turns
 	// on.
 	Fog bool `json:"fog"`
+	// ProMode shows the song analysis and the effects chain in Now Playing:
+	// an experiment the listener turns on.
+	ProMode bool `json:"pro_mode"`
 	// AppIcon is where the app's icon shows on macOS (appIcons); elsewhere
 	// it is always in the notification area.
 	AppIcon string `json:"appIcon"`

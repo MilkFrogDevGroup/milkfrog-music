@@ -196,6 +196,11 @@ func (a *app) toggleEffectsPage() {
 	if phone || !a.nowPlaying {
 		return
 	}
+	if !a.settings.ProMode {
+		a.resetEffectsPage()
+		a.redraw()
+		return
+	}
 	if a.effectsOpen && !a.effectsClose {
 		a.requestEffectsClose()
 		return

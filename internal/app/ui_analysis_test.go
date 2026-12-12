@@ -19,6 +19,7 @@ import (
 // and that the pane reads what was heard of it.
 func TestAnalysisTab(t *testing.T) {
 	a := phoneApp()
+	a.settings.ProMode = true
 	a.nowPlaying = true
 	tt := ui.NewTesterWith(a.view, 1200, 800, ui.TesterOptions{Dark: true})
 	tt.Advance(time.Second)
@@ -50,6 +51,7 @@ func TestAnalysisTab(t *testing.T) {
 // follows the song as it changes.
 func TestAnalysisFollowsTheSong(t *testing.T) {
 	a := phoneApp()
+	a.settings.ProMode = true
 	a.settings.DesktopTheme = "milk"
 	a.pl.Analyses = analysis.NewStore(t.TempDir())
 	first, next := a.pl.Current(), netease.Track{ID: 77, Name: "第二首", Duration: 200000}
@@ -110,6 +112,7 @@ func TestKeyName(t *testing.T) {
 // rather than where the pointer was: 86.9 s comes to the bar at 86.
 func TestBarRulerSnapsToBar(t *testing.T) {
 	a := phoneApp()
+	a.settings.ProMode = true
 	a.settings.DesktopTheme = "milk"
 	out := audio.NewPlayer(&silence{})
 	out.SetVolume(0)
@@ -169,6 +172,7 @@ func TestAnalysisFrames(t *testing.T) {
 	}
 	for _, dark := range []bool{false, true} {
 		a := phoneArtwork()
+		a.settings.ProMode = true
 		a.settings.DesktopTheme = "milk"
 		a.pl.Analyses = analysis.NewStore(t.TempDir())
 		energy := make([]float32, 480)

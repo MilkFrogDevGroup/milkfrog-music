@@ -148,6 +148,7 @@ func TestCmdNumberChoosesTab(t *testing.T) {
 	} {
 		a := newTestApp()
 		a.settings = defaultSettings()
+		a.settings.ProMode = true
 		a.pl.Cue([]netease.Track{c.track})
 		a.pl.SetLyrics(nil)
 		a.nowPlaying = true
@@ -181,6 +182,8 @@ func TestNowPlayingActiveTabFollowsPane(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			a := newTestApp()
+			a.settings = defaultSettings()
+			a.settings.ProMode = true
 			a.pl.Cue([]netease.Track{c.track})
 			a.nowPlaying = true
 			var shown, target int
@@ -310,8 +313,7 @@ func TestPhonePlayerInterruptedTransitions(t *testing.T) {
 // library item dropped on its chain joins it; Bypass greys that node out, and
 // its cross removes it.
 func TestEffectsChainDropBypassRemove(t *testing.T) {
-	a := newTestApp()
-	a.settings = defaultSettings()
+	a := proTestApp()
 	a.pl.Cue([]netease.Track{{ID: 1, Name: "宝船", Duration: 200000}})
 	a.pl.SetLyrics(nil)
 	a.effects = stripState{Seq: 1} // an emptied chain keeps its sequence

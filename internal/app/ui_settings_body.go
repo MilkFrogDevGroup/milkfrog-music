@@ -263,6 +263,7 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 		// The smoke and the fog show on a desktop only: the phone's player
 		// draws neither, so its settings offer no switches for them.
 		group("特效",
+			row("专业模式", "显示歌曲分析与效果器链", toggle("pro-mode", s.ProMode, false)),
 			row("进度条烟雾特效", "播放时进度条化作拖着烟雾的光点，随音乐起伏；会多用一些电量", toggle("smoke", s.Smoke, false)),
 			row("烟雾背景", "播放页的背景化作封面色调的烟雾，缓缓升起，随低音起伏；仍在打磨，会多用一些电量", toggle("fog", s.Fog, false)),
 		)
