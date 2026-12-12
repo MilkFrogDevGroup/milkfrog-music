@@ -703,6 +703,7 @@ type NowPlaying struct {
 	Tabs        []Tab
 	Active      int
 	EffectsOpen bool
+	EffectsOn   bool
 	Menu        Menu
 	Progress    Progress
 	Volume      float64

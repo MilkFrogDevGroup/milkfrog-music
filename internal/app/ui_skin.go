@@ -120,7 +120,7 @@ func (a *app) env(c *ui.Context) *skin.Env {
 		},
 	}
 	if a.settings.ProMode {
-		e.OpenEffects = func() { a.effectsOpen, a.effectsClose = true, false; a.redraw() }
+		e.ToggleEffects = a.toggleEffectsOn
 	}
 	return e
 }

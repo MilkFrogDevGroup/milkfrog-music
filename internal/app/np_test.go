@@ -309,9 +309,8 @@ func TestPhonePlayerInterruptedTransitions(t *testing.T) {
 	}
 }
 
-// The button beside the volume opens the full-screen effects page, and a
-// library item dropped on its chain joins it; Bypass greys that node out, and
-// its cross removes it.
+// ⌘E opens the full-screen effects page, and a library item dropped on its
+// chain joins it; Bypass greys that node out, and its cross removes it.
 func TestEffectsChainDropBypassRemove(t *testing.T) {
 	a := proTestApp()
 	a.pl.Cue([]netease.Track{{ID: 1, Name: "宝船", Duration: 200000}})
@@ -322,12 +321,10 @@ func TestEffectsChainDropBypassRemove(t *testing.T) {
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
-	if err := tt.Click("效果器链"); err != nil {
-		t.Fatal(err)
-	}
+	tt.Key(ui.Cmd, ui.KeyE)
 	tt.Frame()
 	if !a.effectsOpen {
-		t.Fatal("the volume button did not open the effects page")
+		t.Fatal("⌘E did not open the effects page")
 	}
 	src, ok := tt.Find("拖动 Channel Strip 到效果器链")
 	if !ok {

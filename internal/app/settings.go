@@ -158,6 +158,9 @@ type settings struct {
 	// ProMode shows the song analysis and the effects chain in Now Playing:
 	// an experiment the listener turns on.
 	ProMode bool `json:"pro_mode"`
+	// EffectsOn is the whole effect chain's power switch. Off hands the
+	// player an empty chain, while the pane keeps every node's parameters.
+	EffectsOn bool `json:"effectsOn"`
 	// AppIcon is where the app's icon shows on macOS (appIcons); elsewhere
 	// it is always in the notification area.
 	AppIcon string `json:"appIcon"`
@@ -202,7 +205,7 @@ type settings struct {
 
 func defaultSettings() settings {
 	chain := effects.DefaultChain()
-	return settings{LyricsSources: defaultLyricSources(), NotchActivity: true, Quality: "exhigh", Unlock: true, YouTube: true, Appearance: "system", DesktopTheme: defaultSkin, MobileTheme: defaultSkin, Volume: 1, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, Captions: true, CheckUpdates: true, EffectsChain: &chain}
+	return settings{LyricsSources: defaultLyricSources(), NotchActivity: true, Quality: "exhigh", Unlock: true, YouTube: true, Appearance: "system", DesktopTheme: defaultSkin, MobileTheme: defaultSkin, Volume: 1, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, Captions: true, CheckUpdates: true, EffectsOn: true, EffectsChain: &chain}
 }
 
 func settingsPath() (string, error) {

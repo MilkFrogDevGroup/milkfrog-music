@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -19,9 +20,9 @@ import (
 	"milkfrog-music/internal/player"
 )
 
-// The volume button opens the full-screen page, and Escape closes it before
-// Now Playing itself.
-func TestEffectsPageOpensFromVolumeButtonAndEscape(t *testing.T) {
+// ⌘E opens the full-screen page, and Escape closes it before Now Playing
+// itself.
+func TestEffectsPageOpensFromShortcutAndEscape(t *testing.T) {
 	a := proTestApp()
 	a.pl.Cue([]netease.Track{{ID: 1, Name: "宝船", Duration: 200000}})
 	a.pl.SetLyrics(nil)
@@ -32,12 +33,10 @@ func TestEffectsPageOpensFromVolumeButtonAndEscape(t *testing.T) {
 	tt.Advance(time.Second)
 	tt.Frame()
 
-	if err := tt.Click("效果器链"); err != nil {
-		t.Fatal(err)
-	}
+	tt.Key(ui.Cmd, ui.KeyE)
 	tt.Frame()
 	if !a.effectsOpen {
-		t.Fatal("the volume button did not open the effects page")
+		t.Fatal("⌘E did not open the effects page")
 	}
 	if !tt.HasText("FX CHAIN") {
 		t.Fatalf("no full-screen page in %q", tt.Texts())
@@ -112,12 +111,10 @@ func TestEffectsPageCloseButton(t *testing.T) {
 	tt.Advance(time.Second)
 	tt.Frame()
 
-	if err := tt.Click("效果器链"); err != nil {
-		t.Fatal(err)
-	}
+	tt.Key(ui.Cmd, ui.KeyE)
 	tt.Frame()
 	if !a.effectsOpen {
-		t.Fatal("the volume button did not open the effects page")
+		t.Fatal("⌘E did not open the effects page")
 	}
 	tt.Advance(npSettle + 50*time.Millisecond)
 	tt.Frame()
@@ -283,7 +280,7 @@ func TestProModeOffHidesAnalysisAndEffects(t *testing.T) {
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
-	for _, label := range []string{"分析", "效果器", "效果器链"} {
+	for _, label := range []string{"分析", "效果器", "效果器 开", "效果器 关"} {
 		if _, ok := tt.Find(label); ok {
 			t.Errorf("professional mode is off, but %q is shown", label)
 		}
@@ -339,7 +336,7 @@ func TestProModeSwitchAppliesImmediately(t *testing.T) {
 	if !tt.HasText("分析") {
 		t.Fatal("the analysis tab did not come back without a restart")
 	}
-	if _, ok := tt.Find("效果器链"); !ok {
+	if _, ok := tt.Find("效果器 开"); !ok {
 		t.Fatal("the volume icon did not come back without a restart")
 	}
 	if err := tt.Click("效果器"); err != nil {
@@ -365,7 +362,7 @@ func TestProModeSwitchAppliesImmediately(t *testing.T) {
 	if tt.HasText("分析") {
 		t.Fatal("the analysis tab stayed after professional mode went off")
 	}
-	if _, ok := tt.Find("效果器链"); ok {
+	if _, ok := tt.Find("效果器 开"); ok {
 		t.Fatal("the volume icon stayed after professional mode went off")
 	}
 }
@@ -406,6 +403,71 @@ func TestProModeShortcutsStayOnTheirPanes(t *testing.T) {
 				t.Errorf("⌘3 chose hidden pane %d with professional mode off", a.npPane)
 			}
 		})
+	}
+}
+
+// The slider icon switches the whole chain: off hands the player an empty
+// chain, on restores every node's parameters, and the state survives a
+// restart.
+func TestEffectsPowerSwitch(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	a := proTestApp()
+	a.settings.path = path
+	a.pl.Cue([]netease.Track{{ID: 1, Name: "宝船", Duration: 200000}})
+	a.pl.SetLyrics(nil)
+	a.effects = newStripState()
+	a.effects.Chain[0].Bypass = false
+	a.effects.Chain[0].Params.EQBypass = false
+	a.effects.Chain[0].Params.HighGain = 6
+	a.syncEffectsAudio()
+	before := a.pl.EffectChain()
+	if len(before.Nodes) != 1 || before.Nodes[0].Params.EQ.HF.GainDB != 6 {
+		t.Fatalf("player chain before the switch = %+v", before)
+	}
+	a.nowPlaying = true
+	tt := ui.NewTester(a.view, 1200, 900)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+
+	if err := tt.Click("效果器 开"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.settings.EffectsOn {
+		t.Fatal("the slider icon left the chain on")
+	}
+	if got := a.pl.EffectChain(); len(got.Nodes) != 0 {
+		t.Fatalf("player chain while off = %+v, want empty", got)
+	}
+	if a.settings.EffectsChain == nil || !reflect.DeepEqual(*a.settings.EffectsChain, before) {
+		t.Fatalf("saved chain while off = %+v, want %+v", a.settings.EffectsChain, before)
+	}
+	if _, ok := tt.Find("效果器 关"); !ok {
+		t.Fatalf("no off icon in %q", tt.Texts())
+	}
+	if err := a.settings.save(); err != nil {
+		t.Fatal(err)
+	}
+	loaded := loadSettingsFile(path)
+	if loaded.EffectsOn {
+		t.Fatal("the off state did not survive the settings round trip")
+	}
+	restarted := newTestApp()
+	restarted.settings = loaded
+	restarted.loadEffectsSettings()
+	if got := restarted.pl.EffectChain(); len(got.Nodes) != 0 {
+		t.Fatalf("restarted player chain = %+v, want empty", got)
+	}
+
+	if err := tt.Click("效果器 关"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	after := a.pl.EffectChain()
+	if len(after.Nodes) != len(before.Nodes) || !reflect.DeepEqual(after.Nodes[0].Params, before.Nodes[0].Params) ||
+		after.Nodes[0].EQ != before.Nodes[0].EQ {
+		t.Fatalf("player chain after turning back on = %+v, want %+v", after, before)
 	}
 }
 
@@ -708,7 +770,7 @@ func TestProModeFrames(t *testing.T) {
 	tt.Move(600, 450)
 	tt.Advance(time.Second)
 	tt.Frame()
-	icon, ok := tt.Find("效果器链")
+	icon, ok := tt.Find("效果器 开")
 	if !ok {
 		t.Fatalf("no volume-side effects icon in %q", tt.Texts())
 	}
@@ -748,4 +810,56 @@ func TestProModeFrames(t *testing.T) {
 		}
 	}
 	t.Logf("dominant stroke colour #%02x%02x%02x, %d px", stroke.R, stroke.G, stroke.B, strokeN)
+}
+
+// With NM_FRAMES set, saves the chain power icon at twice the scale, on and
+// off, for the two states to be compared by eye.
+func TestEffectsPowerIconFrames(t *testing.T) {
+	dir := os.Getenv("NM_FRAMES")
+	if dir == "" {
+		t.Skip("set NM_FRAMES for visual review")
+	}
+	for _, state := range []struct {
+		on    bool
+		label string
+		name  string
+	}{
+		{on: true, label: "效果器 开", name: "effects-on-2x.png"},
+		{on: false, label: "效果器 关", name: "effects-off-2x.png"},
+	} {
+		a := proTestApp()
+		a.settings.EffectsOn = state.on
+		a.pl.Cue([]netease.Track{{ID: 1, Name: "宝船", Artists: []netease.Artist{{Name: "DOUDOU"}}, Duration: 200000}})
+		a.pl.SetLyrics(nil)
+		a.nowPlaying = true
+		tt := ui.NewTester(a.view, 1200, 900)
+		tt.SetScale(2)
+		tt.Move(600, 450)
+		tt.Advance(time.Second)
+		tt.Frame()
+		icon, ok := tt.Find(state.label)
+		if !ok {
+			t.Fatalf("no %q icon in %q", state.label, tt.Texts())
+		}
+		img := tt.Image()
+		scale := float32(img.Bounds().Dx()) / 1200
+		pad := float32(8)
+		r := image.Rect(
+			int((icon.X-pad)*scale), int((icon.Y-pad)*scale),
+			int((icon.X+icon.W+pad)*scale), int((icon.Y+icon.H+pad)*scale),
+		)
+		crop := image.NewRGBA(image.Rect(0, 0, r.Dx(), r.Dy()))
+		draw.Draw(crop, crop.Bounds(), img, r.Min, draw.Src)
+		f, err := os.Create(filepath.Join(dir, state.name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(f, crop); err != nil {
+			f.Close()
+			t.Fatal(err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
 }

@@ -307,6 +307,7 @@ func (a *app) nowPlayingScene(c *ui.Context, tr *catalogTrack) scene.NowPlaying 
 	// put the stage before the queue and the wall before the comments.
 	p.Active = npTabIndex(tabs, a.npPane)
 	p.EffectsOpen = a.effectsOpen && !a.effectsClose
+	p.EffectsOn = a.settings.EffectsOn
 	for _, t := range tabs {
 		if t.effects {
 			p.Tabs = append(p.Tabs, scene.Tab{

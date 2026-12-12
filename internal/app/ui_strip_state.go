@@ -512,6 +512,7 @@ func stripStateFromChain(c effects.Chain) stripState {
 type stripWiring struct {
 	ready bool
 	chain effects.Chain
+	on    bool
 }
 
 const effectsSaveDelay = 200 * time.Millisecond
@@ -536,10 +537,10 @@ func (a *app) loadEffectsSettings() {
 	// will rebuild, so loading does not cause a second write on that frame.
 	c = stripChainEffects(a.effects.Chain).Sanitize(0)
 	if a.pl != nil {
-		a.pl.SetEffectChain(c)
+		a.pl.SetEffectChain(a.effectsChainForPlayer(c))
 	}
 	a.settings.EffectsChain = &c
-	a.effectsWire = stripWiring{ready: true, chain: c}
+	a.effectsWire = stripWiring{ready: true, chain: c, on: a.settings.EffectsOn}
 }
 
 // syncEffectsAudio runs after the pane builds, so every knob, fader, toggle
@@ -548,15 +549,35 @@ func (a *app) loadEffectsSettings() {
 func (a *app) syncEffectsAudio() {
 	a.effects.ensure()
 	c := stripChainEffects(a.effects.Chain).Sanitize(0)
-	if a.effectsWire.ready && sameEffectChains(a.effectsWire.chain, c) {
+	if a.effectsWire.ready && a.effectsWire.on == a.settings.EffectsOn && sameEffectChains(a.effectsWire.chain, c) {
 		return
 	}
-	a.effectsWire = stripWiring{ready: true, chain: c}
+	a.effectsWire = stripWiring{ready: true, chain: c, on: a.settings.EffectsOn}
 	a.settings.EffectsChain = &c
 	a.scheduleEffectsSave()
 	if a.pl != nil {
-		a.pl.SetEffectChain(c)
+		a.pl.SetEffectChain(a.effectsChainForPlayer(c))
 	}
+}
+
+// effectsChainForPlayer is the chain the audio thread should run: the pane's
+// full chain while the power switch is on, an empty one while it is off.
+func (a *app) effectsChainForPlayer(c effects.Chain) effects.Chain {
+	if !a.settings.EffectsOn {
+		return effects.Chain{}
+	}
+	return c
+}
+
+// toggleEffectsOn switches the whole chain without touching the pane's nodes,
+// so turning it back on restores every parameter unchanged.
+func (a *app) toggleEffectsOn() {
+	if !a.settings.ProMode {
+		return
+	}
+	a.settings.EffectsOn = !a.settings.EffectsOn
+	a.syncEffectsAudio()
+	a.redraw()
 }
 
 func sameEffectChains(a, b effects.Chain) bool {

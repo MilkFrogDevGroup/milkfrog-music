@@ -140,8 +140,8 @@ func nowPlayingBody(e *skin.Env, p scene.NowPlaying, white ui.Color, pointerIn b
 						Color: white.Alpha(0.7), Track: white.Alpha(0.18), AccessLabel: "音量",
 					})
 				}
-				if e.OpenEffects != nil {
-					npEffectsButton(e, ui.Hex("#c2c2c4"))
+				if e.ToggleEffects != nil {
+					npEffectsButton(e, ui.Hex("#c2c2c4"), p.EffectsOn)
 				}
 			})
 		})
@@ -276,21 +276,30 @@ func nowPlayingIconButton(e *skin.Env, key string, icon skin.Icon, size, box flo
 	return b
 }
 
-// npEffectsButton is the square beside the volume that opens the full-screen
-// effects page: three faders in one solid colour and one opacity.
-func npEffectsButton(e *skin.Env, color ui.Color) ui.Element {
+// npEffectsButton is the square beside the volume that switches the whole
+// chain: three faders in one solid colour, dimmed and slashed when off.
+func npEffectsButton(e *skin.Env, color ui.Color, on bool) ui.Element {
+	label := "效果器 关"
+	tint := color.Alpha(0.35)
+	if on {
+		label, tint = "效果器 开", color
+	}
 	b := ui.ButtonBase(e.Context.Key("np-effects")).Size(28, 28).Center().Radius(6).
-		FocusRing(false).Label("效果器链").Role(ui.RoleButton)
+		FocusRing(false).Label(label).Tooltip(label).Role(ui.RoleButton)
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
 		cx, cy := r.X+r.W/2, r.Y+r.H/2
 		for i, dy := range []float32{-4, 1, -1} {
 			x := cx - 5 + float32(i)*5
-			p.Fill(ui.Rect{X: x - 0.75, Y: cy - 7, W: 1.5, H: 14}, color, 1)
-			p.Fill(ui.Rect{X: x - 2.5, Y: cy + dy - 2, W: 5, H: 4}, color, 1)
+			p.Fill(ui.Rect{X: x - 0.75, Y: cy - 7, W: 1.5, H: 14}, tint, 1)
+			p.Fill(ui.Rect{X: x - 2.5, Y: cy + dy - 2, W: 5, H: 4}, tint, 1)
+		}
+		if !on {
+			slash := (&ui.Path{}).MoveTo(cx-7, cy+7).LineTo(cx+7, cy-7)
+			p.StrokePath(slash, 1.5, color.Alpha(0.85))
 		}
 	})
 	if b.Clicked() {
-		e.OpenEffects()
+		e.ToggleEffects()
 	}
 	return b
 }
