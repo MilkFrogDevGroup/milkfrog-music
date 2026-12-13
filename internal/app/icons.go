@@ -52,6 +52,20 @@ var (
 	iconHeadset   = strokeIcon(`<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>`)
 )
 
+// The stems a song is separated into, each a glyph of its instrument, and
+// what the mixer puts around them: a solo, a pack, the layers of the sheet.
+var (
+	iconLayers = strokeIcon(`<path d="m12 3 9 4.5-9 4.5-9-4.5z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/>`)
+	iconDrums  = strokeIcon(`<ellipse cx="12" cy="13.5" rx="8" ry="4.5"/><path d="M4 13.5v3c0 2.5 3.6 4.5 8 4.5s8-2 8-4.5v-3"/><path d="m7 4 3.5 6"/><path d="m17 4-3.5 6"/>`)
+	iconBass   = strokeIcon(`<path d="M10 4h4"/><path d="M12 4v7"/><circle cx="12" cy="15.5" r="5"/><path d="M12 10.5v10"/>`)
+	iconMic    = strokeIcon(`<rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3.5"/><path d="M8.5 21.5h7"/>`)
+	iconGuitar = strokeIcon(`<path d="m14 3 7 7"/><path d="M17 6.5 12 11.5"/><path d="M11 12c-1.5-1.5-4-1-5 1s0 4.5 1.5 6 4.5 2.5 6 1 1-4 3.5-5.5"/>`)
+	iconPiano  = strokeIcon(`<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8.4 5v9"/><path d="M12 5v9"/><path d="M15.6 5v9"/><path d="M3 14h18"/>`)
+	iconWaves  = strokeIcon(`<path d="M2.5 12h2.8l2.2-5 3 10 3-14 2.8 9h5.2"/>`)
+	iconSolo   = strokeIcon(`<circle cx="12" cy="12" r="8.2"/><path d="M15.3 9.1c-.6-.8-1.7-1.3-2.9-1.3-1.9 0-3.2.9-3.2 2.2 0 3.4 6.4 1.6 6.4 4.9 0 1.4-1.4 2.2-3.2 2.2-1.3 0-2.5-.5-3.2-1.4"/>`)
+	iconPack   = strokeIcon(`<path d="M3.5 7.5h17v12.5h-17z"/><path d="M3.5 7.5 5.5 3.5h13l2 4"/><path d="M12 7.5v7"/><path d="m9.5 12 2.5 2.5 2.5-2.5"/>`)
+)
+
 var (
 	iconRadio   = strokeIcon(`<circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49"/><path d="M7.76 16.24a6 6 0 0 1 0-8.49"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M4.93 19.07a10 10 0 0 1 0-14.14"/>`)
 	iconTrash   = strokeIcon(`<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>`)

@@ -112,6 +112,21 @@ func (a *app) setSetting(key string, v float64) {
 			a.resetEffectsPage()
 		}
 		a.changed()
+	case "stems":
+		s.StemsOff = v == 0
+		if s.StemsOff {
+			if a.npPane == paneStems {
+				a.npPane = a.lyricsPaneChosen()
+			}
+			a.cancelStems()
+			a.dropStems()
+			a.stems.err = ""
+		}
+		a.changed()
+	case "stems-gpu":
+		s.StemsGPU = v == 1
+		a.stems.err = ""
+		a.changed()
 	case "update-alpha":
 		s.AlphaUpdates = v != 0
 		a.applyUpdateChannel()

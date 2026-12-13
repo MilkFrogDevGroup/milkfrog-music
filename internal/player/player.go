@@ -154,7 +154,9 @@ type Player struct {
 	track         *netease.Track
 	out           *audio.Player
 	stream        stream
-	info          *netease.Stream // what the current track streams
+	info          *netease.Stream         // what the current track streams
+	stemMix       atomic.Pointer[StemMix] // the stems to play, if they are this song's
+	stemsPlaying  atomic.Bool             // what plays now came from the stems
 	fxChain       atomic.Pointer[effects.Chain]
 	fxStage       atomic.Pointer[fxStage]
 	headphone     atomic.Bool // crossfeed/ITD after a wide downmix
@@ -738,6 +740,10 @@ func (p *Player) Downloaded() (float64, bool) {
 		return 0, false
 	}
 	dl, _ := p.stream.source()
+	if dl == nil {
+		// The stems are files here already, and so is the song.
+		return 1, true
+	}
 	return dl.Progress(), true
 }
 
@@ -762,6 +768,9 @@ func (p *Player) OpenAudio() (Audio, error) {
 		return nil, errors.New("player: nothing loaded")
 	}
 	dl, _ := p.stream.source()
+	if dl == nil {
+		return nil, errors.New("player: nothing loaded")
+	}
 	return openShared(dl, p.track.Duration)
 }
 
@@ -999,6 +1008,9 @@ func (p *Player) Levels() ([Bands]float32, bool) {
 		return [Bands]float32{}, false
 	}
 	_, spec := p.stream.source()
+	if spec == nil {
+		return [Bands]float32{}, false
+	}
 	frame := int64(p.Position().Seconds() * float64(p.stream.SampleRate()))
 	return spec.at(frame)
 }
@@ -1139,6 +1151,16 @@ func (p *Player) loadPlay(at, skipped int, play bool, from time.Duration, manual
 		prep.out.Close()
 		prep = nil
 	}
+	// The stems are the whole song: they play instead of its stream, and a
+	// mix prepared for it is no use.
+	useStems := false
+	if mix := p.stemMix.Load(); mix != nil && mix.TrackID == t.ID {
+		useStems = true
+		if prep != nil {
+			prep.out.Close()
+			prep = nil
+		}
+	}
 	if prep == nil {
 		p.mixIn, p.mixTrim = 0, 1
 	}
@@ -1163,6 +1185,7 @@ func (p *Player) loadPlay(at, skipped int, play bool, from time.Duration, manual
 		src.promote()
 	}
 	p.stop()
+	p.stemsPlaying.Store(false)
 	p.gen++
 	gen := p.gen
 	p.at = at
@@ -1216,6 +1239,18 @@ func (p *Player) loadPlay(at, skipped int, play bool, from time.Duration, manual
 		}
 		if err == nil {
 			err = ctx.Err()
+		}
+		stems := false
+		if err == nil && useStems {
+			if mix := p.stemMix.Load(); mix != nil {
+				if st, serr := openStems(mix); serr == nil {
+					s.Close()
+					s = st
+					stems = true
+				} else {
+					loudLog("could not open the stems of %d: %v", t.ID, serr)
+				}
+			}
 		}
 		p.post(func() {
 			if gen != p.gen || p.queueIDIndex(entryID) < 0 || at == 0 && (len(p.queueIDs) == 0 || p.queueIDs[0] != entryID) {
@@ -1275,6 +1310,7 @@ func (p *Player) loadPlay(at, skipped int, play bool, from time.Duration, manual
 			}
 			playbackLog("load-outcome gen=%d entry=%d track=%d manual=%t elapsed_ms=%d result=ready", gen, entryID, t.ID, manual, time.Since(started).Milliseconds())
 			p.stream, p.info = s, info
+			p.stemsPlaying.Store(stems)
 			p.queueTrace("load-ready", entryID, t.ID)
 			p.gain, p.normalizing = gain, normalized
 			if prep != nil && prep.out != nil {

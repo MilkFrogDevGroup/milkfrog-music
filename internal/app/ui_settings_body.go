@@ -9,6 +9,7 @@ import (
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/source"
 	"milkfrog-music/internal/speech"
+	"milkfrog-music/internal/stems"
 )
 
 // settingsBody describes one section of the settings as rows a skin draws:
@@ -263,10 +264,22 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 		// The smoke and the fog show on a desktop only: the phone's player
 		// draws neither, so its settings offer no switches for them.
 		group("特效",
-			row("专业模式", "显示歌曲分析与效果器链", toggle("pro-mode", s.ProMode, false)),
+			row("专业模式", "显示歌曲分析、分轨与效果器链", toggle("pro-mode", s.ProMode, false)),
 			row("进度条烟雾特效", "播放时进度条化作拖着烟雾的光点，随音乐起伏；会多用一些电量", toggle("smoke", s.Smoke, false)),
 			row("烟雾背景", "播放页的背景化作封面色调的烟雾，缓缓升起，随低音起伏；仍在打磨，会多用一些电量", toggle("fog", s.Fog, false)),
 		)
+		// The stems live in professional mode, so their settings appear only
+		// while it is on.
+		if s.ProMode {
+			gpu, gpuOn := "用显卡分离，比 CPU 快，首次要另下 CUDA 运行时（约 450 MB）；需要装好 CUDA 12 与 cuDNN 9，跑不起来会自动退回 CPU", s.StemsGPU
+			if !stems.GPUAvailable() {
+				gpu, gpuOn = "这台机器没有可用的 CUDA，分离只能走 CPU", false
+			}
+			group("分轨",
+				row("分轨", "把歌曲拆成几条轨，播放时单独调音量；分轨页在专业模式的播放页里", toggle("stems", !s.StemsOff, false)),
+				row("GPU 加速（NVIDIA）", gpu, toggle("stems-gpu", gpuOn, !stems.GPUAvailable())),
+			)
+		}
 
 	case settingsUpdates:
 		desc := "每天检查一次是否有新版本"

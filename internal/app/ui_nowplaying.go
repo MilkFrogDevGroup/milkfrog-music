@@ -12,6 +12,7 @@ import (
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
 	"milkfrog-music/internal/scene"
+	"milkfrog-music/internal/stems"
 )
 
 var white = ui.RGB(255, 255, 255)
@@ -257,7 +258,12 @@ func (a *app) settleNPPane(tr *catalogTrack) {
 	case !program && (a.npPane == paneProgram || a.npPane == paneCaptions):
 		a.npPane = a.lyricsPaneChosen()
 	}
-	if !a.settings.ProMode && a.npPane == paneAnalysis {
+	if !a.settings.ProMode && (a.npPane == paneAnalysis || a.npPane == paneStems) {
+		a.npPane = a.lyricsPaneChosen()
+	}
+	// A phone has no stems tab, and no runtime to separate on; the
+	// settings may also have taken the tab away.
+	if a.npPane == paneStems && (!stems.Available() || a.settings.StemsOff) {
 		a.npPane = a.lyricsPaneChosen()
 	}
 	if a.npPane != paneQueue {
@@ -341,6 +347,8 @@ func (a *app) nowPlayingPane(c *ui.Context, tr *catalogTrack, h float32) {
 		a.commentsPane(c, tr)
 	case paneAnalysis:
 		a.analysisPane(c, tr, h)
+	case paneStems:
+		a.stemsPane(c, tr, h)
 	case paneProgram:
 		a.programPane(c, tr)
 	case paneCaptions:
@@ -555,6 +563,7 @@ const (
 	paneCaptions
 	paneWall
 	paneAnalysis
+	paneStems
 )
 
 // npTab is a tab of Now Playing: its pane, and what it says. An effects
@@ -594,17 +603,18 @@ func (a *app) npTabs() []npTab {
 	}
 	tabs := []npTab{{pane: paneLyrics, label: "歌词"}, {pane: paneStage, label: "律动"}}
 	if a.settings.ProMode {
-		tabs = append(tabs,
-			npTab{pane: paneAnalysis, label: "分析"},
-			npTab{pane: -1, label: "效果器", effects: true},
-		)
+		tabs = append(tabs, npTab{pane: paneAnalysis, label: "分析"})
+		if !a.settings.StemsOff {
+			tabs = append(tabs, npTab{pane: paneStems, label: "分轨"})
+		}
+		tabs = append(tabs, npTab{pane: -1, label: "效果器", effects: true})
 	}
 	return append(tabs, npTab{pane: paneQueue, label: "待播清单"}, npTab{pane: paneWall, label: "选歌"}, npTab{pane: paneComments, label: "评论"})
 }
 
 // npShortcut is the ⌘ number that chooses pane. It is fixed to the pane,
 // not to its place in the row, so hiding a tab never moves the others. The
-// numbers are those of a song's six tabs, or an episode's four with its
+// numbers are those of a song's panes, or an episode's four with its
 // captions.
 func (a *app) npShortcut(pane int) (ui.Key, bool) {
 	if tr := a.pl.Current(); tr != nil && isEpisode(tr) {
@@ -627,6 +637,8 @@ func (a *app) npShortcut(pane int) (ui.Key, bool) {
 		return ui.Key2, true
 	case paneAnalysis:
 		return ui.Key3, true
+	case paneStems:
+		return ui.Key7, true
 	case paneQueue:
 		return ui.Key4, true
 	case paneWall:

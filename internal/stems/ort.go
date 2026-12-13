@@ -1,0 +1,355 @@
+//go:build !android && !ios
+
+package stems
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"runtime"
+	"sync"
+	"sync/atomic"
+	"unsafe"
+
+	"github.com/ebitengine/purego"
+)
+
+// The functions of OrtApi this package calls, from their offsets in
+// onnxruntime_c_api.h of the runtime it ships (1.28): the table holds 424
+// pointers, at index = offset/8. GetDimensionsCount and GetTensorElementType
+// are not among them: they return garbage on this build.
+const (
+	idxGetErrorMessage        = 2
+	idxCreateEnv              = 3
+	idxCreateSession          = 7
+	idxRun                    = 9
+	idxCreateSessionOptions   = 10
+	idxSetGraphOptimization   = 23
+	idxSetIntraOpNumThreads   = 24
+	idxCreateTensorWithData   = 49
+	idxGetTensorMutableData   = 51
+	idxGetAllocatorDefault    = 78
+	idxReleaseEnv             = 92
+	idxReleaseStatus          = 93
+	idxReleaseSession         = 95
+	idxReleaseValue           = 96
+	idxReleaseSessionOptions  = 100
+	idxAppendCUDAV2           = 204
+	idxCreateCUDAOptions      = 205
+	idxUpdateCUDAOptions      = 206
+	idxReleaseCUDAOptions     = 208
+	ortAPIVersion             = 28
+	ortLoggingLevelError      = 3
+	ortEnableAll              = 99 // OrtGraphOptimizationLevel
+	ortTensorElementTypeFloat = 1
+)
+
+// The C API's functions, registered once at the slots above.
+var ort struct {
+	createEnv            func(int32, *byte, *uintptr) uintptr
+	createSessionOptions func(*uintptr) uintptr
+	setGraphOptimization func(uintptr, int32) uintptr
+	setIntraOpNumThreads func(uintptr, int32) uintptr
+	createSession        func(uintptr, *byte, uintptr, *uintptr) uintptr
+	getAllocatorDefault  func(*uintptr) uintptr
+	createTensorWithData func(uintptr, unsafe.Pointer, uintptr, *int64, uintptr, int32, *uintptr) uintptr
+	run                  func(uintptr, uintptr, **byte, *uintptr, uintptr, **byte, uintptr, *uintptr) uintptr
+	getTensorMutableData func(uintptr, *unsafe.Pointer) uintptr
+	releaseValue         func(uintptr)
+	releaseSession       func(uintptr)
+	releaseSessionOption func(uintptr)
+	releaseEnv           func(uintptr)
+	getErrorMessage      func(uintptr) *byte
+	releaseStatus        func(uintptr)
+	appendCUDAV2         func(uintptr, uintptr) uintptr
+	createCUDAOptions    func(*uintptr) uintptr
+	updateCUDAOptions    func(uintptr, **byte, **byte, uintptr) uintptr
+	releaseCUDAOptions   func(uintptr)
+}
+
+var (
+	ortMu  sync.Mutex
+	ortAt  string
+	ortErr error
+)
+
+// errCUDA says the CUDA provider could not be set up: the runtime, or the
+// driver and its libraries, is not what it wants. A separation goes on
+// with the CPU runtime when it meets one.
+var errCUDA = errors.New("stems: CUDA")
+
+// loadORT loads ONNX Runtime at path, once per path: the library stays for
+// the process, as a session and the environment it makes use it. Loading
+// another path, as a fallback from CUDA to the CPU runtime, makes the
+// slots the new library's.
+func loadORT(path string) error {
+	ortMu.Lock()
+	defer ortMu.Unlock()
+	if path == ortAt {
+		return ortErr
+	}
+	ortAt, ortErr = path, loadORTSlots(path)
+	return ortErr
+}
+
+// resetORT makes the next loadORT read the library at its path anew, for a
+// runtime that changed beneath it.
+func resetORT() {
+	ortMu.Lock()
+	ortAt = ""
+	ortMu.Unlock()
+}
+
+func loadORTSlots(path string) error {
+	h, err := openLibrary(path)
+	if err != nil {
+		return fmt.Errorf("stems: loading %s: %w", filepath.Base(path), err)
+	}
+	sym, err := librarySymbol(h, "OrtGetApiBase")
+	if err != nil || sym == 0 {
+		return fmt.Errorf("stems: %s has no OrtGetApiBase", filepath.Base(path))
+	}
+	var getBase func() unsafe.Pointer
+	purego.RegisterFunc(&getBase, sym)
+	base := getBase()
+	if base == nil {
+		return fmt.Errorf("stems: %s has no API", filepath.Base(path))
+	}
+	// OrtApiBase is GetApi, then GetVersionString.
+	ptrs := (*[2]uintptr)(base)
+	var getAPI func(uint32) unsafe.Pointer
+	purego.RegisterFunc(&getAPI, ptrs[0])
+	api := getAPI(ortAPIVersion)
+	if api == nil {
+		return fmt.Errorf("stems: %s has no API version %d", filepath.Base(path), ortAPIVersion)
+	}
+	at := func(i int) uintptr {
+		return *(*uintptr)(unsafe.Add(api, uintptr(i)*unsafe.Sizeof(uintptr(0))))
+	}
+	for i, fn := range map[int]any{
+		idxCreateEnv:             &ort.createEnv,
+		idxCreateSessionOptions:  &ort.createSessionOptions,
+		idxSetGraphOptimization:  &ort.setGraphOptimization,
+		idxSetIntraOpNumThreads:  &ort.setIntraOpNumThreads,
+		idxCreateSession:         &ort.createSession,
+		idxGetAllocatorDefault:   &ort.getAllocatorDefault,
+		idxCreateTensorWithData:  &ort.createTensorWithData,
+		idxRun:                   &ort.run,
+		idxGetTensorMutableData:  &ort.getTensorMutableData,
+		idxReleaseValue:          &ort.releaseValue,
+		idxReleaseSession:        &ort.releaseSession,
+		idxReleaseSessionOptions: &ort.releaseSessionOption,
+		idxReleaseEnv:            &ort.releaseEnv,
+		idxGetErrorMessage:       &ort.getErrorMessage,
+		idxReleaseStatus:         &ort.releaseStatus,
+		idxAppendCUDAV2:          &ort.appendCUDAV2,
+		idxCreateCUDAOptions:     &ort.createCUDAOptions,
+		idxUpdateCUDAOptions:     &ort.updateCUDAOptions,
+		idxReleaseCUDAOptions:    &ort.releaseCUDAOptions,
+	} {
+		if p := at(i); p != 0 {
+			purego.RegisterFunc(fn, p)
+		}
+	}
+	return nil
+}
+
+// A session separates chunks with one model, until release.
+type session struct {
+	env, options, sess, alloc uintptr
+	in, out                   []byte // the tensor names, NUL-terminated
+}
+
+// newSession loads the model at model with ONNX Runtime at lib, with
+// threads of its own for the operators the runtime runs. With cuda, the
+// session runs on the GPU through the runtime's CUDA provider, and an
+// error it cannot do so wraps errCUDA.
+func newSession(lib, model string, threads int32, cuda bool) (*session, error) {
+	if err := loadORT(lib); err != nil {
+		return nil, err
+	}
+	s := &session{
+		in:  append([]byte("mix"), 0),
+		out: append([]byte("stems"), 0),
+	}
+	if err := s.check("creating the environment", ort.createEnv(ortLoggingLevelError, cstring("milkfrog-music"), &s.env)); err != nil {
+		s.release()
+		return nil, err
+	}
+	ok := false
+	defer func() {
+		if !ok {
+			s.release()
+		}
+	}()
+	if err := s.check("creating the session options", ort.createSessionOptions(&s.options)); err != nil {
+		return nil, err
+	}
+	if err := s.check("setting graph optimization", ort.setGraphOptimization(s.options, ortEnableAll)); err != nil {
+		return nil, err
+	}
+	if err := s.check("setting threads", ort.setIntraOpNumThreads(s.options, threads)); err != nil {
+		return nil, err
+	}
+	if cuda {
+		if err := s.addCUDA(); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.check("loading the model", ort.createSession(s.env, cstring(model), s.options, &s.sess)); err != nil {
+		return nil, err
+	}
+	if err := s.check("getting the allocator", ort.getAllocatorDefault(&s.alloc)); err != nil {
+		return nil, err
+	}
+	ok = true
+	return s, nil
+}
+
+// addCUDA puts the CUDA provider first in the session's list, on the first
+// device.
+func (s *session) addCUDA() error {
+	if ort.createCUDAOptions == nil || ort.updateCUDAOptions == nil || ort.appendCUDAV2 == nil {
+		return fmt.Errorf("%w: the runtime has no CUDA provider", errCUDA)
+	}
+	wrap := func(what string, st uintptr) error {
+		if err := s.check(what, st); err != nil {
+			return fmt.Errorf("%w: %v", errCUDA, err)
+		}
+		return nil
+	}
+	var opts uintptr
+	if err := wrap("creating the CUDA options", ort.createCUDAOptions(&opts)); err != nil {
+		return err
+	}
+	if ort.releaseCUDAOptions != nil {
+		defer ort.releaseCUDAOptions(opts)
+	}
+	keys := []*byte{cstring("device_id")}
+	values := []*byte{cstring("0")}
+	if err := wrap("setting the CUDA device", ort.updateCUDAOptions(opts, &keys[0], &values[0], 1)); err != nil {
+		return err
+	}
+	return wrap("adding the CUDA provider", ort.appendCUDAV2(s.options, opts))
+}
+
+// check turns a status the runtime returned into an error, if it is one.
+func (s *session) check(what string, status uintptr) error {
+	if status == 0 {
+		return nil
+	}
+	msg := goString(ort.getErrorMessage(status))
+	if msg == "" {
+		msg = "unknown error"
+	}
+	ort.releaseStatus(status)
+	return fmt.Errorf("stems: %s: %s", what, msg)
+}
+
+// run separates one chunk: mix is channel-major stereo, SegmentFrames of
+// the left then of the right, and out gets the stems the same way, the
+// model's own order.
+func (s *session) run(out, mix []float32) error {
+	shape := [3]int64{1, 2, SegmentFrames}
+	var in uintptr
+	st := ort.createTensorWithData(s.alloc, unsafe.Pointer(&mix[0]), uintptr(len(mix))*4,
+		&shape[0], 3, ortTensorElementTypeFloat, &in)
+	if err := s.check("creating the input", st); err != nil {
+		return err
+	}
+	defer ort.releaseValue(in)
+
+	inName := [1]*byte{&s.in[0]}
+	outName := [1]*byte{&s.out[0]}
+	var val uintptr
+	st = ort.run(s.sess, 0, &inName[0], &in, 1, &outName[0], 1, &val)
+	if err := s.check("separating", st); err != nil {
+		return err
+	}
+	defer ort.releaseValue(val)
+
+	var data unsafe.Pointer
+	if err := s.check("reading the output", ort.getTensorMutableData(val, &data)); err != nil {
+		return err
+	}
+	copy(out, unsafe.Slice((*float32)(data), len(out)))
+	return nil
+}
+
+// release frees what the session holds, in the order the runtime wants.
+func (s *session) release() {
+	if s.sess != 0 {
+		ort.releaseSession(s.sess)
+		s.sess = 0
+	}
+	if s.options != 0 {
+		ort.releaseSessionOption(s.options)
+		s.options = 0
+	}
+	if s.env != 0 {
+		ort.releaseEnv(s.env)
+		s.env = 0
+	}
+}
+
+// A cstring is a C string of a Go string, alive while the call reads it.
+func cstring(s string) (p *byte) {
+	b := append([]byte(s), 0)
+	return &b[0]
+}
+
+// goString copies the C string at p.
+func goString(p *byte) string {
+	if p == nil {
+		return ""
+	}
+	n := 0
+	for *(*byte)(unsafe.Add(unsafe.Pointer(p), n)) != 0 {
+		n++
+	}
+	return string(unsafe.Slice(p, n))
+}
+
+// Available reports whether there is ONNX Runtime for this platform, to
+// download.
+func Available() bool {
+	_, ok := nativeLib()
+	return ok
+}
+
+// useGPU says the GPU runtime is the one to download and run, where the
+// platform has one.
+var useGPU atomic.Bool
+
+// fellBack says a separation asked for the GPU and had to use the CPU.
+var fellBack atomic.Bool
+
+// FellBack reports whether a separation in this process fell back to the
+// CPU from the GPU.
+func FellBack() bool { return fellBack.Load() }
+
+// UseGPU chooses the GPU runtime for this process, or the CPU one.
+func UseGPU(on bool) { useGPU.Store(on) }
+
+// GPUAvailable reports whether this platform has a CUDA build of the
+// runtime.
+func GPUAvailable() bool {
+	_, ok := gpuLibFiles[platform()]
+	return ok
+}
+
+// nativeLib is this platform's runtime, from the manifest: the CUDA build
+// when one is asked for and there is one, else the CPU one.
+func nativeLib() (nativeFile, bool) {
+	if useGPU.Load() {
+		if f, ok := gpuLibFiles[platform()]; ok {
+			return f, true
+		}
+	}
+	f, ok := libFiles[platform()]
+	return f, ok
+}
+
+// threads is how many threads the runtime runs with: up to eight, since the
+// rest of the cores stay for the app, and it gains little past that.
+func threads() int32 { return int32(min(8, runtime.NumCPU())) }
