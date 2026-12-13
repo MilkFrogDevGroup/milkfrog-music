@@ -12,7 +12,7 @@ import "errors"
 
 // Version is what the analysis means: bump it when the results change, so
 // that what was kept of an older one is made again.
-const Version = 7
+const Version = 8
 
 // ErrShort reports a song too short to hear a tempo in.
 var ErrShort = errors.New("analysis: the song is too short")
@@ -69,9 +69,11 @@ func Analyze(mono []float32, rate int) (Analysis, error) {
 	}
 	f := features(mono, rate)
 	g := grid(f)
-	if g.conf < 0.05 {
+	if g.conf < 0.02 {
 		// No beat to speak of: the key and the energy still count, but no
-		// mix is planned from it.
+		// mix is planned from it. Chords alone land on about one percent
+		// of the grid they are heard in, and a soft mix with its drums
+		// under the voice on five: two is the least a beat is played on.
 		g = beatGrid{bpm: 0, period: 0}
 	}
 	a := Analysis{

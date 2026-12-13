@@ -141,8 +141,7 @@ func (a *app) analysisCard(c *ui.Context, heard analysis.Analysis, ok bool, leve
 			return
 		}
 		ui.Row(c).AlignItems(ui.End).Children(func() {
-			analysisMetric(c, "速度", fmt.Sprintf("%.0f", math.Round(heard.BPM)),
-				fmt.Sprintf("BPM · 置信度 %.0f%%", heard.Confidence*100))
+			analysisMetric(c, "速度", fmt.Sprintf("%.0f", math.Round(heard.BPM)), "BPM")
 			analysisRule(c)
 			analysisMetric(c, "调性", keyName(heard),
 				fmt.Sprintf("Camelot %d%s", heard.Camelot, camelotSide(heard.Mode)))
