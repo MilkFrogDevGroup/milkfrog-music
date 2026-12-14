@@ -36,7 +36,11 @@ func (a *app) initLibrary() {
 	} else {
 		h := a.recent
 		a.pl.FirstPlayed = func(t netease.Track, at time.Time) {
-			if h.Record(t, a.playingChannel(), at) {
+			channel := a.playingChannel()
+			if channel != library.HistoryLocal && t.Ref.Source != "" {
+				channel = string(t.Ref.Source)
+			}
+			if h.Record(t, channel, at) {
 				a.post(func() {})
 			}
 		}
@@ -145,6 +149,9 @@ func (a *app) libraryTracks(local bool) []netease.Track {
 			}
 			ts = append(ts, t)
 		}
+	}
+	for _, t := range ts {
+		restorePrivateLinks(t)
 	}
 	return ts
 }
@@ -377,6 +384,11 @@ func (a *app) libraryDialog(c *ui.Context) {
 func (a *app) libraryPage(c *ui.Context) {
 	local := a.route.page == pageLocal
 	dir := localFolderDir(a.route)
+	tabs := local && dir == "" && a.downloads != nil
+	if tabs && a.downloadTab {
+		a.downloadQueue(c, a.downloads.Tasks())
+		return
+	}
 	var ts []netease.Track
 	if local {
 		// The missing state is what the disk says now, not when it last looked.
@@ -386,6 +398,9 @@ func (a *app) libraryPage(c *ui.Context) {
 		ts = a.libraryTracks(false)
 	}
 	a.trackRows(c, ts, true, func(c *ui.Context) {
+		if tabs {
+			a.libraryTabs(c)
+		}
 		if phone && local {
 			// A phone has no sidebar to hold the folders or the page's own
 			// face, so the page carries both.
@@ -405,13 +420,10 @@ func (a *app) libraryPage(c *ui.Context) {
 					title, sub = a.folderTitle(dir)
 				}
 			}
-			if !phone {
+			if !phone && !tabs {
 				// The page's own heading sits tight against what follows it,
 				// unlike one between sections.
 				a.styleOf().Heading(a.env(c), skin.Heading{Title: title, Sub: sub, Size: a.m().heading}).Margin(0)
-			}
-			if local && dir == "" && a.downloads != nil {
-				a.downloadQueue(c, a.downloads.Tasks())
 			}
 			if local && a.scanStatus != "" {
 				ui.Text(c, a.scanStatus).FontSize(13).TextColor(p.Muted)
@@ -451,42 +463,153 @@ func (a *app) libraryPage(c *ui.Context) {
 	})
 }
 
-// Keep active work ahead of the library even when there are failed jobs to retry.
-func (a *app) downloadQueue(c *ui.Context, jobs []library.Task) {
-	if len(jobs) == 0 {
-		return
-	}
+func (a *app) libraryTabs(c *ui.Context) {
 	p := a.palette(c)
-	ui.Column(c.Key("downloads")).FillWidth().Gap(8).Padding(12).Radius(12).Background(p.Hover.Over(p.BG)).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			ui.Textf(c, "下载队列 · %d", len(jobs)).Bold().Grow(1)
-			if len(jobs) > 3 {
-				label := "展开全部"
-				if a.queueExpanded {
-					label = "收起"
-				}
-				ui.Button(c, label).OnClick(func() { a.queueExpanded = !a.queueExpanded })
+	pad, size := float32(0), float32(22)
+	if phone {
+		pad, size = 20, 17
+	}
+	ui.Row(c.Key("library-tabs")).Padding(0, pad, 10, pad).Gap(22).AlignItems(ui.Center).Children(func() {
+		for i, name := range []string{"本地歌曲", "下载队列"} {
+			queue := i == 1
+			color, line := p.Muted, ui.Transparent
+			if queue == a.downloadTab {
+				color, line = p.Text, p.Accent
 			}
-		})
-		shown := 0
-		for _, failed := range []bool{false, true} {
-			for _, job := range jobs {
-				if job.Failed != failed {
-					continue
+			ui.ButtonBase(c.Key(i)).Label(name).Column().Height(48).Gap(5).Center().OnClick(func() {
+				a.downloadTab = queue
+				a.pageScroll = ui.ScrollState{}
+				if !queue {
+					a.downloadsDue = true
 				}
-				if shown >= 3 && !a.queueExpanded {
-					return
+			}).Children(func() {
+				ui.Text(c, name).FontSize(size).Bold().TextColor(color)
+				ui.Box(c).Size(25, 3).Radius(2).Background(line)
+			})
+		}
+		if n := len(a.downloads.Tasks()); n > 0 {
+			ui.Textf(c, "%d", n).FontSize(12).TextColor(p.OnAccent).Padding(2, 7).Radius(12).Background(p.Accent)
+		}
+	})
+}
+
+func (a *app) downloadQueue(c *ui.Context, jobs []library.Task) {
+	p := a.palette(c)
+	history := a.downloads.History()
+	active := 0
+	for _, j := range jobs {
+		if !j.Failed {
+			active++
+		}
+	}
+	slices.SortStableFunc(jobs, func(x, y library.Task) int {
+		if x.Failed == y.Failed {
+			return 0
+		}
+		if x.Failed {
+			return 1
+		}
+		return -1
+	})
+	top, bottom := a.insets(c)
+	pad, gap, inner := a.pageInset(), a.shell().PageGap, float32(0)
+	if phone {
+		pad, gap, inner = 0, 0, 20
+		bottom += 56
+	}
+	rows := len(jobs) + len(history) + 2
+	a.underTop, a.underBottom = true, true
+	list := ui.List(c.Key("download-list"), &a.downloadList, rows, func(i int) {
+		if i == 0 {
+			a.startMark(c)
+			a.libraryTabs(c)
+		}
+		if i == rows-1 {
+			defer a.endMark(c)
+		}
+		ui.Column(c).FillWidth().Padding(0, inner, 0, inner).Children(func() {
+			heading := func(label string, n int) { ui.Textf(c, "%s · %d", label, n).FontSize(17).Bold().Padding(12, 0) }
+			switch {
+			case i == 0:
+				heading("正在下载", active)
+				if active == 0 {
+					ui.Text(c, "暂无进行中的任务").FontSize(13).TextColor(p.Muted).Padding(4, 0, 14, 0)
 				}
-				shown++
-				ui.Row(c.Key(job.Track.ID)).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() { ui.Text(c, job.Track.Name).SingleLine(); ui.Text(c, job.Stage).FontSize(12).TextColor(p.Muted) })
-					if job.Failed {
-						ui.Button(c, "重试").Label("重试：" + job.Track.Name).OnClick(func() { a.enqueue(job.Track) })
+			case i <= len(jobs):
+				if i == active+1 {
+					heading("下载失败", len(jobs)-active)
+				}
+				a.downloadRow(c, jobs[i-1])
+			case i == len(jobs)+1:
+				heading("已完成", len(history))
+				if len(history) == 0 {
+					ui.Text(c, "暂无下载历史").FontSize(13).TextColor(p.Muted)
+				}
+			default:
+				h := history[i-len(jobs)-2]
+				target := h.Target
+				if target == "" {
+					target = "本地"
+				} else if h.Local {
+					target += " · 本地"
+				}
+				ui.Row(c).FillWidth().Gap(12).Padding(10, 0).AlignItems(ui.Center).Children(func() {
+					ui.Icon(c, iconCheck).Size(18, 18).TextColor(a.selectedText(c))
+					ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+						ui.Text(c, h.Name).FontWeight(600).SingleLine()
+						ui.Text(c, strings.TrimPrefix(h.Artist+" · "+target, " · ")).FontSize(12).TextColor(p.Muted).SingleLine()
+					})
+					if !h.At.IsZero() {
+						ui.Text(c, h.At.Local().Format("2006-01-02 15:04")).FontSize(11).TextColor(p.Muted)
 					}
-					ui.Button(c, "取消").Label("取消：" + job.Track.Name).OnClick(func() { a.downloads.Cancel(job.Track.ID) })
 				})
 			}
+		})
+	}).Grow(1).Padding(top+gap, pad, bottom+32, pad).ScrollbarInsets(top, 0, bottom, 0)
+	if phone {
+		list.TrackScroll(&a.pageScroll)
+	}
+}
+
+func (a *app) downloadRow(c *ui.Context, j library.Task) {
+	p := a.palette(c)
+	v := j.Progress
+	ui.Row(c.Key(j.Track.ID)).FillWidth().Padding(10, 0).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
+			ui.Text(c, j.Track.Name).FontWeight(600).SingleLine()
+			if j.Failed {
+				ui.Text(c, j.Stage).FontSize(12).TextColor(p.Danger)
+				return
+			}
+			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, j.Stage).FontSize(12).TextColor(p.Muted).Grow(1).MinWidth(0).SingleLine()
+				if v.Total > 0 {
+					ui.Textf(c, "%d%%", min(int64(100), 100*v.Done/v.Total)).FontSize(12).TextColor(a.selectedText(c))
+				}
+			})
+			if v.Total > 0 {
+				ui.Box(c).FillWidth().Height(5).Radius(3).Background(p.Press).Children(func() {
+					ui.Box(c).WidthPercent(min(100, 100*float32(v.Done)/float32(v.Total))).Height(5).Radius(3).Background(p.Accent)
+				})
+			}
+			if !v.Frames && (v.Done > 0 || v.Total > 0) {
+				detail := fmt.Sprintf("%.2f MB", float64(v.Done)/(1<<20))
+				if v.Total > 0 {
+					detail += fmt.Sprintf(" / %.2f MB", float64(v.Total)/(1<<20))
+				}
+				ui.Text(c, detail).FontSize(11).TextColor(p.Muted)
+			}
+		})
+		if j.Failed {
+			iconButtonIn(c.Key("retry"), iconReload, 18, 40, p.Text, "重试："+j.Track.Name).OnClick(func() {
+				if j.Upload != nil {
+					a.queuePrivate([]catalogTrack{j.Track}, j.Upload)
+				} else {
+					a.enqueue(j.Track)
+				}
+			})
 		}
+		iconButtonIn(c.Key("cancel"), iconX, 17, 40, p.Muted, "取消："+j.Track.Name).OnClick(func() { a.downloads.Cancel(j.Track.ID) })
 	})
 }
 

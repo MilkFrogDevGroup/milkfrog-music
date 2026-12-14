@@ -281,6 +281,9 @@ func (a *app) sourceTile(c *ui.Context, m sourceSwitchMetrics, info source.Sourc
 	if on {
 		tip = "当前音源：" + name
 	}
+	if status := a.privateStatus[info.ID]; status != "" {
+		tip += " · " + status
+	}
 	b := a.sourceSwitchButton(c, m, "source:"+string(info.ID), name, tip, on, expanded, show, delay, first, ui.RoleRadio, justOpened)
 	p := a.palette(c)
 	b.Children(func() {
@@ -302,7 +305,7 @@ func (a *app) sourceTile(c *ui.Context, m sourceSwitchMetrics, info source.Sourc
 				fg, opacity = p.Text, sourceLogoOn
 			}
 			weight := b.AnimateTo("logo", opacity, ui.Animation{Duration: sourceLogoFade, NonMotion: true})
-			sourceMark(c, info.ID, name, m.logo, fg, weight)
+			a.sourceMark(c, info.ID, name, m.logo, fg, weight)
 		})
 	})
 	if b.Clicked() {
@@ -454,10 +457,31 @@ func (a *app) activeSourceChanged(previous source.SourceID) {
 		return
 	}
 	a.catalogGen++
+	if a.qqLogin != nil {
+		a.qqLogin.generation++
+		a.qqLogin.cancel()
+		a.qqLogin = nil
+		a.login.open = false
+	}
+	a.private = privateState{}
+	a.qqDailyErr = ""
+	if id == source.SourceQQMusic {
+		a.loadQQAccount()
+	}
 	a.resetSourceCatalog()
 	a.selection = nil
+	a.pageScroll, a.trackList = ui.ScrollState{}, ui.ListState{}
+	if a.route.page == pageSearch {
+		a.route.searchSource = ""
+		a.searched = a.route
+	}
+	if id == source.SourceNetEase && a.profile != nil {
+		a.loadMine(a.profile.UserID)
+	}
 
-	if sourceSupportsPage(id, a.route) {
+	if a.route.page == pageLocal && id.Private() {
+		a.show(sourceDefaultPage(id))
+	} else if sourceSupportsPage(id, a.route) {
 		a.reloadSourcePage(a.route)
 	} else {
 		r := sourceDefaultPage(id)
@@ -500,7 +524,11 @@ func (a *app) resetSourceCatalog() {
 // reloadSourcePage loads the page that stays open across a source switch.
 func (a *app) reloadSourcePage(r route) {
 	switch r.page {
-	case pageHome:
+	case pageMine:
+		if source.DefaultRegistry().ActiveID().Private() {
+			a.loadHome()
+		}
+	case pageDaily, pageHome:
 		a.loadHome()
 	case pageLocal:
 		a.load(r)
@@ -547,9 +575,9 @@ func sourceSupportsPage(id source.SourceID, r route) bool {
 	case pageSettings, pageRecent, pageSearch:
 		return true
 	case pageLocal:
-		return features&source.CapLocalFiles != 0
+		return id.Private() || features&source.CapLocalFiles != 0
 	case pageHome:
-		return features&source.CapRecommend != 0
+		return features&source.CapRecommend != 0 && (r.ref.Source == "" || r.ref.Source == id)
 	case pageDaily:
 		return features&source.CapDailyRecommend != 0
 	case pageCharts:

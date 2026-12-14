@@ -183,7 +183,7 @@ func matchYouTube(q Query, e ytEntry, titleOnly bool) (float64, string) {
 	foldHan := youtubeCanFoldHan(q, e, topicCredits)
 	version, wantVersion := e.Title+" "+e.Channel, q.Name
 	if foldHan {
-		version, wantVersion = youtubeHanKey(version), youtubeHanKey(wantVersion)
+		version, wantVersion = hanKey(version), hanKey(wantVersion)
 		if strings.Contains(version, "纯音乐") != strings.Contains(wantVersion, "纯音乐") {
 			return 0, "version"
 		}
@@ -214,15 +214,15 @@ func matchYouTube(q Query, e ytEntry, titleOnly bool) (float64, string) {
 		return score, reason
 	}
 	folded := q
-	folded.Name = youtubeHanKey(q.Name)
+	folded.Name = hanKey(q.Name)
 	folded.Artists = make([]string, len(q.Artists))
 	for i, name := range q.Artists {
-		folded.Artists[i] = youtubeHanKey(name)
+		folded.Artists[i] = hanKey(name)
 	}
-	foldedTitle := youtubeTitleScore(folded, youtubeHanKey(e.Title))
+	foldedTitle := youtubeTitleScore(folded, hanKey(e.Title))
 	foldedArtist := max(
-		artistScore(folded.Artists, youtubeHanKey(e.Uploader+" "+e.Channel)),
-		artistScore(folded.Artists, youtubeHanKey(topicCredits)),
+		artistScore(folded.Artists, hanKey(e.Uploader+" "+e.Channel)),
+		artistScore(folded.Artists, hanKey(topicCredits)),
 	)
 	if foldedTitle == 1 && foldedArtist >= 0.7 {
 		return 0.6*foldedTitle + 0.3*foldedArtist + 0.1*dur, "accepted"

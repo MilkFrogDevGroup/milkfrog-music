@@ -20,6 +20,13 @@ func newActiveSourceRegistry(s *settings) (source.Registry, error) {
 		return nil, err
 	}
 
+	for _, lib := range s.Private {
+		if lib.ID.Private() {
+			if err := known.Register(lib); err != nil {
+				return nil, err
+			}
+		}
+	}
 	all := known.OrderedSources()
 	if len(all) == 0 {
 		return nil, errors.New("source: no sources registered")
@@ -77,6 +84,13 @@ func newActiveSourceRegistry(s *settings) (source.Registry, error) {
 	reg := source.NewRegistry(source.WithActiveSourceConfig(cfg), source.WithSourcePreferences(prefs))
 	if err := sourcebuiltin.RegisterDefaultsInto(reg); err != nil {
 		return nil, err
+	}
+	for _, lib := range s.Private {
+		if lib.ID.Private() {
+			if err := reg.Register(lib); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return reg, nil
 }

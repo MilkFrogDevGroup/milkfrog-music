@@ -487,3 +487,83 @@ func TestSourceOrderAndYouTubeOutage(t *testing.T) {
 		t.Fatalf("YouTube was asked while down: %q", orders)
 	}
 }
+
+// A missing account used to stop the whole chain; skip it and try the first configured, usable provider.
+func TestPlaybackOrderSkipsMissingCredentials(t *testing.T) {
+	track := netease.Track{ID: 9, Name: "Song"}
+	lookup := sourceLookup{request: streamRequest(track, "exhigh"), credential: func(id sourcepkg.SourceID) bool { return id == sourcepkg.SourceKuwo || id == sourcepkg.SourceYouTube }, order: func() string { return "qqmusic,youtube,kuwo,local,netease" }, names: unlock.SourceNames, url: func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
+		t.Fatal("contacted signed-out NetEase")
+		return nil, nil
+	}, fallback: func(_ context.Context, _ unlock.Query, _ string, opts unlock.Options) (*unlock.Stream, error) {
+		return &unlock.Stream{URL: opts.Source}, nil
+	}}
+	for _, yt := range []bool{true, false} {
+		info, id, err := lookup.resolveWithSource(t.Context(), &Player{}, track.ID, queryFromLegacyTrack(track), "exhigh", true, yt, 0, nil)
+		want := sourcepkg.SourceKuwo
+		if yt {
+			want = sourcepkg.SourceYouTube
+		}
+		if err != nil || info == nil || id != want || info.URL != string(want) {
+			t.Fatalf("got %v, %s, %v", info, id, err)
+		}
+	}
+}
+
+// A QQ MID from the queue must be tried directly even when QQ is last in the fallback order.
+func TestPlaybackOrderUsesOwnQQFirst(t *testing.T) {
+	qq := &refTestSource{id: sourcepkg.SourceQQMusic, info: &sourcepkg.StreamInfo{URL: "test-audio", Source: sourcepkg.SourceQQMusic, Quality: sourcepkg.QualityHigh}}
+	installRefTestRegistry(t, qq)
+	track := netease.Track{ID: netease.QQTrackOffset + 17, Name: "Song", Ref: sourcepkg.Ref{Source: qq.id, ID: "track-mid"}}
+	p := &Player{SourceOrder: func() string { return "youtube,kuwo,local,netease,qqmusic" }, PlaybackCredential: func(id sourcepkg.SourceID) bool {
+		if id != qq.id {
+			t.Fatalf("consulted %s before native QQ playback", id)
+		}
+		return true
+	}}
+	r := newStreamResolver(p, track, "exhigh", true, true, snapshotSourceLookup(p), nil, 0)
+	info, err := r.GetStreamURL(t.Context(), streamRequest(track, "exhigh"))
+	if err != nil || info == nil || qq.got.Track != track.Ref || qq.calls != 1 {
+		t.Fatalf("got %v, %v, %v", info, qq.got, err)
+	}
+}
+
+// My Dearest exhausted three NetEase internal errors without ever reaching the enabled backups.
+func TestSourceRotationInternalExhaustion(t *testing.T) {
+	for _, outcome := range []string{"kuwo", "youtube", "miss"} {
+		t.Run(outcome, func(t *testing.T) {
+			var calls []string
+			lookup := sourceLookup{
+				names: func(unlock.Options) []string { return []string{"kuwo", "youtube"} },
+				url: func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
+					calls = append(calls, "netease")
+					return nil, &sourcepkg.SourceError{Source: sourcepkg.SourceNetEase, Op: "GetStreamURL", Code: sourcepkg.CodeInternal, Err: errors.New("failed lookup")}
+				},
+				fallback: func(_ context.Context, _ unlock.Query, _ string, opts unlock.Options) (*unlock.Stream, error) {
+					calls = append(calls, opts.Source)
+					if opts.Source == outcome {
+						return &unlock.Stream{URL: "audio"}, nil
+					}
+					if opts.Source == "kuwo" && outcome == "youtube" {
+						return nil, context.DeadlineExceeded
+					}
+					return nil, unlock.ErrNotFound
+				},
+			}
+			info, err := lookup.resolve(t.Context(), &Player{}, netease.Track{ID: 825343, Name: "My Dearest"}, "exhigh", true, true, 0, nil)
+			want := []string{"netease", "netease", "netease", "kuwo"}
+			if outcome != "kuwo" {
+				want = append(want, "youtube")
+			}
+			if !reflect.DeepEqual(calls, want) {
+				t.Fatal(calls)
+			}
+			if outcome == "miss" {
+				if err == nil || sourcepkg.ClassifyStreamError(err).Skip {
+					t.Fatalf("transient failure marked permanent: %v", err)
+				}
+			} else if err != nil || info == nil || info.URL != "audio" {
+				t.Fatal(info, err)
+			}
+		})
+	}
+}

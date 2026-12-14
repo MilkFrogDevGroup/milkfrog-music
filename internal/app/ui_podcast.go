@@ -277,7 +277,7 @@ func (a *app) podcastRow(c *ui.Context, pod *netease.Podcast) {
 		Cover: skin.Cover{URL: pod.PicURL, PX: 160},
 	}
 	if a.styleOf().PodcastRow(a.env(c), d).Clicked() {
-		a.open(route{page: pagePodcast, ref: catalogRef(pod.ID)})
+		a.open(route{page: pagePodcast, ref: a.viewRef(pod.ID)})
 	}
 }
 

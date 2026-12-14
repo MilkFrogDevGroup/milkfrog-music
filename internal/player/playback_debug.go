@@ -13,8 +13,10 @@ import (
 	"regexp"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"milkfrog-music/internal/netease"
+	sourcepkg "milkfrog-music/internal/source"
 	"milkfrog-music/internal/unlock"
 )
 
@@ -39,11 +41,52 @@ func playbackLog(format string, args ...any) {
 	playbackLogger.logger.Printf(format, args...)
 }
 
+// Keep the small, source-related subset on Android without turning on queue or mix tracing.
+// The file worker also resolves the platform directory off the UI thread.
+var sourceEvents atomic.Pointer[chan string]
+
+func StartPlaybackDiagnostics(directory func() (string, error)) {
+	events := make(chan string, 256)
+	if !sourceEvents.CompareAndSwap(nil, &events) {
+		return
+	}
+	go func() {
+		dir, err := directory()
+		if err != nil || dir == "" {
+			sourceEvents.Store(nil)
+			log.Print("playback diagnostics directory unavailable")
+			return
+		}
+		output := &playbackLogFile{path: filepath.Join(dir, "playback-sources.log"), limit: 1 << 20, adbReadable: true}
+		write := func(line string) {
+			if _, err := io.WriteString(output, line+"\n"); err != nil {
+				log.Print("playback diagnostics write failed")
+			}
+		}
+		write(fmt.Sprintf("%s session pid=%d", time.Now().Format(time.RFC3339Nano), os.Getpid()))
+		for line := range events {
+			write(line)
+		}
+	}()
+}
+
+func sourceLog(format string, args ...any) {
+	playbackLog(format, args...)
+	if events := sourceEvents.Load(); events != nil {
+		line := time.Now().Format(time.RFC3339Nano) + " " + fmt.Sprintf(format, args...)
+		select {
+		case *events <- line:
+		default:
+		}
+	}
+}
+
 // Only one logger writes this file in the single-instance application. Keep one
 // previous segment so repeated failures cannot fill the user's disk.
 type playbackLogFile struct {
-	path  string
-	limit int64
+	path        string
+	limit       int64
+	adbReadable bool
 }
 
 func (w *playbackLogFile) Write(b []byte) (int, error) {
@@ -60,6 +103,15 @@ func (w *playbackLogFile) Write(b []byte) (int, error) {
 		return 0, err
 	}
 	defer f.Close()
+	// Android assigns the app-specific external file to ext_data_rw. Give the
+	// authorized ADB shell read access, including after a segment rotates.
+	if w.adbReadable {
+		if stat, err := f.Stat(); err == nil && stat.Mode().Perm()&0040 == 0 {
+			if err := f.Chmod(0640); err != nil {
+				return 0, err
+			}
+		}
+	}
 	return f.Write(b)
 }
 
@@ -165,12 +217,25 @@ func safePlaybackError(err error) string {
 			apiCode = m[1]
 		}
 	}
+	var provider *sourcepkg.SourceError
+	classification := ""
+	if errors.As(err, &provider) {
+		classification = fmt.Sprintf(" source_code=%s unavailable=%s", provider.Code, provider.UnavailableKind)
+	}
+	var detail interface{ PlaybackFailureReason() string }
+	if errors.As(err, &detail) {
+		classification += " reason=" + detail.PlaybackFailureReason()
+	}
+	var api interface{ APIStatusCode() int }
+	if errors.As(err, &api) {
+		apiCode = fmt.Sprint(api.APIStatusCode())
+	}
 	offset := int64(0)
 	var syntax *json.SyntaxError
 	if errors.As(err, &syntax) {
 		offset = syntax.Offset
 	}
-	return fmt.Sprintf("result=error kind=%s stage=%s http_status=%d api_code=%s json_offset=%d attempts=%d types=%s", playbackErrorKind(err), stage, status, apiCode, offset, attempts, types)
+	return fmt.Sprintf("result=error kind=%s stage=%s http_status=%d api_code=%s json_offset=%d attempts=%d types=%s%s", playbackErrorKind(err), stage, status, apiCode, offset, attempts, types, classification)
 }
 
 func isSongURLTemporary(err error) bool {

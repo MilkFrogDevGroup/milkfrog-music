@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"time"
 
 	"milkfrog-music/internal/netease"
@@ -22,10 +23,14 @@ type sourceURLFunc func(context.Context, int64, string) (*sourcepkg.StreamInfo, 
 // it was created. In particular, a preparation must not pick up another
 // test's replacement after it has been scheduled.
 type sourceLookup struct {
-	url      sourceURLFunc
-	fallback func(context.Context, unlock.Query, string, unlock.Options) (*unlock.Stream, error)
-	names    func(unlock.Options) []string
-	order    func() string
+	localFailed   bool
+	failedPrivate []sourcepkg.SourceID
+	url           sourceURLFunc
+	fallback      func(context.Context, unlock.Query, string, unlock.Options) (*unlock.Stream, error)
+	names         func(unlock.Options) []string
+	order         func() string
+	credential    func(sourcepkg.SourceID) bool
+	request       sourcepkg.StreamRequest
 }
 
 // youtubeDownLimit is how many songs in a row may fail to reach YouTube
@@ -33,7 +38,7 @@ type sourceLookup struct {
 const youtubeDownLimit = 2
 
 func snapshotSourceLookup(p *Player) sourceLookup {
-	return sourceLookup{songURL, findStream, sourceNames, p.SourceOrder}
+	return sourceLookup{url: songURL, fallback: findStream, names: sourceNames, order: p.SourceOrder, credential: p.PlaybackCredential}
 }
 
 // resolveSource keeps the provider rotation available to diagnostics and
@@ -68,13 +73,8 @@ func queryFromLegacyTrack(t netease.Track) unlock.Query {
 	return unlock.Query{Name: t.Name, Artists: artists, Duration: t.Length()}
 }
 
-// resolveWithSource asks NetEase, and the supplemental providers only when
-// NetEase permanently cannot play the track. A network, timeout or rate-limit
-// failure is retried against NetEase alone and never sent elsewhere. Kuwo and
-// YouTube are stream-only fallbacks: they never become catalogue sources,
-// never join the source registry, and only appear in StreamInfo.Source. The
-// function also reports which provider served the stream so the boundary can
-// fill that field.
+// resolveWithSource tries the native provider first and applies the listener's fallback
+// order to permanent misses or unavailable credentials. Transient errors retain their retry policy.
 func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id int64, query unlock.Query, level string, enabled, youtube bool, op uint64, report func(string)) (*sourcepkg.StreamInfo, sourcepkg.SourceID, error) {
 	opts := unlock.Options{Dir: p.Cache.Dir(), YouTube: youtube}
 	if lookup.order != nil {
@@ -97,11 +97,31 @@ func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id 
 	}
 	var fallbacks []string
 	youtubeSkipped := false
+	primaryID := lookup.request.Track.Source
+	if primaryID == "" {
+		primaryID = sourcepkg.SourceNetEase
+	}
+	hasCredential := func(name string) bool {
+		return !slices.Contains(lookup.failedPrivate, sourcepkg.SourceID(name)) && (lookup.credential == nil || lookup.credential(sourcepkg.SourceID(name)))
+	}
+	if !sourcepkg.Linked(primaryID) {
+		enabled = false
+	}
+	primaryReady := hasCredential(string(primaryID))
+	skippedCredential := !primaryReady
 	if enabled {
-		for _, name := range lookup.names(opts) {
+		names := lookup.names(opts)
+		if lookup.credential != nil {
+			names = PlaybackOrder(opts.Order, primaryID)[1:]
+		}
+		for _, name := range names {
+			if name == unlock.SourceYouTube && !youtube {
+				continue
+			}
 			// A network that cannot reach YouTube is asked no further, and
 			// its absence never proves that no source has the song.
 			if name == unlock.SourceYouTube && p.youtubeDown.Load() >= youtubeDownLimit {
+				sourceLog("source op=%d track=%d provider=youtube skipped=recent-network-failures", op, id)
 				youtubeSkipped = true
 				continue
 			}
@@ -114,22 +134,43 @@ func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id 
 			return nil, err
 		}
 		started := time.Now()
-		playbackLog("source op=%d track=%d stage=provider-start provider=%s", op, id, name)
+		sourceLog("source op=%d track=%d stage=provider-start provider=%s", op, id, name)
 		var info *sourcepkg.StreamInfo
 		var err error
-		if name == "netease" {
-			if report != nil {
+		if name == string(primaryID) && !primaryReady {
+			sourceLog("source op=%d track=%d provider=%s skipped=missing-credential", op, id, name)
+			return nil, &sourcepkg.SourceError{Source: primaryID, Code: sourcepkg.CodeUnauthorized, Err: errors.New("播放源尚未登录")}
+		}
+		if report != nil {
+			switch sourcepkg.SourceID(name) {
+			case sourcepkg.SourceNetEase:
 				report("正在查找网易云音源…")
+			case sourcepkg.SourceQQMusic:
+				report("正在查找 QQ 音乐音源…")
+			case sourcepkg.SourceLocal:
+				report("正在查找本地音乐…")
+			default:
+				if sourcepkg.SourceID(name).Private() {
+					report("正在查找私人音乐库…")
+				}
 			}
+		}
+		if name == "netease" && primaryID == sourcepkg.SourceNetEase {
 			info, err = lookup.url(ctx, id, level)
+		} else if name == "local" && lookup.localFailed {
+			err = unlock.ErrNotFound
+		} else if name == string(primaryID) {
+			info, err = resolveFromSource(ctx, lookup.request)
+		} else if name != "kuwo" && name != "youtube" {
+			info, err = matchedPlayback(ctx, op, name, query, lookup.request)
 		} else {
 			if name == unlock.SourceKuwo && report != nil {
 				report("正在查找酷我音源…")
 			}
 			opts.Source = name
-			if queueDebug {
+			if queueDebug || sourceEvents.Load() != nil {
 				opts.Trace = func(format string, args ...any) {
-					playbackLog("source op=%d track=%d provider=%s "+format, append([]any{op, id, name}, args...)...)
+					sourceLog("source op=%d track=%d provider=%s "+format, append([]any{op, id, name}, args...)...)
 				}
 			}
 			var st *unlock.Stream
@@ -139,21 +180,21 @@ func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id 
 			}
 		}
 		if ctx.Err() != nil {
-			if info != nil && info.LocalPath != "" {
+			if info != nil && info.LocalPath != "" && info.Source != sourcepkg.SourceLocal {
 				os.Remove(info.LocalPath)
 			}
 			err = ctx.Err()
 		} else if err == nil && (info == nil || info.URL == "" && info.LocalPath == "") {
 			err = errors.New("empty source response")
 		}
-		playbackLog("source op=%d track=%d stage=provider-result provider=%s elapsed_ms=%d %s", op, id, name, time.Since(started).Milliseconds(), safePlaybackError(err))
+		sourceLog("source op=%d track=%d stage=provider-result provider=%s elapsed_ms=%d %s", op, id, name, time.Since(started).Milliseconds(), safePlaybackError(streamAttemptError(name, err)))
 		if err == nil {
 			if name == unlock.SourceYouTube {
 				p.youtubeDown.Store(0)
 			}
 			return info, nil
 		}
-		if info != nil && info.LocalPath != "" {
+		if info != nil && info.LocalPath != "" && info.Source != sourcepkg.SourceLocal {
 			os.Remove(info.LocalPath)
 		}
 		return nil, err
@@ -164,25 +205,29 @@ func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id 
 	attempts := 0
 	backoffs := 0
 	allFallbacksAnswered := len(fallbacks) > 0
-	for round := 1; round <= 3; round++ {
+	const maxRounds = 3
+	for round := 1; round <= maxRounds; round++ {
 		if err := ctx.Err(); err != nil {
 			return nil, "", err
 		}
 		transient, downSkipped = nil, youtubeSkipped
 		allFallbacksAnswered = len(fallbacks) > 0 && !youtubeSkipped
 		attempts++
-		info, err := try("netease")
+		info, err := try(string(primaryID))
 		if err == nil {
-			return info, sourcepkg.SourceNetEase, nil
+			return info, primaryID, nil
 		}
 		if ctx.Err() != nil {
 			return nil, "", ctx.Err()
 		}
 		primary = err
-		classified := streamResolveError(sourcepkg.SourceNetEase, err)
+		if skipPlaybackAuth(err) {
+			skippedCredential = true
+		}
+		classified := streamResolveError(primaryID, err)
 		verdict := sourcepkg.ClassifyStreamError(classified)
 		primaryPermanent = verdict.Permanent
-		if !verdict.ChangeSource {
+		if !primaryID.Private() && !verdict.ChangeSource && !skipPlaybackAuth(classified) {
 			// A failed connection, timeout or rate limit must not send the
 			// listener through the queue: retry this source, never a provider.
 			last = err
@@ -199,10 +244,18 @@ func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id 
 						break
 					}
 					round--
+					continue
 				}
-				continue
+				// A provider's own internal error can persist for one song.
+				// Spend its retry budget, then try the other enabled providers
+				// without treating that transient failure as a permanent miss.
+				var upstream *sourcepkg.SourceError
+				if round < maxRounds || !errors.As(err, &upstream) || upstream.Code != sourcepkg.CodeInternal || errors.Is(err, context.DeadlineExceeded) {
+					continue
+				}
+			} else {
+				break
 			}
-			break
 		}
 		if len(fallbacks) == 0 {
 			allFallbacksAnswered = false
@@ -211,6 +264,11 @@ func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id 
 		retryRound := false
 		stop := false
 		for _, name := range fallbacks {
+			if !hasCredential(name) {
+				sourceLog("source op=%d track=%d provider=%s skipped=missing-credential", op, id, name)
+				skippedCredential = true
+				continue
+			}
 			if name == unlock.SourceYouTube && p.youtubeDown.Load() >= youtubeDownLimit {
 				allFallbacksAnswered, downSkipped = false, true
 				continue
@@ -232,9 +290,17 @@ func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id 
 			if miss.ChangeSource {
 				allFallbacksAnswered = allFallbacksAnswered && miss.Permanent
 			}
+			if skipPlaybackAuth(classified) {
+				skippedCredential = true
+				continue
+			}
+			if provider.Private() {
+				allFallbacksAnswered = allFallbacksAnswered && miss.Permanent
+				continue
+			}
 			if !miss.ChangeSource {
-				// This provider's failure says nothing about the song's other
-				// providers. Retry the same chain; never fan out or skip.
+				// A transient fallback failure must not starve later sources.
+				// Only a rate limit requires waiting before continuing.
 				if miss.Retry {
 					transient, retryRound = err, true
 					if name == unlock.SourceYouTube {
@@ -244,14 +310,15 @@ func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id 
 					if waitErr != nil {
 						return nil, "", waitErr
 					}
-					if limited {
-						if !waited {
-							// The backoff budget is spent: do not turn the
-							// next round into an immediate retry.
-							retryRound, stop = false, true
-						} else {
-							round--
-						}
+					if !limited {
+						continue
+					}
+					if !waited {
+						// The backoff budget is spent: do not turn the
+						// next round into an immediate retry.
+						retryRound, stop = false, true
+					} else {
+						round--
 					}
 					break
 				}
@@ -279,6 +346,9 @@ func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id 
 			Code: sourcepkg.CodeTemporary, Retryable: true,
 			Err: errors.New("player: a source is temporarily unreachable"),
 		}
+	}
+	if skippedCredential {
+		return nil, "", &sourcepkg.SourceError{Source: primaryID, Code: sourcepkg.CodeUnauthorized, Err: errors.New("没有可用的播放源，请检查账号登录及播放源设置")}
 	}
 	if primaryPermanent {
 		if len(fallbacks) == 0 || allFallbacksAnswered {
@@ -345,4 +415,17 @@ func streamSourceID(name string) sourcepkg.SourceID {
 	default:
 		return sourcepkg.SourceID(name)
 	}
+}
+
+func skipPlaybackAuth(err error) bool {
+	var se *sourcepkg.SourceError
+	return errors.As(err, &se) && (se.Code == sourcepkg.CodeUnauthorized || se.Code == sourcepkg.CodeForbidden)
+}
+
+// Preserve the individual provider verdict even when the final chain error describes a different provider.
+func streamAttemptError(name string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return streamResolveError(sourcepkg.SourceID(name), err)
 }

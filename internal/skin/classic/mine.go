@@ -26,7 +26,14 @@ func minePage(e *skin.Env, d scene.Mine) ui.Element {
 				p.MarkEnd(e.Context)
 			}
 		}()
-		pageHeading(e, s, d.Hello, "")
+		if d.SignedIn {
+			ui.Row(e.Context).FillWidth().Padding(0, 4).Gap(12).AlignItems(ui.Center).Margin(0, 0, 14, 0).Children(func() {
+				e.Thumb(e.Context, skin.Cover{URL: d.Avatar.URL, PX: 120}, 42, 21)
+				ui.Text(e.Context, d.Hello).FontSize(p.Heading).FontWeight(650).Grow(1).MinWidth(0).SingleLine()
+			})
+		} else {
+			pageHeading(e, s, d.Hello, "")
+		}
 		for i, en := range d.Entries {
 			e.Key(i)
 			row := skin.MineRow{Label: en.Label, Icon: mineIcon(en.Open)}
@@ -46,7 +53,7 @@ func minePage(e *skin.Env, d scene.Mine) ui.Element {
 				minePlaylistRow(e, s, pl)
 			}
 		}
-		if e.Account != nil {
+		if !d.SignedIn && e.Account != nil {
 			e.Account(e.Context)
 		}
 	})

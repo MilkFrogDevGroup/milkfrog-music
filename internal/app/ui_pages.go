@@ -169,7 +169,8 @@ func (a *app) playlistScene(id int64, pl *catalogPlaylist) scene.Playlist {
 		}
 	}
 	return scene.Playlist{
-		Kind: kind, Title: pl.Name, Picture: scene.Picture{URL: pl.Cover(), PX: 600},
+		Upload: a.privateDownloadAction(scene.Target{Page: scene.PagePlaylist, ID: id}, len(pl.Tracks) == 0 || a.route.ref.Source.Private()),
+		Kind:   kind, Title: pl.Name, Picture: scene.Picture{URL: pl.Cover(), PX: 600},
 		Meta: strings.Join(meta, " · "), Description: strings.TrimSpace(pl.Description), Songs: songs,
 		Play:    scene.Action{Kind: scene.PlayList, Target: scene.Target{Page: scene.PagePlaylist, ID: id}},
 		Shuffle: scene.Action{Kind: scene.ShuffleList, Target: scene.Target{Page: scene.PagePlaylist, ID: id}},
@@ -232,6 +233,9 @@ func (a *app) playlistHeaderPhone(c *ui.Context, pl *catalogPlaylist) {
 		OnExpand: func() { a.collectionExpanded = !a.collectionExpanded },
 	})
 	a.phoneTrackHeading(c, "歌曲", pl.Tracks, func(m *ui.Menu) {
+		if act := a.privateDownloadAction(scene.Target{Page: scene.PagePlaylist, ID: pl.ID}, len(pl.Tracks) == 0 || a.route.ref.Source.Private()); act.Valid() && m.Item(privateDownloadLabel).Chosen() {
+			a.do(act)
+		}
 		if len(pl.Tracks) > 0 && m.Item("随机播放").Chosen() {
 			a.playCollection(pl.Tracks, true)
 		}

@@ -10,6 +10,7 @@ import (
 	"os"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -25,6 +26,7 @@ var ErrNotFound = errors.New("unlock: no other platform has this song")
 // Query is the song to look for.
 type Query struct {
 	Name     string
+	Album    string
 	Artists  []string
 	Duration time.Duration
 }
@@ -80,8 +82,14 @@ const (
 
 // sourceOrder lists both fallbacks, starting with the one opts.Order names.
 func sourceOrder(first string) []string {
-	if first == SourceYouTube {
-		return []string{SourceYouTube, SourceKuwo}
+	order := strings.Split(first, ",")
+	for _, id := range order {
+		if id == SourceKuwo {
+			break
+		}
+		if id == SourceYouTube {
+			return []string{SourceYouTube, SourceKuwo}
+		}
 	}
 	return []string{SourceKuwo, SourceYouTube}
 }
@@ -242,7 +250,7 @@ func (q Query) keyword() string {
 // Match accompaniment labels before titleParts strips version suffixes.
 var accompanimentVersion = regexp.MustCompile(`(?i)\b(?:instrumental|karaoke|off[[:space:]\p{Pd}_]*vocal)\b|伴奏|纯音乐|純音樂`)
 
-var otherVersionMarkers = []string{"翻唱", "COVER", "DJ", "LIVE", "现场"}
+var otherVersionMarkers = []string{"翻唱", "COVER", "DJ", "LIVE", "现场", "現場"}
 
 // scoreCandidate says how well c answers q, from 0 to 1, or false if it
 // is another song: a different version, or one by another artist.
@@ -253,9 +261,17 @@ func scoreCandidate(q Query, c candidate) (float64, bool) {
 	if hasMarker(c.name, otherVersionMarkers) && !hasMarker(q.Name, otherVersionMarkers) {
 		return 0, false
 	}
+	if !strings.EqualFold(recordingEdit(q.Name), recordingEdit(c.name)) {
+		return 0, false
+	}
 	title := titleScore(q.Name, c.name)
 	artist := artistScore(q.Artists, c.artist)
 	duration, ok := durationScore(q.Duration, c.duration)
+	// Script variants must identify the same title and performer with close timing.
+	if (title < 1 || artist < 1) && q.Duration > 0 && c.duration > 0 && absDuration(q.Duration-c.duration) <= 5*time.Second &&
+		sameCatalogueName(stripBrackets(q.Name), stripBrackets(c.name)) && sameCatalogueArtist(q.Artists, c.artist) {
+		title, artist = 1, 1
+	}
 	if !ok || title < 0.7 || artist < 0.45 {
 		return 0, false
 	}
@@ -437,4 +453,41 @@ func durationScore(q, c time.Duration) (float64, bool) {
 		return 0, false
 	}
 	return 1 - float64(diff)/float64(max(q, c)), true
+}
+
+// RecordingSearchTerms finds the original title when one catalogue appends a translation.
+// Selection still compares the full version, artist and duration after searching.
+func RecordingSearchTerms(q Query) []string {
+	base := strings.TrimSpace(stripBrackets(q.Name))
+	if base == "" {
+		base = q.Name
+	}
+	var terms []string
+	if len(q.Artists) > 0 && strings.TrimSpace(q.Artists[0]) != "" {
+		terms = append(terms, base+" "+q.Artists[0])
+	}
+	for _, name := range []string{base, q.Name} {
+		if name != "" && !slices.Contains(terms, name) {
+			terms = append(terms, name)
+		}
+	}
+	return terms
+}
+
+var catalogueEdit = regexp.MustCompile(`(?i)\b(remix|live|acoustic|demo|tv[ -]?(?:size|edit)|the first take)\b|现场|現場`)
+
+func recordingEdit(name string) string {
+	return hanKey(catalogueEdit.FindString(width.Narrow.String(name)))
+}
+
+// RecordingMatch applies the same title, version, artist and duration checks to catalogue results.
+func RecordingMatch(want, got Query) (float64, bool) {
+	score, ok := scoreCandidate(want, candidate{name: got.Name, artist: strings.Join(got.Artists, " / "), duration: got.Duration})
+	// QQ reports whole seconds. Prefer the matching release over a reissue
+	// that happens to be a fraction of a second closer to the rounded time.
+	if ok && want.Album != "" && got.Album != "" && want.Duration > 0 && got.Duration > 0 &&
+		absDuration(want.Duration-got.Duration) <= time.Second && sameCatalogueName(want.Album, got.Album) {
+		score = min(1, score+0.001)
+	}
+	return score, ok
 }

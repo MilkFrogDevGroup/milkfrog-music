@@ -1,6 +1,7 @@
 package player
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -139,6 +140,9 @@ func (c *Cache) lookupAudio(id int64, level string, fallback bool) (*download, *
 // and better, because a cache may hold a higher quality than the listener
 // asked for, and validates the stored identity before using it.
 func (c *Cache) lookupRef(ref sourcepkg.Ref, quality sourcepkg.Quality, fallback bool) (*download, *netease.Stream, bool) {
+	return c.lookupProvider(ref, quality, fallback, "")
+}
+func (c *Cache) lookupProvider(ref sourcepkg.Ref, quality sourcepkg.Quality, fallback bool, provider sourcepkg.SourceID) (*download, *netease.Stream, bool) {
 	if c == nil {
 		return nil, nil, false
 	}
@@ -166,7 +170,17 @@ func (c *Cache) lookupRef(ref sourcepkg.Ref, quality sourcepkg.Quality, fallback
 		if json.Unmarshal(data, &meta) != nil || !validCacheMeta(&meta, ref, key) {
 			continue
 		}
+		if provider != "" && meta.Source != provider && !(meta.Version == cacheVersionLegacy && provider == sourcepkg.SourceNetEase) {
+			continue
+		}
+		if meta.Source.Private() && meta.Source != ref.Source && !sourcepkg.Linked(meta.Source) {
+			continue
+		}
+		if ref.Source.Private() && meta.Source != ref.Source && !sourcepkg.Linked(ref.Source) {
+			continue
+		}
 		st := &meta.Stream
+		st.Provider = meta.Source
 		path := filepath.Join(c.dir, key+"."+st.Type)
 		f, err := openCachedAudio(path, st.Type)
 		if err != nil {
@@ -246,6 +260,8 @@ func (c *Cache) download(id int64, st *netease.Stream) *download {
 }
 
 func (c *Cache) downloadRef(id int64, st *netease.Stream, meta cacheMeta) *download {
+	snapshot := *st
+	st = &snapshot
 	part := c.part(st)
 	if part == nil {
 		return startDownload(st.URL, st.Size, nil, nil)
@@ -253,6 +269,36 @@ func (c *Cache) downloadRef(id int64, st *netease.Stream, meta cacheMeta) *downl
 	return startDownload(st.URL, st.Size, part, func(path string, n int64) (string, bool) {
 		return c.keepRef(id, st, meta, path, n)
 	})
+}
+
+// AAC decoders need a seekable, complete file, including when the cache is disabled.
+func (c *Cache) fetchM4A(ctx context.Context, id int64, st *netease.Stream, meta cacheMeta, report func(string)) (*download, error) {
+	part := c.part(st)
+	if part == nil {
+		dir := c.Dir()
+		if dir != "" && os.MkdirAll(dir, 0700) != nil {
+			dir = ""
+		}
+		var err error
+		part, err = os.CreateTemp(dir, "milkfrog-*.part")
+		if err != nil {
+			return nil, err
+		}
+	}
+	path := part.Name()
+	err := part.Close()
+	if err == nil {
+		err = fetchAudio(ctx, st, path, report, "M4A")
+	}
+	if err == nil {
+		var d *download
+		d, err = c.openLocalRef(id, st, meta, path)
+		if err == nil {
+			return d, nil
+		}
+	}
+	os.Remove(path)
+	return nil, err
 }
 
 // openLocal opens the song at path, kept in the cache when it may be: a

@@ -49,11 +49,13 @@ func copyAudio(ctx context.Context, f *os.File, src string) error {
 	return f.Close()
 }
 
+var errDuplicateName = errors.New("下载目录中已有同名文件，未覆盖")
+
 func (diskStorage) Publish(p, name string) (string, error) {
 	dest := filepath.Join(filepath.Dir(p), name)
 	if err := publishExclusive(p+".part", dest); err != nil {
 		if errors.Is(err, os.ErrExist) {
-			return "", errors.New("下载目录中已有同名文件，未覆盖")
+			return "", errDuplicateName
 		}
 		return "", err
 	}

@@ -32,6 +32,10 @@ class MilkfrogeMediaPlugin : MyGoPlugin {
     override fun call(method: String, args: JSONObject, reply: PluginReply) {
         try {
             when (method) {
+                "diagnosticsDirectory" -> {
+                    val context = PluginHost.context
+                    reply.success((context.getExternalFilesDir(null) ?: context.filesDir).absolutePath)
+                }
                 "update" -> {
                     val running = MilkfrogePlaybackService.instance
                     when {

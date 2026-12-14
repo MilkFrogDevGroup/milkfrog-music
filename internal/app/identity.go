@@ -1,18 +1,32 @@
 package app
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 
 	"milkfrog-music/internal/source"
 )
+
+var privateRefs sync.Map // Stable UI handles only. Requests always carry the original Ref.
 
 // legacyID is the numeric id the compatibility models and the NetEase API
 // still ask for. It is only for callers that cannot take a source.Ref; a
 // non-numeric ref is an error, never a silent zero. Local file refs are
 // lossless because the library's own id is the number after file:.
 func legacyID(ref source.Ref) (int64, error) {
+	if ref.Source.Private() && ref.ID != "" {
+		sum := sha256.Sum256([]byte(string(ref.Source) + "\x00" + ref.ID))
+		key := int64(binary.LittleEndian.Uint64(sum[:])&((1<<61)-1)) | 1<<61
+		prev, _ := privateRefs.LoadOrStore(key, ref)
+		if prev != ref {
+			return 0, fmt.Errorf("private identity collision")
+		}
+		return key, nil
+	}
 	id := ref.ID
 	if ref.Source == source.SourceLocal {
 		id = strings.TrimPrefix(id, "file:")
@@ -50,4 +64,15 @@ func routeHasRef(r route) bool {
 	}
 	id, err := legacyID(r.ref)
 	return err != nil || id != 0
+}
+
+func restorePrivateLinks(t catalogTrack) {
+	if t.Ref.Source.Private() {
+		_, _ = legacyID(t.Ref)
+		for _, r := range t.PrivateLinks {
+			if r.Source == t.Ref.Source {
+				_, _ = legacyID(r)
+			}
+		}
+	}
 }

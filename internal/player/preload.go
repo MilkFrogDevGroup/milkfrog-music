@@ -6,11 +6,13 @@ import (
 	"time"
 
 	"milkfrog-music/internal/netease"
+	sourcepkg "milkfrog-music/internal/source"
 )
 
 // A slot is owned by the main thread. Workers carry the source pointer, never
 // an index back into a queue which the listener may have replaced meanwhile.
 type preparationKey struct {
+	ref                        sourcepkg.Ref
 	id, program, duration      int64
 	name, artists, quality     string
 	order                      string
@@ -31,7 +33,7 @@ func (p *Player) preparationKey(t netease.Track) preparationKey {
 	if p.SourceOrder != nil {
 		order = p.SourceOrder()
 	}
-	return preparationKey{id: t.ID, program: t.ProgramID, duration: t.Duration, name: t.Name, artists: t.ArtistNames(), quality: level, order: order, localOnly: p.localOnly,
+	return preparationKey{ref: trackRef(t), id: t.ID, program: t.ProgramID, duration: t.Duration, name: t.Name, artists: t.ArtistNames(), quality: level, order: order, localOnly: p.localOnly,
 		unlock: p.Unlock != nil && p.Unlock(), youtube: p.YouTube != nil && p.YouTube(), normalize: p.Normalize != nil && p.Normalize()}
 }
 func (p *Player) dropPreparation() {

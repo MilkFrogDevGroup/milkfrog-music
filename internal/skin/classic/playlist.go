@@ -107,9 +107,15 @@ func playlistHeader(e *skin.Env, s skin.Style, d scene.Playlist) {
 					do(e, d.Save)
 				}
 			}
-			if d.Editable {
+			if d.Editable || d.Upload.Valid() {
 				more := playlistMoreButton(e, p.Muted)
 				more.Menu(func(m *ui.Menu) {
+					if d.Upload.Valid() && m.Item("下载到私人音乐库").Chosen() {
+						do(e, d.Upload)
+					}
+					if !d.Editable {
+						return
+					}
 					if m.Item("重命名…").Chosen() {
 						do(e, d.Rename)
 					}

@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -80,9 +81,9 @@ type Player struct {
 	// YouTube reports whether to search YouTube when the other platforms
 	// have no song, as the settings say.
 	YouTube func() bool
-	// SourceOrder names the fallback tried first: "youtube", or Kuwo for an
-	// empty value, as the settings say.
-	SourceOrder func() string
+	// SourceOrder stores the fallback priority independently of the browsing source.
+	SourceOrder        func() string
+	PlaybackCredential func(sourcepkg.SourceID) bool
 	// youtubeDown counts the songs in a row whose YouTube lookup never
 	// reached the network, so an unreachable YouTube stops being asked.
 	youtubeDown atomic.Int32
@@ -1055,6 +1056,9 @@ func (p *Player) startLyrics(t netease.Track, gen int) {
 	req := p.lyricRequest
 	track := p.track
 	resolve := p.ResolveLyrics
+	if p.localOnly && t.Ref.Source.Private() {
+		resolve = nil
+	}
 	go func() {
 		var result lyricsource.Result
 		var err error
@@ -1232,14 +1236,14 @@ func (p *Player) loadPlay(at, skipped int, play bool, from time.Duration, manual
 			p.watchLoadingSource(nil)
 			if err != nil {
 				p.queueTrace("load-failed-"+playbackErrorKind(err), entryID, t.ID)
-				playbackLog("load-outcome gen=%d entry=%d track=%d manual=%t elapsed_ms=%d %s", gen, entryID, t.ID, manual, time.Since(started).Milliseconds(), safePlaybackError(err))
+				sourceLog("load-outcome gen=%d entry=%d track=%d title=%q origin=%s local_only=%t manual=%t elapsed_ms=%d %s", gen, entryID, t.ID, t.Name, trackRef(t).Source, key.localOnly, manual, time.Since(started).Milliseconds(), safePlaybackError(err))
 				if prep != nil && prep.out != nil {
 					prep.out.Close()
 				} else if s != nil {
 					s.Close()
 				}
 				p.mixIn, p.pending = 0, 0
-				p.err = "这首歌加载失败，请重试（启用 NM_QUEUE 可记录诊断）"
+				p.err = "这首歌加载失败，请重试"
 				switch {
 				case key.localOnly:
 					p.err = localPlaybackError
@@ -1359,9 +1363,10 @@ func (p *Player) openSourceContextRetry(ctx context.Context, t netease.Track, le
 	op := playbackOperation.Add(1)
 	started := time.Now()
 	stage := func(name string, err error) {
-		playbackLog("source op=%d track=%d stage=%s elapsed_ms=%d %s", op, t.ID, name, time.Since(started).Milliseconds(), safePlaybackError(err))
+		sourceLog("source op=%d track=%d stage=%s elapsed_ms=%d %s", op, t.ID, name, time.Since(started).Milliseconds(), safePlaybackError(err))
 	}
 	ref := trackRef(t)
+	sourceLog("source op=%d track=%d origin=%s quality=%s fallback_enabled=%t youtube_enabled=%t", op, t.ID, ref.Source, level, unlockEnabled, youtube)
 	quality := qualityForLevel(level)
 	// A kept YouTube track is only a fallback when both switches allow one:
 	// turning unlocking off must not keep playing what it downloaded before.
@@ -1370,10 +1375,13 @@ func (p *Player) openSourceContextRetry(ctx context.Context, t netease.Track, le
 	var ok bool
 	var key streamMemoKey
 	var meta cacheMeta
-	if unlockEnabled && youtube {
-		dl, info, ok = p.Cache.lookupRef(ref, quality, true)
-	} else {
-		dl, info, ok = p.Cache.lookupRef(ref, quality, false)
+	var preferred sourcepkg.SourceID
+	if lookup.credential != nil {
+		preferred = ref.Source
+	}
+	// Private quality and authorization are instance-specific. Resolve them before selecting a cache entry.
+	if !ref.Source.Private() && len(lookup.failedPrivate) == 0 {
+		dl, info, ok = p.Cache.lookupProvider(ref, quality, unlockEnabled && youtube, preferred)
 	}
 	if ok {
 		stage("cache-hit", nil)
@@ -1382,6 +1390,9 @@ func (p *Player) openSourceContextRetry(ctx context.Context, t netease.Track, le
 		order := ""
 		if lookup.order != nil {
 			order = lookup.order()
+		}
+		for _, failed := range lookup.failedPrivate {
+			order += "|skip:" + string(failed)
 		}
 		key = p.streamMemoKey(t, level, unlockEnabled, youtube, order)
 		resolver := newStreamResolver(p, t, level, unlockEnabled, youtube, lookup, report, op)
@@ -1396,6 +1407,13 @@ func (p *Player) openSourceContextRetry(ctx context.Context, t netease.Track, le
 			}
 			return nil, nil, &playbackStageError{"source-url", err}
 		}
+		if resolved.Info.Source == sourcepkg.SourceLocal {
+			id, e := strconv.ParseInt(strings.TrimPrefix(resolved.Info.Track.ID, "file:"), 10, 64)
+			if e != nil {
+				return nil, nil, e
+			}
+			return p.openForPlayback(ctx, netease.Track{ID: id, Duration: t.Duration}, preparationKey{localOnly: true}, lookup, report)
+		}
 		info = legacyStream(resolved)
 		if info == nil || info.URL == "" && info.Path == "" {
 			return nil, nil, &playbackStageError{"source-url", errors.New("empty stream response")}
@@ -1404,9 +1422,13 @@ func (p *Player) openSourceContextRetry(ctx context.Context, t netease.Track, le
 		// Reuse the actual available level, which may be below the requested one.
 		if info.Path == "" && info.Level != "" {
 			actual := qualityForStreamLevel(info.Level, resolved.Info.Quality)
-			if kept, _, ok := p.Cache.lookupRef(ref, actual, false); ok {
-				dl = kept
-				stage("actual-level-cache-hit", nil)
+			if kept, cached, ok := p.Cache.lookupProvider(ref, actual, false, resolved.Info.Source); ok {
+				if resolved.Info.Source.Private() && (info.Type != cached.Type || info.Level != cached.Level) {
+					kept.Close()
+				} else {
+					dl = kept
+					stage("actual-level-cache-hit", nil)
+				}
 			}
 		}
 		if dl == nil {
@@ -1417,13 +1439,27 @@ func (p *Player) openSourceContextRetry(ctx context.Context, t netease.Track, le
 					os.Remove(info.Path)
 					return nil, nil, &playbackStageError{"local-open", err}
 				}
+			} else if info.Type == "m4a" {
+				stage("download-start", nil)
+				dl, err = p.Cache.fetchM4A(ctx, t.ID, info, meta, report)
+				if err != nil {
+					stage("download-m4a", err)
+					if retryStale && staleStreamError(err) {
+						p.forgetStream(key)
+						return p.openSourceContextRetry(ctx, t, level, unlockEnabled, youtube, lookup, report, false)
+					}
+					if info.Provider.Private() {
+						return p.privateMediaFailed(ctx, t, level, unlockEnabled, youtube, lookup, report, info, err)
+					}
+					return nil, nil, &playbackStageError{"download-m4a", err}
+				}
 			} else {
 				stage("download-start", nil)
 				if report != nil {
 					report("正在缓冲音轨…")
 				}
 				dl = p.Cache.downloadRef(t.ID, info, meta)
-				playbackLog("source op=%d track=%d download_op=%d", op, t.ID, dl.traceOp)
+				sourceLog("source op=%d track=%d download_op=%d", op, t.ID, dl.traceOp)
 			}
 		}
 	}
@@ -1441,18 +1477,24 @@ func (p *Player) openSourceContextRetry(ctx context.Context, t netease.Track, le
 		got, expected := dl.n, dl.size
 		dl.mu.Unlock()
 		stage("decode-open", err)
-		playbackLog("source op=%d track=%d stage=decode-input bytes=%d expected=%d", op, t.ID, got, expected)
+		sourceLog("source op=%d track=%d stage=decode-input bytes=%d expected=%d", op, t.ID, got, expected)
 		dl.Close()
 		if retryStale && !ok && staleStreamError(err) {
 			p.forgetStream(key)
 			stage("source-url-stale", err)
 			return p.openSourceContextRetry(ctx, t, level, unlockEnabled, youtube, lookup, report, false)
 		}
+		if info.Provider.Private() {
+			return p.privateMediaFailed(ctx, t, level, unlockEnabled, youtube, lookup, report, info, err)
+		}
 		return nil, nil, &playbackStageError{"decode-open", err}
+	}
+	if info.Provider.Private() {
+		privateQuality(info, s)
 	}
 	p.Cache.keepM4ARef(t.ID, info, meta, dl)
 	stage("decoder-ready", nil)
-	playbackLog("source op=%d track=%d rate=%d channels=%d frames=%d", op, t.ID, s.SampleRate(), s.Channels(), s.Len())
+	sourceLog("source op=%d track=%d rate=%d channels=%d frames=%d", op, t.ID, s.SampleRate(), s.Channels(), s.Len())
 	return info, s, nil
 }
 

@@ -364,16 +364,15 @@ func (a *app) pageInset() float32 {
 // playlists they made and saved.
 func (a *app) minePage(c *ui.Context) {
 	e := a.pageEnv(c)
-	ui.Column(c).Grow(1).MinHeight(0).Children(func() {
-		a.pages().Mine(e, a.mineScene())
-	})
+	a.pages().Mine(e, a.mineScene())
 }
 
 // mineScene describes the listener's own page: their name, the places they
 // may go, and their playlists.
 func (a *app) mineScene() scene.Mine {
 	d := scene.Mine{Hello: "我的音乐"}
-	if a.profile != nil {
+	if neteaseAccountShown() && a.profile != nil {
+		d.SignedIn, d.Avatar.URL = true, a.profile.AvatarURL
 		d.Hello = a.profile.Nickname
 	}
 	active := source.DefaultRegistry().ActiveID()
@@ -405,6 +404,15 @@ func (a *app) mineScene() scene.Mine {
 		Label: "设置",
 		Open:  scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PageSettings}},
 	})
+	if active == source.SourceQQMusic {
+		d.Hello = "我的 QQ 音乐"
+		if a.qqUser != nil {
+			d.SignedIn, d.Avatar.URL = true, a.qqUser.AvatarURL
+			d.Hello = a.qqUser.Name
+		}
+		d.Created = playlistRows(a.qqMine)
+		return d
+	}
 	d.Created = playlistRows(a.mine)
 	d.Saved = playlistRows(a.saved)
 	return d
@@ -417,7 +425,7 @@ func playlistRows(playlists []catalogPlaylist) []scene.PlaylistRow {
 	for i := range playlists {
 		pl := &playlists[i]
 		sub := pl.Creator.Nickname
-		if sub == "" {
+		if sub == "" && pl.TrackCount >= 0 {
 			sub = count(int(pl.TrackCount)) + "首"
 		}
 		out[i] = scene.PlaylistRow{

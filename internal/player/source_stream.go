@@ -13,10 +13,7 @@ import (
 	"milkfrog-music/internal/unlock"
 )
 
-// sourceStreamSource is the player's StreamResolver. NetEase is served by the
-// real adapter; when it cannot play the song, the same provider rotation as
-// before asks Kuwo and YouTube. The fallback query uses the adapter's unified
-// Track, never NetEase's private fields.
+// sourceStreamSource resolves the original recording and negotiates the served quality.
 type sourceStreamSource struct {
 	player  *Player
 	lookup  sourceLookup
@@ -31,7 +28,7 @@ type sourceStreamSource struct {
 }
 
 func (r *sourceStreamSource) GetStreamURL(ctx context.Context, req sourcepkg.StreamRequest) (*sourcepkg.StreamInfo, error) {
-	if req.Track.Source != "" && req.Track.Source != sourcepkg.SourceNetEase {
+	if r.lookup.credential == nil && req.Track.Source != "" && req.Track.Source != sourcepkg.SourceNetEase {
 		return resolveFromSource(ctx, req)
 	}
 	level := r.level
@@ -41,18 +38,17 @@ func (r *sourceStreamSource) GetStreamURL(ctx context.Context, req sourcepkg.Str
 	if level == "" {
 		level = "exhigh"
 	}
-	// NetEase is always tried first. Another source may be asked for a song
-	// whether its metadata says it plays or says it is locked; only an
-	// episode is never unlocked.
 	unlock := r.unlock && !r.episode &&
 		(r.track.Available() || r.track.Unlockable() || r.track.Title == "")
-	info, provider, err := r.lookup.resolveWithSource(ctx, r.player, r.id, queryFromTrack(r.track),
+	lookup := r.lookup
+	lookup.request = req
+	info, provider, err := lookup.resolveWithSource(ctx, r.player, r.id, queryFromTrack(r.track),
 		level, unlock, r.youtube, r.op, r.report)
 	if err != nil {
 		return nil, streamResolveError(provider, err)
 	}
 	if ctx.Err() != nil {
-		if info != nil && info.LocalPath != "" {
+		if info != nil && info.LocalPath != "" && info.Source != sourcepkg.SourceLocal && req.Track.Source != sourcepkg.SourceLocal {
 			os.Remove(info.LocalPath)
 		}
 		return nil, streamResolveError(provider, ctx.Err())
@@ -65,7 +61,7 @@ func (r *sourceStreamSource) GetStreamURL(ctx context.Context, req sourcepkg.Str
 	}
 	served, allowed := negotiatedQuality(req.Quality, info.Quality, req.AllowQualityFallback)
 	if !allowed {
-		if info.LocalPath != "" {
+		if info.LocalPath != "" && info.Source != sourcepkg.SourceLocal && req.Track.Source != sourcepkg.SourceLocal {
 			os.Remove(info.LocalPath)
 		}
 		return nil, &sourcepkg.SourceError{
@@ -93,7 +89,7 @@ func resolveFromSource(ctx context.Context, req sourcepkg.StreamRequest) (*sourc
 		return nil, streamResolveError(req.Track.Source, err)
 	}
 	if ctx.Err() != nil {
-		if info != nil && info.LocalPath != "" {
+		if info != nil && info.LocalPath != "" && info.Source != sourcepkg.SourceLocal && req.Track.Source != sourcepkg.SourceLocal {
 			os.Remove(info.LocalPath)
 		}
 		return nil, streamResolveError(req.Track.Source, ctx.Err())
@@ -109,7 +105,7 @@ func resolveFromSource(ctx context.Context, req sourcepkg.StreamRequest) (*sourc
 	}
 	served, allowed := negotiatedQuality(req.Quality, info.Quality, req.AllowQualityFallback)
 	if !allowed {
-		if info.LocalPath != "" {
+		if info.LocalPath != "" && info.Source != sourcepkg.SourceLocal && req.Track.Source != sourcepkg.SourceLocal {
 			os.Remove(info.LocalPath)
 		}
 		return nil, &sourcepkg.SourceError{
@@ -131,7 +127,11 @@ func queryFromTrack(t sourcepkg.Track) unlock.Query {
 	for i, a := range t.Artists {
 		artists[i] = a.Name
 	}
-	return unlock.Query{Name: t.Title, Artists: artists, Duration: t.Duration}
+	q := unlock.Query{Name: t.Title, Artists: artists, Duration: t.Duration}
+	if t.Album != nil {
+		q.Album = t.Album.Title
+	}
+	return q
 }
 
 // streamResolveError classifies a lookup failure for the UI without hiding the

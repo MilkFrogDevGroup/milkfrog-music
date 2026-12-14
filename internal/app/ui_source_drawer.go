@@ -143,8 +143,15 @@ func (a *app) sourceDrawerItem(c *ui.Context, info source.SourceInfo, active sou
 	}
 	b.Children(func() {
 		ui.Row(c).FillWidth().Gap(9).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(sourceDrawerPlate, sourceDrawerPlate).Center().Children(func() { sourceMark(c, info.ID, name, sourceDrawerLogo, tok.Text, 1) })
-			ui.Text(c, name).Grow(1).FontSize(14).FontWeight(600).TextColor(tok.Text).SingleLine()
+			ui.Box(c).Size(sourceDrawerPlate, sourceDrawerPlate).Center().Children(func() { a.sourceMark(c, info.ID, name, sourceDrawerLogo, tok.Text, 1) })
+			if status := a.privateStatus[info.ID]; status != "" {
+				ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+					ui.Text(c, name).FontSize(14).FontWeight(600).TextColor(tok.Text).SingleLine()
+					ui.Text(c, status).FontSize(10).TextColor(tok.Muted)
+				})
+			} else {
+				ui.Text(c, name).Grow(1).FontSize(14).FontWeight(600).TextColor(tok.Text).SingleLine()
+			}
 			if on {
 				ui.Box(c).Size(5, 5).Radius(3).Background(tok.Accent)
 			}
@@ -157,11 +164,6 @@ func (a *app) sourceDrawerItem(c *ui.Context, info source.SourceInfo, active sou
 
 func (a *app) chooseSourceFromDrawer(c *ui.Context, id source.SourceID) {
 	if id == source.DefaultRegistry().ActiveID() {
-		a.closeSourceDrawer(c, "")
-		return
-	}
-	if a.sourceSignedOut(id) {
-		a.openLogin()
 		a.closeSourceDrawer(c, "")
 		return
 	}

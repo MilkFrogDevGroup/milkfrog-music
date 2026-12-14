@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/tphakala/go-m4a/aacm4a"
+
+	"milkfrog-music/internal/transfer"
 )
 
 // itag 140 is AAC-LC in an MP4 container, which the player's own decoder reads.
@@ -100,6 +102,8 @@ var mediaClient = &http.Client{Transport: &http.Transport{
 // download asks for the whole range, so a throttled or refused tail shows up
 // here as a short file instead of a broken one later.
 func download(ctx context.Context, link, path string) (int, int64, error) {
+	ctx, touch, stop := transfer.Watch(ctx, "下载超过 45 秒无进展，请重试")
+	defer stop()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
 	if err != nil {
 		return 0, 0, err
@@ -119,7 +123,7 @@ func download(ctx context.Context, link, path string) (int, int64, error) {
 	if err != nil {
 		return resp.StatusCode, 0, err
 	}
-	n, copyErr := io.Copy(f, resp.Body)
+	n, copyErr := io.Copy(f, transfer.Meter(ctx, resp.Body, resp.ContentLength, touch))
 	closeErr := f.Close()
 	if copyErr != nil {
 		return resp.StatusCode, n, copyErr

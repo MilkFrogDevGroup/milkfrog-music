@@ -31,23 +31,21 @@ var searchKinds = []struct {
 
 // searchData is what a search found, as far as its pages have loaded.
 type searchData struct {
-	res     catalogSearchResult
-	page    paged
-	grouped bool
-	groups  []*searchGroup
+	res        catalogSearchResult
+	page       paged
+	nextOffset int
+	ranked     int
+	best       searchHit
+	score      int
 }
 
-// search searches for q, of the kind last searched for.
+// search opens the overview for a new query on the current browsing source.
 func (a *app) search(q string) {
 	q = strings.TrimSpace(q)
 	if q == "" {
 		return
 	}
-	kind := a.searched.kind
-	if kind == 0 {
-		kind = catalogSearchSongs
-	}
-	a.searchFor(route{page: pageSearch, query: q, kind: kind})
+	a.searchFor(route{page: pageSearch, query: q})
 }
 
 // searchFor opens the page of a search, remembering its query. Searched
@@ -69,8 +67,13 @@ func (a *app) loadSearch(r route, again bool) {
 		return
 	}
 	if r.kind == 0 {
-		for _, k := range searchKinds[:searchOverviewCount] {
-			a.loadSearch(route{page: pageSearch, query: r.query, kind: k.kind}, again)
+		for _, k := range searchKinds {
+			if !r.supportsSearch(k.kind) {
+				continue
+			}
+			part := r
+			part.kind = k.kind
+			a.loadSearch(part, again)
 		}
 		return
 	}
@@ -79,10 +82,6 @@ func (a *app) loadSearch(r route, again bool) {
 	}
 	d := &searchData{}
 	a.searches[r] = d
-	if sources := aggregateSearchSources(r.kind); len(sources) > 1 || len(sources) == 1 && sources[0].ID != source.DefaultRegistry().ActiveID() {
-		a.loadAggregateSearch(r, d, sources)
-		return
-	}
 	a.moreResults(r, d)
 }
 
@@ -93,9 +92,12 @@ func (a *app) moreResults(r route, d *searchData) {
 		return
 	}
 	d.page.loading, d.page.err = true, ""
-	offset := d.res.Len()
+	id := r.sourceID()
+	limit := searchPageSize(id)
+	offset := max(d.res.Len(), d.nextOffset)
+	catalog := catalogFor(id)
 	go func() {
-		res, err := catalogService.Search(context.Background(), r.query, sourceSearchKind(r.kind), searchLimit, offset)
+		res, err := catalog.Search(context.Background(), r.query, sourceSearchKind(r.kind), limit, offset)
 		a.post(func() {
 			d.page.loading = false
 			if err != nil {
@@ -103,8 +105,12 @@ func (a *app) moreResults(r route, d *searchData) {
 				return
 			}
 			d.res.Append(res)
+			d.nextOffset = d.res.Len()
+			if id == source.SourceQQMusic {
+				d.nextOffset = offset + limit
+			}
 			// A server can claim more while sending none.
-			d.page.loaded, d.page.more = true, res.Len() > 0 && d.res.Len() < d.res.Total
+			d.page.loaded, d.page.more = true, res.Len() > 0 && d.nextOffset < d.res.Total
 		})
 	}()
 }
@@ -135,10 +141,6 @@ func (a *app) searchPage(c *ui.Context) {
 	if d == nil {
 		return
 	}
-	if d.grouped {
-		a.aggregateSearchPage(c, r, d)
-		return
-	}
 	more := func() { a.moreResults(r, d) }
 	if r.kind == catalogSearchSongs && !d.page.loaded && d.page.loading {
 		a.trackSkeleton(c, a.pageShimmer(c), true, func(c *ui.Context) { a.searchHeader(c, d) })
@@ -164,8 +166,11 @@ func (a *app) resultsScene(r route, d *searchData) scene.Results {
 	q := scene.Results{Title: "“" + r.query + "”", Sub: "搜索"}
 	active := 0
 	for i, k := range searchKinds {
+		if !r.supportsSearch(k.kind) {
+			continue
+		}
 		if k.kind == r.kind {
-			active = i
+			active = len(q.Tabs)
 			if d.page.loaded {
 				q.Sub = fmt.Sprintf("搜索 · 找到 %d %s", d.res.Total, k.unit)
 			}
@@ -313,25 +318,26 @@ func sceneAlbum(tr *catalogTrack) scene.Link {
 func (a *app) searchHeader(c *ui.Context, d *searchData) {
 	r := a.route
 	sub := "搜索"
+	var labels []string
+	var kinds []catalogSearchType
 	at := 0
-	for i, k := range searchKinds {
+	for _, k := range searchKinds {
+		if !r.supportsSearch(k.kind) {
+			continue
+		}
 		if k.kind == r.kind {
-			at = i
-			if d.grouped {
-				sub = d.groupedSubtitle(k.kind)
-			} else if d.page.loaded {
+			at = len(kinds)
+			if d.page.loaded {
 				sub = fmt.Sprintf("搜索 · 找到 %d %s", d.res.Total, k.unit)
 			}
 		}
+		kinds = append(kinds, k.kind)
+		labels = append(labels, k.label)
 	}
 	a.heading(c, "“"+r.query+"”", sub)
 	ui.Row(c).Margin(0, 0, 18, 0).Children(func() {
-		labels := make([]string, len(searchKinds))
-		for i, k := range searchKinds {
-			labels[i] = k.label
-		}
-		if a.segmented(c.Key("kind"), &at, labels...) {
-			r.kind = searchKinds[at].kind
+		if len(kinds) > 0 && a.segmented(c.Key("kind"), &at, labels...) {
+			r.kind = kinds[at]
 			a.show(r)
 		}
 	})
@@ -345,7 +351,7 @@ func (a *app) artistCard(c *ui.Context, ar *catalogArtistProfile) {
 	}
 	d := skin.ArtistCard{Name: ar.Name, Cover: skin.Cover{URL: photo, PX: 400}}
 	if a.styleOf().ArtistCard(a.env(c), d).Clicked() {
-		a.open(route{page: pageArtist, ref: catalogRef(ar.ID)})
+		a.open(route{page: pageArtist, ref: a.viewRef(ar.ID)})
 	}
 }
 
@@ -357,7 +363,15 @@ func (a *app) foundPlaylistCard(c *ui.Context, pl *catalogPlaylist) {
 	if pl.Creator.Nickname != "" {
 		sub += " · " + pl.Creator.Nickname
 	}
-	if a.coverCard(c, pl.Name, pl.Cover(), pl.PlayCount, sub, func() { a.loadPlaylist(catalogRef(pl.ID), true) }) {
-		a.open(route{page: pagePlaylist, ref: catalogRef(pl.ID)})
+	if a.coverCard(c, pl.Name, pl.Cover(), pl.PlayCount, sub, func() { a.loadPlaylist(a.viewRef(pl.ID), true) }) {
+		a.open(route{page: pagePlaylist, ref: a.viewRef(pl.ID)})
 	}
+}
+
+// The QQ singer endpoint returns an empty page for the desktop's 60-row request.
+func searchPageSize(id source.SourceID) int {
+	if id == source.SourceQQMusic {
+		return 10
+	}
+	return searchLimit
 }

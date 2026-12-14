@@ -21,6 +21,7 @@ type registryCatalog struct {
 	// registry is nil in production, which reads DefaultRegistry each time.
 	// Tests inject one registry to keep their sources private.
 	registry func() source.Registry
+	selected source.SourceID
 }
 
 func (c registryCatalog) current() source.Registry {
@@ -37,11 +38,14 @@ func (c registryCatalog) ActiveSourceID() source.SourceID { return c.current().A
 // compatibility implementation rather than the adapter's unified models.
 func (c registryCatalog) activeSource(ctx context.Context, op string) (source.MusicSource, source.SourceID, error) {
 	reg := c.current()
-	id := reg.ActiveID()
+	id := c.selected
+	if id == "" {
+		id = reg.ActiveID()
+	}
 	if id == source.SourceNetEase {
 		return nil, id, nil
 	}
-	src, err := reg.Active(ctx)
+	src, err := reg.Lookup(ctx, id)
 	if err != nil {
 		log.Printf("catalog: %s: active source %q is unavailable: %v", op, id, err)
 		return nil, id, err
@@ -237,7 +241,11 @@ func (c registryCatalog) Playlist(ctx context.Context, ref source.Ref) (*catalog
 	if !catalogSupports(src, op, source.CapPlaylist, "playlists") {
 		return &catalogPlaylist{}, nil
 	}
-	detail, err := src.GetPlaylist(ctx, ref, source.PageRequest{Limit: 1000})
+	page := source.PageRequest{Limit: 1000}
+	if ref.Source.Private() {
+		page.Limit = 0
+	}
+	detail, err := src.GetPlaylist(ctx, ref, page)
 	if err != nil {
 		if catalogUnsupported(err) {
 			log.Printf("catalog: %s: source %q: %v", op, id, err)
@@ -267,7 +275,11 @@ func (c registryCatalog) Album(ctx context.Context, ref source.Ref) (*catalogAlb
 	if !catalogSupports(src, op, source.CapAlbum, "albums") {
 		return &catalogAlbumProfile{}, nil
 	}
-	detail, err := src.GetAlbum(ctx, ref, source.PageRequest{Limit: 1000})
+	page := source.PageRequest{Limit: 1000}
+	if ref.Source.Private() {
+		page.Limit = 0
+	}
+	detail, err := src.GetAlbum(ctx, ref, page)
 	if err != nil {
 		if catalogUnsupported(err) {
 			log.Printf("catalog: %s: source %q: %v", op, id, err)
@@ -521,7 +533,7 @@ func catalogSuggestionsFromSource(res source.SearchSuggestions) (catalogSuggesti
 		Playlists: catalogPlaylistsFromSource(ids, res.Playlists),
 	}
 	for _, artist := range res.Artists {
-		out.Artists = append(out.Artists, catalogArtistFromArtist(ids, artist))
+		out.Artists = append(out.Artists, catalogArtistFromSource(ids, artist))
 	}
 	for _, kind := range res.Order {
 		switch kind {
@@ -630,14 +642,37 @@ func catalogTracksFromSource(ids *catalogIDs, tracks []source.Track) []catalogTr
 }
 
 func catalogTrackFromSource(ids *catalogIDs, track source.Track) catalogTrack {
+	var id int64
+	if track.Ref.Source == source.SourceQQMusic {
+		if track.NumericID <= 0 || track.NumericID >= netease.QQTrackOffset {
+			ids.err = errors.New("QQ 音乐曲目缺少数字 ID")
+		} else {
+			id = netease.QQTrackOffset + track.NumericID
+		}
+	} else {
+		id = ids.id(track.Ref)
+	}
 	out := catalogTrack{
-		ID:          ids.id(track.Ref),
+		ID:          id,
 		Name:        track.Title,
 		Artists:     catalogArtistsFromSource(ids, track.Artists),
 		Alias:       append([]string(nil), track.Aliases...),
 		Duration:    int64(track.Duration / time.Millisecond),
 		Reason:      track.RecommendationReason,
 		Description: track.Description,
+	}
+	if track.Ref.Source.Private() || track.Ref.Source == source.SourceQQMusic || track.Ref.Source == source.SourceLocal {
+		out.Ref = track.Ref
+	}
+	if track.Ref.Source.Private() {
+		for _, ar := range track.Artists {
+			if ar.Ref.ID != "" {
+				out.PrivateLinks = append(out.PrivateLinks, ar.Ref)
+			}
+		}
+		if track.Album != nil && track.Album.Ref.ID != "" {
+			out.PrivateLinks = append(out.PrivateLinks, track.Album.Ref)
+		}
 	}
 	if track.Album != nil {
 		out.Album = catalogAlbumFromAlbum(ids, *track.Album)
@@ -698,6 +733,12 @@ func catalogArtistsFromSource(ids *catalogIDs, artists []source.Artist) []neteas
 }
 
 func catalogArtistFromSource(ids *catalogIDs, artist source.Artist) netease.Artist {
+	if artist.Ref.Source == source.SourceLocal && artist.NumericID > 0 {
+		return netease.Artist{ID: artist.NumericID, Name: artist.Name}
+	}
+	if artist.Ref.Source == source.SourceQQMusic {
+		return netease.Artist{ID: qqPageKey(artist.NumericID), Name: artist.Name}
+	}
 	return netease.Artist{ID: ids.id(artist.Ref), Name: artist.Name}
 }
 
@@ -722,7 +763,8 @@ func catalogArtistProfilesFromSource(ids *catalogIDs, artists []source.Artist) [
 
 func catalogArtistProfileFromSource(ids *catalogIDs, artist source.Artist) catalogArtistProfile {
 	return catalogArtistProfile{
-		Artist:    catalogArtistFromArtist(ids, artist),
+		Artist:    catalogArtistFromSource(ids, artist),
+		MusicSize: artist.TrackCount, AlbumSize: artist.AlbumCount,
 		Avatar:    artist.AvatarURL,
 		PicURL:    artist.HeaderURL,
 		Alias:     append([]string(nil), artist.Aliases...),
@@ -731,10 +773,13 @@ func catalogArtistProfileFromSource(ids *catalogIDs, artist source.Artist) catal
 	}
 }
 
-func catalogArtistFromArtist(ids *catalogIDs, artist source.Artist) netease.Artist {
-	return netease.Artist{ID: ids.id(artist.Ref), Name: artist.Name}
+// Keep artist and album links tied to QQ even in a restored queue viewed from another source.
+func qqPageKey(id int64) int64 {
+	if id <= 0 {
+		return 0
+	}
+	return netease.QQTrackOffset + id
 }
-
 func catalogAlbumProfilesFromSource(ids *catalogIDs, albums []source.Album) []catalogAlbumProfile {
 	if len(albums) == 0 {
 		return nil
@@ -760,6 +805,12 @@ func catalogAlbumFromSource(ids *catalogIDs, album source.Album) catalogAlbumPro
 }
 
 func catalogAlbumFromAlbum(ids *catalogIDs, album source.Album) netease.Album {
+	if album.Ref.Source == source.SourceLocal && album.NumericID > 0 {
+		return netease.Album{ID: album.NumericID, Name: album.Title, PicURL: album.CoverURL}
+	}
+	if album.Ref.Source == source.SourceQQMusic {
+		return netease.Album{ID: qqPageKey(album.NumericID), Name: album.Title, PicURL: album.CoverURL}
+	}
 	return netease.Album{ID: ids.id(album.Ref), Name: album.Title, PicURL: album.CoverURL}
 }
 

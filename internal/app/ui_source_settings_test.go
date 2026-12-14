@@ -31,6 +31,10 @@ func TestMusicSourceSettingsInteractions(t *testing.T) {
 	tt.Advance(250 * time.Millisecond)
 	tt.Frame()
 
+	if err := tt.Click("启用QQ 音乐"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if err := tt.Click("启用本地音乐"); err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +51,7 @@ func TestMusicSourceSettingsInteractions(t *testing.T) {
 	}
 	tt.Frame()
 	ordered := reg.OrderedSources()
-	if len(ordered) != 2 || ordered[0].ID != source.SourceLocal || ordered[1].ID != source.SourceNetEase {
+	if len(ordered) != 3 || ordered[0].ID != source.SourceLocal || ordered[1].ID != source.SourceNetEase {
 		t.Fatalf("order after moving NetEase down=%+v", ordered)
 	}
 	b, err := os.ReadFile(a.settings.path)
@@ -58,7 +62,7 @@ func TestMusicSourceSettingsInteractions(t *testing.T) {
 	if err := json.Unmarshal(b, &saved); err != nil {
 		t.Fatal(err)
 	}
-	if len(saved.Sources) != 2 || saved.Sources[0] != (sourceSetting{ID: "local", Enabled: false}) || saved.Sources[1] != (sourceSetting{ID: "netease", Enabled: true}) {
+	if len(saved.Sources) != 3 || saved.Sources[2] != (sourceSetting{ID: "qqmusic", Enabled: false}) || saved.Sources[0] != (sourceSetting{ID: "local", Enabled: false}) || saved.Sources[1] != (sourceSetting{ID: "netease", Enabled: true}) {
 		t.Fatalf("saved sources after interactions=%+v", saved.Sources)
 	}
 }
@@ -76,7 +80,7 @@ func TestSourceSettingsPages(t *testing.T) {
 	source.SetDefaultRegistry(reg)
 	t.Cleanup(func() { source.SetDefaultRegistry(old) })
 	for _, s := range a.settingsSections() {
-		if s.id == settingsAccount || s.id == settingsLocal {
+		if s.id == settingsLocal {
 			t.Fatalf("section %q is still listed", s.title)
 		}
 	}

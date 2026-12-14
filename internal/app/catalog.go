@@ -191,6 +191,15 @@ func (c neteaseCatalog) ArtistEvents(_ context.Context, account source.Ref, limi
 // catalogRef names a track, album, artist, playlist or account of the active
 // source by its source-local id.
 func catalogRef(id int64) source.Ref {
+	if id >= 1<<61 {
+		if r, ok := privateRefs.Load(id); ok {
+			return r.(source.Ref)
+		}
+		return source.Ref{}
+	}
+	if id >= netease.QQTrackOffset {
+		return source.Ref{Source: source.SourceQQMusic, ID: strconv.FormatInt(id-netease.QQTrackOffset, 10)}
+	}
 	return source.Ref{Source: catalogActiveSourceID(), ID: strconv.FormatInt(id, 10)}
 }
 
@@ -242,4 +251,13 @@ func neteaseSearchType(kind source.SearchKind) (catalogSearchType, bool) {
 	default:
 		return 0, false
 	}
+}
+
+// catalogFor pins a request to its originating source through pagination and navigation.
+func catalogFor(id source.SourceID) Catalog {
+	if c, ok := catalogService.(registryCatalog); ok {
+		c.selected = id
+		return c
+	}
+	return catalogService
 }

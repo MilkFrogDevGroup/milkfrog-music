@@ -14,18 +14,38 @@ func settingButton(key, text string) scene.SettingsControl {
 		Action: scene.Action{Kind: scene.PressSetting, Target: scene.Target{Query: key}}}
 }
 
-// accountSettingRows is the NetEase account, under its source's settings.
+// Both accounts are managed independently of the source being browsed.
 func (a *app) accountSettingRows() []scene.SettingsBodyRow {
-	if a.profile == nil {
-		login := settingButton("login", "扫码登录")
-		login.Primary = true
-		return []scene.SettingsBodyRow{{Label: "网易云账号", Desc: "登录后，每日推荐与歌单将根据你的口味生成", Control: login}}
+	signedIn := func(provider, name, avatar, logout string) scene.SettingsBodyRow {
+		return scene.SettingsBodyRow{Block: true, Control: scene.SettingsControl{Key: logout, Kind: scene.SettingsControlAccount, Account: &scene.SettingsAccount{
+			Name: name, Sub: "已登录" + provider, Avatar: avatar, Logout: scene.Action{Kind: scene.PressSetting, Target: scene.Target{Query: logout}},
+		}}}
 	}
-	prof := a.profile
-	return []scene.SettingsBodyRow{{Block: true, Control: scene.SettingsControl{Kind: scene.SettingsControlAccount, Account: &scene.SettingsAccount{
-		Name: prof.Nickname, Sub: "已登录网易云音乐", Avatar: prof.AvatarURL,
-		Logout: scene.Action{Kind: scene.PressSetting, Target: scene.Target{Query: "logout"}},
-	}}}}
+	net := scene.SettingsBodyRow{Label: "网易云音乐", Desc: "未登录", Control: settingButton("login", "扫码登录")}
+	if p := a.profile; p != nil {
+		net = signedIn("网易云音乐", p.Nickname, p.AvatarURL, "logout")
+	} else if a.restoringNetAccount {
+		net.Desc, net.Control = "正在读取账号", scene.SettingsControl{}
+	}
+	qq := scene.SettingsBodyRow{Label: "QQ 音乐", Desc: "未登录", Control: settingButton("qq-login", "扫码登录")}
+	switch {
+	case a.qqAccountErr != "" && a.qqUser == nil:
+		qq.Desc, qq.Control = a.qqAccountErr, settingButton("qq-account-retry", "重试")
+	case a.qqUser != nil:
+		qq = signedIn("QQ 音乐", a.qqUser.Name, a.qqUser.AvatarURL, "qq-logout")
+	case a.qqAccountLoading:
+		qq.Desc, qq.Control = "正在读取账号", scene.SettingsControl{}
+	}
+	rows := []scene.SettingsBodyRow{net, qq}
+	for _, cfg := range a.settings.Private {
+		desc := cfg.Server + " · " + cfg.Username
+		if status := a.privateStatus[cfg.ID]; status != "" {
+			desc += " · " + status
+		}
+		rows = append(rows, scene.SettingsBodyRow{Label: cfg.Name, Desc: desc, Control: settingButton("source-config:"+string(cfg.ID), "管理")})
+	}
+	return rows
+
 }
 
 // localSettingRows are the folders the local source scans, under its own

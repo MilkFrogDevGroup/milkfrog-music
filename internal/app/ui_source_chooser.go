@@ -78,9 +78,8 @@ func (a *app) sourceChooserRow(c *ui.Context, info source.SourceInfo, active sou
 	tok := a.palette(c)
 	name := sourceDisplayName(info)
 	sub := sourceSubtitle(info.ID)
-	signedOut := a.sourceSignedOut(info.ID)
-	if signedOut {
-		sub = "未登录"
+	if status := a.privateStatus[info.ID]; status != "" {
+		sub += " · " + status
 	}
 	on := info.ID == active
 	label := name + "，" + sub
@@ -96,35 +95,23 @@ func (a *app) sourceChooserRow(c *ui.Context, info source.SourceInfo, active sou
 	}
 	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
 	b.Children(func() {
-		opacity := float32(1)
-		if signedOut {
-			opacity = .35
-		}
-		sourceMark(c, info.ID, name, sourceChooserRowLogo, tok.Text, opacity)
+		a.sourceMark(c, info.ID, name, sourceChooserRowLogo, tok.Text, 1)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 			weight := 500
 			if on {
 				weight = 650
 			}
 			ui.Text(c, name).FontSize(16).FontWeight(weight).TextColor(tok.Text).SingleLine()
-			color := tok.Muted
-			if signedOut {
-				color = tok.Danger
-			}
-			ui.Text(c, sub).FontSize(12).FontWeight(400).TextColor(color).SingleLine()
+			ui.Text(c, sub).FontSize(12).FontWeight(400).TextColor(tok.Muted).SingleLine()
 		})
 		if on {
 			ui.Icon(c, iconCheck).Size(20, 20).TextColor(tok.Selected)
 		}
 	})
 	if b.Clicked() {
-		switch {
-		case signedOut:
-			a.openLogin()
+		if on {
 			a.closePhoneSourceChooser(c)
-		case on:
-			a.closePhoneSourceChooser(c)
-		default:
+		} else {
 			before := source.DefaultRegistry().ActiveID()
 			a.switchMusicSource(info.ID)
 			if source.DefaultRegistry().ActiveID() != before {
@@ -143,14 +130,10 @@ func (a *app) closePhoneSourceChooser(c *ui.Context) {
 	c.AnimationFrame()
 }
 
-// sourceSignedOut says a source cannot play until the listener signs in. The
-// app knows NetEase's account state directly; other sources need their own
-// auth status before they can report this.
-func (a *app) sourceSignedOut(id source.SourceID) bool {
-	return id == source.SourceNetEase && a.profile == nil
-}
-
 func sourceSubtitle(id source.SourceID) string {
+	if id.Private() {
+		return "私人音乐库"
+	}
 	switch id {
 	case source.SourceNetEase, source.SourceID("qqmusic"):
 		return "在线音乐"

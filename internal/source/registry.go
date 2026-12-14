@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sync"
 	"time"
 )
@@ -215,6 +216,9 @@ func (r *registry) entry(id SourceID) *registryEntry {
 }
 
 func (r *registry) Lookup(ctx context.Context, id SourceID) (MusicSource, error) {
+	if id.Private() && !slices.ContainsFunc(r.EnabledSources(), func(info SourceInfo) bool { return info.ID == id }) {
+		return nil, &SourceError{Source: id, Op: "Lookup", Code: CodeUnavailable, Err: errors.New("私人音乐库已停用或移除")}
+	}
 	e := r.entry(id)
 	if e == nil {
 		return nil, &SourceError{
@@ -519,4 +523,36 @@ func (r *registry) Close(ctx context.Context) error {
 		e.mu.Unlock()
 	}
 	return errors.Join(errs...)
+}
+
+// ReplacePrivate swaps an instance without invalidating other loaded sources.
+func ReplacePrivate(reg Registry, id SourceID, f SourceFactory) error {
+	r, ok := reg.(*registry)
+	if !ok || !id.Private() || f != nil && f.Info().ID != id {
+		return errors.New("invalid private source")
+	}
+	r.mu.Lock()
+	old := r.entries[id]
+	if f == nil {
+		if r.active.Get() == id {
+			r.mu.Unlock()
+			return errors.New("请先切换到其他音源")
+		}
+		delete(r.entries, id)
+		r.order = slices.DeleteFunc(r.order, func(k SourceID) bool { return k == id })
+	} else {
+		if old == nil {
+			r.order = append(r.order, id)
+		}
+		r.entries[id] = &registryEntry{factory: f, info: f.Info(), state: SourceUnloaded}
+	}
+	r.mu.Unlock()
+	if old != nil {
+		old.mu.Lock()
+		defer old.mu.Unlock()
+		if cl, ok := old.source.(io.Closer); ok {
+			return cl.Close()
+		}
+	}
+	return nil
 }

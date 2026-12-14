@@ -19,7 +19,7 @@ func (a *app) changePhoneSearch(query string, kind catalogSearchType, remember b
 	if query == "" {
 		kind = 0
 	}
-	r := route{page: pageSearch, query: query, kind: kind}
+	r := route{page: pageSearch, query: query, kind: kind, searchSource: a.route.searchSource}
 	a.phoneSearchDue = time.Time{}
 	if remember && query != "" {
 		a.rememberSearch(query)
@@ -42,7 +42,7 @@ func (a *app) phoneSearchPage(c *ui.Context) {
 			ui.Icon(c, iconSearch).Size(19, 19).TextColor(a.selectedText(c)).Shrink(0)
 			in := ui.TextInputBase(c.Key("query"), &a.query).Bind(&a.searchBox).Grow(1).MinWidth(0).Height(40).PaddingX(2).FontSize(14).Label("搜索关键词").Placeholder("歌曲、歌手、专辑或歌单").Keyboard(ui.KeyboardSearch).ReturnKey(ui.ReturnSearch).Capitalize(ui.CapitalizeNone)
 			if in.Submitted() {
-				a.changePhoneSearch(a.query, a.route.kind, true)
+				a.changePhoneSearch(a.query, 0, true)
 			} else if in.Changed() {
 				a.phoneSearchDue = c.Now().Add(phoneSearchDebounce)
 			}
@@ -54,6 +54,9 @@ func (a *app) phoneSearchPage(c *ui.Context) {
 			ui.Row(c).FillWidth().Gap(5).Children(func() {
 				a.phoneSearchTab(c.Key("all"), "综合", 0)
 				for _, tab := range searchKinds[:searchOverviewCount] {
+					if !a.route.supportsSearch(tab.kind) {
+						continue
+					}
 					a.phoneSearchTab(c.Key(tab.kind), tab.label, tab.kind)
 				}
 			})
@@ -106,21 +109,7 @@ func (a *app) phoneSearchPage(c *ui.Context) {
 					a.phoneSearchEmpty(c)
 					return
 				}
-				found := false
-				for _, k := range searchKinds[:searchOverviewCount] {
-					part := route{page: pageSearch, query: r.query, kind: k.kind}
-					if d := a.searches[part]; d != nil {
-						found = a.phoneSearchGroup(c.Key(k.kind), part, d, true) || found
-					}
-				}
-				if !found {
-					a.phoneSearchEmpty(c)
-				}
-				ui.Row(c).Gap(8).Children(func() {
-					for _, tab := range searchKinds[searchOverviewCount:] {
-						ui.ButtonBase(c.Key(tab.kind)).Label("搜索" + tab.label).Padding(8).OnClick(func() { a.changePhoneSearch(r.query, tab.kind, true) }).Children(func() { ui.Text(c, "搜索"+tab.label+" ›").FontSize(11).TextColor(a.selectedText(c)) })
-					}
-				})
+				a.searchOverview(c, r)
 			})
 		})
 	})
@@ -183,6 +172,10 @@ func (a *app) phoneSearchGroup(c *ui.Context, r route, d *searchData, overview b
 		n = len(d.res.Albums)
 	case catalogSearchPlaylists:
 		n = len(d.res.Playlists)
+	case catalogSearchUsers:
+		n = len(d.res.Users)
+	case catalogSearchPodcasts:
+		n = len(d.res.Podcasts)
 	}
 	if n == 0 && d.page.loaded && !d.page.loading && d.page.err == "" {
 		return false
@@ -201,18 +194,37 @@ func (a *app) phoneSearchGroup(c *ui.Context, r route, d *searchData, overview b
 				ui.Text(c, fmt.Sprint(max(n, d.res.Total))).FontSize(11).TextColor(p.Muted)
 			}
 			ui.Spacer(c)
-			if overview && (n > 3 || d.page.more) {
-				ui.ButtonBase(c.Key("more")).Label("查看全部" + label).Height(34).PaddingX(7).OnClick(func() { a.changePhoneSearch(r.query, r.kind, true) }).Children(func() { ui.Text(c, "查看全部 ›").FontSize(11).TextColor(a.selectedText(c)) })
+			if overview {
+				ui.ButtonBase(c.Key("more")).Label("查看全部" + label).Height(34).PaddingX(7).OnClick(func() { a.open(r) }).Children(func() { ui.Text(c, "查看全部 ›").FontSize(11).TextColor(a.selectedText(c)) })
 			}
 		})
-		if n > 0 {
+		if overview && !phone && r.kind == catalogSearchAlbums && n > 0 {
+			ui.Row(c).FillWidth().Gap(8).Children(func() {
+				for i := range min(3, n) {
+					ui.Column(c.Key(i)).Grow(1).Basis(0).MinWidth(0).Children(func() { a.albumCard(c, &d.res.Albums[i]) })
+				}
+			})
+		} else if overview && !phone && r.kind == catalogSearchPlaylists && n > 0 {
+			ui.Row(c).FillWidth().Gap(10).Children(func() {
+				for i := range min(2, n) {
+					ui.Column(c.Key(i)).Grow(1).Basis(0).MinWidth(0).Radius(12).Background(p.Sidebar).Children(func() { a.phoneSearchResult(c, &d.res, r.kind, i) })
+				}
+			})
+		} else if n > 0 {
 			limit := n
 			if overview {
 				limit = min(n, 3)
 			}
 			ui.Column(c).FillWidth().Padding(3, 0).Radius(16).Background(p.Sidebar).Children(func() {
 				for i := range limit {
-					a.phoneSearchResult(c.Key(i), &d.res, r.kind, i)
+					switch r.kind {
+					case catalogSearchUsers:
+						a.userRow(c.Key(i), &d.res.Users[i])
+					case catalogSearchPodcasts:
+						a.podcastRow(c.Key(i), &d.res.Podcasts[i])
+					default:
+						a.phoneSearchResult(c.Key(i), &d.res, r.kind, i)
+					}
 				}
 			})
 		}
@@ -246,15 +258,15 @@ func (a *app) phoneSearchResult(c *ui.Context, res *catalogSearchResult, kind ca
 			art = ar.PicURL
 		}
 		radius = 21
-		open = func() { a.open(route{page: pageArtist, ref: catalogRef(ar.ID)}) }
+		open = func() { a.open(route{page: pageArtist, ref: a.viewRef(ar.ID)}) }
 	case catalogSearchAlbums:
 		al := res.Albums[i]
 		title, sub, art = al.Name, al.ArtistNames(), al.PicURL
-		open = func() { a.open(route{page: pageAlbum, ref: catalogRef(al.ID)}) }
+		open = func() { a.open(route{page: pageAlbum, ref: a.viewRef(al.ID)}) }
 	case catalogSearchPlaylists:
 		pl := res.Playlists[i]
 		title, sub, art = pl.Name, fmt.Sprintf("%s · %d 首", pl.Creator.Nickname, pl.TrackCount), pl.Cover()
-		open = func() { a.open(route{page: pagePlaylist, ref: catalogRef(pl.ID)}) }
+		open = func() { a.open(route{page: pagePlaylist, ref: a.viewRef(pl.ID)}) }
 	default:
 		return
 	}

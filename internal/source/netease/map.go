@@ -72,7 +72,7 @@ func mapTracks(tracks []ncm.Track) []source.Track {
 }
 
 func mapArtist(a ncm.Artist) source.Artist {
-	out := source.Artist{Name: a.Name}
+	out := source.Artist{Name: a.Name, Aliases: append(append([]string(nil), a.Translations...), a.Aliases...)}
 	if a.ID != 0 {
 		out.Ref = refID(a.ID)
 		out.WebURL = apiBase + "/artist?id=" + strconv.FormatInt(a.ID, 10)

@@ -1,12 +1,15 @@
 package app
 
 import (
+	"context"
 	"fmt"
+	"hash/fnv"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/source"
 )
 
 // These load a page of a thread's comments, and like a comment or unlike
@@ -19,6 +22,8 @@ var (
 // commentState is the comments of the song or episode Now Playing shows:
 // the hot ones, and the latest, loaded a page at a time as they scroll.
 type commentState struct {
+	ref     source.Ref
+	cursor  string
 	track   int64
 	thread  string // whose comments they are, as NetEase names it
 	hot     []netease.Comment
@@ -40,7 +45,10 @@ const commentPage = 30
 func (a *app) commentsFor(tr *netease.Track) *commentState {
 	cs := &a.comments
 	if cs.track != tr.ID || (tr.ID < 0 && cs.thread != tr.Thread()) {
-		*cs = commentState{track: tr.ID, thread: tr.Thread()}
+		*cs = commentState{track: tr.ID, thread: tr.Thread(), ref: tr.Ref}
+		if tr.Ref.Source == source.SourceQQMusic {
+			cs.thread = "qqmusic:" + tr.Ref.ID
+		}
 		a.loadComments()
 	}
 	return cs
@@ -56,10 +64,18 @@ func (a *app) loadComments() {
 	if cs.loading {
 		return
 	}
+	r, cursor := cs.ref, cs.cursor
 	thread, offset := cs.thread, len(cs.latest)
 	cs.loading, cs.err = true, ""
 	go func() {
-		page, err := threadComments(thread, offset, commentPage)
+		var page *netease.Comments
+		var err error
+		var next string
+		if r.Source == source.SourceQQMusic {
+			page, next, err = qqCommentPage(r, offset, cursor)
+		} else {
+			page, err = threadComments(thread, offset, commentPage)
+		}
 		a.post(func() {
 			if cs.thread != thread {
 				return
@@ -70,6 +86,7 @@ func (a *app) loadComments() {
 				return
 			}
 			cs.loaded = true
+			cs.cursor = next
 			if offset == 0 {
 				cs.hot = page.Hot
 			}
@@ -244,6 +261,30 @@ func (a *app) commentsPane(c *ui.Context, tr *netease.Track) {
 	}
 }
 
+func qqCommentPage(r source.Ref, offset int, cursor string) (*netease.Comments, string, error) {
+	ctx := context.Background()
+	src, err := source.DefaultRegistry().Lookup(ctx, r.Source)
+	if err != nil {
+		return nil, "", err
+	}
+	p, err := src.Comments().List(ctx, r, source.PageRequest{Offset: offset, Limit: commentPage, Cursor: cursor})
+	if err != nil {
+		return nil, "", err
+	}
+	convert := func(rows []source.Comment) []netease.Comment {
+		out := make([]netease.Comment, 0, len(rows))
+		for _, v := range rows {
+			h := fnv.New64a()
+			h.Write([]byte(v.Ref.ID))
+			c := netease.Comment{ID: int64(h.Sum64()), Content: v.Content, Time: v.CreatedAt.UnixMilli(), LikedCount: v.LikeCount}
+			c.User.Nickname = v.Author.Name
+			c.User.AvatarURL = v.Author.AvatarURL
+			out = append(out, c)
+		}
+		return out
+	}
+	return &netease.Comments{Hot: convert(p.Hot), Latest: convert(p.Latest), Total: p.Page.Total, More: p.Page.HasMore}, p.Page.NextCursor, nil
+}
 func commentHeading(c *ui.Context, title string) {
 	ui.Text(c, title).FontSize(13).FontWeight(700).TextColor(white.Alpha(0.55)).LetterSpacing(0.2).Padding(18, 12, 6, 12)
 }
@@ -257,7 +298,11 @@ func (a *app) commentRow(c *ui.Context, cm *netease.Comment, now time.Time) {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, cm.User.Nickname).FontSize(13).FontWeight(600).TextColor(white.Alpha(0.6)).SingleLine().Shrink(1).MinWidth(0)
 				ui.Spacer(c)
-				a.commentLike(c.Key("like"), cm)
+				if a.comments.ref.Source == source.SourceQQMusic {
+					ui.Text(c, count(cm.LikedCount)+" 赞").FontSize(12)
+				} else {
+					a.commentLike(c.Key("like"), cm)
+				}
 			})
 			ui.Text(c, cm.Content).FontSize(15).LineHeight(1.55).TextColor(white.Alpha(0.92))
 			if len(cm.BeReplied) > 0 {

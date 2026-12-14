@@ -9,6 +9,7 @@ import (
 	"milkfrog-music/internal/source"
 	"milkfrog-music/internal/source/local"
 	netease "milkfrog-music/internal/source/netease"
+	"milkfrog-music/internal/source/qqmusic"
 )
 
 // RegisterDefaults registers every built-in source into the process-wide
@@ -27,7 +28,7 @@ func RegisterDefaultsInto(r source.Registry) error {
 	for _, info := range r.List() {
 		registered[info.ID] = true
 	}
-	for _, factory := range []source.SourceFactory{netease.NewFactory(), local.NewFactory("")} {
+	for _, factory := range []source.SourceFactory{netease.NewFactory(), local.NewFactory(""), qqmusic.Factory{}} {
 		info := factory.Info()
 		if registered[info.ID] {
 			continue

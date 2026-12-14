@@ -36,7 +36,7 @@ in
 
       # Updated with `nix build` after a dependency change; every platform
       # asks for the same module set, so one hash covers them all.
-      vendorHash = "sha256-JLfFSdyjdmwvp493Kr5HgGKrC4Gj877BF6ZMqejui+Y=";
+      vendorHash = "sha256-VidR5Ax38Ti67ZErnjzQ38tgbce2M6dkFQ3MarsK8LY=";
 
       # Patch the vendored source after configurePhase has copied goModules.
       #

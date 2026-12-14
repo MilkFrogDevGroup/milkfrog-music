@@ -40,6 +40,10 @@ func (a *app) loadLiked(uid int64) {
 // and then with NetEase, which may refuse: the heart goes back then. Signed
 // out, it asks the listener to sign in.
 func (a *app) toggleLike(tr *netease.Track) {
+	if tr.Ref.Source.Private() {
+		a.privateToggle(tr.Ref, "id", !a.isLiked(tr))
+		return
+	}
 	if isEpisode(tr) {
 		a.toggleLikeID(programIDOf(tr), true)
 		return
@@ -86,6 +90,12 @@ func (a *app) likePending(key likeKey) bool { return a.liking[key] > 0 }
 
 // toggleLikeID likes one song or episode, knowing which id it is.
 func (a *app) toggleLikeID(id int64, program bool) {
+	if id >= 1<<61 {
+		if ref := catalogRef(id); ref.Source.Private() {
+			a.privateToggle(ref, "id", !a.privateStarred(privateStarKey{ref, "id"}))
+		}
+		return
+	}
 	if id <= 0 {
 		a.toast = "未匹配到网易云歌曲"
 		return
@@ -146,6 +156,9 @@ func (a *app) toggleProgramLike(id int64, key likeKey) {
 
 // isLiked reports whether the listener likes tr, a song or an episode.
 func (a *app) isLiked(tr *netease.Track) bool {
+	if tr.Ref.Source.Private() {
+		return a.privateStarred(privateStarKey{tr.Ref, "id"})
+	}
 	if isEpisode(tr) {
 		return a.likedPrograms[programIDOf(tr)]
 	}
@@ -243,13 +256,16 @@ func (a *app) programLikesAnswered(uid int64, asked []int64, liked map[int64]boo
 func (a *app) likeOf(tr *netease.Track) scene.Like {
 	program := isEpisode(tr)
 	id := tr.CatalogID()
+	if tr.Ref.Source.Private() {
+		id = tr.ID
+	}
 	if program {
 		id = programIDOf(tr)
 	}
 	key := likeKey{id, program}
 	return scene.Like{
 		On:      a.isLiked(tr),
-		Enabled: a.profile != nil && id > 0,
+		Enabled: tr.Ref.Source.Private() || a.profile != nil && id > 0,
 		Toggle: scene.Command{
 			Action: scene.Action{
 				Kind:   scene.ToggleLike,

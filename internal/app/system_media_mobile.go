@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"runtime"
 	"strconv"
 	"time"
@@ -9,12 +10,22 @@ import (
 	"github.com/egoist/mygo/audio"
 
 	"milkfrog-music/internal/androidmedia"
+	"milkfrog-music/internal/player"
 )
 
 func (a *app) configureAndroidMedia() {
 	if runtime.GOOS != "android" {
 		return
 	}
+	player.StartPlaybackDiagnostics(func() (string, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		var dir string
+		if err := mygo.Native("milkfrogeMedia").Call(ctx, "diagnosticsDirectory", nil, &dir); err != nil || dir == "" {
+			return mygo.App.Path(mygo.PathLogs)
+		}
+		return dir, nil
+	})
 	a.androidMedia = androidmedia.Open(a.androidMediaCommand)
 	a.pl.MediaChanged = a.syncAndroidMedia
 }

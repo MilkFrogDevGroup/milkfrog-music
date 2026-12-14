@@ -27,7 +27,9 @@ type loginState struct {
 // boot signs in with the session in the keychain, if any, then loads the
 // home page for whoever is listening.
 func (a *app) boot() {
+	a.restoringNetAccount = true
 	a.homeLoading = true
+	a.loadQQAccount()
 	a.restoreSessionIf(true)
 	if a.restored {
 		a.settleFullscreen()
@@ -53,7 +55,9 @@ func (a *app) boot() {
 // signedIn shows what is personal to prof, or to nobody.
 func (a *app) signedIn(prof *netease.Profile) {
 	a.selection = nil
+	a.restoringNetAccount = false
 	a.profile = prof
+	a.invalidateSettings()
 	opening := !a.restored
 	// Playback picks up where it was left, once the session that lets
 	// the listener play their songs is back.
@@ -188,6 +192,17 @@ func (a *app) signOut() {
 
 // loginDialog shows the QR code to scan with the NetEase app on a phone.
 func (a *app) loginDialog(c *ui.Context) {
+	if v := a.qqLogin; v != nil {
+		if a.login.open {
+			a.styleOf().Dialog(a.env(c), skin.Dialog{Key: "qq-login", Open: &a.login.open, Label: "QQ 音乐登录", Width: 340, Content: v.view})
+		}
+		if !a.login.open {
+			v.generation++
+			v.cancel()
+			a.qqLogin = nil
+		}
+		return
+	}
 	p := a.palette(c)
 	l := &a.login
 	a.styleOf().Dialog(a.env(c), skin.Dialog{
@@ -282,6 +297,14 @@ func neteaseAccountShown() bool {
 // dropdown to open their page or the settings or sign out, or a way to
 // sign in. It belongs to NetEase and leaves with it.
 func (a *app) accountRow(c *ui.Context) {
+	if id := source.DefaultRegistry().ActiveID(); id.Private() {
+		ui.Button(c.Key("private-account"), channelName(string(id))+" · 设置").OnClick(a.openSettings)
+		return
+	}
+	if source.DefaultRegistry().ActiveID() == source.SourceQQMusic {
+		a.qqAccountRow(c)
+		return
+	}
 	if source.DefaultRegistry().ActiveID() == source.SourceLocal {
 		a.accountOpen = false
 		a.localSourceRow(c)
@@ -453,7 +476,7 @@ func (a *app) myPlaylists(c *ui.Context, title string, lists []netease.Playlist,
 					a.confirmDelete(pl)
 				}
 			})
-		case !mine:
+		case !mine && neteaseAccountShown():
 			b.ContextMenu(func(m *ui.Menu) {
 				if m.Item("取消收藏").Chosen() {
 					a.toggleSaved(*pl)

@@ -26,12 +26,12 @@ func (a *app) loadAlbum(ref source.Ref) {
 		d = &albumData{}
 		a.albums[ref] = d
 	}
-	if d.album != nil || d.loading {
+	if d.loading {
 		return
 	}
 	d.loading, d.err = true, ""
 	go func() {
-		al, err := catalogService.Album(context.Background(), ref)
+		al, err := catalogFor(ref.Source).Album(context.Background(), ref)
 		a.post(func() {
 			d.loading = false
 			if err != nil {
@@ -55,7 +55,7 @@ func (a *app) albumPage(c *ui.Context) {
 		a.trackSkeleton(c, s, false, func(c *ui.Context) { a.playlistHeaderSkeleton(c, s) })
 		return
 	}
-	if phone {
+	if phone || ref.Source.Private() {
 		a.trackRows(c, d.album.Songs, phone, func(c *ui.Context) { a.albumHeader(c, d.album) })
 		return
 	}
@@ -87,7 +87,8 @@ func (a *app) albumScene(id int64, al *catalogAlbumProfile) scene.Album {
 		}
 	}
 	return scene.Album{
-		Kind: "专辑", Title: al.Name, Picture: scene.Picture{URL: al.PicURL, PX: 600},
+		Upload: a.privateDownloadAction(scene.Target{Page: scene.PageAlbum, ID: id}, len(al.Songs) == 0 || a.route.ref.Source.Private()),
+		Kind:   "专辑", Title: al.Name, Picture: scene.Picture{URL: al.PicURL, PX: 600},
 		Artists: artists, Meta: meta, Description: strings.TrimSpace(al.Description), Songs: songs,
 		Play: scene.Action{Kind: scene.Play, Target: scene.Target{Page: scene.PageAlbum, ID: id}},
 	}
@@ -107,7 +108,7 @@ func (a *app) albumHeader(c *ui.Context, al *catalogAlbumProfile) {
 					if i > 0 {
 						ui.Text(c, ", ")
 					}
-					a.link(c.Key(i), ar.Name, p.Muted, p.Text, route{page: pageArtist, ref: catalogRef(ar.ID)})
+					a.link(c.Key(i), ar.Name, p.Muted, p.Text, route{page: pageArtist, ref: a.viewRef(ar.ID)})
 				}
 				meta := fmt.Sprintf(" · %d 首", len(al.Songs))
 				if al.PublishTime > 0 {
@@ -118,6 +119,9 @@ func (a *app) albumHeader(c *ui.Context, al *catalogAlbumProfile) {
 		},
 		Description: strings.TrimSpace(al.Description),
 		Actions: func(c *ui.Context) {
+			if a.route.ref.Source.Private() {
+				a.privateStar(c, al.ID, "albumId")
+			}
 			if pillButton(c.Key("play"), iconPlay, "播放", p.Accent, p.OnAccent).Clicked() {
 				if a.pl.Shuffle() {
 					a.pl.ToggleShuffle()
@@ -136,22 +140,35 @@ func (a *app) albumHeaderPhone(c *ui.Context, al *catalogAlbumProfile) {
 		Description: strings.TrimSpace(al.Description), Expanded: a.collectionExpanded,
 		OnExpand: func() { a.collectionExpanded = !a.collectionExpanded },
 		Meta: func(c *ui.Context) {
-			ui.RichText(c).FontSize(11).TextColor(p.Muted).Children(func() {
-				for i, ar := range al.Artists {
-					if i > 0 {
-						ui.Text(c, ", ")
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
+				ui.RichText(c).Grow(1).MinWidth(0).FontSize(11).TextColor(p.Muted).Children(func() {
+					for i, ar := range al.Artists {
+						if i > 0 {
+							ui.Text(c, ", ")
+						}
+						a.link(c.Key(i), ar.Name, p.Muted, p.Text, route{page: pageArtist, ref: a.viewRef(ar.ID)})
 					}
-					a.link(c.Key(i), ar.Name, p.Muted, p.Text, route{page: pageArtist, ref: catalogRef(ar.ID)})
+					meta := fmt.Sprintf(" · %d 首", len(al.Songs))
+					if al.PublishTime > 0 {
+						meta = " · " + time.UnixMilli(al.PublishTime).Format("2006-01-02") + meta
+					}
+					ui.Text(c, meta)
+				})
+				if a.route.ref.Source.Private() {
+					a.privateStar(c, al.ID, "albumId")
 				}
-				meta := fmt.Sprintf(" · %d 首", len(al.Songs))
-				if al.PublishTime > 0 {
-					meta = " · " + time.UnixMilli(al.PublishTime).Format("2006-01-02") + meta
-				}
-				ui.Text(c, meta)
 			})
 		},
 	})
-	a.phoneTrackHeading(c, "歌曲", al.Songs, nil)
+	var menu func(*ui.Menu)
+	if act := a.privateDownloadAction(scene.Target{Page: scene.PageAlbum, ID: routeLegacyID(a.route)}, len(al.Songs) == 0 || a.route.ref.Source.Private()); act.Valid() {
+		menu = func(m *ui.Menu) {
+			if m.Item(privateDownloadLabel).Chosen() {
+				a.do(act)
+			}
+		}
+	}
+	a.phoneTrackHeading(c, "歌曲", al.Songs, menu)
 }
 
 // albumGrid shows albums as cards, each opening its page.
@@ -175,6 +192,6 @@ func (a *app) albumCard(c *ui.Context, al *catalogAlbumProfile) {
 	}
 	d := skin.AlbumCard{Name: al.Name, Meta: strings.Join(meta, " · "), Cover: skin.Cover{URL: al.PicURL, PX: 400}}
 	if a.styleOf().AlbumCard(a.env(c), d).Clicked() {
-		a.open(route{page: pageAlbum, ref: catalogRef(al.ID)})
+		a.open(route{page: pageAlbum, ref: a.viewRef(al.ID)})
 	}
 }

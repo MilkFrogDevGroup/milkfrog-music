@@ -209,7 +209,7 @@ func settingsListControl(e *skin.Env, d scene.SettingsControl) {
 				ui.Text(c, it.Sub).FontSize(12).TextColor(e.Tokens.Muted)
 			})
 			enabled := it.On
-			if ui.Switch(c.Key(list+"-"+it.Key), &enabled).Label("启用" + it.Label).Disabled(it.ToggleDisabled).Changed() {
+			if it.Toggle.Valid() && ui.Switch(c.Key(list+"-"+it.Key), &enabled).Label("启用"+it.Label).Disabled(it.ToggleDisabled).Changed() {
 				act := it.Toggle
 				act.Value = 0
 				if enabled {
@@ -280,7 +280,7 @@ func settingsAccountControl(e *skin.Env, d scene.SettingsControl) {
 			ui.Text(c, acc.Name).FontSize(13.5).FontWeight(600)
 			ui.Text(c, acc.Sub).FontSize(12).TextColor(e.Tokens.Muted)
 		})
-		if ui.Button(c.Key("logout"), "退出登录").Clicked() {
+		if ui.Button(c.Key(d.Key), "退出登录").Label(acc.Sub + "，退出登录").Clicked() {
 			e.Do(acc.Logout)
 		}
 	})

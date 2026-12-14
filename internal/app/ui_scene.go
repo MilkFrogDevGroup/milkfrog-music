@@ -8,6 +8,7 @@ import (
 
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
+	"milkfrog-music/internal/source"
 )
 
 // pageEnv is what a page renderer draws with: the usual environment, the
@@ -45,7 +46,7 @@ func (a *app) pageEnv(c *ui.Context) *skin.Env {
 // homeScene describes the home page, which a skin draws. A phone has its
 // own layout, which reads this the same way once it moves into the skin.
 func (a *app) homeScene(c *ui.Context) scene.Home {
-	empty := len(a.featured) == 0 && len(a.charts) == 0
+	empty := len(a.featured) == 0 && len(a.charts) == 0 && len(a.daily) == 0
 	now := c.Now()
 	h := scene.Home{
 		Hello:   greeting(now),
@@ -54,7 +55,11 @@ func (a *app) homeScene(c *ui.Context) scene.Home {
 		Error:   a.homeErr,
 		Retry:   scene.Action{Kind: scene.Retry},
 	}
-	if a.profile != nil {
+	if source.DefaultRegistry().ActiveID() == source.SourceQQMusic {
+		if a.qqUser != nil {
+			h.Hello += "，" + a.qqUser.Name
+		}
+	} else if a.profile != nil {
 		h.Hello += "，" + a.profile.Nickname
 	}
 	if empty {
@@ -68,7 +73,9 @@ func (a *app) homeScene(c *ui.Context) scene.Home {
 		h.Blocks = append(h.Blocks, scene.Block{Title: "今日为你推荐", Cards: playlistCards(picks)})
 	}
 	official := a.charts[:min(4, len(a.charts))]
-	h.Blocks = append(h.Blocks, scene.Block{Title: "官方榜单", Charts: chartCards(official)})
+	if len(official) > 0 {
+		h.Blocks = append(h.Blocks, scene.Block{Title: "官方榜单", Charts: chartCards(official)})
+	}
 	h.Blocks = append(h.Blocks, scene.Block{Title: "推荐歌单", Cards: playlistCards(a.featured)})
 	return h
 }
@@ -229,23 +236,27 @@ func (a *app) do(act scene.Action) scene.Receipt {
 		return r
 	}
 	switch act.Kind {
+	case scene.BrowsePrivate:
+		a.goPrivateCategory(act.Target.Query)
+	case scene.DownloadPrivate:
+		a.startPrivateDownload(act.Target)
 	case scene.Retry:
 		switch act.Target.Page {
 		case scene.PagePodcasts:
 			a.loadPodcastTab()
 		case scene.PageArtist:
-			a.loadLatest(refFromID(act.Target.ID))
+			a.loadLatest(a.viewRef(act.Target.ID))
 		default:
 			a.loadHome()
 		}
 	case scene.Play:
 		switch act.Target.Page {
 		case scene.PagePlaylist:
-			a.loadPlaylist(refFromID(act.Target.ID), true)
+			a.loadPlaylist(a.viewRef(act.Target.ID), true)
 		case scene.PagePodcast:
-			a.playPodcast(refFromID(act.Target.ID))
+			a.playPodcast(a.viewRef(act.Target.ID))
 		case scene.PageAlbum:
-			if d := a.albums[refFromID(act.Target.ID)]; d != nil && d.album != nil {
+			if d := a.albums[a.viewRef(act.Target.ID)]; d != nil && d.album != nil {
 				if a.pl.Shuffle() {
 					a.pl.ToggleShuffle()
 				}
@@ -253,31 +264,31 @@ func (a *app) do(act scene.Action) scene.Receipt {
 			}
 		}
 	case scene.PlayProgram:
-		if d := a.podcasts[refFromID(act.Target.ID)]; d != nil {
+		if d := a.podcasts[a.viewRef(act.Target.ID)]; d != nil {
 			a.playProgram(d, act.Target.Index)
 		}
 	case scene.PickTab:
 		if act.Target.Index < 0 || act.Target.Index >= len(searchKinds) {
 			return r
 		}
-		a.show(route{page: pageSearch, query: act.Target.Query, kind: searchKinds[act.Target.Index].kind})
+		a.show(route{page: pageSearch, query: act.Target.Query, searchSource: a.route.searchSource, kind: searchKinds[act.Target.Index].kind})
 	case scene.PickArtistTab:
 		if act.Target.Index < 0 || act.Target.Index >= len(artistTabLabels) {
 			return r
 		}
 		a.artistTab = act.Target.Index
 		if act.Target.ID != 0 {
-			a.loadArtist(refFromID(act.Target.ID))
+			a.loadArtist(a.viewRef(act.Target.ID))
 		}
 	case scene.PlayTrack:
-		r := route{page: pageSearch, query: act.Target.Query, kind: catalogSearchSongs}
+		r := route{page: pageSearch, query: act.Target.Query, searchSource: a.route.searchSource, kind: catalogSearchSongs}
 		if d := a.searches[r]; d != nil && act.Target.Index >= 0 && act.Target.Index < len(d.res.Songs) {
 			a.pl.PlayQueueTrack(d.res.Songs, act.Target.Index)
 		}
 	case scene.PlayAt:
 		switch act.Target.Page {
 		case scene.PageArtist:
-			if d := a.artists[refFromID(act.Target.ID)]; d != nil && d.profile != nil {
+			if d := a.artists[a.viewRef(act.Target.ID)]; d != nil && d.profile != nil {
 				songs := a.artistSongs(d)
 				if act.Target.Index >= 0 && act.Target.Index < len(songs) {
 					a.pl.PlayQueueTrack(songs, act.Target.Index)
@@ -288,11 +299,11 @@ func (a *app) do(act scene.Action) scene.Receipt {
 				a.pl.PlayQueueTrack(a.daily, act.Target.Index)
 			}
 		case scene.PageAlbum:
-			if d := a.albums[refFromID(act.Target.ID)]; d != nil && d.album != nil && act.Target.Index >= 0 && act.Target.Index < len(d.album.Songs) {
+			if d := a.albums[a.viewRef(act.Target.ID)]; d != nil && d.album != nil && act.Target.Index >= 0 && act.Target.Index < len(d.album.Songs) {
 				a.pl.PlayQueueTrack(d.album.Songs, act.Target.Index)
 			}
 		case scene.PagePlaylist:
-			if pl := a.playlists[refFromID(act.Target.ID)]; pl != nil && act.Target.Index >= 0 && act.Target.Index < len(pl.Tracks) {
+			if pl := a.playlists[a.viewRef(act.Target.ID)]; pl != nil && act.Target.Index >= 0 && act.Target.Index < len(pl.Tracks) {
 				a.pl.PlayQueueTrack(pl.Tracks, act.Target.Index)
 			}
 		}
@@ -300,7 +311,7 @@ func (a *app) do(act scene.Action) scene.Receipt {
 		want := act.Kind == scene.ShuffleList
 		switch act.Target.Page {
 		case scene.PageArtist:
-			if d := a.artists[refFromID(act.Target.ID)]; d != nil && d.profile != nil {
+			if d := a.artists[a.viewRef(act.Target.ID)]; d != nil && d.profile != nil {
 				if songs := a.artistSongs(d); len(songs) > 0 {
 					if a.pl.Shuffle() != want {
 						a.pl.ToggleShuffle()
@@ -316,7 +327,7 @@ func (a *app) do(act scene.Action) scene.Receipt {
 				a.playQueue(a.daily)
 			}
 		default:
-			if pl := a.playlists[refFromID(act.Target.ID)]; pl != nil {
+			if pl := a.playlists[a.viewRef(act.Target.ID)]; pl != nil {
 				if a.pl.Shuffle() != want {
 					a.pl.ToggleShuffle()
 				}
@@ -324,7 +335,7 @@ func (a *app) do(act scene.Action) scene.Receipt {
 			}
 		}
 	case scene.SavePlaylist:
-		if pl := a.playlists[refFromID(act.Target.ID)]; pl != nil {
+		if pl := a.playlists[a.viewRef(act.Target.ID)]; pl != nil {
 			a.toggleSaved(*pl)
 		}
 	case scene.HeartRadio:
@@ -342,7 +353,7 @@ func (a *app) do(act scene.Action) scene.Receipt {
 			a.confirmDelete(mine)
 		}
 	case scene.Subscribe:
-		if d := a.podcasts[refFromID(act.Target.ID)]; d != nil {
+		if d := a.podcasts[a.viewRef(act.Target.ID)]; d != nil {
 			a.toggleSubscribe(d)
 			r.Pending, r.Error = d.subscribing, d.subErr
 			r.Undo = &act
@@ -422,7 +433,9 @@ func (a *app) do(act scene.Action) scene.Receipt {
 		}
 		a.themeChanged()
 	case scene.MoveSetting:
-		if act.Target.Query == "music-source" {
+		if act.Target.Query == "playback-order" {
+			a.movePlaybackSource(int(act.Target.ID), int(act.Value))
+		} else if act.Target.Query == "music-source" {
 			a.reorderMusicSource(int(act.Target.ID), int(act.Value))
 		} else {
 			a.moveSetting(int(act.Target.ID), int(act.Value))
@@ -484,6 +497,12 @@ func (a *app) do(act scene.Action) scene.Receipt {
 			a.addTo(act.Target.ID, &tr)
 		}
 	case scene.RemoveFromPlaylist:
+		if ref := catalogRef(act.Target.ID); ref.Source.Private() {
+			if pl := a.playlists[ref]; pl != nil && act.Target.Index >= 0 && act.Target.Index < len(pl.Tracks) && pl.Tracks[act.Target.Index].ID == act.Target.Song {
+				a.removePrivate(ref, pl, []int{act.Target.Index})
+			}
+			return r
+		}
 		if tr, ok := a.trackByID(act.Target.Song); ok {
 			a.removeFrom(act.Target.ID, &tr)
 		}
@@ -500,7 +519,7 @@ func (a *app) do(act scene.Action) scene.Receipt {
 		if page == pageSettings {
 			r.section = act.Target.ID
 		} else if act.Target.ID != 0 {
-			r.ref = refFromID(act.Target.ID)
+			r.ref = a.viewRef(act.Target.ID)
 		}
 		a.open(r)
 	}
@@ -511,6 +530,13 @@ func (a *app) do(act scene.Action) scene.Receipt {
 // playing, the queue, a search's results, a playlist's songs or the daily
 // list.
 func (a *app) trackByID(id int64) (catalogTrack, bool) {
+	for _, ts := range [][]catalogTrack{a.private.favorites.Songs, a.private.list.Songs} {
+		for _, t := range ts {
+			if t.ID == id {
+				return t, true
+			}
+		}
+	}
 	if tr := a.pl.Current(); tr != nil && tr.ID == id {
 		return *tr, true
 	}

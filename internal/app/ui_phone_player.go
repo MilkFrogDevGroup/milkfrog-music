@@ -9,6 +9,7 @@ import (
 	"milkfrog-music/internal/player"
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
+	"milkfrog-music/internal/source"
 )
 
 var phoneTabMotion = ui.Animation{Duration: 240 * time.Millisecond, Ease: ui.CubicBezier(.25, .10, .25, 1)}
@@ -211,12 +212,15 @@ func (a *app) phoneCoverScene(tr *catalogTrack, art *artwork, moving bool) skin.
 		Moving:    moving,
 		Artwork:   func(c *ui.Context, size, radius float32) ui.Element { return phonePlayerArtwork(c, art, size, radius) },
 		Add: func(c *ui.Context) ui.Element {
+			if tr.Ref.Source == source.SourceQQMusic {
+				return phoneNPIcon(c.Key("comments"), iconComment, "查看评论", 29, white, func() { a.commentsSheet = true })
+			}
 			return phoneNPIcon(c.Key("add"), phoneNPPlus, "添加到歌单", 29, white, func() {
-				if tr.CatalogID() == 0 && !isEpisode(tr) {
+				if !tr.Ref.Source.Private() && tr.CatalogID() == 0 && !isEpisode(tr) {
 					a.toast = "未匹配到网易云歌曲"
 					return
 				}
-				if a.profile == nil {
+				if !tr.Ref.Source.Private() && a.profile == nil {
 					a.openLogin()
 					return
 				}
@@ -225,7 +229,7 @@ func (a *app) phoneCoverScene(tr *catalogTrack, art *artwork, moving bool) skin.
 			})
 		},
 		Menu: func(m *ui.Menu) {
-			if m.Item("查看评论").Chosen() {
+			if !tr.Ref.Source.Private() && m.Item("查看评论").Chosen() {
 				a.commentsSheet = true
 			}
 			m.Separator()
@@ -316,8 +320,15 @@ func (a *app) phonePlaylistSheet(c *ui.Context, bottom float32) {
 					ui.Text(c, "添加到歌单").FontSize(20).Bold().Margin(8, 0, 12, 0)
 					ui.Scroll(c).Grow(1).Children(func() {
 						ui.Button(c.Key("new"), "新建歌单…").OnClick(func() { a.phoneNow.playlists = false; a.newPlaylist(&tr) })
-						for i := range a.mine {
-							p := &a.mine[i]
+						lists := a.mine
+						if tr.Ref.Source.Private() {
+							lists = a.private.made
+							if a.private.id != tr.Ref.Source {
+								lists = nil
+							}
+						}
+						for i := range lists {
+							p := &lists[i]
 							if p.SpecialType != 5 {
 								a.playlistRow(c.Key(p.ID), p).OnClick(func() { a.phoneNow.playlists = false; a.addTo(p.ID, &tr) })
 							}

@@ -32,8 +32,20 @@ func (a *app) songItems(tr *netease.Track, pid int64) func(m *ui.Menu) {
 // Row-only actions belong to this collection, never the player's or queue's menu.
 func (a *app) collectionMenu(tr *netease.Track, pid int64) scene.Menu {
 	menu := a.songSceneMenu(tr, pid)
+	index := 0
+	if tr.Ref.Source.Private() && pid >= 1<<61 {
+		if pl := a.editable(pid); pl != nil {
+			for i := range pl.Tracks {
+				if &pl.Tracks[i] == tr {
+					index = i
+					menu.Items = append(menu.Items, scene.MenuItem{Label: "从歌单中移除", Action: scene.Action{Kind: scene.RemoveFromPlaylist, Target: scene.Target{ID: pid, Song: tr.ID, Index: i}}})
+					break
+				}
+			}
+		}
+	}
 	if !isEpisode(tr) && a.canSelectSongs() {
-		menu.Items = append([]scene.MenuItem{{Label: "多选", Action: scene.Action{Kind: scene.SelectSongs, Target: scene.Target{Page: phoneScenePage(a.route.page), ID: pid, Song: tr.ID}}}}, menu.Items...)
+		menu.Items = append([]scene.MenuItem{{Label: "多选", Action: scene.Action{Kind: scene.SelectSongs, Target: scene.Target{Page: phoneScenePage(a.route.page), ID: pid, Song: tr.ID, Index: index}}}}, menu.Items...)
 	}
 	return menu
 }
@@ -66,6 +78,9 @@ func (a *app) songSceneMenu(tr *netease.Track, pid int64) scene.Menu {
 			}},
 		)
 		return scene.Menu{Items: items}
+	}
+	if act := a.privateDownloadAction(scene.Target{ID: tr.ID}, tr.Ref.Source.Private()); act.Valid() {
+		items = append(items, scene.MenuItem{Label: privateDownloadLabel, Action: act})
 	}
 	if tr.ID > 0 {
 		items = append(items, scene.MenuItem{Label: "下载", Action: scene.Action{Kind: scene.DownloadSong, Target: scene.Target{ID: tr.ID}}, Disabled: a.downloads != nil && a.downloads.Has(tr.ID)})
@@ -115,15 +130,22 @@ func copyAction(text string) scene.Action {
 // playlistItems are the items of a song's menu that put it in the listener's
 // playlists, or take it out of pid, the one it is listed in, if set.
 func (a *app) playlistItems(tr *netease.Track, pid int64) []scene.MenuItem {
-	if a.profile == nil || tr.CatalogID() == 0 {
+	if !tr.Ref.Source.Private() && (a.profile == nil || tr.CatalogID() == 0) {
 		return nil
 	}
 	sub := []scene.MenuItem{{Label: "新建歌单…", Action: scene.Action{
 		Kind: scene.NewPlaylist, Target: scene.Target{Song: tr.ID},
 	}}}
 	var to []*netease.Playlist
-	for i := range a.mine {
-		if pl := &a.mine[i]; pl.SpecialType != 5 && pl.ID != pid {
+	lists := a.mine
+	if tr.Ref.Source.Private() {
+		lists = a.private.made
+		if a.private.id != tr.Ref.Source {
+			lists = nil
+		}
+	}
+	for i := range lists {
+		if pl := &lists[i]; pl.SpecialType != 5 && pl.ID != pid {
 			to = append(to, pl)
 		}
 	}
@@ -139,7 +161,7 @@ func (a *app) playlistItems(tr *netease.Track, pid int64) []scene.MenuItem {
 		{Separator: true},
 		{Label: "添加到歌单", Submenu: sub},
 	}
-	if a.editable(pid) != nil {
+	if !tr.Ref.Source.Private() && a.editable(pid) != nil {
 		items = append(items, scene.MenuItem{Label: "从歌单中移除", Action: scene.Action{
 			Kind: scene.RemoveFromPlaylist, Target: scene.Target{ID: pid, Song: tr.ID},
 		}})

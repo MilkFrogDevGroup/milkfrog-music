@@ -16,6 +16,8 @@ import (
 
 	"milkfrog-music/internal/netease"
 	sourcepkg "milkfrog-music/internal/source"
+	"milkfrog-music/internal/source/subsonic"
+	"milkfrog-music/internal/transfer"
 	"milkfrog-music/internal/unlock"
 )
 
@@ -33,6 +35,21 @@ type Exported struct {
 // ExportMP3 never opens a playback-cache entry or updates the player's provider health.
 // dir is owned by one task, including any file delivered by the YouTube resolver.
 func ExportMP3(ctx context.Context, t netease.Track, opt ExportOptions, dir string, report func(string)) (Exported, error) {
+	if t.Ref.Source.Private() {
+		return exportPrivate(ctx, t, dir, report)
+	}
+	if t.Ref.Source == sourcepkg.SourceQQMusic {
+		report("验证下载权限 · QQ 音乐")
+		src, err := sourcepkg.DefaultRegistry().Lookup(ctx, t.Ref.Source)
+		if err != nil {
+			return Exported{}, err
+		}
+		provider, ok := src.(sourcepkg.DownloadResolver)
+		if !ok {
+			return Exported{}, errors.New("音源不支持下载")
+		}
+		return exportQQ(ctx, t, streamRequest(t, opt.Quality), provider, dir, report)
+	}
 	opts := unlock.Options{Dir: dir, Order: opt.Order, YouTube: opt.YouTube, YouTubeProgress: func(stage unlock.YouTubeStage) {
 		if stage == unlock.YouTubeDownloading {
 			report("下载 · YouTube")
@@ -85,12 +102,85 @@ func ExportMP3(ctx context.Context, t netease.Track, opt ExportOptions, dir stri
 	return Exported{}, errors.Join(failures...)
 }
 
+// A QQ grant may point at a truncated recording even when Content-Length
+// matches the catalogue. Ask for a strictly lower grant on the same MID.
+func exportQQ(ctx context.Context, t netease.Track, req sourcepkg.StreamRequest, provider sourcepkg.DownloadResolver, dir string, report func(string)) (Exported, error) {
+	var previous error
+	for {
+		if err := ctx.Err(); err != nil {
+			return Exported{}, err
+		}
+		info, err := provider.GetDownloadURL(ctx, req)
+		if err != nil {
+			if previous != nil {
+				return Exported{}, fmt.Errorf("%w，降级失败：%w", previous, err)
+			}
+			return Exported{}, err
+		}
+		if info == nil || info.URL == "" || info.Track != req.Track || (req.Quality != sourcepkg.QualityUnknown && info.Quality > req.Quality) {
+			return Exported{}, errors.New("QQ 音乐未返回匹配的下载文件")
+		}
+		name := "QQ 音乐"
+		if info.Bitrate > 0 {
+			name += fmt.Sprintf(" · %d kbps", info.Bitrate/1000)
+		} else if info.Format == sourcepkg.FormatFLAC {
+			name += " · FLAC"
+		}
+		attempt, err := os.MkdirTemp(dir, "qq-")
+		if err != nil {
+			return Exported{}, err
+		}
+		result, err := exportSource(ctx, t, legacyStream(resolvedStream{Info: *info}), attempt, name, report)
+		if err == nil {
+			return result, nil
+		}
+		os.RemoveAll(attempt)
+		if ctx.Err() != nil {
+			return Exported{}, ctx.Err()
+		}
+		var invalid *invalidAudioError
+		if !req.AllowQualityFallback || !errors.As(err, &invalid) {
+			return Exported{}, err
+		}
+		switch info.Quality {
+		case sourcepkg.QualityLossless:
+			req.Quality = sourcepkg.QualityHigh
+		case sourcepkg.QualityHigh:
+			req.Quality = sourcepkg.QualityLow
+		default:
+			return Exported{}, err
+		}
+		previous = err
+		report("音频不完整，正在降低音质重试 · QQ 音乐")
+	}
+}
+
+type invalidAudioError struct {
+	reason string
+	err    error
+}
+
+func (e *invalidAudioError) Error() string { return e.reason }
+func (e *invalidAudioError) Unwrap() error { return e.err }
+
+func audioCheckError(err error, reason string) error {
+	var fileErr *os.PathError
+	var invalid *invalidAudioError
+	if err == nil || errors.As(err, &invalid) || errors.As(err, &fileErr) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return &invalidAudioError{reason, err}
+}
+
 func exportSource(ctx context.Context, t netease.Track, info *netease.Stream, dir, name string, report func(string)) (Exported, error) {
 	path := info.Path
 	if path == "" {
 		report("下载 · " + name)
 		path = filepath.Join(dir, "source")
-		if err := fetchAudio(ctx, info, path, report, name); err != nil {
+		if err := fetchAudio(ctx, info, path, nil, name); err != nil {
+			if errors.Is(err, io.ErrUnexpectedEOF) {
+				return Exported{}, audioCheckError(err, "下载数据不完整")
+			}
 			return Exported{}, err
 		}
 	}
@@ -104,7 +194,7 @@ func exportSource(ctx context.Context, t netease.Track, info *netease.Stream, di
 		return Exported{}, err
 	}
 	if st.Size() == 0 || info.Size > 0 && st.Size() != info.Size {
-		return Exported{}, io.ErrUnexpectedEOF
+		return Exported{}, audioCheckError(io.ErrUnexpectedEOF, "下载文件大小与音源不符")
 	}
 	source := path
 	dl := opened(f, st.Size())
@@ -116,6 +206,9 @@ func exportSource(ctx context.Context, t netease.Track, info *netease.Stream, di
 		report("转码 · " + name)
 		path = filepath.Join(dir, "converted.mp3")
 		if err = transcode(ctx, dl, path, t.Length()); err != nil {
+			if errors.Is(err, io.ErrUnexpectedEOF) {
+				return Exported{}, audioCheckError(err, "原始音频不完整")
+			}
 			return Exported{}, err
 		}
 	}
@@ -137,26 +230,31 @@ func exportSource(ctx context.Context, t netease.Track, info *netease.Stream, di
 		dl = opened(tagged, st.Size())
 	}
 
-	report("校验 · " + name)
+	report("完整性校验 · " + name)
 	frames, err := verifyExport(ctx, dl, t.Length())
-	return Exported{path, frames}, err
+	return Exported{path, frames}, audioCheckError(err, "音频解码失败")
 }
 
 func fetchAudio(ctx context.Context, info *netease.Stream, path string, report func(string), name string) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
+	ctx, touch, done := transfer.Watch(ctx, "下载超过 45 秒无进展，请重试")
+	defer done()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, info.URL, nil)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("User-Agent", netease.UserAgent)
-	res, err := http.DefaultClient.Do(req)
+	res, err := subsonic.Do(req)
 	if err != nil {
+		if cause := context.Cause(ctx); cause != nil {
+			return cause
+		}
 		return err
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("HTTP %d", res.StatusCode)
+		return &playbackHTTPError{res.StatusCode}
 	}
 	f, err := os.Create(path)
 	if err != nil {
@@ -165,17 +263,23 @@ func fetchAudio(ctx context.Context, info *netease.Stream, path string, report f
 	defer f.Close()
 	buf := make([]byte, 64<<10)
 	var total int64
+	size := res.ContentLength
+	if size <= 0 {
+		size = info.Size
+	}
+	transfer.Report(ctx, transfer.Progress{Total: size})
 	last := -1
 	for {
 		n, e := res.Body.Read(buf)
 		if n > 0 {
+			touch()
 			if _, err = f.Write(buf[:n]); err != nil {
 				return err
 			}
 			total += int64(n)
-			if res.ContentLength > 0 {
-				pct := int(total * 100 / res.ContentLength)
-				if pct/5 != last {
+			transfer.Report(ctx, transfer.Progress{Done: total, Total: size})
+			if report != nil && size > 0 {
+				if pct := int(total * 100 / size); pct/5 != last {
 					last = pct / 5
 					report(fmt.Sprintf("下载 · %s %d%%", name, pct))
 				}
@@ -185,6 +289,9 @@ func fetchAudio(ctx context.Context, info *netease.Stream, path string, report f
 			break
 		}
 		if e != nil {
+			if cause := context.Cause(ctx); cause != nil {
+				return cause
+			}
 			return e
 		}
 	}
@@ -200,7 +307,7 @@ func checkLength(frames int64, rate int, want time.Duration) error {
 	}
 	actual := time.Duration(frames) * time.Second / time.Duration(rate)
 	if want > 0 && actual+min(2*time.Second, want/50) < want {
-		return io.ErrUnexpectedEOF
+		return audioCheckError(io.ErrUnexpectedEOF, fmt.Sprintf("音频时长不足（%.1f 秒，应为 %.1f 秒）", actual.Seconds(), want.Seconds()))
 	}
 	return nil
 }
@@ -208,12 +315,12 @@ func checkLength(frames int64, rate int, want time.Duration) error {
 func verifyExport(ctx context.Context, dl *download, want time.Duration) (int64, error) {
 	encoded, err := mp3Frames(ctx, dl)
 	if err != nil {
-		return 0, err
+		return 0, audioCheckError(err, "MP3 音频帧缺失或不完整")
 	}
 	start := id3Size(dl)
 	x := readXing(dl, start)
 	if x != nil && x.frames > 0 && encoded < int64(frameSamples(dl.peek(start, 4)))*x.frames {
-		return 0, io.ErrUnexpectedEOF
+		return 0, audioCheckError(io.ErrUnexpectedEOF, "MP3 帧数少于文件索引记录")
 	}
 	dec, err := pcm.NewDecoder(io.NewSectionReader(dl.file, 0, dl.n))
 	if err != nil {
@@ -227,6 +334,7 @@ func verifyExport(ctx context.Context, dl *download, want time.Duration) (int64,
 		}
 		n, e := dec.Read(b)
 		total += int64(n)
+		transfer.Report(ctx, transfer.Progress{Done: total, Total: encoded * 2 * int64(dec.Info().Channels), Frames: true})
 		if e == io.EOF {
 			break
 		}
@@ -240,7 +348,7 @@ func verifyExport(ctx context.Context, dl *download, want time.Duration) (int64,
 	info := dec.Info()
 	frames := total / int64(2*info.Channels)
 	if x != nil && x.frames > 0 && uint64(frames) != info.TotalSamples {
-		return 0, io.ErrUnexpectedEOF
+		return 0, audioCheckError(io.ErrUnexpectedEOF, "解码长度与音频索引不符")
 	}
 	return frames, checkLength(frames, info.SampleRate, want)
 }
@@ -303,6 +411,7 @@ func transcode(ctx context.Context, dl *download, path string, want time.Duratio
 			}
 		}
 		count += int64(n / ch)
+		transfer.Report(ctx, transfer.Progress{Done: count, Total: s.Len(), Frames: true})
 		if len(out) > 0 {
 			if _, err = enc.Write(out); err != nil {
 				return err
@@ -331,4 +440,85 @@ func transcode(ctx context.Context, dl *download, path string, want time.Duratio
 		return err
 	}
 	return f.Close()
+}
+
+// Private libraries grant download separately from streaming. Never rewrite the original tags.
+func exportPrivate(ctx context.Context, t netease.Track, dir string, report func(string)) (Exported, error) {
+	src, e := sourcepkg.DefaultRegistry().Lookup(ctx, t.Ref.Source)
+	if e != nil {
+		return Exported{}, e
+	}
+	p, ok := src.(sourcepkg.DownloadResolver)
+	if !ok {
+		return Exported{}, errors.New("音源不支持下载")
+	}
+	info, e := p.GetDownloadURL(ctx, streamRequest(t, ""))
+	if e != nil {
+		return Exported{}, e
+	}
+	path := filepath.Join(dir, "original")
+	if report != nil {
+		report("下载 · 私人音乐库")
+	}
+	if e = fetchAudio(ctx, legacyStream(resolvedStream{Info: *info}), path, nil, "私人音乐库"); e != nil {
+		return Exported{}, e
+	}
+	f, e := os.Open(path)
+	if e != nil {
+		return Exported{}, e
+	}
+	defer f.Close()
+	st, e := f.Stat()
+	if e != nil {
+		return Exported{}, e
+	}
+	d := opened(f, st.Size())
+	d.imported = true
+	if report != nil {
+		report("校验 · 私人音乐库")
+	}
+	d.localM4A = string(d.peek(4, 4)) == "ftyp"
+	ext := ".mp3"
+	var frames int64
+	if d.localM4A || string(d.peek(id3Size(d), 4)) == "fLaC" {
+		ext = ".flac"
+		if d.localM4A {
+			ext = ".m4a"
+		}
+		decoder, err := openShared(d, t.Duration)
+		if err != nil {
+			return Exported{}, err
+		}
+		defer decoder.Close()
+		buf := make([]float32, 8192)
+		var n int64
+		for {
+			if err = ctx.Err(); err != nil {
+				return Exported{}, err
+			}
+			got, err := decoder.Read(buf)
+			n += int64(got)
+			transfer.Report(ctx, transfer.Progress{Done: n, Total: decoder.Len() * int64(decoder.Channels()), Frames: true})
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				return Exported{}, err
+			}
+			if got == 0 {
+				return Exported{}, io.ErrNoProgress
+			}
+		}
+		e = checkLength(n/int64(decoder.Channels()), decoder.SampleRate(), t.Length())
+	} else {
+		frames, e = verifyExport(ctx, d, t.Length())
+	}
+	if e != nil {
+		return Exported{}, fmt.Errorf("文件不完整或格式不受支持：%w", e)
+	}
+	f.Close()
+	if e = os.Rename(path, path+ext); e != nil {
+		return Exported{}, e
+	}
+	return Exported{path + ext, frames}, nil
 }

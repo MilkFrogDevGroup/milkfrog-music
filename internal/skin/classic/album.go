@@ -106,6 +106,13 @@ func albumHeader(e *skin.Env, s skin.Style, d scene.Album) {
 			if pillButton(e, "play", skin.IconPlay, "播放", p.Accent, p.OnAccent).Clicked() {
 				do(e, d.Play)
 			}
+			if d.Upload.Valid() {
+				playlistMoreButton(e, p.Muted).Menu(func(m *ui.Menu) {
+					if m.Item("下载到私人音乐库").Chosen() {
+						do(e, d.Upload)
+					}
+				})
+			}
 		},
 	})
 }

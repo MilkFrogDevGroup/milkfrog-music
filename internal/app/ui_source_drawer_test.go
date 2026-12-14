@@ -57,6 +57,7 @@ func TestPhoneSourceDrawerLocalSwipe(t *testing.T) {
 	if err := reg.SetActive(context.Background(), source.SourceLocal); err != nil {
 		t.Fatal(err)
 	}
+	a.profile = nil
 	a.route = route{page: pageLocal}
 	tt := phoneFrame(a)
 	tt.Frame()
@@ -80,6 +81,9 @@ func TestPhoneSourceDrawerLocalSwipe(t *testing.T) {
 	tt.Frame()
 	if got := reg.ActiveID(); got != source.SourceNetEase {
 		t.Fatalf("active source=%q, want NetEase", got)
+	}
+	if a.login.open || a.qqLogin != nil {
+		t.Fatal("source switch opened a login dialog")
 	}
 	if a.route.page != pageHome {
 		t.Fatalf("switching back to NetEase opened %v, want home", a.route.page)
@@ -114,6 +118,9 @@ func TestPhoneSourceDrawerDetailSwipe(t *testing.T) {
 func TestPhoneSourceDrawerOnlyWithChoice(t *testing.T) {
 	asPhone(t)
 	a, reg := sourceDrawerTestApp(t)
+	if err := reg.SetSourceEnabled(context.Background(), source.SourceQQMusic, false); err != nil {
+		t.Fatal(err)
+	}
 	if err := reg.SetSourceEnabled(context.Background(), source.SourceLocal, false); err != nil {
 		t.Fatal(err)
 	}

@@ -45,8 +45,7 @@ func wait[T any](t *testing.T, ch chan T, what string) T {
 	}
 }
 
-// Enter searches songs for the query typed; a tab searches it for another
-// kind, which the next search keeps, and back leaves the search.
+// Submitting a new query returns to the overview and searches every supported kind for that keyword.
 func TestSearchKinds(t *testing.T) {
 	asked := fakeSearch(t)
 	a := newTestApp()
@@ -59,29 +58,20 @@ func TestSearchKinds(t *testing.T) {
 	tt.Type("春日影")
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
-	if got := wait(t, asked, "the search"); got != (searchRequest{"春日影", netease.SearchSongs, 0}) {
-		t.Fatalf("searched %+v", got)
+	if a.route.kind != 0 || a.route.query != "春日影" {
+		t.Fatal(a.route)
 	}
-
-	if err := tt.Click("歌手"); err != nil {
-		t.Fatal(err)
+	seen := map[catalogSearchType]bool{}
+	for range searchKinds {
+		v := wait(t, asked, "search")
+		if v.query != a.route.query || seen[v.kind] {
+			t.Fatal(v)
+		}
+		seen[v.kind] = true
 	}
-	tt.Frame()
-	if got := wait(t, asked, "the artists"); got != (searchRequest{"春日影", netease.SearchArtists, 0}) {
-		t.Fatalf("searched %+v", got)
-	}
-	a.search("迷星叫")
-	if got := wait(t, asked, "the next search"); got.kind != netease.SearchArtists {
-		t.Errorf("the next search looked for kind %d", got.kind)
-	}
-	if !slices.Equal(a.settings.SearchHistory, []string{"迷星叫", "春日影"}) {
-		t.Errorf("history %q", a.settings.SearchHistory)
-	}
-
-	tt.Key(0, ui.KeyBack)
-	tt.Key(0, ui.KeyBack)
+	a.nav().back(a)
 	if a.route.page != pageHome {
-		t.Errorf("back went to %+v", a.route)
+		t.Fatal(a.route)
 	}
 }
 
@@ -185,9 +175,10 @@ func TestSearchLoadsMore(t *testing.T) {
 		t.Fatalf("asked for %+v", got)
 	}
 
-	a.search("春日影")
-	if got := wait(t, asked, "the search again"); got.offset != 0 {
-		t.Errorf("searched again from %d", got.offset)
+	// Repeat this category, not an overview that reuses the cached users.
+	a.searchFor(r)
+	if got := wait(t, asked, "the search again"); got.kind != r.kind || got.offset != 0 {
+		t.Errorf("searched again with %+v", got)
 	}
 }
 
@@ -213,8 +204,10 @@ func TestSearchHistoryChoice(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt.Frame()
-		if got := wait(t, asked, "the search"); got.query != "迷星叫" || a.query != "迷星叫" {
-			t.Fatalf("keys %v: searched %+v, field %q", keys, got, a.query)
+		for range searchKinds {
+			if got := wait(t, asked, "the search"); got.query != "迷星叫" || a.query != "迷星叫" {
+				t.Fatalf("keys %v: searched %+v, field %q", keys, got, a.query)
+			}
 		}
 		if !slices.Equal(a.settings.SearchHistory, []string{"迷星叫", "春日影"}) {
 			t.Errorf("keys %v: history %q", keys, a.settings.SearchHistory)

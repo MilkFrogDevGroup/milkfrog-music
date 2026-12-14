@@ -214,6 +214,9 @@ func TestPhoneHomeHasNoSourceMark(t *testing.T) {
 func TestPhoneMineSourceChooserOnlyWithChoice(t *testing.T) {
 	asPhone(t)
 	a, reg := sourceSwitchTestApp(t)
+	if err := reg.SetSourceEnabled(context.Background(), source.SourceQQMusic, false); err != nil {
+		t.Fatal(err)
+	}
 	if err := reg.SetSourceEnabled(context.Background(), source.SourceLocal, false); err != nil {
 		t.Fatal(err)
 	}
@@ -266,9 +269,8 @@ func TestPhoneMineSourceChooser(t *testing.T) {
 	}
 }
 
-// An unsigned-in NetEase row on the Mine page opens the login instead of
-// switching.
-func TestPhoneSourceChooserSignsIn(t *testing.T) {
+// Choosing a source from Mine never starts an unsolicited QR login.
+func TestPhoneSourceChooserWithoutLogin(t *testing.T) {
 	asPhone(t)
 	a, line := sourceSwitchTestApp(t)
 	a.route = route{page: pageMine}
@@ -278,7 +280,7 @@ func TestPhoneSourceChooserSignsIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	row := "网易云音乐，未登录，已选中"
+	row := "网易云音乐，在线音乐，已选中"
 	if _, ok := tt.AccessByRole(ui.RoleRadio, row); !ok {
 		t.Fatal("the unsigned-in NetEase row is missing")
 	}
@@ -286,7 +288,7 @@ func TestPhoneSourceChooserSignsIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if got := line.ActiveID(); got != source.SourceNetEase {
+	if got := line.ActiveID(); got != source.SourceNetEase || a.login.open {
 		t.Fatalf("the unsigned-in row changed the source to %q", got)
 	}
 }

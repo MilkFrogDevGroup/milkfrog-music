@@ -174,6 +174,8 @@ const (
 	// more.
 	TrashFM
 	DownloadSong
+	DownloadPrivate
+	BrowsePrivate
 	DeleteAudio
 	ForgetAudio
 	PickDirectory
@@ -371,6 +373,7 @@ type Chart struct {
 
 // Block is one band of a page: a name, then cards or charts.
 type Block struct {
+	Open   Action
 	Title  string
 	Cards  []Card
 	Charts []Chart
@@ -380,8 +383,9 @@ type Block struct {
 // is either loading, when Loading is set, or has nothing to show but a
 // retry.
 type Home struct {
-	Hello string
-	Date  string
+	Library *LibraryStart
+	Hello   string
+	Date    string
 	// Loading stands a skeleton in for the blocks that are still coming.
 	Loading bool
 	Error   string
@@ -389,6 +393,11 @@ type Home struct {
 	// Daily is the day's songs leading the page.
 	Daily  bool
 	Blocks []Block
+}
+
+type LibraryStart struct {
+	Links []Card
+	Mix   []Track
 }
 
 // Charts is the charts page: the top of the charts, then the rest of them,
@@ -503,6 +512,7 @@ type AlbumCard struct {
 // it holds. Play starts them from the first; each song's Play starts the list
 // at that song.
 type Album struct {
+	Upload      Action
 	Kind        string
 	Title       string
 	Picture     Picture
@@ -601,6 +611,7 @@ type HeartCard struct {
 // Playlist is a playlist page: its cover and credits, what can be done with
 // it, and its songs.
 type Playlist struct {
+	Upload      Action
 	Kind        string
 	Title       string
 	Picture     Picture
@@ -874,10 +885,12 @@ type PlaylistRow struct {
 // Mine is the listener's own music on a phone: their name, where they may
 // go, and the playlists they made and saved.
 type Mine struct {
-	Hello   string
-	Entries []MineEntry
-	Created []PlaylistRow
-	Saved   []PlaylistRow
+	SignedIn bool
+	Avatar   Picture
+	Hello    string
+	Entries  []MineEntry
+	Created  []PlaylistRow
+	Saved    []PlaylistRow
 }
 
 // SettingsLink is one place in the settings, as the phone lists it: what it

@@ -20,6 +20,7 @@ import (
 	gomp3 "github.com/hajimehoshi/go-mp3"
 
 	"milkfrog-music/internal/netease"
+	"milkfrog-music/internal/source/subsonic"
 )
 
 // A download fetches a song as it plays: readers wait for the bytes they
@@ -29,6 +30,7 @@ import (
 // app's memory, as much again as the song. Songs the cache would not keep
 // come into memory.
 type download struct {
+	remote      *privateRead
 	imported    bool  // read-only system Music file
 	savedFrames int64 // an indexed download; never owned by a cache
 
@@ -111,7 +113,7 @@ func (d *download) run(ctx context.Context, url string) {
 		d.cond.Broadcast()
 		got, expected := d.n, d.size
 		d.mu.Unlock()
-		playbackLog("download op=%d elapsed_ms=%d bytes=%d expected=%d %s", op, time.Since(started).Milliseconds(), got, expected, safePlaybackError(err))
+		sourceLog("download op=%d elapsed_ms=%d bytes=%d expected=%d %s", op, time.Since(started).Milliseconds(), got, expected, safePlaybackError(err))
 	}
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
@@ -119,12 +121,20 @@ func (d *download) run(ctx context.Context, url string) {
 		return
 	}
 	req.Header.Set("User-Agent", netease.UserAgent)
-	res, err := http.DefaultClient.Do(req)
+	res, err := subsonic.Do(req)
 	if err != nil {
 		finish(err)
 		return
 	}
 	defer res.Body.Close()
+	if req.URL.Scheme == "milkfrog" {
+		d.mu.Lock()
+		d.remote = &privateRead{ctx: ctx, url: url, ranged: res.Header.Get("Accept-Ranges") == "bytes" && res.ContentLength > 0, offset: res.Header.Get("X-MilkFrog-Offset") == "1", transcoded: req.URL.Query().Get("format") == "mp3" && res.Header.Get("Accept-Ranges") != "bytes"}
+		if res.ContentLength > 0 {
+			d.size = res.ContentLength
+		}
+		d.mu.Unlock()
+	}
 	kind := "other"
 	switch {
 	case strings.HasPrefix(res.Header.Get("Content-Type"), "audio/"):
@@ -134,7 +144,7 @@ func (d *download) run(ctx context.Context, url string) {
 	case strings.HasPrefix(res.Header.Get("Content-Type"), "text/html"):
 		kind = "html"
 	}
-	playbackLog("download op=%d stage=response http_status=%d content_kind=%s length=%d", op, res.StatusCode, kind, res.ContentLength)
+	sourceLog("download op=%d stage=response http_status=%d content_kind=%s length=%d", op, res.StatusCode, kind, res.ContentLength)
 	if res.StatusCode != http.StatusOK {
 		finish(&playbackHTTPError{res.StatusCode})
 		return
@@ -147,7 +157,7 @@ func (d *download) run(ctx context.Context, url string) {
 		}
 		if err == io.EOF {
 			// Whole if as long as promised: the cache's.
-			if d.part != "" && (d.size <= 0 || d.n == d.size) {
+			if d.part != "" && (d.size <= 0 || d.n == d.size) && !(req.URL.Scheme == "milkfrog" && strings.Contains(strings.ToLower(res.Header.Get("Cache-Control")), "no-store")) {
 				d.hand()
 			}
 			if d.size > 0 && d.n < d.size {
@@ -301,15 +311,21 @@ func (d *download) Progress() float64 {
 func (d *download) waitFor(n int64) int64 {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	for d.n < n && !d.done {
+	if n > 0 && n <= d.size && d.remote != nil {
+		d.rangeLocked(max(0, n-4))
+	}
+	for d.availableLocked(n-1) < n && !d.done {
 		d.cond.Wait()
 	}
-	return d.n
+	return d.availableLocked(n - 1)
 }
 
 // readAt reads into b what is in from off, as much as fits. Its caller
 // holds the lock.
 func (d *download) readAt(b []byte, off int64) (int, error) {
+	if r := d.remote; r != nil && off >= r.start && off < r.start+int64(len(r.data)) && r.start+int64(len(r.data)) > d.n {
+		return copy(b, r.data[off-r.start:]), nil
+	}
 	n := min(int64(len(b)), d.n-off)
 	if n <= 0 {
 		return 0, nil
@@ -357,10 +373,16 @@ func (r *downloadReader) Read(p []byte) (int, error) {
 	d := r.d
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	for d.n <= r.pos && !d.done {
+	if d.remote != nil {
+		d.rangeLocked(r.pos)
+	}
+	for d.availableLocked(r.pos) <= r.pos && !d.done {
+		if d.remote != nil && d.remote.ranged && r.pos >= d.size {
+			return 0, io.EOF
+		}
 		d.cond.Wait()
 	}
-	if d.n <= r.pos {
+	if d.availableLocked(r.pos) <= r.pos {
 		if d.err != nil {
 			return 0, d.err
 		}
@@ -431,18 +453,19 @@ func openShared(dl *download, durationMs int64) (stream, error) {
 // are encoded at a constant bit rate, so time and bytes are in proportion.
 // It also measures the spectrum of what it decodes, for the visualizers.
 type mp3Stream struct {
-	dl      *download
-	dec     *gomp3.Decoder
-	rate    int
-	frames  int64 // the song's length in decoded frames, -1 if unknown
-	start   int64 // the first audio frame's byte, after the ID3 tag
-	xing    *xing // what the first frame says of the whole file, if it does
-	pos     int64 // the frame decoded next
-	skip    int   // bytes of decoded audio to drop after a seek
-	buf     []byte
-	spec    *spectrum
-	drop    func() // lets the download go, as the stream closes
-	closeMu sync.Once
+	offsetBody io.ReadCloser
+	dl         *download
+	dec        *gomp3.Decoder
+	rate       int
+	frames     int64 // the song's length in decoded frames, -1 if unknown
+	start      int64 // the first audio frame's byte, after the ID3 tag
+	xing       *xing // what the first frame says of the whole file, if it does
+	pos        int64 // the frame decoded next
+	skip       int   // bytes of decoded audio to drop after a seek
+	buf        []byte
+	spec       *spectrum
+	drop       func() // lets the download go, as the stream closes
+	closeMu    sync.Once
 }
 
 func openMP3Stream(dl *download, durationMs int64) (*mp3Stream, error) {
@@ -532,6 +555,10 @@ const preroll = 4 * 1152
 
 func (s *mp3Stream) SetPosition(frame int64) error {
 	frame = max(frame, 0)
+	if handled, e := s.seekTranscoded(frame); handled {
+		return e
+	}
+	s.closeOffset()
 	from := frame - preroll
 	var off, landed int64
 	if from > 0 && s.frames > 0 {
@@ -595,7 +622,7 @@ func (s *mp3Stream) frameAt(off int64) int64 {
 func (s *mp3Stream) source() (*download, *spectrum) { return s.dl, s.spec }
 
 func (s *mp3Stream) Close() error {
-	s.closeMu.Do(s.drop)
+	s.closeMu.Do(func() { s.closeOffset(); s.drop() })
 	return nil
 }
 

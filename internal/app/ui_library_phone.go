@@ -47,9 +47,6 @@ func (a *app) phoneLibraryHeader(c *ui.Context, dir string, ts []netease.Track) 
 		if a.libraryIssue != "" {
 			ui.Text(c, a.libraryIssue).FontSize(12).TextColor(p.Danger).Padding(0, 20, 10, 20)
 		}
-		if a.downloads != nil && len(a.downloads.Tasks()) > 0 {
-			ui.Column(c).FillWidth().Padding(0, 16, 8, 16).Children(func() { a.downloadQueue(c, a.downloads.Tasks()) })
-		}
 		if len(sub) > 0 {
 			a.phoneFolderSection(c, sub)
 		}

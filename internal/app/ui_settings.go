@@ -15,11 +15,15 @@ import (
 // openSourceSettings shows a source's own settings page. On a phone that is a
 // page over the settings list, so the bar's back returns to it.
 func (a *app) openSourceSettings(id string) {
+	if source.SourceID(id).Private() {
+		a.editPrivate(source.SourceID(id))
+		return
+	}
 	target := int64(0)
 	switch source.SourceID(id) {
 	case source.SourceLocal:
 		target = settingsLocal
-	case source.SourceNetEase:
+	case source.SourceNetEase, source.SourceQQMusic:
 		target = settingsAccount
 	default:
 		return
@@ -77,6 +81,7 @@ func (a *app) openSettings() {
 		Content:         ui.View(a.settingsView),
 	})
 	a.settingsWin.OnClosed(func() {
+		a.privateEdit = nil
 		a.settingsWin = nil
 		a.syncDock()
 	})
@@ -121,15 +126,22 @@ func (a *app) syncShellBackgrounds() {
 	}
 }
 
-// What the 补源顺序 row calls the two fallbacks.
-const (
-	sourceOrderKuwo    = "酷我优先"
-	sourceOrderYouTube = "YouTube 优先"
-)
-
-// youtubeHint says what the YouTube source does; nothing needs installing.
-func youtubeHint() string {
-	return "补源时也用 YouTube"
+func playbackSourceName(id string) string {
+	if source.SourceID(id).Private() {
+		return channelName(id)
+	}
+	switch id {
+	case "netease":
+		return "网易云音乐"
+	case "qqmusic":
+		return "QQ 音乐"
+	case "local":
+		return "本地音乐"
+	case "kuwo":
+		return "酷我音乐"
+	default:
+		return "YouTube"
+	}
 }
 
 type lyricSourceDrag struct{ id string }
@@ -161,6 +173,7 @@ func (a *app) settingsView(c *ui.Context) {
 	})
 	a.settingsLayout(c, p)
 	a.askDirName(c)
+	a.privateDialog(c)
 }
 
 // The settings sections, as the window's sidebar and the phone's list show
@@ -197,9 +210,10 @@ func (a *app) settingsSections() []settingsSectionInfo {
 	all := []settingsSectionInfo{
 		{settingsAppearance, "外观", "皮肤与颜色模式，桌面和手机各存一份。", "通用"},
 		{settingsFont, "字体", "主界面、设置与歌词共用的字体。", "通用"},
+		{settingsAccount, "登录管理", "分别管理网易云音乐和 QQ 音乐账号。", "通用"},
 		{settingsStart, "启动", "打开应用时先看到哪个页面。", "通用"},
 		{settingsPlayback, "播放", "音质、热评与切歌方式。", "播放"},
-		{settingsSources, "音源", "启用并排序音乐源，网易云默认排在最前；灰色歌曲的补源也在这里。", "播放"},
+		{settingsSources, "音源", "选择浏览音源，调整播放源优先级。", "播放"},
 		{settingsLyrics, "歌词来源", "按顺序使用第一个可用的词源。", "播放"},
 		{settingsCache, "缓存与下载", "管理播放缓存和下载歌曲的保存位置。", "播放"},
 		{settingsNotch, "刘海播放器", "在屏幕顶部显示播放状态。", "设备"},
@@ -236,7 +250,7 @@ func (a *app) settingsSections() []settingsSectionInfo {
 // isSourceSection reports whether id is a source's own settings page, which
 // the sidebar does not list: it is opened from that source's row.
 func isSourceSection(id int64) bool {
-	return id == settingsLocal || id == settingsAccount
+	return id == settingsLocal
 }
 
 // sourceSectionInfo names a source's own page, which sits under 音源.
@@ -244,8 +258,6 @@ func sourceSectionInfo(id int64) (settingsSectionInfo, bool) {
 	switch id {
 	case settingsLocal:
 		return settingsSectionInfo{settingsLocal, "本地音乐", "扫描哪些文件夹，多个目录一起收录。", "音源"}, true
-	case settingsAccount:
-		return settingsSectionInfo{settingsAccount, "网易云账号", "登录、退出，以及当前登录的账号。", "音源"}, true
 	}
 	return settingsSectionInfo{}, false
 }
@@ -451,10 +463,7 @@ func (a *app) settingsSummary(id int64) string {
 		}
 		return "关"
 	case settingsAccount:
-		if a.profile != nil {
-			return a.profile.Nickname
-		}
-		return "未登录"
+		return "网易云音乐 · QQ 音乐"
 	case settingsAbout:
 		return mygo.App.Version()
 	}

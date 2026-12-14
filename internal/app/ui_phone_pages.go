@@ -5,8 +5,10 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
+
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
+	"milkfrog-music/internal/source"
 )
 
 const (
@@ -39,7 +41,9 @@ func (a *app) phoneScene(c *ui.Context) scene.Phone {
 	if _, bottom := a.insets(c); bottom >= keyboardTakes {
 		s.HideMini = true
 	}
-	if a.route.page == pageHome {
+	if a.route.page == pageHome && a.route.ref.Source.Private() {
+		s.Title, s.Back = privateCategoryTitle(a.route.query), true
+	} else if a.route.page == pageHome {
 		s.Home, s.Greet = true, greeting(c.Now())
 		if c.Now().Hour() == 13 {
 			s.Greet = "中午好"
@@ -145,6 +149,12 @@ func (a *app) phoneHomeScene() scene.PhoneStart {
 		h.Daily.Picture.URL = a.daily[0].Album.PicURL
 	}
 	mine := slices.Clone(a.mine)
+	saved := a.saved
+	if source.DefaultRegistry().ActiveID() == source.SourceQQMusic {
+		mine = a.qqMine
+		saved = nil
+		h.Account = a.qqUser == nil
+	}
 	if at := slices.IndexFunc(mine, func(pl catalogPlaylist) bool { return pl.SpecialType == 5 }); at > 0 {
 		liked := mine[at]
 		copy(mine[1:at+1], mine[:at])
@@ -156,7 +166,7 @@ func (a *app) phoneHomeScene() scene.PhoneStart {
 	}
 	h.Shelves = []scene.PhoneShelf{
 		{Kind: scene.PhoneShelfMine, Cards: phonePlaylistCards(mine, 3), Open: scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PageMine}}},
-		{Kind: scene.PhoneShelfSaved, Cards: phonePlaylistCards(a.saved, 2)},
+		{Kind: scene.PhoneShelfSaved, Cards: phonePlaylistCards(saved, 2)},
 		{Kind: scene.PhoneShelfRecommend, Cards: phonePlaylistCards(recommended, 2)},
 	}
 	return h

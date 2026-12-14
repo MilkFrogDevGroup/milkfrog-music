@@ -293,3 +293,34 @@ func TestFindFallsThroughToYouTube(t *testing.T) {
 	}
 	t.Logf("%s %s %d bytes", st.Type, st.Level, st.Size)
 }
+
+// Script variants used to hide the original recording even when the Japanese title matched exactly.
+func TestCatalogueHanVariants(t *testing.T) {
+	for _, pair := range [][2]Query{
+		{{Name: "あなたがいた森 (你所在的森林)", Artists: []string{"树海"}, Duration: 299 * time.Second}, {Name: "あなたがいた森", Artists: []string{"樹海", "じゅかい", "Jyukai"}, Duration: 299800 * time.Millisecond}},
+		{{Name: "你不是一个人", Artists: []string{"张信哲"}, Duration: 264 * time.Second}, {Name: "你不是一個人", Artists: []string{"張信哲"}, Duration: 265 * time.Second}},
+	} {
+		a, b := pair[0], pair[1]
+		if _, ok := RecordingMatch(a, b); !ok {
+			t.Errorf("missed %s", a.Name)
+		}
+		if _, ok := RecordingMatch(b, a); !ok {
+			t.Errorf("missed reverse %s", b.Name)
+		}
+		for _, suffix := range []string{" (Instrumental)", " (現場)", " (Remix)", " (翻唱)"} {
+			other := b
+			other.Name += suffix
+			if _, ok := RecordingMatch(a, other); ok {
+				t.Errorf("wrong version %s", other.Name)
+			}
+		}
+		other := b
+		other.Duration += 10 * time.Second
+		if _, ok := RecordingMatch(a, other); ok {
+			t.Errorf("wrong duration %s", other.Name)
+		}
+	}
+	if sameCatalogueName("樹の海", "树の海") || sameCatalogueName("舊都", "旧都") {
+		t.Fatal("folded Japanese text without sufficient Chinese evidence")
+	}
+}

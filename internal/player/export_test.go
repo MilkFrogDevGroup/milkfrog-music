@@ -265,3 +265,63 @@ func TestExportRetainsSourceAlbum(t *testing.T) {
 		t.Fatal("source tags not transferred")
 	}
 }
+
+type qqDownloadGrant func(context.Context, sourcepkg.StreamRequest) (*sourcepkg.StreamInfo, error)
+
+func (g qqDownloadGrant) GetDownloadURL(ctx context.Context, req sourcepkg.StreamRequest) (*sourcepkg.StreamInfo, error) {
+	return g(ctx, req)
+}
+
+// Ex Nihilo's 320 kbps file matched its declared size but ended inside the last MP3 frame.
+func TestQQDownloadTruncatedGrant(t *testing.T) {
+	full, err := os.ReadFile("testdata/seek.mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cut := full[:len(full)-5]
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/full" {
+			w.Write(full)
+			return
+		}
+		w.Write(cut)
+	}))
+	defer srv.Close()
+	tr := netease.Track{Ref: sourcepkg.Ref{Source: sourcepkg.SourceQQMusic, ID: "0010Eg5d0I2o2b"}, Duration: 5000}
+	for _, allow := range []bool{true, false} {
+		calls := 0
+		grant := qqDownloadGrant(func(_ context.Context, r sourcepkg.StreamRequest) (*sourcepkg.StreamInfo, error) {
+			calls++
+			if r.Track != tr.Ref || calls > 2 {
+				t.Fatal("wrong track or unbounded retries", r)
+			}
+			info := &sourcepkg.StreamInfo{Track: r.Track, Source: r.Track.Source, Quality: r.Quality, Format: sourcepkg.FormatMP3, Size: int64(len(cut)), URL: srv.URL + "/cut"}
+			if calls == 2 {
+				if r.Quality != sourcepkg.QualityLow {
+					t.Fatal(r.Quality)
+				}
+				if !allow {
+					return nil, &sourcepkg.SourceError{Code: sourcepkg.CodeForbidden, Err: errors.New("denied")}
+				}
+				info.Size, info.URL = int64(len(full)), srv.URL+"/full"
+			}
+			return info, nil
+		})
+		dir := t.TempDir()
+		got, e := exportQQ(t.Context(), tr, streamRequest(tr, "exhigh"), grant, dir, func(string) {})
+		entries, _ := os.ReadDir(dir)
+		if calls != 2 {
+			t.Fatal(calls, e)
+		}
+		if !allow {
+			if e == nil || got.Path != "" || len(entries) != 0 {
+				t.Fatal("denied grant published a file", got, e)
+			}
+			continue
+		}
+		saved, readErr := os.ReadFile(got.Path)
+		if e != nil || readErr != nil || got.Frames <= 0 || !bytes.Equal(saved, full) || len(entries) != 1 {
+			t.Fatal("invalid fallback", got, e, readErr)
+		}
+	}
+}

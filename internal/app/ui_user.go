@@ -204,6 +204,6 @@ func (a *app) userScene(ref source.Ref) scene.User {
 func (a *app) userRow(c *ui.Context, u *netease.User) {
 	d := skin.UserRow{Name: u.Nickname, Signature: u.Signature, Cover: skin.Cover{URL: u.AvatarURL, PX: 120}}
 	if a.styleOf().UserRow(a.env(c), d).Clicked() {
-		a.open(route{page: pageUser, ref: catalogRef(u.UserID)})
+		a.open(route{page: pageUser, ref: a.viewRef(u.UserID)})
 	}
 }

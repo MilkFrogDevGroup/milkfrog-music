@@ -9,11 +9,13 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/player"
+	"milkfrog-music/internal/transfer"
 )
 
 // Storage allocates a new destination, never an existing user file. The intent
@@ -35,13 +37,32 @@ type Entry struct {
 }
 
 type Task struct {
-	Track  netease.Track
-	Stage  string
-	Failed bool
-	opts   player.ExportOptions
-	dir    string
-	cancel context.CancelFunc
-	ctx    context.Context
+	Progress transfer.Progress
+	Upload   *Upload
+	Track    netease.Track
+	Stage    string
+	Failed   bool
+	opts     player.ExportOptions
+	dir      string
+	cancel   context.CancelFunc
+	ctx      context.Context
+}
+
+// Upload is captured once per batch. Existing local files never belong to the task.
+type Upload struct {
+	Target string
+	Keep   bool
+	Check  func(context.Context) error
+	Send   func(context.Context, *os.File) error
+	Local  func(context.Context, int64) (*os.File, int64, error)
+}
+
+// Completion is a receipt, independent of the local file index. Upload-only
+// jobs have no local entry, and deleting a file does not undo a transfer.
+type Completion struct {
+	Name, Artist, Target string
+	Local                bool
+	At                   time.Time
 }
 
 type Export func(context.Context, netease.Track, player.ExportOptions, string, func(string)) (player.Exported, error)
@@ -60,6 +81,7 @@ type Downloads struct {
 	export          Export
 	changed         func(int64)
 	entries         []Entry
+	history         []Completion
 	byID            map[int64]int
 	tasks           []*Task
 	running, closed bool
@@ -78,7 +100,21 @@ func OpenDownloads(root string, store Storage, export Export, changed func(int64
 		return nil, err
 	}
 	d.reindex()
+	if err := readJSON(d.historyPath(), &d.history); err != nil {
+		d.history = nil
+		for _, e := range d.entries {
+			d.history = append(d.history, Completion{Name: e.Track.Name, Artist: e.Track.ArtistNames(), Local: true})
+		}
+	}
 	return d, nil
+}
+
+func (d *Downloads) historyPath() string { return filepath.Join(d.root, "download-history.json") }
+
+func (d *Downloads) History() []Completion {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Clone(d.history)
 }
 
 func (d *Downloads) index() string { return filepath.Join(d.root, "downloads.json") }
@@ -206,12 +242,16 @@ func (d *Downloads) notify(id int64) {
 }
 
 func (d *Downloads) Enqueue(t netease.Track, opt player.ExportOptions, dir string) error {
+	return d.EnqueueUpload(t, opt, dir, nil)
+}
+
+func (d *Downloads) EnqueueUpload(t netease.Track, opt player.ExportOptions, dir string, upload *Upload) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.closed || t.ID <= 0 || t.ProgramID != 0 {
+	if d.closed || t.ID == 0 || t.ID < 0 && (upload == nil || upload.Local == nil) || t.ProgramID != 0 {
 		return errors.New("不能下载此歌曲")
 	}
-	if slices.ContainsFunc(d.entries, func(e Entry) bool { return e.Track.ID == t.ID && !e.Missing }) {
+	if upload == nil && slices.ContainsFunc(d.entries, func(e Entry) bool { return e.Track.ID == t.ID && !e.Missing }) {
 		return errors.New("歌曲已下载")
 	}
 	if at := slices.IndexFunc(d.tasks, func(j *Task) bool { return j.Track.ID == t.ID }); at >= 0 {
@@ -221,7 +261,7 @@ func (d *Downloads) Enqueue(t netease.Track, opt player.ExportOptions, dir strin
 		d.tasks = slices.Delete(d.tasks, at, at+1)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	d.tasks = append(d.tasks, &Task{Track: t, opts: opt, dir: dir, Stage: "排队中", ctx: ctx, cancel: cancel})
+	d.tasks = append(d.tasks, &Task{Track: t, opts: opt, dir: dir, Stage: "排队中", ctx: ctx, cancel: cancel, Upload: upload})
 	if !d.running {
 		d.running = true
 		d.wg.Add(1)
@@ -266,20 +306,64 @@ func (d *Downloads) worker() {
 		}
 		t := d.tasks[i]
 		t.Stage = "找源"
+		work := *t
+		var last time.Time
 		d.mu.Unlock()
-		report := func(s string) { d.mu.Lock(); t.Stage = s; d.mu.Unlock(); d.notify(0) }
+		report := func(s string) {
+			d.mu.Lock()
+			t.Stage, t.Progress, last = s, transfer.Progress{}, time.Time{}
+			d.mu.Unlock()
+			d.notify(0)
+		}
+		work.ctx = transfer.WithReporter(t.ctx, func(p transfer.Progress) {
+			d.mu.Lock()
+			if t.ctx.Err() != nil {
+				d.mu.Unlock()
+				return
+			}
+			t.Progress = p
+			if p.Retrying {
+				t.Stage = "正在重新连接私人库"
+			} else if p.Total > 0 && t.Stage == "正在重新连接私人库" {
+				t.Stage = "上传到私人音乐库"
+			}
+			if p.Confirming {
+				t.Stage = "等待服务器确认"
+			}
+			redraw := p.Retrying || p.Confirming || p.Done == p.Total || time.Since(last) >= 120*time.Millisecond
+			if redraw {
+				last = time.Now()
+			}
+			d.mu.Unlock()
+			if redraw {
+				d.notify(0)
+			}
+		})
 		d.notify(0)
-		err := d.run(t, report)
+		err := d.run(&work, report)
 		d.mu.Lock()
 		if err != nil && t.ctx.Err() == nil {
-			t.Stage = err.Error()
+			t.Stage += "：" + err.Error()
 			t.Failed = true
 		} else {
 			d.tasks = slices.DeleteFunc(d.tasks, func(j *Task) bool { return j == t })
 		}
+		if err == nil {
+			receipt := Completion{Name: t.Track.Name, Artist: t.Track.ArtistNames(), At: time.Now(), Local: true}
+			if u := t.Upload; u != nil {
+				receipt.Target = u.Target
+				_, found := d.byID[t.Track.ID]
+				receipt.Local = found || t.Track.ID < 0
+			}
+			d.history = append([]Completion{receipt}, d.history...)
+		}
+		history := d.history
 		t.cancel()
 		d.mu.Unlock()
 		d.notify(t.Track.ID)
+		if err == nil {
+			_ = writeJSON(d.historyPath(), history)
+		}
 	}
 }
 
@@ -298,6 +382,25 @@ func fileName(t netease.Track) string {
 }
 
 func (d *Downloads) run(t *Task, report func(string)) error {
+	if u := t.Upload; u != nil {
+		report("连接私人音乐库")
+		if err := u.Check(t.ctx); err != nil {
+			return err
+		}
+		if t.Track.ID < 0 || d.Has(t.Track.ID) {
+			open := d.Open
+			if t.Track.ID < 0 {
+				open = u.Local
+			}
+			f, _, err := open(t.ctx, t.Track.ID)
+			if err != nil {
+				return errors.New("无法打开已有的本地文件")
+			}
+			defer f.Close()
+			report("上传到私人音乐库")
+			return u.Send(t.ctx, f)
+		}
+	}
 	dir := filepath.Join(d.root, "stage")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
@@ -311,13 +414,29 @@ func (d *Downloads) run(t *Task, report func(string)) error {
 	if err != nil {
 		return err
 	}
+	if u := t.Upload; u != nil {
+		report("上传到私人音乐库")
+		f, e := os.Open(result.Path)
+		if e != nil {
+			return e
+		}
+		e = u.Send(t.ctx, f)
+		f.Close()
+		if e != nil || !u.Keep {
+			return e
+		}
+	}
 	report("保存")
 	d.disk.Lock()
 	defer d.disk.Unlock()
 	if err = t.ctx.Err(); err != nil {
 		return err
 	}
-	j := journal{MusicDefault: t.dir == "", Dir: t.dir, Name: "milkfrog-" + token() + ".mp3", ID: t.Track.ID}
+	ext := ".mp3"
+	if t.Track.Ref.Source.Private() {
+		ext = filepath.Ext(result.Path)
+	}
+	j := journal{MusicDefault: t.dir == "", Dir: t.dir, Name: "milkfrog-" + token() + ext, ID: t.Track.ID}
 	jp := filepath.Join(d.root, "pending-"+token()+".json")
 	if err = writeJSON(jp, j); err != nil {
 		return err
@@ -337,7 +456,15 @@ func (d *Downloads) run(t *Task, report func(string)) error {
 	if err = t.ctx.Err(); err != nil {
 		return err
 	}
-	final, err := d.storage.Publish(j.Location, fileName(t.Track))
+	base := strings.TrimSuffix(fileName(t.Track), ".mp3")
+	final, err := d.storage.Publish(j.Location, base+ext)
+	// Two independent libraries can contain different masters with identical tags.
+	for n := 2; t.Track.Ref.Source.Private() && errors.Is(err, errDuplicateName) && n <= 999; n++ {
+		if e := t.ctx.Err(); e != nil {
+			return e
+		}
+		final, err = d.storage.Publish(j.Location, fmt.Sprintf("%s (%d)%s", base, n, ext))
+	}
 	if err != nil {
 		return err
 	}

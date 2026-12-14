@@ -49,6 +49,57 @@ func fakeExport(ctx context.Context, t netease.Track, o player.ExportOptions, di
 	return player.Exported{Path: p, Frames: 12}, err
 }
 
+// Upload-only jobs must never publish staging files or delete a previous download.
+func TestUploadRetention(t *testing.T) {
+	root, dest := t.TempDir(), t.TempDir()
+	d, err := OpenDownloads(root, diskStorage{}, fakeExport, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	var sent []string
+	send := func(_ context.Context, f *os.File) error { sent = append(sent, f.Name()); return nil }
+	run := func(id int64, keep bool) {
+		t.Helper()
+		if err := d.EnqueueUpload(netease.Track{ID: id}, player.ExportOptions{}, dest, &Upload{Keep: keep, Check: func(context.Context) error { return nil }, Send: send}); err != nil {
+			t.Fatal(err)
+		}
+		d.wg.Wait()
+	}
+	run(1, false)
+	if len(sent) != 1 || d.Has(1) {
+		t.Fatal("upload-only task published a local copy")
+	}
+	if _, e := os.Stat(sent[0]); !os.IsNotExist(e) {
+		t.Fatal("staging not cleaned")
+	}
+	run(2, true)
+	if !d.Has(2) {
+		t.Fatal("copy missing")
+	}
+	path := d.Entries()[0].Location
+	run(2, false)
+	if len(sent) != 3 || sent[2] != path || !d.Has(2) {
+		t.Fatal("did not reuse existing file")
+	}
+	if _, e := os.Stat(path); e != nil {
+		t.Fatal(e)
+	}
+	send = func(context.Context, *os.File) error { return errors.New("rejected") }
+	run(3, true)
+	if jobs := d.Tasks(); len(jobs) != 1 || !jobs[0].Failed || jobs[0].Upload == nil || d.Has(3) {
+		t.Fatal("failed transfer lost retry state")
+	}
+	reopened, err := OpenDownloads(root, diskStorage{}, fakeExport, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	if h := reopened.History(); len(h) != 3 || !h[0].Local || !h[1].Local || h[2].Local || h[2].At.IsZero() {
+		t.Fatal("incorrect receipts after restart", h)
+	}
+}
+
 // A queued destination is stable; removal, missing files, and interruption never purge unrelated audio.
 func TestDownloadsLifecycle(t *testing.T) {
 	root := t.TempDir()

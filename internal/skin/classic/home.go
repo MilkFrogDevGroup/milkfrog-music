@@ -21,6 +21,9 @@ func DefaultPages() skin.Pages {
 // home greets, leads with the day's songs, then shows the bands of what to
 // play: a skeleton while they load, a retry when they failed.
 func home(e *skin.Env, h scene.Home) ui.Element {
+	if h.Library != nil {
+		return privateHome(e, h)
+	}
 	s := e.Style
 	if s.Section == nil {
 		s = Default()

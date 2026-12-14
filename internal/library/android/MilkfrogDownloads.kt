@@ -197,14 +197,15 @@ class MilkfrogDownloadsPlugin : MyGoPlugin {
     else File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), name)
     private fun createFile(dir:String,name:String):String {
         require(name.isNotBlank() && File(name).name == name)
+        val mime = when(name.substringAfterLast('.')) { "m4a" -> "audio/mp4"; "flac" -> "audio/flac"; else -> "audio/mpeg" }
         if (dir.isNotEmpty()) {
             val tree=Uri.parse(dir)
             val parent=Docs.buildDocumentUriUsingTree(tree,Docs.getTreeDocumentId(tree))
-            return requireNotNull(Docs.createDocument(resolver,parent,"application/octet-stream",name+".part")).toString()
+            return requireNotNull(Docs.createDocument(resolver,parent,mime,name+".part")).toString()
         }
         if (Build.VERSION.SDK_INT >= 29) {
             val values=ContentValues().apply {
-                put(Col.DISPLAY_NAME,name); put(Col.MIME_TYPE,"audio/mpeg")
+                put(Col.DISPLAY_NAME,name); put(Col.MIME_TYPE,mime)
                 put(Col.RELATIVE_PATH,relative); put(Col.IS_PENDING,1)
             }
             return requireNotNull(resolver.insert(MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),values)).toString()

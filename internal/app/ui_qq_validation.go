@@ -1,0 +1,134 @@
+package app
+
+import (
+	"context"
+	"encoding/base64"
+	"image"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+
+	"milkfrog-music/internal/source"
+	"milkfrog-music/internal/source/qqmusic"
+)
+
+// RunQQValidation opens an opt-in account check while native playback is being qualified.
+func RunQQValidation() error {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	v := &qqValidation{auth: &qqmusic.Auth{}, ctx: ctx}
+	mygo.App.WhenReady(func() {
+		v.win = mygo.NewWindow(mygo.WindowOptions{Title: "奶蛙音乐 · QQ 音乐扫码验证", Width: 420, Height: 430, Content: ui.View(v.view)})
+		v.start()
+	})
+	mygo.App.OnWindowAllClosed(mygo.App.Quit)
+	return mygo.App.Run()
+}
+
+type qqValidation struct {
+	ctx        context.Context
+	auth       source.AuthService
+	win        *mygo.Window
+	confirmed  func(*source.User)
+	generation int
+	cancel     context.CancelFunc
+	image      *ui.Bitmap
+	message    string
+	retry      bool
+}
+
+func (v *qqValidation) view(c *ui.Context) {
+	ui.Column(c).Fill().Center().Gap(14).Children(func() {
+		ui.Text(c, "QQ 音乐扫码登录").FontSize(22).Bold()
+		if v.image != nil {
+			ui.Image(c, v.image).Size(220, 220).Fit(ui.Contain)
+		}
+		ui.Text(c, v.message)
+		if v.retry && ui.Button(c.Key("refresh"), "刷新二维码").Clicked() {
+			v.start()
+		}
+	})
+}
+func (v *qqValidation) start() {
+	if v.cancel != nil {
+		v.cancel()
+	}
+	ctx, cancel := context.WithCancel(v.ctx)
+	v.cancel = cancel
+	v.generation++
+	gen := v.generation
+	v.image = nil
+	v.retry = false
+	v.message = "正在连接 QQ 音乐…"
+	post := func(f func()) {
+		v.win.Update(func() {
+			if v.generation == gen {
+				f()
+			}
+		})
+	}
+	go func() {
+		defer cancel()
+		ch, err := v.auth.Begin(ctx, source.AuthQRCode)
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			post(func() { v.message = err.Error(); v.retry = true })
+			return
+		}
+		img, _, err := image.Decode(base64.NewDecoder(base64.StdEncoding, strings.NewReader(ch.Payload)))
+		if err != nil {
+			post(func() { v.message = "二维码图片无效"; v.retry = true })
+			return
+		}
+		post(func() {
+			v.image = ui.NewBitmap(img)
+			v.message = "请使用手机 QQ 音乐扫一扫，在手机上确认登录"
+		})
+		tick := time.NewTicker(350 * time.Millisecond)
+		defer tick.Stop()
+		last := source.AuthPending
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
+			state, err := v.auth.Poll(ctx, ch.ID)
+			if err != nil {
+				if ctx.Err() == nil {
+					post(func() { v.message = err.Error(); v.retry = true })
+				}
+				return
+			}
+			if state.State == last {
+				continue
+			}
+			last = state.State
+			post(func() {
+				v.image = nil
+				switch state.State {
+				case source.AuthScanned:
+					v.message = "已扫码，请在手机上确认"
+				case source.AuthConfirmed:
+					v.message = "已验证账号：" + state.User.Name
+					if v.confirmed != nil {
+						v.confirmed(state.User)
+					}
+				case source.AuthExpired:
+					v.message = "二维码已过期"
+					v.retry = true
+				default:
+					v.message = state.Message
+					v.retry = true
+				}
+			})
+			if state.State != source.AuthScanned {
+				return
+			}
+		}
+	}()
+}

@@ -88,7 +88,7 @@ func mapTrack(t netease.Track) source.Track {
 	}
 	if t.Album.Name != "" {
 		album := source.Album{
-			Ref:      albumRef(t.Album.Name),
+			NumericID: groupNumber(albumRef(t.Album.Name)), Ref: albumRef(t.Album.Name),
 			Title:    t.Album.Name,
 			CoverURL: t.Album.PicURL,
 		}
@@ -110,7 +110,7 @@ func mapTracks(rows []netease.Track) []source.Track {
 }
 
 func mapArtist(name string) source.Artist {
-	return source.Artist{Ref: artistRef(name), Name: name}
+	return source.Artist{NumericID: groupNumber(artistRef(name)), Ref: artistRef(name), Name: name}
 }
 
 type albumGroup struct {
@@ -131,7 +131,7 @@ func albumsFrom(rows []netease.Track) []albumGroup {
 		if !ok {
 			i = len(groups)
 			byKey[key] = i
-			groups = append(groups, albumGroup{Album: source.Album{Ref: albumRef(title), Title: title}})
+			groups = append(groups, albumGroup{Album: source.Album{NumericID: groupNumber(albumRef(title)), Ref: albumRef(title), Title: title}})
 		}
 		if title < groups[i].Album.Title {
 			groups[i].Album.Title = title
@@ -203,7 +203,7 @@ func artistsFrom(rows []netease.Track) []artistGroup {
 
 func findAlbum(groups []albumGroup, ref source.Ref) (albumGroup, bool) {
 	for _, g := range groups {
-		if g.Album.Ref == ref {
+		if g.Album.Ref == ref || strconv.FormatInt(g.Album.NumericID, 10) == ref.ID {
 			return g, true
 		}
 	}
@@ -212,9 +212,16 @@ func findAlbum(groups []albumGroup, ref source.Ref) (albumGroup, bool) {
 
 func findArtist(groups []artistGroup, ref source.Ref) (artistGroup, bool) {
 	for _, g := range groups {
-		if g.Artist.Ref == ref {
+		if g.Artist.Ref == ref || strconv.FormatInt(g.Artist.NumericID, 10) == ref.ID {
 			return g, true
 		}
 	}
 	return artistGroup{}, false
+}
+
+// Numeric page targets use 48 bits of the same stable digest as the full local group ref.
+func groupNumber(ref source.Ref) int64 {
+	_, hash, _ := strings.Cut(ref.ID, ":")
+	n, _ := strconv.ParseInt(hash[:12], 16, 64)
+	return n
 }

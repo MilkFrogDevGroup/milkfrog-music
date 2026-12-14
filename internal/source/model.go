@@ -42,19 +42,22 @@ type User struct {
 
 // Artist 是歌手、乐队或播客主播。
 type Artist struct {
-	Ref         Ref
-	Name        string
-	Aliases     []string
-	AvatarURL   string
-	HeaderURL   string
-	Description string
-	Followers   int64
-	Followed    bool
-	WebURL      string
+	TrackCount, AlbumCount int
+	NumericID              int64
+	Ref                    Ref
+	Name                   string
+	Aliases                []string
+	AvatarURL              string
+	HeaderURL              string
+	Description            string
+	Followers              int64
+	Followed               bool
+	WebURL                 string
 }
 
 // Album 是专辑、单曲唱片或播客封面所代表的合集。
 type Album struct {
+	NumericID   int64
 	Ref         Ref
 	Title       string
 	Artists     []Artist
@@ -69,6 +72,7 @@ type Album struct {
 // 与 PodcastRef/EpisodeRef 区分；不保留网易云的 ar、al、dt、fee
 // 等缩写字段。
 type Track struct {
+	NumericID            int64 // Secondary provider ID, when available alongside a MID.
 	Ref                  Ref
 	Kind                 TrackKind
 	Title                string

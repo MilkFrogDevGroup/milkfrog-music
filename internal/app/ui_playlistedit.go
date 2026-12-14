@@ -1,7 +1,9 @@
 package app
 
 import (
+	"context"
 	"errors"
+	"milkfrog-music/internal/source/subsonic"
 	"slices"
 	"strings"
 
@@ -9,6 +11,7 @@ import (
 
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/skin"
+	"milkfrog-music/internal/source"
 )
 
 // The listener's own playlists: making them, renaming them, deleting them,
@@ -26,11 +29,13 @@ var (
 
 // nameDialog asks for a playlist's name: a new one's, or one's new name.
 type nameDialog struct {
-	open   bool
-	name   string
-	rename int64          // the playlist renamed, or 0 to make one
-	add    *netease.Track // the song to add to the playlist made, if any
-	busy   bool           // NetEase is making the playlist
+	privateID   source.SourceID
+	description string
+	open        bool
+	name        string
+	rename      int64          // the playlist renamed, or 0 to make one
+	add         *netease.Track // the song to add to the playlist made, if any
+	busy        bool           // NetEase is making the playlist
 }
 
 // deleteDialog asks whether to delete one of the listener's playlists.
@@ -43,6 +48,24 @@ type deleteDialog struct {
 // editable returns the listener's playlist id if they may edit its songs
 // and name, or nil: the liked songs' are their hearts'.
 func (a *app) editable(id int64) *netease.Playlist {
+	if id >= 1<<61 {
+		ref := catalogRef(id)
+		if !ref.Source.Private() {
+			return nil
+		}
+		if pl := a.playlists[ref]; pl != nil && !pl.Subscribed {
+			return pl
+		}
+		for i := range a.private.made {
+			if a.private.made[i].ID == id {
+				return &a.private.made[i]
+			}
+		}
+		return nil
+	}
+	if !neteaseAccountShown() || a.viewRef(id).Source != source.SourceNetEase {
+		return nil
+	}
 	for i := range a.mine {
 		if a.mine[i].ID == id && a.mine[i].SpecialType != 5 {
 			return &a.mine[i]
@@ -60,13 +83,16 @@ func (a *app) isSaved(pl *netease.Playlist) bool {
 // savable reports whether the listener may save playlist pl: anyone's but
 // their own. Signed out, saving asks them to sign in.
 func (a *app) savable(pl *netease.Playlist) bool {
-	return a.profile == nil || pl.Creator.UserID != a.profile.UserID
+	return a.viewRef(pl.ID).Source == source.SourceNetEase && neteaseAccountShown() && (a.profile == nil || pl.Creator.UserID != a.profile.UserID)
 }
 
 // toggleSaved saves playlist pl for the listener, or unsaves it, at once
 // in the app and then with NetEase, going back if NetEase refuses. Signed
 // out, it asks the listener to sign in.
 func (a *app) toggleSaved(pl netease.Playlist) {
+	if a.viewRef(pl.ID).Source != source.SourceNetEase || !neteaseAccountShown() {
+		return
+	}
 	if a.profile == nil {
 		a.showMain()
 		a.openLogin()
@@ -151,6 +177,14 @@ func (a *app) playlistChanged(id int64) {
 // newPlaylist asks for the name of a playlist to make, then adds tr to it
 // if set. Signed out, it asks the listener to sign in.
 func (a *app) newPlaylist(tr *netease.Track) {
+	id := source.DefaultRegistry().ActiveID()
+	if tr != nil {
+		id = tr.Ref.Source
+	}
+	if id.Private() {
+		a.naming = nameDialog{open: true, add: tr, privateID: id}
+		return
+	}
 	if a.profile == nil {
 		a.showMain()
 		a.openLogin()
@@ -161,7 +195,7 @@ func (a *app) newPlaylist(tr *netease.Track) {
 
 // startRename asks for a new name for the listener's playlist pl.
 func (a *app) startRename(pl *netease.Playlist) {
-	a.naming = nameDialog{open: true, name: pl.Name, rename: pl.ID}
+	a.naming = nameDialog{open: true, name: pl.Name, rename: pl.ID, privateID: catalogRef(pl.ID).Source, description: pl.Description}
 }
 
 // submitName makes the playlist named, or renames one: at once in the app,
@@ -170,6 +204,33 @@ func (a *app) submitName() {
 	d := &a.naming
 	name := strings.TrimSpace(d.name)
 	if name == "" || d.busy {
+		return
+	}
+	if d.privateID.Private() {
+		d.open = false
+		ref := catalogRef(d.rename)
+		if d.rename == 0 {
+			ref = source.Ref{}
+		}
+		desc, add := d.description, d.add
+		a.privateWrite(d.privateID, ref, func(ctx context.Context, c *subsonic.Client) error {
+			if ref.ID != "" {
+				return c.Edit(ctx, ref, name, desc)
+			}
+			pl, e := c.CreatePlaylist(ctx, source.CreatePlaylistRequest{Title: name})
+			if e != nil {
+				return e
+			}
+			if desc != "" {
+				if e = c.Edit(ctx, pl.Ref, name, desc); e != nil {
+					return e
+				}
+			}
+			if add != nil {
+				return c.AddTracks(ctx, pl.Ref, []source.Ref{add.Ref})
+			}
+			return nil
+		})
 		return
 	}
 	if d.rename != 0 {
@@ -230,6 +291,22 @@ func (a *app) confirmDelete(pl *netease.Playlist) {
 func (a *app) deleteChosen() {
 	id := a.deleting.id
 	a.deleting.open = false
+	if ref := catalogRef(id); ref.Source.Private() {
+		if a.editable(id) == nil {
+			return
+		}
+		a.privateWrite(ref.Source, source.Ref{}, func(ctx context.Context, c *subsonic.Client) error {
+			if e := c.DeletePlaylist(ctx, ref); e != nil {
+				return e
+			}
+			a.post(func() {
+				delete(a.playlists, ref)
+				a.nav().forget(a, func(r route) bool { return r.page == pagePlaylist && r.ref == ref })
+			})
+			return nil
+		})
+		return
+	}
 	i := slices.IndexFunc(a.mine, func(pl netease.Playlist) bool { return pl.ID == id })
 	if i < 0 || a.mine[i].SpecialType == 5 {
 		return
@@ -264,6 +341,15 @@ func (a *app) setPlaylistName(id int64, name string) {
 
 // addTo adds tr to the listener's playlist pid; a toast says how it went.
 func (a *app) addTo(pid int64, tr *netease.Track) {
+	if pid >= 1<<61 || tr.Ref.Source.Private() {
+		ref := catalogRef(pid)
+		if !ref.Source.Private() || ref.Source != tr.Ref.Source {
+			return
+		}
+		track := tr.Ref
+		a.privateWrite(ref.Source, ref, func(ctx context.Context, c *subsonic.Client) error { return c.AddTracks(ctx, ref, []source.Ref{track}) })
+		return
+	}
 	id := tr.CatalogID()
 	if id <= 0 {
 		a.toast = "未匹配到网易云歌曲"
@@ -333,6 +419,9 @@ func (a *app) playlistNameDialog(c *ui.Context) {
 			}
 			ui.Text(c, title).FontSize(17).FontWeight(700)
 			in := ui.TextInput(c.Key("name"), &d.name).Placeholder("歌单名称").Label("歌单名称").FontSize(14).AutoFocus()
+			if d.privateID.Private() {
+				ui.TextInput(c.Key("description"), &d.description).Label("描述").Placeholder("歌单描述（可选）")
+			}
 			if in.Submitted() {
 				a.submitName()
 			}

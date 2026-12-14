@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"milkfrog-music/internal/source/subsonic"
 	"os"
 	"path/filepath"
 
@@ -79,6 +80,8 @@ func (d MusicDir) Display() string {
 }
 
 type settings struct {
+	Private     []subsonic.Config `json:"privateLibraries,omitempty"`
+	PrivateCopy string            `json:"privateCopy,omitempty"`
 	// MusicDirs are the folders the library scans beside the system's music
 	// folder. MusicOff holds the ones switched off, and MusicDefaultOff the
 	// system folder itself.
@@ -114,8 +117,7 @@ type settings struct {
 	// YouTube searches YouTube when the other platforms have
 	// no song.
 	YouTube bool `json:"youtube"`
-	// SourceOrder names the fallback tried first: "youtube", or Kuwo for
-	// an empty value. The other one follows.
+	// SourceOrder stores playback providers in fallback order. Older files name only the first fallback.
 	SourceOrder string `json:"sourceOrder,omitempty"`
 	// Appearance is light, dark, or system to follow the system.
 	Appearance string `json:"appearance"`
@@ -271,6 +273,10 @@ func loadSettingsFile(path string) settings {
 	}
 	s.normalizeEffects()
 	s.path = path
+	for i := range s.Private {
+		s.Private[i].Isolated = false
+		s.Private[i].Rate = 0
+	}
 	s.LyricsSources = normalizeLyricSources(s.LyricsSources)
 	// A file that still holds the old default never chose it, so it plays at
 	// full from now on. The mark is saved with it, on this launch: the next

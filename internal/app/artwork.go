@@ -9,6 +9,8 @@ import (
 	_ "image/png"
 	"math"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 	"weak"
 
@@ -22,6 +24,7 @@ import (
 // artwork is a cover, decoded and ready to draw, with what the player
 // derives from it: its color, and a blurred copy to fill a backdrop.
 type artwork struct {
+	expires  time.Time
 	bmp      *ui.Bitmap
 	backdrop *ui.Bitmap
 	tint     ui.Color // the cover's most vivid color
@@ -35,7 +38,10 @@ type artwork struct {
 // their data, which takes a fraction of the pixels. Its methods run on
 // the main thread; post runs a function there.
 type artCache struct {
-	art map[string]*artwork
+	// Private no-store artwork lives only while being painted in the current view.
+	transient map[string]*artwork
+	visible   map[string]bool
+	art       map[string]*artwork
 	// gone are the covers dropped, for as long as something else holds
 	// them: Now Playing keeps the cover it shows, which comes back as it
 	// was rather than loading again.
@@ -88,6 +94,31 @@ func (c *artCache) add(key string, a *artwork) {
 	}
 }
 
+func (c *artCache) finishFrame() {
+	for k := range c.transient {
+		if !c.visible[k] {
+			delete(c.transient, k)
+		}
+	}
+	clear(c.visible)
+}
+
+func artLifetime(policy string) time.Duration {
+	var ttl time.Duration = -1
+	for _, part := range strings.Split(strings.ToLower(policy), ",") {
+		key, value, _ := strings.Cut(strings.TrimSpace(part), "=")
+		switch key {
+		case "no-store", "no-cache":
+			return 0
+		case "max-age":
+			if n, err := strconv.ParseUint(strings.Trim(value, `"`), 10, 32); err == nil {
+				ttl = time.Duration(n) * time.Second
+			}
+		}
+	}
+	return ttl
+}
+
 // get returns the cover at url, or nil while it loads.
 func (c *artCache) get(url string, backdrop bool) *artwork {
 	if url == "" {
@@ -98,11 +129,19 @@ func (c *artCache) get(url string, backdrop bool) *artwork {
 		key += "#backdrop"
 	}
 	now := c.now()
+	if a := c.transient[key]; a != nil {
+		c.visible[key] = true
+		return a
+	}
+	if a := c.art[key]; a != nil && !a.expires.IsZero() && !now.Before(a.expires) {
+		delete(c.art, key)
+		c.size -= a.size
+	}
 	if a, ok := c.art[key]; ok {
 		a.used = now
 		return a
 	}
-	if a := c.gone[key].Value(); a != nil {
+	if a := c.gone[key].Value(); a != nil && (a.expires.IsZero() || now.Before(a.expires)) {
 		delete(c.gone, key)
 		a.used = now
 		c.add(key, a)
@@ -114,7 +153,8 @@ func (c *artCache) get(url string, backdrop bool) *artwork {
 	c.busy[key] = true
 	go func() {
 		c.sem <- struct{}{}
-		bmp, img, size, err := loadArt(url)
+		var policy string
+		bmp, img, size, err := loadArt(url, &policy)
 		<-c.sem
 		var blurred *image.RGBA
 		var tint ui.Color
@@ -127,7 +167,11 @@ func (c *artCache) get(url string, backdrop bool) *artwork {
 		c.post(func() {
 			delete(c.busy, key)
 			if err != nil {
-				c.add(key, &artwork{failed: true, used: c.now()})
+				failed := &artwork{failed: true, used: c.now()}
+				if strings.HasPrefix(url, "milkfrog://") {
+					failed.expires = c.now().Add(15 * time.Second)
+				}
+				c.add(key, failed)
 				return
 			}
 			a := &artwork{bmp: bmp, tint: tint, used: c.now(), size: size}
@@ -135,7 +179,18 @@ func (c *artCache) get(url string, backdrop bool) *artwork {
 				a.backdrop = ui.NewBitmap(blurred)
 				a.size += len(blurred.Pix)
 			}
-			c.add(key, a)
+			if ttl := artLifetime(policy); ttl == 0 {
+				if c.transient == nil {
+					c.transient = map[string]*artwork{}
+					c.visible = map[string]bool{}
+				}
+				c.transient[key] = a
+			} else {
+				if ttl > 0 {
+					a.expires = c.now().Add(ttl)
+				}
+				c.add(key, a)
+			}
 			// Shown by the frame post draws, the cover drops its pixels,
 			// which its data decodes again if they are needed.
 			time.AfterFunc(artRelease, func() { mygo.RunOnMain(bmp.ReleasePixels) })
@@ -155,8 +210,8 @@ func artworkSize(url string, n int) string { return netease.Sized(url, n) }
 
 // loadArt fetches the cover at url, as a bitmap to draw and an image to
 // measure, with the bytes of its data.
-func loadArt(url string) (*ui.Bitmap, image.Image, int, error) {
-	b, err := netease.Fetch(url)
+func loadArt(url string, policy *string) (*ui.Bitmap, image.Image, int, error) {
+	b, err := netease.FetchArtwork(url, policy)
 	if err != nil {
 		return nil, nil, 0, err
 	}

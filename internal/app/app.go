@@ -17,6 +17,7 @@ import (
 	"milkfrog-music/internal/player"
 	"milkfrog-music/internal/skin"
 	"milkfrog-music/internal/source"
+	"milkfrog-music/internal/source/qqmusic"
 )
 
 type pageKind int
@@ -51,16 +52,24 @@ type route struct {
 	// section is the settings section a settings page shows.
 	section int64
 	// query and kind are what a search page searched for.
-	query string
-	kind  netease.SearchType
+	query        string
+	searchSource source.SourceID
+	kind         netease.SearchType
 }
 
 // app is the state both windows show. Everything in it is read and changed
 // on the main thread: by the views, and by goroutines through post.
 type app struct {
-	selection     *songSelection
-	queueExpanded bool
-	recent        *library.History
+	privateEdit     *privateEditor
+	privateTransfer *transferPrompt
+	private         privateState
+	privateStatus   map[source.SourceID]string
+	privateLikes    map[source.SourceID]map[privateStarKey]bool
+	privatePending  map[privateStarKey]*privateStarChange
+	selection       *songSelection
+	downloadTab     bool
+	downloadList    ui.ListState
+	recent          *library.History
 	// The channel the queue playing came from, kept apart from the recent
 	// plays of the other source: playback outlives a kernel switch. The lock
 	// is a pointer so the app can still be copied, as tests copy it.
@@ -107,18 +116,26 @@ type app struct {
 	stacks  [][]route // on a phone, the pages opened over each tab's own
 	barsFor bool      // whether the phone's bars are styled for a dark page
 
-	profile      *netease.Profile
-	mine, saved  []netease.Playlist // the listener's playlists: made, and saved
-	savingPl     map[int64]bool     // the playlists whose saving or its end is on its way
-	recPlaylists []netease.Playlist // the day's playlists picked for the listener
-	login        loginState
-	accountOpen  bool           // the dropdown of the account row shows
-	naming       nameDialog     // the name of a playlist asked for
-	dirNaming    dirNameDialog  // the name of a scanned folder asked for
-	deleting     deleteDialog   // whether to delete a playlist, asked
-	liked        map[int64]bool // the songs the listener likes
-	toast        string         // a message to show once
-	picked       pickedUp       // the song a login picked up, waiting to play
+	restoringNetAccount bool
+	qqAccountGen        int
+	qqAccountLoading    bool
+	qqAccountErr        string
+	qqUser              *source.User
+	qqMine              []netease.Playlist
+	qqDailyErr          string
+	qqLogin             *qqValidation
+	profile             *netease.Profile
+	mine, saved         []netease.Playlist // the listener's playlists: made, and saved
+	savingPl            map[int64]bool     // the playlists whose saving or its end is on its way
+	recPlaylists        []netease.Playlist // the day's playlists picked for the listener
+	login               loginState
+	accountOpen         bool           // the dropdown of the account row shows
+	naming              nameDialog     // the name of a playlist asked for
+	dirNaming           dirNameDialog  // the name of a scanned folder asked for
+	deleting            deleteDialog   // whether to delete a playlist, asked
+	liked               map[int64]bool // the songs the listener likes
+	toast               string         // a message to show once
+	picked              pickedUp       // the song a login picked up, waiting to play
 
 	// The episodes the listener likes, and doesn't, as far as NetEase has
 	// answered, and those asked about: see ui_like.go. liking counts the
@@ -355,6 +372,16 @@ func Run() error {
 		a.pl.AutoMix = func() bool { return a.settings.AutoMix }
 		a.pl.Unlock = func() bool { return a.settings.Unlock }
 		a.pl.YouTube = func() bool { return a.settings.YouTube }
+		a.pl.PlaybackCredential = func(id source.SourceID) bool {
+			switch id {
+			case source.SourceNetEase:
+				return netease.SessionCookieHeader() != ""
+			case source.SourceQQMusic:
+				return qqmusic.HasPlaybackSession()
+			default:
+				return true
+			}
+		}
 		a.pl.SourceOrder = func() string { return a.settings.SourceOrder }
 		a.pl.Cache = newSongCache(a.settings.CacheMB)
 		a.pl.Analyses = newAnalysisStore()
@@ -532,6 +559,9 @@ func (a *app) configureLyricSources() {
 		}
 	}
 	a.pl.ResolveLyrics = func(ctx context.Context, t netease.Track) (lyricsource.Result, error) {
+		if t.Ref.Source == source.SourceQQMusic {
+			return lyricsource.QQTrackLyrics(ctx, t.ID-netease.QQTrackOffset, t.Ref.ID)
+		}
 		if t.ID < 0 && a.music != nil {
 			if lines := a.music.Lyrics(ctx, t.ID); len(lines) > 0 {
 				return lyricsource.Result{Source: lyricsource.Local, Lines: lines}, nil
@@ -540,6 +570,27 @@ func (a *app) configureLyricSources() {
 		meta := lyricsource.Metadata{ID: t.CatalogID(), Title: t.Name, Album: t.Album.Name, Duration: t.Length()}
 		for _, ar := range t.Artists {
 			meta.Artists = append(meta.Artists, ar.Name)
+		}
+		if t.Ref.Source.Private() {
+			native := privateLyrics(ctx, t.Ref)
+			if !source.Linked(t.Ref.Source) {
+				return native, nil
+			}
+			for _, l := range native.Lines {
+				if l.Translation != "" {
+					return native, nil
+				}
+			}
+			other, e := a.lyricsResolver.Resolve(ctx, meta, order)
+			if len(native.Lines) == 0 {
+				return other, e
+			}
+			for _, l := range other.Lines {
+				if l.Translation != "" {
+					return other, nil
+				}
+			}
+			return native, nil
 		}
 		return a.lyricsResolver.Resolve(ctx, meta, order)
 	}

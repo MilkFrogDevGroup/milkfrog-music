@@ -145,9 +145,6 @@ func TestYouTubeChineseScriptMatch(t *testing.T) {
 	if len(calls) != 2 || calls[0] != "你不是一个人 张信哲 薛之谦" || calls[1] != "你不是一个人 张信哲" {
 		t.Fatalf("conversion changed the search terms or skipped credit verification: %v", calls)
 	}
-	if _, ok := scoreCandidate(q, candidate{name: topic.Title, artist: "張信哲", duration: 265 * time.Second}); ok {
-		t.Fatal("the general (Kuwo) matcher also folded the title")
-	}
 	traditional := Query{Name: topic.Title, Artists: []string{"張信哲", "薛之謙"}, Duration: q.Duration}
 	if _, ok := scoreYouTube(traditional, ytEntry{Title: q.Name, Channel: q.Artists[0], Duration: topic.Duration}); !ok {
 		t.Fatal("Traditional requests should also match Simplified results")

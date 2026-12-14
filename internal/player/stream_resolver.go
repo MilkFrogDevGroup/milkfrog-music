@@ -26,6 +26,9 @@ type resolverBundle struct {
 // ref, not the active catalogue source, so a search result keeps playing
 // after the listener switches sources.
 func trackRef(t netease.Track) sourcepkg.Ref {
+	if t.Ref.ID != "" && t.Ref.Source != "" {
+		return t.Ref
+	}
 	if t.ID < 0 {
 		return sourcepkg.Ref{Source: sourcepkg.SourceLocal, ID: "file:" + strconv.FormatInt(t.ID, 10)}
 	}
@@ -47,7 +50,7 @@ func streamRequest(t netease.Track, level string) sourcepkg.StreamRequest {
 // the actual served level, format and gain metadata intact.
 func legacyStream(r resolvedStream) *netease.Stream {
 	return &netease.Stream{
-		URL:   r.Info.URL,
+		Provider: r.Info.Source, URL: r.Info.URL,
 		Path:  r.Info.LocalPath,
 		Size:  r.Info.Size,
 		Type:  legacyType(r.Info.Format),
@@ -154,7 +157,7 @@ func (m *streamMemo) resolve(ctx context.Context, key streamMemoKey, lookup func
 		entry, err := lookup(callCtx)
 		m.mu.Lock()
 		call.entry, call.err = entry, err
-		if !call.abandoned && err == nil {
+		if !call.abandoned && err == nil && !key.ref.Source.Private() && !entry.Info.Source.Private() {
 			expires := entry.Info.ExpiresAt
 			switch {
 			case expires.IsZero():

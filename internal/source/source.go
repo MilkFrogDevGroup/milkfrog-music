@@ -8,6 +8,7 @@ package source
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -17,6 +18,8 @@ type SourceID string
 const (
 	// SourceNetEase 是当前内置的网易云音源。
 	SourceNetEase SourceID = "netease"
+	// SourceQQMusic identifies native QQ Music MIDs.
+	SourceQQMusic SourceID = "qqmusic"
 	// SourceLocal 是本地目录或本地音乐库。
 	SourceLocal SourceID = "local"
 	// SourceSubsonic 是 Subsonic 兼容的自建 HTTP 音源。
@@ -158,6 +161,7 @@ type Capabilities struct {
 
 // SourceInfo 是注册中心对外展示的音源信息。
 type SourceInfo struct {
+	Isolated     bool // Exclude this instance from external metadata matching.
 	ID           SourceID
 	DisplayName  string
 	Capabilities Capabilities
@@ -267,6 +271,11 @@ type MusicSource interface {
 // 依赖完整目录能力。跨源补源可以用实现了该接口的链式解析器完成。
 type StreamResolver interface {
 	GetStreamURL(ctx context.Context, req StreamRequest) (*StreamInfo, error)
+}
+
+// DownloadResolver returns only a file the provider independently authorized for saving.
+type DownloadResolver interface {
+	GetDownloadURL(context.Context, StreamRequest) (*StreamInfo, error)
 }
 
 // AuthService 是音源自己的登录态服务。扫码、手机号、密码或令牌登录
@@ -391,4 +400,19 @@ func (e *SourceError) Unwrap() error {
 		return nil
 	}
 	return e.Err
+}
+
+func (id SourceID) Private() bool { return strings.HasPrefix(string(id), "subsonic:") }
+
+// Linked fails closed for removed or disabled private servers.
+func Linked(id SourceID) bool {
+	if !id.Private() {
+		return true
+	}
+	for _, info := range DefaultRegistry().EnabledSources() {
+		if info.ID == id {
+			return !info.Isolated
+		}
+	}
+	return false
 }

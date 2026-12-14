@@ -62,6 +62,9 @@ func flacDataStart(dl *download) (int64, error) {
 			return 0, io.ErrUnexpectedEOF
 		}
 		h := dl.peek(off, 4)
+		if len(h) < 4 {
+			return 0, io.ErrUnexpectedEOF
+		}
 		last := h[0]&0x80 != 0
 		off += 4 + (int64(h[1])<<16 | int64(h[2])<<8 | int64(h[3]))
 		if last {
@@ -179,7 +182,7 @@ func interleaveFLAC(subframes []*frame.Subframe, blockSize, from, ch int, scale 
 // until one is found less than a second before it.
 func (s *flacStream) SetPosition(target int64) error {
 	total := int64(s.info.NSamples)
-	size := s.dl.size
+	size := s.dl.expected()
 	if size <= 0 {
 		size = s.dl.waitFor(math.MaxInt64)
 	}
@@ -212,7 +215,7 @@ func (s *flacStream) frameAfter(off, end int64) (int64, int64, bool) {
 			return 0, 0, false
 		}
 		b := w.at(off, 2)
-		if b[0] != 0xff || b[1]&0xfe != 0xf8 {
+		if len(b) < 2 || b[0] != 0xff || b[1]&0xfe != 0xf8 {
 			continue
 		}
 		if at, ok := s.frameAt(off); ok {

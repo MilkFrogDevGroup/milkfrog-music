@@ -11,6 +11,7 @@ import (
 	"github.com/tphakala/go-mp3/pcm"
 
 	"milkfrog-music/internal/netease"
+	sourcepkg "milkfrog-music/internal/source"
 )
 
 const localPlaybackError = "本地音频无法打开，请检查文件或目录授权，也可跳到下一首"
@@ -56,14 +57,19 @@ func (p *Player) openForPlayback(ctx context.Context, t netease.Track, key prepa
 			f.Close()
 		}
 	}
-	if key.localOnly || (t.ID < 0 && t.CatalogID() == 0) {
+	if key.localOnly || (t.ID < 0 && t.CatalogID() == 0 && (!key.unlock || lookup.credential == nil)) {
 		return nil, nil, errors.New(localPlaybackError)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
-	if t.ID < 0 {
-		t.ID = t.CatalogID()
+	if trackRef(t).Source == sourcepkg.SourceLocal {
+		if key.unlock && lookup.credential != nil {
+			lookup.localFailed = true
+		} else if t.ID < 0 {
+			t.ID = t.CatalogID()
+			t.Ref = sourcepkg.Ref{}
+		}
 	}
 	return p.openSourceContext(ctx, t, key.quality, key.unlock, key.youtube, lookup, report)
 }

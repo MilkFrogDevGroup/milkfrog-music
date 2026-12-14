@@ -7,6 +7,9 @@ import (
 	"errors"
 	"io"
 	"math"
+	sourcepkg "milkfrog-music/internal/source"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -241,5 +244,30 @@ func TestLoudnessMeasuresM4A(t *testing.T) {
 	// the peak limit here, this fixture being neither loud nor near silence.
 	if got, want := src.result.GainDB(), -4.84; math.Abs(got-want) > 0.2 {
 		t.Fatalf("gain %.2f dB, want %.2f", got, want)
+	}
+}
+
+// A remote QQ M4A must reach the file-backed decoder even with the playback cache disabled.
+func TestRemoteQQM4APlayback(t *testing.T) {
+	data, err := os.ReadFile("testdata/desktop-fragmented.m4a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(data) }))
+	defer srv.Close()
+	qq := &refTestSource{id: sourcepkg.SourceQQMusic, info: &sourcepkg.StreamInfo{Source: sourcepkg.SourceQQMusic, Delivery: sourcepkg.DeliveryURL, URL: srv.URL, Format: sourcepkg.FormatM4A, Size: int64(len(data)), Quality: sourcepkg.QualityLow}}
+	installRefTestRegistry(t, qq)
+	p := Player{Cache: NewCache(t.TempDir(), 0)}
+	track := netease.Track{ID: netease.QQTrackOffset + 1, Ref: sourcepkg.Ref{Source: sourcepkg.SourceQQMusic, ID: "mid"}}
+	_, decoder, err := p.open(track, "exhigh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer decoder.Close()
+	if err = decoder.SetPosition(1024); err != nil {
+		t.Fatal(err)
+	}
+	if n, e := decoder.Read(make([]float32, 1024)); n == 0 || e != nil {
+		t.Fatalf("read %d, error %v", n, e)
 	}
 }

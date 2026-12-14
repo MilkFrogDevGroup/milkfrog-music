@@ -4,12 +4,14 @@
 `netease` / `qqmusic` / `local` / `subsonic` / `kuwo` / `youtube`）。它们只是**标识**，不参与播放逻辑；
 也不允许在代码里重画、描摹或让模型生成近似图形。
 
-取用记录（下载时间：2026-12-08，Asia/Shanghai）。
+取用记录（SVG 取自 2026-12-08，PNG 取自 2026-12-14）。
 
 ## 1. 品牌 logo
 
 | 文件 | 对应音源 | 来源 URL | 许可 / 商标 |
 |---|---|---|---|
+| `navidrome.png` | Navidrome | <https://raw.githubusercontent.com/navidrome/navidrome/master/resources/logo-192x192.png> | Navidrome 官方项目图标，原始 PNG，品牌归原权利人所有 |
+| `subsonic.png` | 其他 Subsonic 音乐库 | <https://www.subsonic.org/pages/inc/img/favicon.png> | Subsonic 官网图标，原始 PNG，品牌归原权利人所有 |
 | `netease.svg` | 网易云音乐 | <https://cdn.worldvectorlogo.com/logos/netease-music.svg>（即 <https://worldvectorlogo.com/logo/netease-music> 的下载资源） | 商标，版权归网易（NetEase, Inc.）所有；Worldvectorlogo 只做收录，**不授予任何使用许可** |
 | `qqmusic.svg` | QQ 音乐（预留） | <https://cdn.worldvectorlogo.com/logos/qq-music-1.svg> | 商标，版权归腾讯（Tencent）所有；同上，站点不授予许可 |
 

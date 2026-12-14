@@ -185,7 +185,14 @@ func (q QQProvider) lookup(ctx context.Context, m Metadata, routes []string, can
 		}
 		*candidates = cs
 	}
-	cs := *candidates
+	return qqCandidateLyrics(ctx, c, *candidates)
+}
+
+// QQTrackLyrics resolves the selected recording directly using its catalogue identifiers.
+func QQTrackLyrics(ctx context.Context, id int64, mid string) (Result, error) {
+	return qqCandidateLyrics(ctx, qqHTTP, []qqCandidate{{s: qqSong{ID: json.RawMessage(strconv.FormatInt(id, 10)), Mid: mid}}})
+}
+func qqCandidateLyrics(ctx context.Context, c *http.Client, cs []qqCandidate) (Result, error) {
 	var lyricErr error
 	for _, cnd := range cs[:min(3, len(cs))] {
 		id := qqSongID(cnd.s.ID)

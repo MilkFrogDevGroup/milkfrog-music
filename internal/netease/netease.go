@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"milkfrog-music/internal/source/subsonic"
 	"net/http"
 	"net/url"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"milkfrog-music/internal/localart"
+	"milkfrog-music/internal/source"
 )
 
 // The public NetEase Cloud Music API, as the web player calls it, without
@@ -26,8 +28,10 @@ const UserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/6
 var httpClient = &http.Client{Timeout: 20 * time.Second}
 
 type Artist struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
+	Translations []string `json:"tns,omitempty"`
+	Aliases      []string `json:"alia,omitempty"`
+	ID           int64    `json:"id"`
+	Name         string   `json:"name"`
 }
 
 type Album struct {
@@ -36,15 +40,20 @@ type Album struct {
 	PicURL string `json:"picUrl"`
 }
 
+// QQTrackOffset reserves a disjoint range for legacy UI and history keys. The resolver uses Ref.
+const QQTrackOffset int64 = 1 << 52
+
 type Track struct {
-	MatchedID int64    `json:"localMatchedId,omitempty"` // For imported files ID is a stable negative local identity.
-	ID        int64    `json:"id"`
-	Name      string   `json:"name"`
-	Artists   []Artist `json:"ar"`
-	Album     Album    `json:"al"`
-	Duration  int64    `json:"dt"` // milliseconds
-	Fee       int      `json:"fee"`
-	Alias     []string `json:"alia"`
+	PrivateLinks []source.Ref `json:"privateLinks,omitempty"` // Opaque artist and album links survive a restart.
+	Ref          source.Ref   `json:"sourceRef,omitzero"`
+	MatchedID    int64        `json:"localMatchedId,omitempty"` // For imported files ID is a stable negative local identity.
+	ID           int64        `json:"id"`
+	Name         string       `json:"name"`
+	Artists      []Artist     `json:"ar"`
+	Album        Album        `json:"al"`
+	Duration     int64        `json:"dt"` // milliseconds
+	Fee          int          `json:"fee"`
+	Alias        []string     `json:"alia"`
 	// Reason says why a daily recommendation was picked.
 	Reason string `json:"reason"`
 	// Privilege is what the listener may do with the track, if known.
@@ -58,6 +67,9 @@ type Track struct {
 
 // CatalogID is zero if an imported file has no verified online counterpart.
 func (t *Track) CatalogID() int64 {
+	if t.Ref.Source.Private() || t.Ref.Source == source.SourceQQMusic {
+		return 0
+	}
 	if t.ID < 0 {
 		return max(0, t.MatchedID)
 	}
@@ -98,6 +110,9 @@ func (t *Track) Length() time.Duration { return time.Duration(t.Duration) * time
 
 // URL is the track's page on the NetEase website.
 func (t *Track) URL() string {
+	if t.Ref.Source == source.SourceQQMusic {
+		return "https://y.qq.com/n/ryqq/songDetail/" + t.Ref.ID
+	}
 	if t.ProgramID > 0 {
 		return apiBase + "/program?id=" + strconv.FormatInt(t.ProgramID, 10)
 	}
@@ -110,6 +125,9 @@ func (t *Track) URL() string {
 // Thread names the track's comments, and what NetEase likes it by, for an
 // episode: the episode's, not its audio's.
 func (t *Track) Thread() string {
+	if t.Ref.Source.Private() {
+		return ""
+	}
 	if t.ProgramID > 0 {
 		return programThread(t.ProgramID)
 	}
@@ -429,7 +447,8 @@ var ErrSongURLRetry = errors.New("netease: song url answered with no address")
 
 // Stream is where a track streams from, and what it is.
 type Stream struct {
-	URL string `json:"-"`
+	Provider source.SourceID `json:"-"`
+	URL      string          `json:"-"`
 	// URLAttempts is diagnostic metadata, never supplied by the remote response.
 	URLAttempts int `json:"-"`
 	// Path is where a source fetched the song, rather than a URL: the
@@ -600,6 +619,9 @@ func Sized(pic string, n int) string {
 	if pic == "" {
 		return ""
 	}
+	if strings.HasPrefix(pic, "milkfrog://") {
+		return pic + "&size=" + strconv.Itoa(n)
+	}
 	if strings.HasPrefix(pic, localart.Prefix) {
 		return pic
 	}
@@ -608,7 +630,10 @@ func Sized(pic string, n int) string {
 }
 
 // Fetch returns what is at url, as a cover the image CDN serves.
-func Fetch(url string) ([]byte, error) {
+func Fetch(url string) ([]byte, error) { return FetchArtwork(url, nil) }
+
+// FetchArtwork passes private cover freshness directives to the view, without exposing request URLs.
+func FetchArtwork(url string, policy *string) ([]byte, error) {
 	if strings.HasPrefix(url, localart.Prefix) {
 		return localart.Read(url)
 	}
@@ -617,13 +642,23 @@ func Fetch(url string) ([]byte, error) {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", UserAgent)
-	res, err := httpClient.Do(req)
+	var res *http.Response
+	if req.URL.Scheme == "milkfrog" {
+		ctx, cancel := context.WithTimeout(req.Context(), 15*time.Second)
+		defer cancel()
+		res, err = subsonic.Do(req.WithContext(ctx))
+	} else {
+		res, err = httpClient.Do(req)
+	}
 	if err != nil {
 		return nil, err
 	}
 	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
+	if res.StatusCode != 200 {
 		return nil, errors.New(res.Status)
 	}
-	return io.ReadAll(res.Body)
+	if policy != nil && req.URL.Scheme == "milkfrog" {
+		*policy = strings.Join(res.Header.Values("Cache-Control"), ",")
+	}
+	return io.ReadAll(io.LimitReader(res.Body, 24<<20))
 }

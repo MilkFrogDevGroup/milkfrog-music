@@ -14,6 +14,9 @@ import (
 )
 
 func (a *app) view(c *ui.Context) {
+	if a.art != nil {
+		defer a.art.finishFrame()
+	}
 	a.applyAppFont(c)
 	t := *c.Theme()
 	p := a.paintTheme(&t)
@@ -55,10 +58,11 @@ func (a *app) view(c *ui.Context) {
 		a.loginDialog(c)
 		a.playlistNameDialog(c)
 		a.askDirName(c)
-		a.askDirName(c)
 		a.presetNameDialog(c)
+		a.privateDialog(c)
 		a.deletePlaylistDialog(c)
 		a.libraryDialog(c)
+		a.transferDialog(c)
 		a.releasePrompt(c)
 		a.toastLayer(c)
 		a.syncWindows()
@@ -101,6 +105,7 @@ func (a *app) view(c *ui.Context) {
 	a.presetNameDialog(c)
 	a.deletePlaylistDialog(c)
 	a.libraryDialog(c)
+	a.transferDialog(c)
 	a.toastLayer(c)
 	a.syncWindows()
 }
@@ -176,6 +181,13 @@ func (a *app) shortcuts(c *ui.Context) {
 func (a *app) open(r route) {
 	a.nowPlaying = false
 	if r == a.route {
+		if r.page == pageSearch {
+			a.loadSearch(r, true)
+		} else if r.page == pageHome && r.query == "" && !a.homeLoading {
+			a.loadHome()
+		} else {
+			a.load(r)
+		}
 		return
 	}
 	if r.page == pageSettings {
@@ -187,7 +199,8 @@ func (a *app) open(r route) {
 // show shows the page of r.
 func (a *app) show(r route) {
 	a.selection = nil
-	a.queueExpanded = false
+	a.downloadTab = false
+	a.downloadList = ui.ListState{}
 	a.collectionExpanded = false
 	a.phoneSearchDue = time.Time{}
 	a.route = r
@@ -206,14 +219,34 @@ func (a *app) load(r route) {
 		// again: the page was opened, so what it shows is asked for anew.
 		a.downloadsDue = true
 		a.folders.stale = true
-	case pageHome:
-		a.freshenHome()
+	case pageMine:
+		if id := source.DefaultRegistry().ActiveID(); id.Private() {
+			a.openPrivatePage(id)
+		} else if id == source.SourceQQMusic && !a.qqAccountLoading {
+			a.loadQQAccount()
+		} else if id == source.SourceNetEase && a.profile != nil {
+			a.loadMine(a.profile.UserID)
+		}
+	case pageDaily, pageHome:
+		if id := source.DefaultRegistry().ActiveID(); id.Private() {
+			if r.query != "" && r.ref.Source == id {
+				a.openPrivateCategory(r.query)
+				return
+			}
+			a.openPrivatePage(id)
+			return
+		}
+		if source.DefaultRegistry().ActiveID() == source.SourceQQMusic && a.homeAt.IsZero() && !a.homeLoading {
+			a.loadHome()
+		} else {
+			a.freshenHome()
+		}
 	case pagePlaylist:
 		a.loadPlaylist(r.ref, false)
 	case pageSearch:
 		a.loadSearch(r, false)
 	case pageArtist:
-		a.loadArtist(r.ref)
+		a.fetchArtist(r.ref, true)
 	case pageAlbum:
 		a.loadAlbum(r.ref)
 	case pageUser:
@@ -299,13 +332,20 @@ func (a *app) sidebar(c *ui.Context) {
 				a.navItem(c, iconSearch, "搜索结果", a.searched)
 			}
 			a.navItem(c, iconRecent, "最近播放", route{page: pageRecent})
-			if shows(pageLocal) {
+			if shows(pageLocal) && !source.DefaultRegistry().ActiveID().Private() {
 				// A folder page is the local page too, so the one that lists
 				// them all is chosen by its own route.
 				a.navItem(c, iconNote, "全部歌曲", route{page: pageLocal})
 				a.foldersSection(c)
 			}
-			if shows(pageMine) {
+			if source.DefaultRegistry().ActiveID().Private() {
+				a.navItem(c, iconUser, "我的音乐", route{page: pageMine})
+				a.navItem(c, iconNote, "本地歌曲", route{page: pageLocal})
+				a.myPlaylists(c, "我的歌单", a.private.made, false, &a.mineCollapsed)
+				a.myPlaylists(c, "其他歌单", a.private.saved, false, &a.savedCollapsed)
+			} else if source.DefaultRegistry().ActiveID() == source.SourceQQMusic {
+				a.myPlaylists(c, "我的 QQ 歌单", a.qqMine, false, &a.mineCollapsed)
+			} else if shows(pageMine) {
 				a.myPlaylists(c, "我的歌单", a.mine, true, &a.mineCollapsed)
 				a.myPlaylists(c, "收藏的歌单", a.saved, false, &a.savedCollapsed)
 			}
@@ -459,6 +499,10 @@ func (a *app) content(c *ui.Context) {
 		a.selectionPage(c)
 		return
 	}
+	if source.DefaultRegistry().ActiveID().Private() && (a.route.page == pageHome || a.route.page == pageMine) {
+		a.privatePage(c)
+		return
+	}
 	switch a.route.page {
 	case pageHome:
 		if phone {
@@ -475,8 +519,10 @@ func (a *app) content(c *ui.Context) {
 	case pagePlaylist:
 		a.playlistPage(c)
 	case pageSearch:
-		if phone || a.route.kind == 0 {
+		if phone {
 			a.phoneSearchPage(c)
+		} else if a.route.kind == 0 {
+			a.desktopSearchOverview(c)
 		} else {
 			a.searchPage(c)
 		}
@@ -516,14 +562,19 @@ func (a *app) centered(c *ui.Context, err string, retry func()) {
 // Loading what the pages show.
 
 func (a *app) loadHome() {
+	if id := source.DefaultRegistry().ActiveID(); id.Private() {
+		a.loadPrivate(id)
+		return
+	}
 	a.homeLoading, a.homeErr = true, ""
-	signedIn := a.profile != nil
+	qq := source.DefaultRegistry().ActiveID() == source.SourceQQMusic
+	signedIn := a.profile != nil && !qq
 	at := time.Now()
 	gen := a.catalogGen
 	go func() {
 		featured, err1 := catalogService.FeaturedPlaylists(context.Background(), 30)
 		charts, err2 := catalogService.Charts(context.Background())
-		daily, _ := catalogService.DailySongs(context.Background())
+		daily, dailyErr := catalogService.DailySongs(context.Background())
 		var rec []catalogPlaylist
 		if signedIn {
 			rec, _ = catalogService.RecommendedPlaylists(context.Background())
@@ -533,6 +584,16 @@ func (a *app) loadHome() {
 				return
 			}
 			a.homeLoading = false
+			if qq {
+				a.qqDailyErr = ""
+				if dailyErr != nil {
+					a.qqDailyErr = dailyErr.Error()
+				}
+				if err1 != nil && len(daily) == 0 {
+					a.homeErr = "QQ 音乐首页加载失败"
+					return
+				}
+			}
 			if err1 != nil && err2 != nil {
 				// Loading the new day's again, what shows stays, to try
 				// once more.
@@ -570,10 +631,9 @@ func dailyRenewed(loaded, now time.Time) bool {
 }
 
 func (a *app) loadPlaylist(ref source.Ref, thenPlay bool) {
-	if pl := a.playlists[ref]; pl != nil {
-		if thenPlay {
-			a.playQueue(pl.Tracks)
-		}
+	// Navigation refreshes the visible copy in place; a direct play can use it now.
+	if pl := a.playlists[ref]; pl != nil && thenPlay {
+		a.playQueue(pl.Tracks)
 		return
 	}
 	if a.loadingPl[ref] {
@@ -581,9 +641,13 @@ func (a *app) loadPlaylist(ref source.Ref, thenPlay bool) {
 	}
 	a.loadingPl[ref] = true
 	delete(a.plErr, ref)
+	gen := a.catalogGen
 	go func() {
-		pl, err := catalogService.Playlist(context.Background(), ref)
+		pl, err := catalogFor(ref.Source).Playlist(context.Background(), ref)
 		a.post(func() {
+			if a.catalogGen != gen {
+				return
+			}
 			delete(a.loadingPl, ref)
 			if err != nil {
 				a.plErr[ref] = "歌单加载失败"

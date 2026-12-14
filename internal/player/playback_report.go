@@ -3,7 +3,6 @@ package player
 import (
 	"context"
 	"log"
-	"strconv"
 	"sync"
 	"time"
 
@@ -49,6 +48,7 @@ type playbackReport struct {
 	active     bool
 	reported   bool
 	reportable bool
+	mixed      bool
 }
 
 func (r *playbackReport) clock() time.Time {
@@ -70,14 +70,15 @@ func (r *playbackReport) reset(t netease.Track) {
 	r.ref = sourcepkg.Ref{}
 	r.source = ""
 	if r.reportable {
-		r.ref = sourcepkg.Ref{Source: sourcepkg.SourceNetEase, ID: strconv.FormatInt(t.ID, 10)}
-		r.source = sourcepkg.SourceNetEase
+		r.ref = trackRef(t)
+		r.source = r.ref.Source
 	}
 	r.started = time.Time{}
 	r.played = 0
 	r.last = time.Time{}
 	r.active = false
 	r.reported = false
+	r.mixed = false
 }
 
 func (r *playbackReport) stopTimerLocked() {
@@ -196,7 +197,20 @@ func (r *playbackReport) fire(gen uint64) {
 // observePlaybackReport updates the report state from what the player is
 // doing now. It runs on the player's thread.
 func (p *Player) observePlaybackReport(now time.Time) {
-	p.report.observe(now, p.playbackAudible())
+	if p.info != nil {
+		p.report.mu.Lock()
+		if p.info.Provider != "" {
+			p.report.source = p.info.Provider
+		}
+		if (p.report.ref.Source.Private() || p.info.Provider.Private()) && p.info.Provider != p.report.ref.Source {
+			p.report.reportable = false
+		}
+		p.report.mu.Unlock()
+	}
+	p.report.mu.Lock()
+	waiting := p.report.ref.Source.Private() && !p.report.mixed
+	p.report.mu.Unlock()
+	p.report.observe(now, !waiting && p.playbackAudible())
 }
 
 func (p *Player) playbackAudible() bool {
@@ -215,7 +229,7 @@ func sendPlaybackReport(report sourcepkg.PlaybackReport) {
 			return
 		}
 		if err := reporter.ReportPlayback(ctx, report); err != nil {
-			log.Printf("playback report track=%s: %v", report.Track.ID, err)
+			log.Printf("playback report source=%s: %v", report.Track.Source, err)
 		}
 	}()
 }

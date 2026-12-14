@@ -1,0 +1,18 @@
+services:
+  upload:
+    image: navidrome/navidrome:0.65.0@sha256:9e53a54af883627d7c4ca54a7a11c804e4b89844544eb715656fa93badce0ce4
+    entrypoint: ["/bin/milkfrog-upload"]
+    user: "${IMPORT_UID:?}:${IMPORT_GID:?}"
+    read_only: true
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 256m
+    pids_limit: 64
+    ports: ["127.0.0.1:4544:4544"]
+    volumes:
+      - ./uploader:/bin/milkfrog-upload:ro
+      - /srv/navidrome/music/Imports:/imports
+    environment:
+      NAVIDROME_REST: http://navidrome:4533/navidrome/rest
+      UPLOAD_USERS: "${UPLOAD_USERS:?}"

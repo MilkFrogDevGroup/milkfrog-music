@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"slices"
 
@@ -8,6 +9,8 @@ import (
 
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/scene"
+	"milkfrog-music/internal/source"
+	"milkfrog-music/internal/source/subsonic"
 )
 
 // A selection belongs to one visit to one collection. IDs, not indices, survive
@@ -22,6 +25,9 @@ func (a *app) canSelectSongs() bool {
 	switch a.route.page {
 	case pagePlaylist:
 		pid := routeLegacyID(a.route)
+		if a.route.ref.Source.Private() {
+			return a.editable(pid) != nil
+		}
 		return a.profile != nil && pid > 0 && (a.editable(pid) != nil || a.likedPlaylist() == pid)
 	case pageLocal:
 		return a.downloads != nil
@@ -52,7 +58,14 @@ func (a *app) beginSelection(t scene.Target) {
 	if i < 0 {
 		return
 	}
-	a.selection = &songSelection{route: a.route, ids: map[int64]bool{t.Song: true}}
+	key := t.Song
+	if a.route.ref.Source.Private() {
+		if t.Index >= 0 && t.Index < len(a.selectionTracks()) && a.selectionTracks()[t.Index].ID == t.Song {
+			i = t.Index
+		}
+		key = int64(i + 1)
+	}
+	a.selection = &songSelection{route: a.route, ids: map[int64]bool{key: true}}
 	a.selection.list.ScrollTo(i, ui.Center)
 }
 
@@ -70,6 +83,21 @@ func (a *app) selectionPage(c *ui.Context) {
 	s := a.selection
 	ts := a.selectionTracks()
 	selected := selectedTracks(ts, s.ids)
+	private := s.route.ref.Source.Private()
+	keyFor := func(i int) int64 {
+		if private {
+			return int64(i + 1)
+		}
+		return ts[i].ID
+	}
+	if private {
+		selected = nil
+		for i, tr := range ts {
+			if s.ids[keyFor(i)] {
+				selected = append(selected, tr)
+			}
+		}
+	}
 	p := a.palette(c)
 	top, bottom := a.insets(c)
 	inset := a.pageInset()
@@ -84,6 +112,9 @@ func (a *app) selectionPage(c *ui.Context) {
 		})
 		ui.Row(c).Wrap().Gap(8).Children(func() {
 			all := len(selected) > 0 && !slices.ContainsFunc(ts, func(t catalogTrack) bool { return !isEpisode(&t) && !s.ids[t.ID] })
+			if private {
+				all = len(selected) > 0 && len(selected) == len(ts)
+			}
 			label := "全选"
 			if all {
 				label = "取消全选"
@@ -91,15 +122,33 @@ func (a *app) selectionPage(c *ui.Context) {
 			ui.Button(c, label).OnClick(func() {
 				clear(s.ids)
 				if !all {
-					for _, t := range ts {
+					for i, t := range ts {
 						if !isEpisode(&t) {
-							s.ids[t.ID] = true
+							s.ids[keyFor(i)] = true
 						}
 					}
 				}
 			})
 			if a.route.page != pageLocal {
 				ui.Button(c, "下载").Disabled(len(selected) == 0).OnClick(func() { a.downloadSelected(selected) })
+			}
+			if private && a.private.id == s.route.ref.Source {
+				ui.Button(c, "添加到歌单").Disabled(len(selected) == 0).Menu(func(m *ui.Menu) {
+					for _, pl := range a.private.made {
+						if pl.ID == routeLegacyID(s.route) || pl.Subscribed {
+							continue
+						}
+						if m.Item(pl.Name).Chosen() && a.selection == s && a.route == s.route {
+							dest := catalogRef(pl.ID)
+							refs := make([]source.Ref, len(selected))
+							for i, tr := range selected {
+								refs[i] = tr.Ref
+							}
+							a.privateWrite(s.route.ref.Source, dest, func(ctx context.Context, c *subsonic.Client) error { return c.AddTracks(ctx, dest, refs) })
+							a.selection = nil
+						}
+					}
+				})
 			}
 			remove := "移出歌单"
 			switch {
@@ -114,17 +163,18 @@ func (a *app) selectionPage(c *ui.Context) {
 		})
 		ui.List(c.Key("selection-list"), &s.list, len(ts), func(i int) {
 			tr := ts[i]
-			checked := s.ids[tr.ID]
+			key := keyFor(i)
+			checked := s.ids[key]
 			bg := ui.Transparent
 			if checked {
 				bg = p.Accent.Alpha(.1)
 			}
-			row := ui.ButtonBase(c.Key(tr.ID)).Label(tr.Name).Checked(checked).Height(54).PaddingX(10).Radius(10).Gap(12).AlignItems(ui.Center).Background(bg).Disabled(isEpisode(&tr))
+			row := ui.ButtonBase(c.Key(key)).Label(tr.Name).Checked(checked).Height(54).PaddingX(10).Radius(10).Gap(12).AlignItems(ui.Center).Background(bg).Disabled(isEpisode(&tr))
 			row.OnClick(func() {
-				if s.ids[tr.ID] {
-					delete(s.ids, tr.ID)
+				if s.ids[key] {
+					delete(s.ids, key)
 				} else {
-					s.ids[tr.ID] = true
+					s.ids[key] = true
 				}
 			}).Children(func() {
 				mark := ui.Box(c).Size(20, 20).Radius(5).Border(1, p.Muted).Center()
@@ -190,6 +240,16 @@ func (a *app) confirmSelected(s *songSelection, ts []catalogTrack, label string)
 				}
 				a.post(func() { a.reportRemoved(n, len(ids)) })
 			}()
+			return
+		}
+		if s.route.ref.Source.Private() {
+			var idx []int
+			for i := range a.selectionTracks() {
+				if s.ids[int64(i+1)] {
+					idx = append(idx, i)
+				}
+			}
+			a.removePrivate(s.route.ref, a.playlists[s.route.ref], idx)
 			return
 		}
 		pid := routeLegacyID(s.route)

@@ -1,6 +1,11 @@
 package app
 
 import (
+	"bytes"
+	"image/png"
+	"strings"
+	"sync"
+
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/assets"
@@ -29,10 +34,39 @@ var sourceLogos = map[source.SourceID]sourceLogo{
 	source.SourceLocal:         loadSourceLogo("local", true),
 }
 
+func rasterLogo(name string) func() *ui.Bitmap {
+	return sync.OnceValue(func() *ui.Bitmap {
+		data, err := assets.SourcePNG(name)
+		if err != nil {
+			panic(err)
+		}
+		img, err := png.Decode(bytes.NewReader(data))
+		if err != nil {
+			panic(err)
+		}
+		return ui.NewBitmap(img)
+	})
+}
+
+var navidromeLogo = rasterLogo("navidrome")
+var subsonicLogo = rasterLogo("subsonic")
+
+func (a *app) privateLogo(id source.SourceID) *ui.Bitmap {
+	for _, cfg := range a.settings.Private {
+		if cfg.ID == id && strings.EqualFold(strings.TrimSpace(cfg.Server), "navidrome") {
+			return navidromeLogo()
+		}
+	}
+	return subsonicLogo()
+}
+
 // sourceMark draws a source's logo at size, or its first character when no
 // artwork is installed. color is used only by a monochrome logo and the
 // character fallback; opacity is the artwork's state weight.
-func sourceMark(c *ui.Context, id source.SourceID, name string, size float32, color ui.Color, opacity float32) ui.Element {
+func (a *app) sourceMark(c *ui.Context, id source.SourceID, name string, size float32, color ui.Color, opacity float32) ui.Element {
+	if id.Private() {
+		return ui.Image(c, a.privateLogo(id)).Size(size, size).Opacity(opacity)
+	}
 	if logo, ok := sourceLogos[id]; ok && logo.svg != nil {
 		image := ui.Image(c, logo.svg).Size(size, size).Opacity(opacity)
 		if logo.monochrome {
