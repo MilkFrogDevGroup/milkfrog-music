@@ -243,3 +243,18 @@ func TestQQSupplementsTranslationWithoutLosingQRC(t *testing.T) {
 		t.Fatalf("result=%+v lrc=%d err=%v", got, lrcCalls, err)
 	}
 }
+
+// QQ's pronunciation and translation must both attach without moving a QRC word.
+func TestQQRomanization(t *testing.T) {
+	client := &http.Client{Transport: fixtureTransport(func(r *http.Request) (*http.Response, error) {
+		return fixtureResponse(200, `<root><content>[1005,3000]風(1005,3000)</content><contentts>[00:01.00]风</contentts><contentroma>[00:01.00]kaze</contentroma></root>`), nil
+	})}
+	got, err := qqCandidateLyrics(context.Background(), client, []qqCandidate{{s: qqSong{ID: json.RawMessage("1")}}})
+	if err != nil || len(got.Lines) != 1 {
+		t.Fatalf("%+v: %v", got, err)
+	}
+	l := got.Lines[0]
+	if l.Romanization != "kaze" || l.Translation != "风" || len(l.Words) != 1 || l.Words[0].Start != 1005*time.Millisecond {
+		t.Fatalf("wrong tracks: %+v", l)
+	}
+}

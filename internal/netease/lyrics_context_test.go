@@ -64,3 +64,27 @@ func TestLyricsContextPartialDeadline(t *testing.T) {
 		}
 	})
 }
+
+// Prefer the word-aligned reading when available, otherwise keep the standard romanization.
+func TestLyricTracksRomanization(t *testing.T) {
+	for _, timed := range []bool{false, true} {
+		t.Run(map[bool]string{false: "standard", true: "timed"}[timed], func(t *testing.T) {
+			mockLyricsHTTP(t, func(r *http.Request) (*http.Response, error) {
+				if r.Method == "GET" {
+					if r.URL.Query().Get("rv") != "-1" {
+						t.Error("romanization was not requested")
+					}
+					return lyricResponse(200, `{"code":200,"lrc":{"lyric":"original"},"tlyric":{"lyric":"translation"},"romalrc":{"lyric":"standard"}}`), nil
+				}
+				if timed {
+					return lyricResponse(200, `{"code":200,"yrc":{"lyric":"words"},"yromalrc":{"lyric":"timed"}}`), nil
+				}
+				return lyricResponse(200, `{"code":200,"romalrc":{"lyric":"alternate"}}`), nil
+			})
+			got, err := LyricTracksContext(context.Background(), 1)
+			if err != nil || got.Romanization != map[bool]string{false: "standard", true: "timed"}[timed] || got.Translation != "translation" || got.LRC != "original" {
+				t.Fatalf("wrong lyric tracks: %+v %v", got, err)
+			}
+		})
+	}
+}

@@ -13,14 +13,50 @@ import (
 // A Line is a line of timed lyrics, with its translation if any, and
 // when each of its words is sung.
 type Line struct {
-	At          time.Duration
-	End         time.Duration
-	Text        string
-	Translation string
-	Words       []Word
+	At           time.Duration
+	End          time.Duration
+	Text         string
+	Translation  string
+	Romanization string
+	Words        []Word
 	// Timed says the words carry their own times, as NetEase's word-timed
 	// lyrics give them; else they share the line's time evenly.
 	Timed bool
+}
+
+// Subtitles selects the shared secondary lyric track. A second click restores originals only.
+type Subtitles struct {
+	Translation  bool `json:"translation"`
+	Romanization bool `json:"romanization,omitempty"`
+}
+
+func (s *Subtitles) ToggleTranslation() {
+	*s = Subtitles{Translation: !s.Translation}
+}
+
+func (s *Subtitles) ToggleRomanization() {
+	*s = Subtitles{Romanization: !s.Romanization}
+}
+
+func (s Subtitles) Text(l Line) string {
+	if s.Romanization {
+		return l.Romanization
+	}
+	if s.Translation {
+		return l.Translation
+	}
+	return ""
+}
+
+func AvailableSubtitles(lines []Line) (available Subtitles) {
+	for _, line := range lines {
+		available.Translation = available.Translation || line.Translation != ""
+		available.Romanization = available.Romanization || line.Romanization != ""
+		if available.Translation && available.Romanization {
+			break
+		}
+	}
+	return
 }
 
 // A Word is a word of a line, or a character of Chinese or Japanese,
@@ -127,6 +163,11 @@ func parseYRC(yrc string) []Line {
 // word-timed lyrics where there are some, else the timed lines, with the
 // translation of each.
 func Build(lrc, translation, yrc string) []Line {
+	return BuildWithRomanization(lrc, translation, yrc, "")
+}
+
+// BuildWithRomanization associates both subtitle tracks with the original clock.
+func BuildWithRomanization(lrc, translation, yrc, romanization string) []Line {
 	var lines []Line
 	if yrc != "" {
 		lines = parseYRC(yrc)
@@ -146,9 +187,21 @@ func Build(lrc, translation, yrc string) []Line {
 			lines[i].Words = SpreadWords(lines[i].Text, lines[i].At, end)
 		}
 	}
-	// Translations go to the line nearest their time: word-timed lines
+	attachSubtitles(lines, parseLRC(translation), func(l *Line) *string { return &l.Translation })
+	if romanization != "" {
+		readings := parseLRC(romanization)
+		if len(readings) == 0 {
+			readings = parseYRC(romanization)
+		}
+		attachSubtitles(lines, readings, func(l *Line) *string { return &l.Romanization })
+	}
+	return lines
+}
+
+func attachSubtitles(lines, subtitles []Line, field func(*Line) *string) {
+	// Subtitles go to the line nearest their time: word-timed lines
 	// start a little off the timed lines the translation follows.
-	for _, t := range parseLRC(translation) {
+	for _, t := range subtitles {
 		if t.Text == "" {
 			continue
 		}
@@ -162,11 +215,10 @@ func Build(lrc, translation, yrc string) []Line {
 				best, bestGap = i, gap
 			}
 		}
-		if best >= 0 && lines[best].Translation == "" {
-			lines[best].Translation = t.Text
+		if best >= 0 && *field(&lines[best]) == "" {
+			*field(&lines[best]) = t.Text
 		}
 	}
-	return lines
 }
 
 // mergeLyrics pairs timed lines with their translations, without words'

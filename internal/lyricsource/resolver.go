@@ -192,13 +192,14 @@ func (NetEaseProvider) Lookup(ctx context.Context, m Metadata) (Result, error) {
 		}
 		m.ID = id
 	}
-	lrc, tr, yrc, err := netease.LyricsContext(ctx, m.ID)
+	tracks, err := netease.LyricTracksContext(ctx, m.ID)
+	lrc, tr, yrc := tracks.LRC, tracks.Translation, tracks.YRC
 	if err != nil && lrc == "" && yrc == "" {
 		return Result{}, err
 	}
-	lines := lyrics.Build(lrc, tr, yrc)
+	lines := lyrics.BuildWithRomanization(lrc, tr, yrc, tracks.Romanization)
 	if !usableLines(lines) && yrc != "" {
-		lines = lyrics.Build(lrc, tr, "")
+		lines = lyrics.BuildWithRomanization(lrc, tr, "", tracks.Romanization)
 	}
 	if !usableLines(lines) {
 		return Result{}, errors.New("no parseable netease lyrics")

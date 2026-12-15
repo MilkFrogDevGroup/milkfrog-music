@@ -1,6 +1,7 @@
 package netease
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -556,59 +557,68 @@ func Lyrics(id int64) (lrc, translation, yrc string, err error) {
 
 // LyricsContext is Lyrics with cancellation propagated to both lyric requests.
 func LyricsContext(ctx context.Context, id int64) (lrc, translation, yrc string, err error) {
-	type reply struct {
-		lrc, trans, yrc string
-		err             error
+	tracks, err := LyricTracksContext(ctx, id)
+	return tracks.LRC, tracks.Translation, tracks.YRC, err
+}
+
+type LyricTracks struct {
+	LRC, Translation, YRC, Romanization string
+}
+
+// LyricTracksContext collects all tracks in the existing two requests. Prefer
+// readings matched to word timings regardless of which endpoint finishes first.
+func LyricTracksContext(ctx context.Context, id int64) (out LyricTracks, err error) {
+	type track struct {
+		Lyric string `json:"lyric"`
 	}
-	// Independent requests let a working LRC/YRC endpoint survive failure or
-	// timeout of the other one, within the same provider budget.
+	type reply struct {
+		LRC, YRC, Tlyric, Romalrc, Yromalrc track
+		wordEndpoint                        bool
+		err                                 error
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	replies := make(chan reply, 2)
 	go func() {
-		var res struct {
-			Lrc struct {
-				Lyric string `json:"lyric"`
-			} `json:"lrc"`
-			Tlyric struct {
-				Lyric string `json:"lyric"`
-			} `json:"tlyric"`
-		}
-		q := url.Values{"id": {strconv.FormatInt(id, 10)}, "lv": {"1"}, "tv": {"-1"}}
-		e := getContext(ctx, "/api/song/lyric", q, &res)
-		replies <- reply{lrc: res.Lrc.Lyric, trans: res.Tlyric.Lyric, err: e}
+		var res reply
+		q := url.Values{"id": {strconv.FormatInt(id, 10)}, "lv": {"1"}, "tv": {"-1"}, "rv": {"-1"}}
+		res.err = getContext(ctx, "/api/song/lyric", q, &res)
+		replies <- res
 	}()
 	go func() {
-		var res struct {
-			Yrc struct {
-				Lyric string `json:"lyric"`
-			} `json:"yrc"`
-		}
+		var res reply
 		data := map[string]any{"id": strconv.FormatInt(id, 10), "cp": false, "tv": 0, "lv": 0, "rv": 0, "kv": 0, "yv": 0, "ytv": 0, "yrv": 0}
-		e := eapiPostContext(ctx, "/api/song/lyric/v1", data, &res)
-		replies <- reply{yrc: res.Yrc.Lyric, err: e}
+		res.err = eapiPostContext(ctx, "/api/song/lyric/v1", data, &res)
+		res.wordEndpoint = true
+		replies <- res
 	}()
+	var standard, word reply
+collect:
 	for range 2 {
 		select {
 		case r := <-replies:
-			if r.err == nil {
-				if r.lrc != "" {
-					lrc, translation = r.lrc, r.trans
-				}
-				if r.yrc != "" {
-					yrc = r.yrc
-				}
-			} else {
+			if r.err != nil {
 				err = r.err
+				continue
+			}
+			if r.wordEndpoint {
+				word = r
+			} else {
+				standard = r
 			}
 		case <-ctx.Done():
-			if lrc != "" || yrc != "" {
-				return lrc, translation, yrc, nil
-			}
-			return "", "", "", ctx.Err()
+			err = ctx.Err()
+			break collect
 		}
 	}
-	if lrc != "" || yrc != "" {
+	out.LRC = cmp.Or(standard.LRC.Lyric, word.LRC.Lyric)
+	out.Translation = cmp.Or(standard.Tlyric.Lyric, word.Tlyric.Lyric)
+	out.YRC = word.YRC.Lyric
+	out.Romanization = cmp.Or(standard.Romalrc.Lyric, word.Romalrc.Lyric)
+	if out.YRC != "" {
+		out.Romanization = cmp.Or(word.Yromalrc.Lyric, out.Romanization)
+	}
+	if out.LRC != "" || out.YRC != "" {
 		err = nil
 	}
 	return

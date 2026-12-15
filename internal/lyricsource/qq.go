@@ -202,8 +202,8 @@ func qqCandidateLyrics(ctx context.Context, c *http.Client, cs []qqCandidate) (R
 		if err := ctx.Err(); err != nil {
 			return Result{}, err
 		}
-		raw, trans, e := qqLyrics(ctx, c, id)
-		logf("download source=qqmusic id=%s qrc_available=%v translation_payload=%v retryable=%v", id, e == nil, trans != "", qqRetryable(e))
+		tracks, e := qqLyrics(ctx, c, id)
+		logf("download source=qqmusic id=%s qrc_available=%v translation_payload=%v retryable=%v", id, e == nil, tracks.translation != "", qqRetryable(e))
 		// A usable LRC fallback must not hide a temporary QRC failure from
 		// the source-level retry loop. Keep it as a fallback while retrying.
 		var retryErr error
@@ -213,9 +213,9 @@ func qqCandidateLyrics(ctx context.Context, c *http.Client, cs []qqCandidate) (R
 		usedLRC := false
 		var lines []lyrics.Line
 		if e == nil {
-			lines = parseQRC(raw)
+			lines = parseQRC(tracks.original)
 			if len(lines) == 0 {
-				lines = lyrics.Build(raw, "", "")
+				lines = lyrics.Build(tracks.original, "", "")
 			}
 		}
 		if !usableLines(lines) {
@@ -223,18 +223,18 @@ func qqCandidateLyrics(ctx context.Context, c *http.Client, cs []qqCandidate) (R
 				return Result{}, err
 			}
 			usedLRC = true
-			raw, trans, e = qqLRC(ctx, c, cnd.s)
+			tracks, e = qqLRC(ctx, c, cnd.s)
 			if e != nil {
 				lyricErr = errors.Join(lyricErr, retryErr, e)
 				continue
 			}
-			lines = lyrics.Build(raw, "", "")
+			lines = lyrics.Build(tracks.original, "", "")
 		}
 		if !usableLines(lines) {
 			lyricErr = errors.Join(lyricErr, retryErr)
 			continue
 		}
-		translated := qqLyricLines(trans)
+		translated := qqLyricLines(tracks.translation)
 		if !lines[0].Timed || !attachQQParallelTranslations(lines, translated) {
 			attachQQTranslations(lines, translated)
 		}
@@ -242,11 +242,20 @@ func qqCandidateLyrics(ctx context.Context, c *http.Client, cs []qqCandidate) (R
 		// translation availability. Keep QRC timing while supplementing from the
 		// same candidate only; failure must not discard a valid original.
 		if !usedLRC && !hasTranslation(lines) && ctx.Err() == nil {
-			_, extra, err := qqLRC(ctx, c, cnd.s)
+			extra, err := qqLRC(ctx, c, cnd.s)
 			if err == nil {
-				attachQQTranslations(lines, qqLyricLines(extra))
+				attachQQTranslations(lines, qqLyricLines(extra.translation))
+				if tracks.romanization == "" {
+					tracks.romanization = extra.romanization
+				}
 			} else if qqRetryable(err) {
 				retryErr = err
+			}
+		}
+		if tracks.romanization != "" {
+			readings := qqLyricLines(tracks.romanization)
+			if !lines[0].Timed || !attachQQParallel(lines, readings, setReading) {
+				attachQQTimed(lines, readings, setReading)
 			}
 		}
 		verbatim := false
@@ -308,9 +317,20 @@ func qqLyricLines(raw string) []lyrics.Line {
 	return lines
 }
 
+func setReading(line *lyrics.Line, text string)     { line.Romanization = text }
+func setTranslation(line *lyrics.Line, text string) { line.Translation = text }
+
+func attachQQTranslations(lines, translations []lyrics.Line) {
+	attachQQTimed(lines, translations, setTranslation)
+}
+
+func attachQQParallelTranslations(lines, translations []lyrics.Line) bool {
+	return attachQQParallel(lines, translations, setTranslation)
+}
+
 // Translation LRC truncates QQ's millisecond QRC timestamps to centiseconds.
 // Attach only unambiguous same-source lines; never change the original timeline.
-func attachQQTranslations(lines, translations []lyrics.Line) {
+func attachQQTimed(lines, translations []lyrics.Line, assign func(*lyrics.Line, string)) {
 	const precision = 10 * time.Millisecond
 	exact := make(map[time.Duration][]int)
 	buckets := make(map[time.Duration][]int)
@@ -326,7 +346,7 @@ func attachQQTranslations(lines, translations []lyrics.Line) {
 	matched := make(map[int]bool)
 	for i := range lines {
 		if indexes := exact[lines[i].At]; len(indexes) == 1 && !used[indexes[0]] {
-			lines[i].Translation = translations[indexes[0]].Text
+			assign(&lines[i], translations[indexes[0]].Text)
 			used[indexes[0]], matched[i] = true, true
 		}
 	}
@@ -334,7 +354,7 @@ func attachQQTranslations(lines, translations []lyrics.Line) {
 		at := lines[i].At.Truncate(precision)
 		indexes := buckets[at]
 		if !matched[i] && counts[at] == 1 && len(indexes) == 1 && !used[indexes[0]] && translations[indexes[0]].At == at {
-			lines[i].Translation = translations[indexes[0]].Text
+			assign(&lines[i], translations[indexes[0]].Text)
 			used[indexes[0]] = true
 		}
 	}
@@ -343,7 +363,7 @@ func attachQQTranslations(lines, translations []lyrics.Line) {
 // The translation in the same download can use a slightly different clock
 // (e.g. the acoustic cut of Mukanjyo). Use close times only when the entire
 // pair of timelines agrees and no adjacent line could be the intended match.
-func attachQQParallelTranslations(lines, translations []lyrics.Line) bool {
+func attachQQParallel(lines, translations []lyrics.Line, assign func(*lyrics.Line, string)) bool {
 	const tolerance = 60 * time.Millisecond
 	if len(lines) < 2 || len(lines) != len(translations) {
 		return false
@@ -357,7 +377,7 @@ func attachQQParallelTranslations(lines, translations []lyrics.Line) bool {
 		}
 	}
 	for i := range lines {
-		lines[i].Translation = translations[i].Text
+		assign(&lines[i], translations[i].Text)
 	}
 	return true
 }
@@ -511,16 +531,16 @@ func qqSearchCode(obj map[string]json.RawMessage) error {
 	return nil
 }
 
-func qqLyrics(ctx context.Context, c *http.Client, id string) (string, string, error) {
+func qqLyrics(ctx context.Context, c *http.Client, id string) (qqTracks, error) {
 	form := url.Values{"version": {"15"}, "miniversion": {"82"}, "lrctype": {"4"}, "musicid": {id}}
 	b, err := qqRequest(ctx, c, "POST", "https://c.y.qq.com/qqmusic/fcgi-bin/lyric_download.fcg", form)
 	if err != nil {
-		return "", "", err
+		return qqTracks{}, err
 	}
-	return decodeQQXML(ctx, b)
+	return decodeQQTracks(ctx, b)
 }
 
-func qqLRC(ctx context.Context, c *http.Client, s qqSong) (string, string, error) {
+func qqLRC(ctx context.Context, c *http.Client, s qqSong) (qqTracks, error) {
 	form := url.Values{"format": {"json"}, "nobase64": {"0"}, "g_tk": {"5381"}, "loginUin": {"0"}, "inCharset": {"utf8"}, "outCharset": {"utf8"}, "platform": {"yqq"}}
 	if s.Mid != "" {
 		form.Set("songmid", s.Mid)
@@ -529,25 +549,27 @@ func qqLRC(ctx context.Context, c *http.Client, s qqSong) (string, string, error
 	}
 	b, err := qqRequest(ctx, c, "POST", "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg", form)
 	if err != nil {
-		return "", "", err
+		return qqTracks{}, err
 	}
 	var doc struct {
 		Code  int    `json:"code"`
 		Lyric string `json:"lyric"`
 		Trans string `json:"trans"`
+		Roma  string `json:"roma"`
 	}
 	if err = json.Unmarshal(b, &doc); err != nil {
-		return "", "", fmt.Errorf("%w: invalid LRC JSON", errQQTransient)
+		return qqTracks{}, fmt.Errorf("%w: invalid LRC JSON", errQQTransient)
 	}
 	if doc.Code != 0 {
-		return "", "", fmt.Errorf("qq lrc business code=%d", doc.Code)
+		return qqTracks{}, fmt.Errorf("qq lrc business code=%d", doc.Code)
 	}
 	text, err := base64.StdEncoding.DecodeString(doc.Lyric)
 	if err != nil {
-		return "", "", errors.New("invalid qq lrc encoding")
+		return qqTracks{}, errors.New("invalid qq lrc encoding")
 	}
 	trans, _ := base64.StdEncoding.DecodeString(doc.Trans)
-	return string(text), string(trans), nil
+	roma, _ := base64.StdEncoding.DecodeString(doc.Roma)
+	return qqTracks{original: string(text), translation: string(trans), romanization: string(roma)}, nil
 }
 
 func qqRequest(ctx context.Context, c *http.Client, method, endpoint string, form url.Values) ([]byte, error) {

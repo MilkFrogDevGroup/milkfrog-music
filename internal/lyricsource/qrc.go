@@ -64,41 +64,48 @@ func decryptQRCContext(ctx context.Context, s string) (string, error) {
 var qqMiniVersion = regexp.MustCompile(`<miniversion="[0-9]+"\s*/>`)
 
 func decodeQQXML(ctx context.Context, b []byte) (string, string, error) {
+	t, err := decodeQQTracks(ctx, b)
+	return t.original, t.translation, err
+}
+
+type qqTracks struct{ original, translation, romanization string }
+
+func decodeQQTracks(ctx context.Context, b []byte) (qqTracks, error) {
 	if len(b) > 4<<20 {
-		return "", "", errors.New("qq lyric response too large")
+		return qqTracks{}, errors.New("qq lyric response too large")
 	}
 	// QQ wraps its payload in XML comments; the public helper removes these.
 	b = bytes.ReplaceAll(bytes.ReplaceAll(b, []byte("<!--"), nil), []byte("-->"), nil)
 	b = qqMiniVersion.ReplaceAll(b, nil)
 	dec := xml.NewDecoder(bytes.NewReader(b))
-	var orig, trans string
+	var tracks qqTracks
 	for {
 		tok, err := dec.Token()
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
-			return "", "", errors.New("invalid qq lyric xml")
+			return qqTracks{}, errors.New("invalid qq lyric xml")
 		}
 		if err := ctx.Err(); err != nil {
-			return "", "", err
+			return qqTracks{}, err
 		}
 		st, ok := tok.(xml.StartElement)
 		if !ok {
 			continue
 		}
 		name := strings.ToLower(st.Name.Local)
-		if name != "content" && name != "contentts" {
+		if name != "content" && name != "contentts" && name != "contentroma" {
 			continue
 		}
 		var text string
 		if err := dec.DecodeElement(&text, &st); err != nil {
-			return "", "", errors.New("invalid qq lyric element")
+			return qqTracks{}, errors.New("invalid qq lyric element")
 		}
 		plain, err := decryptQRCContext(ctx, text)
 		if err != nil {
 			if ctx.Err() != nil {
-				return "", "", ctx.Err()
+				return qqTracks{}, ctx.Err()
 			}
 			if !strings.HasPrefix(strings.TrimSpace(text), "[") {
 				continue
@@ -109,16 +116,19 @@ func decodeQQXML(ctx context.Context, b []byte) (string, string, error) {
 		if err != nil {
 			continue
 		}
-		if name == "content" {
-			orig = plain
-		} else {
-			trans = plain
+		switch name {
+		case "content":
+			tracks.original = plain
+		case "contentts":
+			tracks.translation = plain
+		case "contentroma":
+			tracks.romanization = plain
 		}
 	}
-	if orig == "" {
-		return "", "", errors.New("qq lyric unavailable")
+	if tracks.original == "" {
+		return qqTracks{}, errors.New("qq lyric unavailable")
 	}
-	return orig, trans, nil
+	return tracks, nil
 }
 
 func extractQRCText(s string) (string, error) {
