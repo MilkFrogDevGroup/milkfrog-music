@@ -203,7 +203,7 @@ func (n *notch) setAside(on bool) {
 // without one, with the song and a way to keep it, and goes back in.
 func (n *notch) greet() {
 	s := &n.a.settings
-	if runtime.GOOS != "darwin" || s.Notch || s.NotchGreeted || n.aside {
+	if runtime.GOOS != "darwin" || s.Notch || s.DesktopLyrics || s.NotchGreeted || n.aside {
 		return
 	}
 	s.NotchGreeted = true

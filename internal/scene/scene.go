@@ -180,6 +180,8 @@ const (
 	ForgetAudio
 	PickDirectory
 	SelectSongs
+	ToggleLyricTranslation
+	ToggleLyricRomanization
 )
 
 // PhoneNowPlaying is what a phone's Now Playing shows beyond the song itself:
@@ -692,6 +694,7 @@ type Tab struct {
 // hold state only the app has, such as the cover's flick and the lyrics,
 // are drawn through Env.
 type NowPlaying struct {
+	Translation, Romanization SubtitleToggle
 	// Top is the height of the strip along the top, where the view closes.
 	Top        float32
 	Fullscreen bool
@@ -719,6 +722,12 @@ type NowPlaying struct {
 	Progress    Progress
 	Volume      float64
 	Muted       bool
+}
+
+// SubtitleToggle describes a persistent choice and its availability on this track.
+type SubtitleToggle struct {
+	On, Available bool
+	Toggle        Action
 }
 
 // Lyrics are the words of what plays, timed: the line at Active lights as

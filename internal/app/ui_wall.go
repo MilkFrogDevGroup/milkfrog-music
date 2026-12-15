@@ -17,7 +17,7 @@ func (a *app) wallPane(c *ui.Context, tr *catalogTrack, art *artwork, accent ui.
 	lines, _ := a.pl.Lyrics()
 	pos := a.pl.Position()
 	cur := lyrics.Index(lines, pos)
-	wallLyrics := lyricsScene(lines, true, tr.ID, pos, cur, 0, false, 0).Lines
+	wallLyrics := a.lyricsScene(lines, true, tr.ID, pos, cur, 0, false, 0).Lines
 
 	e := a.env(c)
 	e.Do = a.do

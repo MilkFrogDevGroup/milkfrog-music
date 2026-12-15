@@ -45,7 +45,7 @@ func (a *app) stageScene(tr *catalogTrack, lines []lyrics.Line, loaded bool, f f
 	cur := lyrics.Index(lines, pos)
 	return scene.Stage{
 		Track:    tr.ID,
-		Lines:    lyricsScene(lines, loaded, tr.ID, pos, cur, f, false, 0).Lines,
+		Lines:    a.lyricsScene(lines, loaded, tr.ID, pos, cur, f, false, 0).Lines,
 		Loaded:   loaded,
 		Position: pos,
 		Active:   cur,

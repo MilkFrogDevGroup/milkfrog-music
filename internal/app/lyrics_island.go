@@ -10,6 +10,7 @@ import (
 // notchLyrics belongs to the existing notch, not a separate player or window.
 // The audio player remains the only owner of transport and lyric fetching.
 type notchLyrics struct {
+	subtitles                lyrics.Subtitles
 	model                    *island.Model
 	renderer                 *island.Renderer
 	source                   *lyrics.Line
@@ -56,11 +57,8 @@ func (n *notch) syncLyrics(now time.Time) {
 		return
 	}
 	playing := pl.Playing() && !pl.Loading()
-	// A font that came in, or went, is shaped into the lines by a new
-	// renderer alone.
 	family := n.a.islandFamily()
-	changed := l.model == nil || l.renderer == nil || l.renderer.Family() != family ||
-		tr != l.track || load != l.loadVersion || source != l.source || loaded != l.loaded
+	changed := l.model == nil || tr != l.track || load != l.loadVersion || source != l.source || loaded != l.loaded
 	if changed {
 		previous := l.model
 		l.model = island.NewModel(now)
@@ -68,13 +66,24 @@ func (n *notch) syncLyrics(now time.Time) {
 		if previous != nil {
 			l.model.InheritHover(previous)
 		}
-		l.renderer = island.NewRendererWithFamily(l.model.Lines, family)
-		l.model.SetWordWidths(l.renderer.WordWidths())
 		l.source, l.loaded, l.track = source, loaded, tr
 	} else if playing && !l.model.Playing {
 		l.model.Resume(pl.Position(), now)
 	} else {
 		l.model.Update(pl.Position(), playing, seek != l.seekVersion, now)
+	}
+	// Reshape the display copy, preserving the word clock, hover and particles.
+	prefs := n.a.settings.LyricSubtitles
+	if changed || l.subtitles != prefs || l.renderer == nil || l.renderer.Family() != family {
+		l.subtitles = prefs
+		l.model.Translation = false
+		for i, line := range lines {
+			text := prefs.Text(line)
+			l.model.Lines[i].Translation = text
+			l.model.Translation = l.model.Translation || text != ""
+		}
+		l.renderer = island.NewRendererWithFamily(l.model.Lines, family)
+		l.model.SetWordWidths(l.renderer.WordWidths())
 	}
 	l.loadVersion, l.seekVersion = load, seek
 	switch {

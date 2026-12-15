@@ -328,11 +328,11 @@ func (a *app) islandFontDesc() string {
 		if a.islandFontReady() {
 			return chosen + "；" + extendedIslandFont.name + "已下载，占用 " + size
 		}
-		return chosen + "；" + extendedIslandFont.name + "为手写体，约 " + size + "，下载后词岛用它"
+		return chosen + "；" + extendedIslandFont.name + "需下载约 " + size
 	case a.islandFontReady():
 		return extendedIslandFont.name + "，已下载，占用 " + size
 	default:
-		return extendedIslandFont.name + "，约 " + size + "，下载后词岛用它"
+		return extendedIslandFont.name + "，约 " + size + "，下载后用于桌面歌词"
 	}
 }
 

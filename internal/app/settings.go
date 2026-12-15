@@ -8,7 +8,9 @@ import (
 
 	"github.com/egoist/mygo"
 
+	"milkfrog-music/internal/desktoplyrics"
 	"milkfrog-music/internal/effects"
+	"milkfrog-music/internal/lyrics"
 )
 
 // legacyVolume is the volume every platform used to default to, before full
@@ -94,7 +96,9 @@ type settings struct {
 	// it on.
 	Notch bool `json:"notch"`
 	// NotchLyrics replaces compact activity with synchronized lyrics in the same housing.
-	NotchLyrics bool `json:"notchLyrics,omitempty"`
+	NotchLyrics   bool                  `json:"notchLyrics,omitempty"`
+	DesktopLyrics bool                  `json:"desktopLyrics,omitempty"`
+	Pair          desktoplyrics.Options `json:"desktopLyricsStyle"`
 	// NotchActivity shows the cover and the music's levels beside the
 	// notch while music plays, which hides the menu bar there.
 	NotchActivity bool `json:"notchActivity"`
@@ -135,7 +139,8 @@ type settings struct {
 	Smoke bool `json:"smoke"`
 	// LyricsStage shows lyrics on the stage, Folia's style, in Now
 	// Playing, rather than scrolling.
-	LyricsStage bool `json:"lyricsStage"`
+	LyricsStage    bool             `json:"lyricsStage"`
+	LyricSubtitles lyrics.Subtitles `json:"lyricSubtitles"`
 	// StageStyle is how the stage sets its lyrics (stageStyles): empty for
 	// Folia's classic, or the id of another of its visualizers.
 	StageStyle string `json:"stageStyle,omitempty"`
@@ -207,7 +212,7 @@ type settings struct {
 
 func defaultSettings() settings {
 	chain := effects.DefaultChain()
-	return settings{LyricsSources: defaultLyricSources(), NotchActivity: true, Quality: "exhigh", Unlock: true, YouTube: true, Appearance: "system", DesktopTheme: defaultSkin, MobileTheme: defaultSkin, Volume: 1, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, Captions: true, CheckUpdates: true, EffectsOn: true, EffectsChain: &chain}
+	return settings{LyricSubtitles: lyrics.Subtitles{Translation: true}, Pair: desktoplyrics.Defaults(), LyricsSources: defaultLyricSources(), NotchActivity: true, Quality: "exhigh", Unlock: true, YouTube: true, Appearance: "system", DesktopTheme: defaultSkin, MobileTheme: defaultSkin, Volume: 1, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, Captions: true, CheckUpdates: true, EffectsOn: true, EffectsChain: &chain}
 }
 
 func settingsPath() (string, error) {
@@ -257,7 +262,8 @@ func loadSettingsFile(path string) settings {
 	if b, err := os.ReadFile(path); err == nil {
 		var file struct {
 			*settings
-			LegacyEffects *effects.Params `json:"effects"`
+			LegacyEffects *effects.Params   `json:"effects"`
+			Subtitles     *lyrics.Subtitles `json:"lyricSubtitles"`
 		}
 		file.settings = &s
 		if err := json.Unmarshal(b, &file); err != nil {
@@ -269,7 +275,30 @@ func loadSettingsFile(path string) settings {
 			c := effects.Chain{Nodes: []effects.Node{{ID: "strip-1", Kind: effects.KindStrip, Params: *file.LegacyEffects}}}
 			s.EffectsChain = &c
 		}
+		// Prefer the global choice, including originals only, to legacy overlay settings.
+		if file.Subtitles != nil {
+			s.LyricSubtitles = *file.Subtitles
+		} else {
+			var legacy struct {
+				Pair struct {
+					Translation  *bool `json:"translation"`
+					Romanization bool  `json:"romanization"`
+				} `json:"desktopLyricsStyle"`
+			}
+			if json.Unmarshal(b, &legacy) == nil {
+				if legacy.Pair.Translation != nil {
+					s.LyricSubtitles.Translation = *legacy.Pair.Translation
+				}
+				s.LyricSubtitles.Romanization = legacy.Pair.Romanization
+			}
+		}
+		if s.LyricSubtitles.Romanization {
+			s.LyricSubtitles.Translation = false
+		}
 		loaded = true
+	}
+	if s.DesktopLyrics {
+		s.Notch, s.NotchLyrics = false, false
 	}
 	s.normalizeEffects()
 	s.path = path

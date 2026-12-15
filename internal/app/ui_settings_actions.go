@@ -69,12 +69,22 @@ func (a *app) setSetting(key string, v float64) {
 		s.CacheMB = cacheLimits[clampIndex(int(v), len(cacheLimits))].mb
 		a.changed()
 		a.applyCacheLimit()
-	case "notch":
-		s.Notch = v != 0
-		a.changed()
-	case "notch-lyrics":
-		s.NotchLyrics = v != 0
-		a.changed()
+	case "overlay-mode":
+		a.chooseOverlay(clampIndex(int(v), len(overlayNames)))
+	case "lyrics-translation":
+		if s.LyricSubtitles.Translation != (v != 0) {
+			s.LyricSubtitles.ToggleTranslation()
+			a.subtitlesChanged()
+		}
+	case "lyrics-romanization":
+		if s.LyricSubtitles.Romanization != (v != 0) {
+			s.LyricSubtitles.ToggleRomanization()
+			a.subtitlesChanged()
+		}
+	case "pair-lock":
+		if a.desktop != nil {
+			a.desktop.Lock(v != 0)
+		}
 	case "island-font":
 		s.IslandFont = []string{"", "system", "wenkai"}[clampIndex(int(v), 3)]
 		// Not a.changed: the font changes nothing the windows are themed by.
@@ -151,6 +161,14 @@ func (a *app) setSetting(key string, v float64) {
 // pressSetting runs the action behind a settings button.
 func (a *app) pressSetting(key string) {
 	switch key {
+	case "pair-style":
+		if a.desktop != nil {
+			a.desktop.Customize()
+		}
+	case "pair-reset":
+		if a.desktop != nil {
+			a.desktop.Reset()
+		}
 	case "private-copy-reset":
 		a.settings.PrivateCopy = ""
 		a.settings.save()

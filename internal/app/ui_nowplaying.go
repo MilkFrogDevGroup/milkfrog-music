@@ -288,6 +288,11 @@ func (a *app) nowPlayingScene(c *ui.Context, tr *catalogTrack) scene.NowPlaying 
 	}
 	if !isEpisode(tr) {
 		p.Source = a.lyricSourceLabel()
+		lines, _ := a.pl.Lyrics()
+		available := lyrics.AvailableSubtitles(lines)
+		prefs := a.settings.LyricSubtitles
+		p.Translation = scene.SubtitleToggle{On: prefs.Translation, Available: available.Translation, Toggle: scene.Action{Kind: scene.ToggleLyricTranslation}}
+		p.Romanization = scene.SubtitleToggle{On: prefs.Romanization, Available: available.Romanization, Toggle: scene.Action{Kind: scene.ToggleLyricRomanization}}
 	}
 	p.Remaining = "-" + clock(a.pl.Duration()-a.pl.Position())
 	if st := a.pl.Stream(); st != nil && st.Type == "flac" {
@@ -794,17 +799,21 @@ func (a *app) lyricsPaneStyled(c *ui.Context, tr *catalogTrack, h, size float32,
 	e := a.env(c)
 	e.Do = a.do
 	e.LyricsView = &a.lyricsView
-	d := lyricsScene(lines, loaded, tr.ID, pos, cur, size, center, h)
+	d := a.lyricsScene(lines, loaded, tr.ID, pos, cur, size, center, h)
 	d.Quiet = a.hotComment(c, tr, lines, loaded, pos)
 	a.styleOf().Lyrics(e, d)
 }
 
 // lyricsScene converts the words of a song into what a skin draws.
-func lyricsScene(lines []lyrics.Line, loaded bool, track int64, pos time.Duration, cur int, size float32, center bool, h float32) scene.Lyrics {
+func (a *app) lyricsScene(lines []lyrics.Line, loaded bool, track int64, pos time.Duration, cur int, size float32, center bool, h float32) scene.Lyrics {
 	l := scene.Lyrics{Track: track, Loaded: loaded, Position: pos, Active: cur, Size: size, Center: center, Height: h}
+	subtitles := a.settings.LyricSubtitles
+	if phone {
+		subtitles = lyrics.Subtitles{Translation: true}
+	}
 	l.Lines = make([]scene.LyricLine, 0, len(lines))
 	for _, line := range lines {
-		row := scene.LyricLine{Text: line.Text, Translation: line.Translation, At: line.At, End: line.End}
+		row := scene.LyricLine{Text: line.Text, Translation: subtitles.Text(line), At: line.At, End: line.End}
 		for _, w := range line.Words {
 			row.Words = append(row.Words, scene.LyricWord{Text: w.Text, Start: w.Start, End: w.End})
 		}

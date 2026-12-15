@@ -216,7 +216,7 @@ func (a *app) settingsSections() []settingsSectionInfo {
 		{settingsSources, "音源", "选择浏览音源，调整播放源优先级。", "播放"},
 		{settingsLyrics, "歌词来源", "按顺序使用第一个可用的词源。", "播放"},
 		{settingsCache, "缓存与下载", "管理播放缓存和下载歌曲的保存位置。", "播放"},
-		{settingsNotch, "刘海播放器", "在屏幕顶部显示播放状态。", "设备"},
+		{settingsNotch, "桌面歌词", "选择一种桌面显示方式，切换时不会打断播放。", "设备"},
 		{settingsPodcast, "播客", "播客的转写与字幕。", "设备"},
 		{settingsExperimental, "实验性功能", "还在打磨的效果，会多用一些电量。", "其他"},
 		{settingsUpdates, "更新", "检查并安装新版本。", "其他"},
@@ -458,10 +458,7 @@ func (a *app) settingsSummary(id int64) string {
 			}
 		}
 	case settingsNotch:
-		if s.Notch {
-			return "开"
-		}
-		return "关"
+		return overlayNames[s.overlayMode()]
 	case settingsAccount:
 		return "网易云音乐 · QQ 音乐"
 	case settingsAbout:

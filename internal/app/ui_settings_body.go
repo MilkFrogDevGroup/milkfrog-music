@@ -94,7 +94,7 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 			options = append(options, chosen)
 			choice = len(options) - 1
 		}
-		group("字体", row("全局字体", "主界面、设置与歌词统一使用；词岛可单独覆盖，缺少的字形自动回退", selectOf("app-font", "全局字体", options, choice, 200)))
+		group("字体", row("全局字体", "主界面、设置与歌词统一使用；桌面歌词可单独覆盖，缺少的字形自动回退", selectOf("app-font", "全局字体", options, choice, 200)))
 
 	case settingsStart:
 		choice := 0
@@ -221,9 +221,27 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 		)
 
 	case settingsNotch:
-		rows := []scene.SettingsBodyRow{
-			row("显示刘海播放器", "在屏幕顶部的刘海处显示迷你播放器，鼠标悬停即可展开", toggle("notch", s.Notch, false)),
-			row("词岛歌词", "在同一个刘海播放器中显示逐字歌词；悬停隐藏、移开恢复，macOS 仍覆盖状态栏", toggle("notch-lyrics", s.NotchLyrics, !s.Notch)),
+		mode := s.overlayMode()
+		group("", row("显示模式", "", segment("overlay-mode", overlayNames, mode)))
+		if mode == overlayOff {
+			break
+		}
+		if mode == overlayMini {
+			rows := []scene.SettingsBodyRow{row("播放时显示实时活动", "在屏幕顶部显示封面与音频波形，悬停展开播放控制", toggle("activity", s.NotchActivity, false))}
+			if runtime.GOOS == "darwin" {
+				rows = append(rows, row("在无刘海的屏幕上常驻显示", "关闭时，将鼠标移至屏幕顶部中央即可唤出", toggle("virtual", s.NotchVirtual, false)))
+			}
+			group("迷你播放器", rows...)
+			break
+		}
+		group("歌词字幕",
+			row("显示翻译", "播放页、灵动词岛和双排歌词共用此设置", toggle("lyrics-translation", s.LyricSubtitles.Translation, false)),
+			row("显示音译", "与翻译二选一，全部关闭时只显示原文", toggle("lyrics-romanization", s.LyricSubtitles.Romanization, false)))
+		if mode == overlayPair {
+			group("双排歌词",
+				row("锁定位置", "锁定后鼠标穿透；双击歌词区域可显示解锁按钮", toggle("pair-lock", s.Pair.Locked, false)),
+				row("字号与配色", "调整字号、底色浓度及已唱、未唱和副行的颜色", button("pair-style", "自定义", false, false)),
+				row("窗口位置", "将歌词恢复到主屏幕底部和初始大小", button("pair-reset", "重置位置", false, false)))
 		}
 		font := 0
 		if s.IslandFont == "system" {
@@ -241,14 +259,7 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 		case "重试":
 			parts = append(parts, button("island-font-retry", "重试", false, false))
 		}
-		rows = append(rows,
-			row("词岛字体", a.islandFontDesc(), scene.SettingsControl{Kind: scene.SettingsControlCluster, Children: parts}),
-			row("播放时显示实时活动", "在刘海两侧显示封面与音频波形，可能遮挡刘海旁的菜单栏图标", toggle("activity", s.NotchActivity, !s.Notch)),
-		)
-		if runtime.GOOS == "darwin" {
-			rows = append(rows, row("在无刘海的屏幕上常驻显示", "关闭时，将鼠标移至屏幕顶部中央即可唤出，不会遮挡菜单栏", toggle("virtual", s.NotchVirtual, !s.Notch)))
-		}
-		group("刘海播放器", rows...)
+		group("字体", row("歌词字体", a.islandFontDesc(), scene.SettingsControl{Kind: scene.SettingsControlCluster, Children: parts}))
 
 	case settingsPodcast:
 		m := &a.captions.model

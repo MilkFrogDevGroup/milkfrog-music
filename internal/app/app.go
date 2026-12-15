@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui/mobile"
 
 	"milkfrog-music/internal/androidmedia"
+	"milkfrog-music/internal/desktoplyrics"
 	"milkfrog-music/internal/library"
 	"milkfrog-music/internal/lyricsource"
 	"milkfrog-music/internal/netease"
@@ -102,6 +103,7 @@ type app struct {
 	thumbSet       bool          // whether the window's thumbnail toolbar shows thumbShown
 	thumbShown     thumbBarState // what the window's thumbnail toolbar shows
 	notch          *notch
+	desktop        *desktoplyrics.Overlay
 	tray           *mygo.Tray // the icon in the menu bar or notification area, while it shows
 	art            *artCache
 	pl             *player.Player
@@ -298,6 +300,9 @@ func (a *app) redraw() {
 	if a.notch != nil && a.notch.win != nil {
 		a.notch.win.Invalidate()
 	}
+	if a.desktop != nil {
+		a.desktop.Invalidate()
+	}
 }
 
 // shotHook, when set, drives the app to check its design.
@@ -387,6 +392,9 @@ func Run() error {
 		a.pl.Analyses = newAnalysisStore()
 		a.pl.Loudness = newLoudnessStore()
 		a.pl.Changed = func() {
+			if a.desktop != nil {
+				a.desktop.Invalidate()
+			}
 			a.syncSystemMedia()
 			a.syncThumbBar()
 			a.keepSession()
@@ -432,6 +440,7 @@ func Run() error {
 		// Keep the existing menu-bar panel on macOS; Windows shares its UI.
 		if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
 			a.notch = newNotch(a)
+			a.syncDesktopLyrics()
 		}
 		// From the menu bar alone, the Dock icon shows while the window
 		// does.
@@ -461,6 +470,7 @@ func Run() error {
 			// back with the window.
 			if a.notch != nil {
 				a.notch.setAside(true)
+				a.syncDesktopLyrics()
 			}
 			a.redraw()
 		})
@@ -473,6 +483,7 @@ func Run() error {
 			}
 			if a.notch != nil {
 				a.notch.setAside(false)
+				a.syncDesktopLyrics()
 			}
 		})
 		// The window state remembers full screen: it comes back playing the
@@ -527,6 +538,9 @@ func Run() error {
 		if a.notch != nil && a.notch.unwatch != nil {
 			a.notch.unwatch()
 			a.notch.unwatch = nil
+		}
+		if a.desktop != nil {
+			a.desktop.Hide()
 		}
 		a.settings.Volume = a.volume
 		a.settings.save()

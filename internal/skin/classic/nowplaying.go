@@ -99,7 +99,11 @@ func nowPlayingBody(e *skin.Env, p scene.NowPlaying, white ui.Color, pointerIn b
 					ui.Text(ctx, p.Title).FontSize(22).FontWeight(700).LetterSpacing(-0.3).SingleLine()
 					nowPlayingArtists(e, p.Artists, p.Album, white.Alpha(0.6), white).FontSize(15).SingleLine()
 					if p.Source != "" {
-						ui.Text(ctx.Key("lyric-source"), p.Source).FontSize(12).TextColor(white.Alpha(0.6)).SingleLine()
+						ui.Row(ctx).AlignItems(ui.Center).Gap(6).Children(func() {
+							ui.Text(ctx.Key("lyric-source"), p.Source).FontSize(12).TextColor(white.Alpha(0.6)).SingleLine().Shrink(1).MinWidth(0)
+							lyricToggle(e, "译", "翻译", p.Translation)
+							lyricToggle(e, "音", "音译", p.Romanization)
+						})
 					}
 				})
 				if p.Like.Valid() {
@@ -249,6 +253,33 @@ func npLink(e *skin.Env, key any, l scene.Link, color, hover ui.Color) {
 		return
 	}
 	ui.Text(e.Context, l.Name)
+}
+
+func lyricToggle(e *skin.Env, text, name string, t scene.SubtitleToggle) {
+	if !t.Toggle.Valid() {
+		return
+	}
+	ctx := e.Context
+	hint := "切换" + name
+	if !t.Available {
+		hint = "本曲暂无" + name
+	}
+	b := ui.ButtonBase(ctx.Key(name)).Label("切换"+name).Tooltip(hint).Checked(t.On).Size(25, 22).Radius(7).Center()
+	bg, fg := white.Alpha(.09), white.Alpha(.75)
+	if t.On {
+		bg, fg = white.Alpha(.92), ui.RGB(0, 0, 0).Alpha(.86)
+	} else if b.Hovered() {
+		bg = white.Alpha(.2)
+	}
+	if !t.Available {
+		b.Opacity(.45)
+	}
+	if t.Available || t.On {
+		b.Cursor(ui.CursorPointer).OnClick(func() { e.Do(t.Toggle) })
+	} else {
+		b.Disabled(true)
+	}
+	b.Background(bg).Children(func() { ui.Text(ctx, text).FontSize(12).FontWeight(600).TextColor(fg) })
 }
 
 // nowPlayingQuality marks a lossless stream, as it plays.

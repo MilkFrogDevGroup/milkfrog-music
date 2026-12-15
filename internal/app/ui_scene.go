@@ -398,6 +398,13 @@ func (a *app) do(act scene.Action) scene.Receipt {
 	case scene.CloseNowPlaying:
 		a.nowPlaying = false
 		a.exitFullscreen()
+	case scene.ToggleLyricTranslation, scene.ToggleLyricRomanization:
+		if act.Kind == scene.ToggleLyricTranslation {
+			a.settings.LyricSubtitles.ToggleTranslation()
+		} else {
+			a.settings.LyricSubtitles.ToggleRomanization()
+		}
+		a.subtitlesChanged()
 	case scene.ToggleFullscreen:
 		if a.pl.Current() != nil {
 			a.toggleFullscreen()
