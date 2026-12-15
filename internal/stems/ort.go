@@ -101,6 +101,7 @@ func resetORT() {
 }
 
 func loadORTSlots(path string) error {
+	prepareLibraryDir(filepath.Dir(path))
 	h, err := openLibrary(path)
 	if err != nil {
 		return fmt.Errorf("stems: loading %s: %w", filepath.Base(path), err)
@@ -158,6 +159,7 @@ func loadORTSlots(path string) error {
 type session struct {
 	env, options, sess, alloc uintptr
 	in, out                   []byte // the tensor names, NUL-terminated
+	cuda                      bool
 }
 
 // newSession loads the model at model with ONNX Runtime at lib, with
@@ -169,8 +171,9 @@ func newSession(lib, model string, threads int32, cuda bool) (*session, error) {
 		return nil, err
 	}
 	s := &session{
-		in:  append([]byte("mix"), 0),
-		out: append([]byte("stems"), 0),
+		in:   append([]byte("mix"), 0),
+		out:  append([]byte("stems"), 0),
+		cuda: cuda,
 	}
 	if err := s.check("creating the environment", ort.createEnv(ortLoggingLevelError, cstring("milkfrog-music"), &s.env)); err != nil {
 		s.release()
@@ -197,7 +200,7 @@ func newSession(lib, model string, threads int32, cuda bool) (*session, error) {
 		}
 	}
 	if err := s.check("loading the model", ort.createSession(s.env, cstring(model), s.options, &s.sess)); err != nil {
-		return nil, err
+		return nil, s.wrapCUDA(err)
 	}
 	if err := s.check("getting the allocator", ort.getAllocatorDefault(&s.alloc)); err != nil {
 		return nil, err
@@ -246,6 +249,15 @@ func (s *session) check(what string, status uintptr) error {
 	return fmt.Errorf("stems: %s: %s", what, msg)
 }
 
+// wrapCUDA marks a session error as a CUDA failure, so that a separation
+// falls back to the CPU runtime when the GPU cannot run the model.
+func (s *session) wrapCUDA(err error) error {
+	if err != nil && s.cuda {
+		return fmt.Errorf("%w: %v", errCUDA, err)
+	}
+	return err
+}
+
 // run separates one chunk: mix is channel-major stereo, SegmentFrames of
 // the left then of the right, and out gets the stems the same way, the
 // model's own order.
@@ -255,7 +267,7 @@ func (s *session) run(out, mix []float32) error {
 	st := ort.createTensorWithData(s.alloc, unsafe.Pointer(&mix[0]), uintptr(len(mix))*4,
 		&shape[0], 3, ortTensorElementTypeFloat, &in)
 	if err := s.check("creating the input", st); err != nil {
-		return err
+		return s.wrapCUDA(err)
 	}
 	defer ort.releaseValue(in)
 
@@ -264,13 +276,13 @@ func (s *session) run(out, mix []float32) error {
 	var val uintptr
 	st = ort.run(s.sess, 0, &inName[0], &in, 1, &outName[0], 1, &val)
 	if err := s.check("separating", st); err != nil {
-		return err
+		return s.wrapCUDA(err)
 	}
 	defer ort.releaseValue(val)
 
 	var data unsafe.Pointer
 	if err := s.check("reading the output", ort.getTensorMutableData(val, &data)); err != nil {
-		return err
+		return s.wrapCUDA(err)
 	}
 	copy(out, unsafe.Slice((*float32)(data), len(out)))
 	return nil
@@ -338,10 +350,20 @@ func GPUAvailable() bool {
 	return ok
 }
 
+// GPUReady reports whether this machine can run the CUDA build: the
+// platform has one, and an NVIDIA driver is installed. The driver is what
+// supplies nvcuda and libcuda; the CUDA libraries come with the runtime.
+func GPUReady() bool {
+	return GPUAvailable() && nvidiaDriver()
+}
+
 // nativeLib is this platform's runtime, from the manifest: the CUDA build
 // when one is asked for and there is one, else the CPU one.
-func nativeLib() (nativeFile, bool) {
-	if useGPU.Load() {
+func nativeLib() (nativeFile, bool) { return nativeLibFor(useGPU.Load()) }
+
+// nativeLibFor is nativeLib for the CPU runtime, or the GPU one.
+func nativeLibFor(gpu bool) (nativeFile, bool) {
+	if gpu {
 		if f, ok := gpuLibFiles[platform()]; ok {
 			return f, true
 		}

@@ -271,13 +271,13 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 		// The stems live in professional mode, so their settings appear only
 		// while it is on.
 		if s.ProMode {
-			gpu, gpuOn := "用显卡分离，比 CPU 快，首次要另下 CUDA 运行时（约 450 MB）；需要装好 CUDA 12 与 cuDNN 9，跑不起来会自动退回 CPU", s.StemsGPU
-			if !stems.GPUAvailable() {
-				gpu, gpuOn = "这台机器没有可用的 CUDA，分离只能走 CPU", false
+			gpu, gpuOn := "用显卡分离，比 CPU 快，首次要另下 CUDA 运行时（约 1.9 GB）；需要 NVIDIA 显卡驱动，跑不起来会自动退回 CPU", s.StemsGPU
+			if !stems.GPUReady() {
+				gpu, gpuOn = "这台机器没有可用的 NVIDIA 显卡驱动，分离只能走 CPU", false
 			}
 			group("分轨",
 				row("分轨", "把歌曲拆成几条轨，播放时单独调音量；分轨页在专业模式的播放页里", toggle("stems", !s.StemsOff, false)),
-				row("GPU 加速（NVIDIA）", gpu, toggle("stems-gpu", gpuOn, !stems.GPUAvailable())),
+				row("GPU 加速（NVIDIA）", gpu, toggle("stems-gpu", gpuOn, !stems.GPUReady())),
 			)
 		}
 

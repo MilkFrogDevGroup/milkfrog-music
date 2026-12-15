@@ -6,6 +6,7 @@ package stems
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"runtime"
 )
@@ -59,9 +60,24 @@ var ErrUnavailable = errors.New("stems: no ONNX Runtime for this platform")
 // and the separated stems.
 type Store struct{ Root string }
 
-// LibPath is where the ONNX Runtime is, or downloads to.
+// libDir is the directory a runtime variant lives in: the CPU runtime at
+// lib, and the GPU runtime beside it at lib/gpu, so a fallback to the CPU
+// can replace its library without overwriting the one a process loaded.
+func (s Store) libDir(gpu bool) string {
+	if gpu {
+		return filepath.Join(s.Root, "lib", "gpu")
+	}
+	return filepath.Join(s.Root, "lib")
+}
+
+// LibPath is where the CPU ONNX Runtime is, or downloads to.
 func (s Store) LibPath() string {
 	return filepath.Join(s.Root, "lib", runtimeLibName())
+}
+
+// LibPathFor is where a runtime variant's ONNX Runtime is, or downloads to.
+func (s Store) LibPathFor(gpu bool) string {
+	return filepath.Join(s.libDir(gpu), runtimeLibName())
 }
 
 // ModelPath is where a mode's model is, or downloads to.
@@ -70,35 +86,71 @@ func (s Store) ModelPath(m Mode) string {
 }
 
 // Installed reports whether a mode's model and the runtime that runs it are
-// in the store, whole: both files are read, and checked against their
+// in the store, whole: the files are read, and checked against their
 // digests, so it costs a moment.
 func (s Store) Installed(m Mode) bool {
 	md, ok := models[m]
 	if !ok || !Available() {
 		return false
 	}
-	lib, ok := nativeLib()
+	gpu := useGPU.Load()
+	lib, ok := nativeLibFor(gpu)
 	if !ok {
 		return false
 	}
-	for _, p := range lib.parts {
-		if !matches(filepath.Join(s.Root, "lib", p.name), p.size, p.sha256) {
-			return false
+	dir := s.libDir(gpu)
+	for _, a := range lib.archives() {
+		for _, p := range a.parts {
+			if !partMatches(filepath.Join(dir, p.name), p) {
+				return false
+			}
 		}
 	}
 	return matches(s.ModelPath(m), md.size, md.sha256)
 }
 
+// Present reports whether a mode's model and a runtime variant look
+// installed, without reading them: the quick check the pane uses.
+func (s Store) Present(m Mode, gpu bool) bool {
+	md, ok := models[m]
+	if !ok || !Available() {
+		return false
+	}
+	lib, ok := nativeLibFor(gpu)
+	if !ok {
+		return false
+	}
+	if info, err := os.Stat(s.ModelPath(m)); err != nil || info.Size() != md.size {
+		return false
+	}
+	dir := s.libDir(gpu)
+	for _, a := range lib.archives() {
+		for _, p := range a.parts {
+			if info, err := os.Stat(filepath.Join(dir, p.name)); err != nil || info.Size() != p.size {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // DownloadSize is how many bytes Download downloads for a mode: the model,
-// and the runtime's archive.
+// and the selected runtime's archives.
 func (s Store) DownloadSize(m Mode) int64 {
+	return s.DownloadSizeFor(m, useGPU.Load())
+}
+
+// DownloadSizeFor is DownloadSize for the CPU runtime, or the GPU one.
+func (s Store) DownloadSizeFor(m Mode, gpu bool) int64 {
 	md, ok := models[m]
 	if !ok {
 		return 0
 	}
 	n := md.size
-	if lib, ok := nativeLib(); ok {
-		n += lib.archiveSize
+	if lib, ok := nativeLibFor(gpu); ok {
+		for _, a := range lib.archives() {
+			n += a.size
+		}
 	}
 	return n
 }

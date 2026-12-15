@@ -19,7 +19,8 @@ import (
 // reads the mix a segment at a time, overlapping its chunks by a quarter,
 // since the model hears each chunk's edges poorly, and adds what each
 // chunk says into float32 files a stem, dividing the overlap out at the
-// end. On an error, or ctx ending, it leaves no part of a stem behind.
+// end. On an error, or ctx ending, it leaves no part of a stem behind. A
+// separation that cannot run on the GPU starts over on the CPU.
 func (s Store) Separate(ctx context.Context, m Mode, input string, frames int64, dir string, progress func(done, total int64)) error {
 	md, ok := models[m]
 	if !ok {
@@ -37,9 +38,6 @@ func (s Store) Separate(ctx context.Context, m Mode, input string, frames int64,
 	} else if info.Size() != md.size {
 		return fmt.Errorf("stems: %s is not the model it should be", m.ModelFile())
 	}
-	if _, err := os.Stat(s.LibPath()); err != nil {
-		return fmt.Errorf("stems: the runtime is not installed: %w", err)
-	}
 	in, err := os.Open(input)
 	if err != nil {
 		return err
@@ -48,23 +46,55 @@ func (s Store) Separate(ctx context.Context, m Mode, input string, frames int64,
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	sess, err := newSession(s.LibPath(), s.ModelPath(m), threads(), useGPU.Load())
-	if err != nil && errors.Is(err, errCUDA) {
-		// The CUDA runtime is there but cannot run: swap it for the CPU
-		// one, which this downloads if the CUDA one replaced it.
-		UseGPU(false)
-		resetORT()
-		fellBack.Store(true)
-		if derr := s.Download(ctx, m, nil); derr != nil {
-			return fmt.Errorf("%w (and the CPU runtime: %v)", err, derr)
-		}
-		sess, err = newSession(s.LibPath(), s.ModelPath(m), threads(), false)
-	}
+	sess, err := s.openSession(ctx, m)
 	if err != nil {
 		return err
 	}
-	defer sess.release()
+	defer func() {
+		if sess != nil {
+			sess.release()
+		}
+	}()
+	err = s.separateWith(ctx, sess, m, in, frames, dir, progress)
+	if err != nil && sess.cuda && errors.Is(err, errCUDA) {
+		// The CUDA runtime cannot run the model on this machine: release
+		// it, bring the CPU runtime in if it is missing, and start over.
+		sess.release()
+		sess = nil
+		sess, err = s.fallbackSession(ctx, m, err)
+		if err != nil {
+			return err
+		}
+		err = s.separateWith(ctx, sess, m, in, frames, dir, progress)
+	}
+	return err
+}
 
+// openSession makes a session with the runtime the listener chose, falling
+// back to the CPU when the CUDA one cannot start.
+func (s Store) openSession(ctx context.Context, m Mode) (*session, error) {
+	cuda := useGPU.Load()
+	sess, err := newSession(s.LibPathFor(cuda), s.ModelPath(m), threads(), cuda)
+	if err != nil && cuda && errors.Is(err, errCUDA) {
+		return s.fallbackSession(ctx, m, err)
+	}
+	return sess, err
+}
+
+// fallbackSession switches the process to the CPU runtime and makes the
+// session there.
+func (s Store) fallbackSession(ctx context.Context, m Mode, cause error) (*session, error) {
+	UseGPU(false)
+	resetORT()
+	fellBack.Store(true)
+	if derr := s.Download(ctx, m, nil); derr != nil {
+		return nil, fmt.Errorf("%w (and the CPU runtime: %v)", cause, derr)
+	}
+	return newSession(s.LibPathFor(false), s.ModelPath(m), threads(), false)
+}
+
+// separateWith runs the chunks of a separation on one session.
+func (s Store) separateWith(ctx context.Context, sess *session, m Mode, in *os.File, frames int64, dir string, progress func(done, total int64)) error {
 	names := m.Names()
 	const stride = SegmentFrames - Overlap
 	var chunks int64

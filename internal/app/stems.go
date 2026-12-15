@@ -137,29 +137,30 @@ func stemNames(names []string) []string {
 	return out
 }
 
-// stemsModelReady reports whether the model and the library that runs it
-// are installed, looking once.
+// stemsGPU reports whether a separation should run on the GPU: the
+// listener chose it, and it is the NVIDIA driver that makes CUDA possible.
+func (a *app) stemsGPU() bool {
+	return stems.GPUReady() && a.settings.StemsGPU
+}
+
+// stemsModelReady reports whether the model and the runtime that runs it
+// are installed, looking without reading the model.
 func (a *app) stemsModelReady() bool {
 	root, err := stemsRootDir()
 	if err != nil {
 		return false
 	}
-	store := stems.Store{Root: root}
-	if _, err := os.Stat(store.ModelPath(a.stemsMode())); err != nil {
-		return false
-	}
-	_, err = os.Stat(store.LibPath())
-	return err == nil
+	return stems.Store{Root: root}.Present(a.stemsMode(), a.stemsGPU())
 }
 
 // stemsDownloadSize is what a first separation of a mode downloads: the
-// model and the runtime's archive.
+// model and the selected runtime's archives.
 func (a *app) stemsDownloadSize(m stems.Mode) int64 {
 	root, err := stemsRootDir()
 	if err != nil {
 		return 0
 	}
-	return stems.Store{Root: root}.DownloadSize(m)
+	return stems.Store{Root: root}.DownloadSizeFor(m, a.stemsGPU())
 }
 
 // stemsSync hears that the song changed: the stems of another song are
@@ -238,7 +239,7 @@ func (a *app) separateStems(ctx context.Context, task *stemsTask, tr netease.Tra
 	// The GPU runtime is a different download, and the worker a different
 	// process: both need the choice before anything is checked or fetched.
 	var gpu bool
-	a.onMain(func() { gpu = stems.GPUAvailable() && a.settings.StemsGPU })
+	a.onMain(func() { gpu = a.stemsGPU() })
 	stems.UseGPU(gpu)
 	store := stems.Store{Root: root}
 	if !store.Installed(m) {
@@ -353,13 +354,14 @@ func (a *app) runStemsWorker(ctx context.Context, task *stemsTask, root, dir, in
 		"-input", input, "-frames", strconv.FormatInt(frames, 10), "-out", dir,
 		"-gpu", strconv.FormatBool(gpu))
 	// The CUDA provider and the driver's libraries are found beside the
-	// runtime, or on the library path.
-	libDir := filepath.Join(root, "lib")
+	// runtime, or on the library path. Both runtime variants are put on
+	// it, since a CUDA failure may fall back to the CPU one.
+	libs := filepath.Join(root, "lib") + string(os.PathListSeparator) + filepath.Join(root, "lib", "gpu")
 	switch runtime.GOOS {
 	case "windows":
-		cmd.Env = append(os.Environ(), "PATH="+libDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+		cmd.Env = append(os.Environ(), "PATH="+libs+string(os.PathListSeparator)+os.Getenv("PATH"))
 	case "linux":
-		cmd.Env = append(os.Environ(), "LD_LIBRARY_PATH="+libDir+string(os.PathListSeparator)+os.Getenv("LD_LIBRARY_PATH"))
+		cmd.Env = append(os.Environ(), "LD_LIBRARY_PATH="+libs+string(os.PathListSeparator)+os.Getenv("LD_LIBRARY_PATH"))
 	default:
 		cmd.Env = os.Environ()
 	}

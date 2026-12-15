@@ -51,13 +51,60 @@ type nativePart struct {
 	entry  string
 }
 
+// nativeArchive is one archive a runtime comes in: the official ONNX
+// Runtime download, or a package of CUDA and cuDNN libraries. Its parts
+// are unpacked into the runtime's directory.
+type nativeArchive struct {
+	archive string // file name, whose suffix tells the format
+	url     string // the full URL, when it is not a wheel on wheelBases
+	path    string // the path after a wheelBases URL
+	size    int64
+	sha256  string
+	parts   []nativePart
+}
+
+// wheelBases are where the CUDA and cuDNN wheels download from: mirrors
+// that listeners in China reach, then PyPI's files. Every archive is
+// checked against its digest, so any of them serves.
+var wheelBases = []string{
+	"https://mirrors.aliyun.com/pypi/",
+	"https://pypi.tuna.tsinghua.edu.cn/",
+	"https://files.pythonhosted.org/",
+}
+
+// wheel is a CUDA or cuDNN archive of parts packed as a Python wheel.
+func wheel(archive, path string, size int64, sha256 string, parts ...nativePart) nativeArchive {
+	return nativeArchive{archive: archive, path: path, size: size, sha256: sha256, parts: parts}
+}
+
 // A nativeFile is the runtime of a platform: the official archive it is
-// unpacked from, and the libraries it holds.
+// unpacked from, the libraries it holds, and what the runtime needs
+// beside it to run on the GPU.
 type nativeFile struct {
 	archive     string
 	archiveSize int64
 	archiveSHA  string
 	parts       []nativePart
+	deps        []nativeArchive
+}
+
+// archives are the files a runtime is unpacked from: its own, then any
+// libraries it cannot run without.
+func (f nativeFile) archives() []nativeArchive {
+	out := make([]nativeArchive, 0, 1+len(f.deps))
+	out = append(out, nativeArchive{archive: f.archive, url: ortBase + f.archive, size: f.archiveSize, sha256: f.archiveSHA, parts: f.parts})
+	return append(out, f.deps...)
+}
+
+// allParts is every library the runtime keeps in its directory.
+func (f nativeFile) allParts() map[string]bool {
+	keep := map[string]bool{}
+	for _, a := range f.archives() {
+		for _, p := range a.parts {
+			keep[p.name] = true
+		}
+	}
+	return keep
 }
 
 // libFiles are the runtime of each platform that has one. There is no
@@ -135,6 +182,36 @@ var gpuLibFiles = map[string]nativeFile{
 				entry:  "onnxruntime-linux-x64-gpu_cuda12-1.28.2/lib/libonnxruntime_providers_shared.so",
 			},
 		},
+		deps: []nativeArchive{
+			wheel("nvidia_cuda_runtime_cu12-12.8.90-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+				"packages/0d/9b/a997b638fcd068ad6e4d53b8551a7d30fe8b404d6f1804abf1df69838932/nvidia_cuda_runtime_cu12-12.8.90-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+				954765, "adade8dcbd0edf427b7204d480d6066d33902cab2a4707dcfc48a2d0fd44ab90",
+				nativePart{name: "libcudart.so.12", size: 728800, entry: "nvidia/cuda_runtime/lib/libcudart.so.12"},
+			),
+			wheel("nvidia_cublas_cu12-12.8.5.5-py3-none-manylinux_2_27_x86_64.whl",
+				"packages/8f/b0/343560086301700f0009f8155413771e775e6e2af5bb8d73e2b895c08159/nvidia_cublas_cu12-12.8.5.5-py3-none-manylinux_2_27_x86_64.whl",
+				594346061, "9dfc0b26e565683cb15b7e273a0757ea4237948291036710a41e42207eba3e0b",
+				nativePart{name: "libcublas.so.12", size: 116388640, entry: "nvidia/cublas/lib/libcublas.so.12"},
+				nativePart{name: "libcublasLt.so.12", size: 751775824, entry: "nvidia/cublas/lib/libcublasLt.so.12"},
+			),
+			wheel("nvidia_curand_cu12-10.3.9.90-py3-none-manylinux_2_27_x86_64.whl",
+				"packages/fb/aa/6584b56dc84ebe9cf93226a5cde4d99080c8e90ab40f0c27bda7a0f29aa1/nvidia_curand_cu12-10.3.9.90-py3-none-manylinux_2_27_x86_64.whl",
+				63619976, "b32331d4f4df5d6eefa0554c565b626c7216f87a06a4f56fab27c3b68a830ec9",
+				nativePart{name: "libcurand.so.10", size: 136749240, entry: "nvidia/curand/lib/libcurand.so.10"},
+			),
+			wheel("nvidia_cudnn_cu12-9.10.2.21-py3-none-manylinux_2_27_x86_64.whl",
+				"packages/ba/51/e123d997aa098c61d029f76663dedbfb9bc8dcf8c60cbd6adbe42f76d049/nvidia_cudnn_cu12-9.10.2.21-py3-none-manylinux_2_27_x86_64.whl",
+				706758467, "949452be657fa16687d0930933f032835951ef0892b37d2d53824d1a84dc97a8",
+				nativePart{name: "libcudnn.so.9", size: 125136, entry: "nvidia/cudnn/lib/libcudnn.so.9"},
+				nativePart{name: "libcudnn_adv.so.9", size: 285226600, entry: "nvidia/cudnn/lib/libcudnn_adv.so.9"},
+				nativePart{name: "libcudnn_cnn.so.9", size: 6301096, entry: "nvidia/cudnn/lib/libcudnn_cnn.so.9"},
+				nativePart{name: "libcudnn_engines_precompiled.so.9", size: 547383096, entry: "nvidia/cudnn/lib/libcudnn_engines_precompiled.so.9"},
+				nativePart{name: "libcudnn_engines_runtime_compiled.so.9", size: 23094328, entry: "nvidia/cudnn/lib/libcudnn_engines_runtime_compiled.so.9"},
+				nativePart{name: "libcudnn_graph.so.9", size: 4439912, entry: "nvidia/cudnn/lib/libcudnn_graph.so.9"},
+				nativePart{name: "libcudnn_heuristic.so.9", size: 58726712, entry: "nvidia/cudnn/lib/libcudnn_heuristic.so.9"},
+				nativePart{name: "libcudnn_ops.so.9", size: 127936080, entry: "nvidia/cudnn/lib/libcudnn_ops.so.9"},
+			),
+		},
 	},
 	"windows-amd64": {
 		archive: "onnxruntime-win-x64-gpu_cuda12-1.28.2.zip", archiveSize: 454306028,
@@ -156,6 +233,48 @@ var gpuLibFiles = map[string]nativeFile{
 				entry:  "onnxruntime-win-x64-gpu_cuda12-1.28.2/lib/onnxruntime_providers_shared.dll",
 			},
 		},
+		deps: []nativeArchive{
+			wheel("nvidia_cuda_runtime_cu12-12.8.90-py3-none-win_amd64.whl",
+				"packages/30/a5/a515b7600ad361ea14bfa13fb4d6687abf500adc270f19e89849c0590492/nvidia_cuda_runtime_cu12-12.8.90-py3-none-win_amd64.whl",
+				944318, "c0c6027f01505bfed6c3b21ec546f69c687689aad5f1a377554bc6ca4aa993a8",
+				nativePart{name: "cudart64_12.dll", size: 573952, entry: "nvidia/cuda_runtime/bin/cudart64_12.dll"},
+			),
+			wheel("nvidia_cublas_cu12-12.8.5.5-py3-none-win_amd64.whl",
+				"packages/74/65/d9db5b0754559f6ed279c4a6cf1192dbf581f7d01e5d3d2882f577936049/nvidia_cublas_cu12-12.8.5.5-py3-none-win_amd64.whl",
+				567543364, "1e272895b82946b4db6f592d9080291fb60f78c9fe253a5c71ba5ebb74864c3e",
+				nativePart{name: "cublas64_12.dll", size: 113716224, entry: "nvidia/cublas/bin/cublas64_12.dll"},
+				nativePart{name: "cublasLt64_12.dll", size: 674670592, entry: "nvidia/cublas/bin/cublasLt64_12.dll"},
+			),
+			wheel("nvidia_curand_cu12-10.3.9.90-py3-none-win_amd64.whl",
+				"packages/b9/75/70c05b2f3ed5be3bb30b7102b6eb78e100da4bbf6944fd6725c012831cab/nvidia_curand_cu12-10.3.9.90-py3-none-win_amd64.whl",
+				62765309, "f149a8ca457277da854f89cf282d6ef43176861926c7ac85b2a0fbd237c587ec",
+				nativePart{name: "curand64_10.dll", size: 71955968, entry: "nvidia/curand/bin/curand64_10.dll"},
+			),
+			wheel("nvidia_cudnn_cu12-9.10.2.21-py3-none-win_amd64.whl",
+				"packages/3d/90/0bd6e586701b3a890fd38aa71c387dab4883d619d6e5ad912ccbd05bfd67/nvidia_cudnn_cu12-9.10.2.21-py3-none-win_amd64.whl",
+				692992268, "c6288de7d63e6cf62988f0923f96dc339cea362decb1bf5b3141883392a7d65e",
+				nativePart{name: "cudnn64_9.dll", size: 266288, entry: "nvidia/cudnn/bin/cudnn64_9.dll"},
+				nativePart{name: "cudnn_adv64_9.dll", size: 282445872, entry: "nvidia/cudnn/bin/cudnn_adv64_9.dll"},
+				nativePart{name: "cudnn_cnn64_9.dll", size: 4618272, entry: "nvidia/cudnn/bin/cudnn_cnn64_9.dll"},
+				nativePart{name: "cudnn_engines_precompiled64_9.dll", size: 513926688, entry: "nvidia/cudnn/bin/cudnn_engines_precompiled64_9.dll"},
+				nativePart{name: "cudnn_engines_runtime_compiled64_9.dll", size: 20201008, entry: "nvidia/cudnn/bin/cudnn_engines_runtime_compiled64_9.dll"},
+				nativePart{name: "cudnn_graph64_9.dll", size: 2420256, entry: "nvidia/cudnn/bin/cudnn_graph64_9.dll"},
+				nativePart{name: "cudnn_heuristic64_9.dll", size: 56823328, entry: "nvidia/cudnn/bin/cudnn_heuristic64_9.dll"},
+				nativePart{name: "cudnn_ops64_9.dll", size: 126508576, entry: "nvidia/cudnn/bin/cudnn_ops64_9.dll"},
+			),
+			{
+				// cuDNN uses zlib on Windows, which the cuDNN wheel does
+				// not carry.
+				archive: "zlib123dllx64.zip",
+				url:     "https://www.winimage.com/zLibDll/zlib123dllx64.zip",
+				size:    145513, sha256: "fd324c6923aa4f45a60413665e0b68bb34a7779d0861849e02d2711ff8efb9a4",
+				parts: []nativePart{{
+					name: "zlibwapi.dll", size: 89088,
+					sha256: "1f047faec08d9a35c304fb4a7cf13853589359a8f7cbfdd48c5d5807712dcf05",
+					entry:  "dll_x64/zlibwapi.dll",
+				}},
+			},
+		},
 	},
 }
 
@@ -168,51 +287,59 @@ func (s Store) Download(ctx context.Context, m Mode, progress func(done, total i
 	if !ok {
 		return fmt.Errorf("stems: no model for %d stems", m)
 	}
-	lib, ok := nativeLib()
+	gpu := useGPU.Load()
+	lib, ok := nativeLibFor(gpu)
 	if !ok {
 		return ErrUnavailable
 	}
-	total := s.DownloadSize(m)
+	total := s.DownloadSizeFor(m, gpu)
 	var done int64
 	report := func() {
 		if progress != nil {
 			progress(done, total)
 		}
 	}
-	libDir := filepath.Join(s.Root, "lib")
+	libDir := s.libDir(gpu)
 	if err := os.MkdirAll(libDir, 0o755); err != nil {
 		return err
 	}
 	// The runtime first: it is smaller, and the model is no use without it.
-	missing := false
-	for _, p := range lib.parts {
-		if !matches(filepath.Join(libDir, p.name), p.size, p.sha256) {
-			missing = true
-			break
-		}
-	}
-	if missing {
-		archive := filepath.Join(libDir, ".archive")
-		err := fetch(ctx, ortBase+lib.archive, archive, lib.archiveSize, lib.archiveSHA, func(n int64) {
-			if progress != nil {
-				progress(done+n, total)
+	for _, a := range lib.archives() {
+		missing := false
+		for _, p := range a.parts {
+			if !partMatches(filepath.Join(libDir, p.name), p) {
+				missing = true
+				break
 			}
-		})
-		if err == nil {
-			err = unpackLib(archive, lib, libDir)
 		}
-		os.Remove(archive)
-		if err != nil {
-			return err
+		if missing {
+			archive := filepath.Join(libDir, ".archive")
+			var err error
+			for _, src := range archiveSources(a) {
+				err = fetch(ctx, src, archive, a.size, a.sha256, func(n int64) {
+					if progress != nil {
+						progress(done+n, total)
+					}
+				})
+				if err == nil || ctx.Err() != nil {
+					break
+				}
+			}
+			if err == nil {
+				err = unpackArchive(archive, a, libDir)
+			}
+			os.Remove(archive)
+			if err != nil {
+				return err
+			}
 		}
+		done += a.size
+		report()
 	}
-	// Drop what another runtime left behind: a CUDA build's provider, or
-	// the CPU library it replaced.
+	// Drop what another runtime left behind in this directory, while the
+	// GPU runtime in its own directory stays for the next separation.
 	if entries, err := os.ReadDir(libDir); err == nil {
-		keep := map[string]bool{}
-		for _, p := range lib.parts {
-			keep[p.name] = true
-		}
+		keep := lib.allParts()
 		for _, e := range entries {
 			name := e.Name()
 			if e.IsDir() || keep[name] || name == ".archive" || strings.HasSuffix(name, ".part") {
@@ -221,8 +348,6 @@ func (s Store) Download(ctx context.Context, m Mode, progress func(done, total i
 			os.Remove(filepath.Join(libDir, name))
 		}
 	}
-	done += lib.archiveSize
-	report()
 
 	path := s.ModelPath(m)
 	if !matches(path, md.size, md.sha256) {
@@ -253,6 +378,29 @@ var errDigest = errors.New("stems: the download does not match its digest")
 func matches(path string, size int64, sha string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Size() == size && digest(path) == sha
+}
+
+// partMatches reports whether a runtime's library is in place. An archive
+// verified against its digest does not need each of its libraries hashed
+// again; those parts carry no digest of their own.
+func partMatches(path string, p nativePart) bool {
+	if p.sha256 != "" {
+		return matches(path, p.size, p.sha256)
+	}
+	info, err := os.Stat(path)
+	return err == nil && info.Size() == p.size
+}
+
+// archiveSources are the URLs an archive can come from, in order.
+func archiveSources(a nativeArchive) []string {
+	if a.url != "" {
+		return []string{a.url}
+	}
+	out := make([]string, 0, len(wheelBases))
+	for _, base := range wheelBases {
+		out = append(out, base+a.path)
+	}
+	return out
 }
 
 // fetch downloads url to path, through path.part, which it goes on from
@@ -347,11 +495,16 @@ func get(ctx context.Context, url string, out *os.File, h hash.Hash, have, size 
 	return nil
 }
 
-// unpackLib writes the libraries out of the official archive at path into
-// dir, checking each one, and leaves the archive alone.
+// unpackLib writes the libraries out of one archive at path into dir,
+// checking each one, and leaves the archive alone.
 func unpackLib(path string, f nativeFile, dir string) error {
+	return unpackArchive(path, nativeArchive{archive: f.archive, size: f.archiveSize, sha256: f.archiveSHA, parts: f.parts}, dir)
+}
+
+// unpackArchive writes an archive's parts into dir, checking each one.
+func unpackArchive(path string, a nativeArchive, dir string) error {
 	byEntry := map[string]nativePart{}
-	for _, p := range f.parts {
+	for _, p := range a.parts {
 		byEntry[p.entry] = p
 	}
 	written := map[string]bool{}
@@ -370,7 +523,7 @@ func unpackLib(path string, f nativeFile, dir string) error {
 		if cerr := out.Close(); err == nil {
 			err = cerr
 		}
-		if err == nil && (n != p.size || hex.EncodeToString(h.Sum(nil)) != p.sha256) {
+		if err == nil && (n != p.size || (p.sha256 != "" && hex.EncodeToString(h.Sum(nil)) != p.sha256)) {
 			err = errDigest
 		}
 		if err != nil {
@@ -388,7 +541,7 @@ func unpackLib(path string, f nativeFile, dir string) error {
 		return err
 	}
 	defer src.Close()
-	if strings.HasSuffix(f.archive, ".zip") {
+	if strings.HasSuffix(a.archive, ".zip") || strings.HasSuffix(a.archive, ".whl") {
 		info, err := src.Stat()
 		if err != nil {
 			return err
@@ -431,9 +584,9 @@ func unpackLib(path string, f nativeFile, dir string) error {
 			}
 		}
 	}
-	for _, p := range f.parts {
+	for _, p := range a.parts {
 		if !written[p.entry] {
-			return fmt.Errorf("stems: %s has no %s", f.archive, p.entry)
+			return fmt.Errorf("stems: %s has no %s", a.archive, p.entry)
 		}
 	}
 	return nil

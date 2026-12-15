@@ -23,11 +23,18 @@ A Linux or Windows x64 build can run the CUDA build of the same runtime
 instead (the `gpu_cuda12` archive, about 450 MB, with its provider beside
 the library), on the first GPU: the 实验性功能's 分轨 group has a
 `GPU 加速（NVIDIA）` switch for it, shown everywhere and disabled where
-the platform has no CUDA runtime. It needs CUDA 12 and cuDNN 9 on the
-machine; when the session cannot be made on the GPU, the separation
-downloads the CPU runtime and goes on with it, and the switch turns
-itself off. macOS has no CUDA: its CoreML provider ran the model slower
-than the CPU in a measurement, so an Apple machine always uses the CPU.
+the machine has no NVIDIA driver. The first GPU separation also downloads
+the CUDA 12 and cuDNN 9 libraries the provider needs (about 1.9 GB in
+all), beside the runtime and its provider in `lib/gpu`: nothing has to be
+installed on the machine. The NVIDIA driver itself supplies `nvcuda` /
+`libcuda`; other GPUs have no CUDA. When the session cannot be made or
+cannot run the model on the GPU, the separation downloads the CPU runtime
+if it is missing and starts over on it, and the switch turns itself off.
+The CPU runtime stays in `lib` and the GPU one in `lib/gpu`, so a Windows
+process that has loaded the GPU `onnxruntime.dll` can still load the CPU
+one without replacing a loaded file. macOS has no CUDA: its CoreML
+provider ran the model slower than the CPU in a measurement, so an Apple
+machine always uses the CPU.
 
 The model takes 7.8 s at 44.1 kHz (`SegmentFrames = 343980`): `Separate`
 cuts the song into those, overlaps them by a quarter and adds them back
@@ -44,7 +51,7 @@ back. It therefore runs in a child process — the app re-running itself as
 
 | Where | What |
 | --- | --- |
-| `userData/stems/` | the model and the runtime, downloaded once |
+| `userData/stems/` | the model, and the CPU runtime in `lib/` with the GPU runtime in `lib/gpu/`, downloaded once |
 | the system's temp directory, `milkfrog-stems-*` | a separation's WAVs and `meta.json`, deleted when the song changes or the app quits |
 | `internal/stems` | the model, the runtime, the separation and the worker |
 | `internal/player/stems.go` | `StemMix` and the stream that mixes the WAVs as the player reads them |

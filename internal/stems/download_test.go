@@ -230,3 +230,123 @@ func TestUnpackLibParts(t *testing.T) {
 		}
 	}
 }
+
+// The GPU runtime and its CUDA dependencies download into their own
+// directory, and a later CPU download does not touch them: on Windows a
+// loaded onnxruntime.dll cannot be overwritten, so a fallback to the CPU
+// needs the two runtimes to stay apart.
+func TestDownloadRuntimeVariantsKeepSeparateDirectories(t *testing.T) {
+	modelBody := []byte("model")
+	modelSum := sha256.Sum256(modelBody)
+	cpuBody := []byte("cpu runtime")
+	cpuSum := sha256.Sum256(cpuBody)
+	gpuBody := []byte("gpu runtime")
+	gpuSum := sha256.Sum256(gpuBody)
+	cudaBody := []byte("cuda libraries")
+
+	cpuArchive := archiveMulti(t, "cpu.zip", map[string][]byte{"lib/onnxruntime.so": cpuBody})
+	gpuArchive := archiveMulti(t, "gpu.zip", map[string][]byte{"lib/onnxruntime.so": gpuBody})
+	depArchive := archiveMulti(t, "dep.whl", map[string][]byte{"nvidia/cuda/bin/cudart.so": cudaBody})
+	read := func(path string) []byte {
+		t.Helper()
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/cpu.zip":
+			w.Write(read(cpuArchive))
+		case "/gpu.zip":
+			w.Write(read(gpuArchive))
+		case "/wheels/linux/dep.whl":
+			w.Write(read(depArchive))
+		case "/model":
+			w.Write(modelBody)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	oldCPU, oldGPU := libFiles, gpuLibFiles
+	oldSources, oldBases := modelSources, wheelBases
+	oldModel, hadModel := models[Four]
+	oldORTBase := ortBase
+	defer func() {
+		libFiles, gpuLibFiles = oldCPU, oldGPU
+		modelSources, wheelBases = oldSources, oldBases
+		ortBase = oldORTBase
+		if hadModel {
+			models[Four] = oldModel
+		} else {
+			delete(models, Four)
+		}
+		UseGPU(false)
+	}()
+	libFiles = map[string]nativeFile{platform(): {
+		archive: "cpu.zip", archiveSize: int64(len(read(cpuArchive))),
+		archiveSHA: shaOf(read(cpuArchive)),
+		parts: []nativePart{{
+			name: "onnxruntime.so", size: int64(len(cpuBody)),
+			sha256: hex.EncodeToString(cpuSum[:]), entry: "lib/onnxruntime.so",
+		}},
+	}}
+	gpuLibFiles = map[string]nativeFile{platform(): {
+		archive: "gpu.zip", archiveSize: int64(len(read(gpuArchive))),
+		archiveSHA: shaOf(read(gpuArchive)),
+		parts: []nativePart{{
+			name: "onnxruntime.so", size: int64(len(gpuBody)),
+			sha256: hex.EncodeToString(gpuSum[:]), entry: "lib/onnxruntime.so",
+		}},
+		deps: []nativeArchive{wheel("dep.whl", "wheels/linux/dep.whl",
+			int64(len(read(depArchive))), shaOf(read(depArchive)),
+			nativePart{name: "cudart.so", size: int64(len(cudaBody)), entry: "nvidia/cuda/bin/cudart.so"},
+		)},
+	}}
+	models[Four] = model{int64(len(modelBody)), hex.EncodeToString(modelSum[:])}
+	modelSources = []func(Mode) string{func(Mode) string { return srv.URL + "/model" }}
+	wheelBases = []string{srv.URL + "/"}
+	ortBase = srv.URL + "/"
+
+	store := Store{Root: t.TempDir()}
+	UseGPU(true)
+	if err := store.Download(context.Background(), Four, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !store.Installed(Four) || !store.Present(Four, true) {
+		t.Fatal("the GPU runtime is not installed after its download")
+	}
+	if store.Present(Four, false) {
+		t.Fatal("the CPU runtime looks installed before it is downloaded")
+	}
+	gpuLib := filepath.Join(store.Root, "lib", "gpu", "onnxruntime.so")
+	if got := string(read(gpuLib)); got != string(gpuBody) {
+		t.Fatalf("the GPU library is %q", got)
+	}
+	if got := string(read(filepath.Join(store.Root, "lib", "gpu", "cudart.so"))); got != string(cudaBody) {
+		t.Fatalf("the CUDA library is %q", got)
+	}
+
+	UseGPU(false)
+	if err := store.Download(context.Background(), Four, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !store.Installed(Four) || !store.Present(Four, false) {
+		t.Fatal("the CPU runtime is not installed after its download")
+	}
+	if got := string(read(filepath.Join(store.Root, "lib", "onnxruntime.so"))); got != string(cpuBody) {
+		t.Fatalf("the CPU library is %q", got)
+	}
+	if got := string(read(gpuLib)); got != string(gpuBody) {
+		t.Fatalf("the CPU download changed the GPU library: %q", got)
+	}
+}
+
+func shaOf(b []byte) string {
+	s := sha256.Sum256(b)
+	return hex.EncodeToString(s[:])
+}
