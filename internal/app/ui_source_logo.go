@@ -48,6 +48,7 @@ func rasterLogo(name string) func() *ui.Bitmap {
 	})
 }
 
+var localRecordLogo = rasterLogo("local")
 var navidromeLogo = rasterLogo("navidrome")
 var subsonicLogo = rasterLogo("subsonic")
 
@@ -64,6 +65,9 @@ func (a *app) privateLogo(id source.SourceID) *ui.Bitmap {
 // artwork is installed. color is used only by a monochrome logo and the
 // character fallback; opacity is the artwork's state weight.
 func (a *app) sourceMark(c *ui.Context, id source.SourceID, name string, size float32, color ui.Color, opacity float32) ui.Element {
+	if !phone && id == source.SourceLocal {
+		return ui.Image(c, localRecordLogo()).Size(size, size).Opacity(opacity)
+	}
 	if id.Private() {
 		return ui.Image(c, a.privateLogo(id)).Size(size, size).Opacity(opacity)
 	}

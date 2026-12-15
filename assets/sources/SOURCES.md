@@ -36,7 +36,8 @@
 
 | 文件 | 用途 | 来源 | 许可 |
 |---|---|---|---|
-| `local.svg` | 「本地音乐」 | [Lucide](https://lucide.dev) 1.89.0 `disc-3`，<https://cdn.jsdelivr.net/npm/lucide-static@1.89.0/icons/disc-3.svg> | ISC，Copyright (c) Lucide Contributors，文件未修改（含许可证注释） |
+| `local.png` | 桌面端「本地音乐」 | 项目方提供的奶蛙唱片原图，2026-12-15 | 原图权利归原权利人所有；去除白底、保留透明中心孔，缩放至 512 像素 |
+| `local.svg` | 移动端「本地音乐」 | [Lucide](https://lucide.dev) 1.89.0 `disc-3`，<https://cdn.jsdelivr.net/npm/lucide-static@1.89.0/icons/disc-3.svg> | ISC，Copyright (c) Lucide Contributors，文件未修改（含许可证注释） |
 
 为什么是 Lucide：它和本仓库的图标语言是同一套——24 网格、圆头圆角描边、线性、`currentColor`。
 `internal/app/icons.go` 的 `strokeIcon` 就是 24 网格 + `stroke-width 1.75` + round cap，Lucide 原生
@@ -55,8 +56,7 @@
 
 `folder-music` 在 Lucide 1.89.0 里**不存在**（试过两次，404）。
 
-以后换图标就换 `local.svg` 这一份，别在代码里另抄一份 path——渲染位置有三处（侧栏、设置列表、
-搜索组头），统一读这个文件。
+本地音乐标识按平台复用以上资源，不在各个渲染位置另抄 path。
 
 ISC 许可全文（Lucide 采用的标准 ISC 文本）：
 

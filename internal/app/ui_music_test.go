@@ -9,6 +9,7 @@ import (
 	"milkfrog-music/internal/source"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // Entering the local library starts its scanner without a second click; leaving stops the periodic refresh.
@@ -40,6 +41,7 @@ func TestAutomaticMusicEntry(t *testing.T) {
 	tt.Frame()
 	expandSourceSwitcher(t, tt, "网易云音乐")
 	tapSource(t, tt, "本地音乐")
+	tt.Advance(time.Second)
 	tt.Frame()
 	if a.scanCancel == nil || a.musicTimer == nil {
 		t.Fatal("entry did not start automatic scan")

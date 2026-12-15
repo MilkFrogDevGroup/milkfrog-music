@@ -14,60 +14,80 @@ import (
 	"milkfrog-music/internal/source"
 )
 
-// The top bar shows the active source alone, expands the others in the saved
-// order on hover, and a click switches source and leaves a NetEase-only page
-// for the new source's first page.
-func TestSourcePillsSwitchAndFallBack(t *testing.T) {
+// A choice from a detail page must reveal the new home over the old home, never over flags.
+func TestSourceFlagsHomeReveal(t *testing.T) {
 	a, reg := sourceSwitchTestApp(t)
-	if err := reg.MoveSource(context.Background(), 1, 0); err != nil {
-		t.Fatal(err)
-	}
 	a.route = route{page: pageDaily}
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleRadio, "本地音乐"); ok {
-		t.Fatal("a source other than the active one shows before the switcher opens")
+	save := func(name string) {
+		if dir := os.Getenv("NM_FRAMES"); dir != "" {
+			f, err := os.Create(filepath.Join(dir, "source-"+name+".png"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			if err := png.Encode(f, tt.Image()); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	expandSourceSwitcher(t, tt, "网易云音乐")
-
-	local, ok := tt.AccessByRole(ui.RoleRadio, "本地音乐")
-	if !ok {
-		t.Fatal("the local source's tile is not in the opened switcher")
-	}
-	netease, ok := tt.AccessByRole(ui.RoleRadio, "网易云音乐")
-	if !ok {
-		t.Fatal("the NetEase source's tile is not in the opened switcher")
-	}
-	if local.Bounds.X >= netease.Bounds.X {
-		t.Fatalf("pills are not in the saved order: local x=%v, NetEase x=%v", local.Bounds.X, netease.Bounds.X)
-	}
-	if !netease.Checked || local.Checked {
-		t.Fatalf("checked before switching: NetEase=%v, local=%v", netease.Checked, local.Checked)
-	}
-
+	save("flags")
 	tapSource(t, tt, "本地音乐")
-	tt.Advance(200 * time.Millisecond)
+	tt.Advance(320 * time.Millisecond)
 	tt.Frame()
-	if got := reg.ActiveID(); got != source.SourceLocal {
-		t.Fatalf("active source=%q, want %q", got, source.SourceLocal)
+	tr := a.sourceSwitch.pending
+	if tr == nil || a.sourceSwitch.picker != nil || a.route.page != pageHome || reg.ActiveID() != source.SourceNetEase {
+		t.Fatalf("not showing clean original home: page=%v source=%v switch=%+v", a.route.page, reg.ActiveID(), a.sourceSwitch)
 	}
-	if c, ok := catalogService.(interface{ ActiveSourceID() source.SourceID }); !ok || c.ActiveSourceID() != source.SourceLocal {
-		t.Fatal("the catalog still names the old source")
+	save("before")
+	a.finishSourceCapture(tr, ui.NewBitmap(tt.Image()))
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	save("half")
+	if tr.home == nil || a.sourceSwitch.pending != tr || reg.ActiveID() != source.SourceLocal || a.route.page != pageLocal {
+		t.Fatal("wipe did not keep original home over the live local catalog")
 	}
-	if a.route.page != pageLocal {
-		t.Fatalf("page after switching to local=%v, want local", a.route.page)
+	tt.Key(0, ui.KeyEscape)
+	tt.Key(0, ui.Key2)
+	tt.Advance(time.Second)
+	tt.Frame()
+	save("after")
+	if a.sourceSwitch.busy() || reg.ActiveID() != source.SourceLocal {
+		t.Fatal("transition did not release its history or accepted a second choice")
 	}
-	local, ok = tt.AccessByRole(ui.RoleRadio, "本地音乐")
-	netease, ok = tt.AccessByRole(ui.RoleRadio, "网易云音乐")
-	if !ok || !local.Checked || netease.Checked {
-		t.Fatalf("checked after switching: local=%v, NetEase=%v", local.Checked, netease.Checked)
-	}
-
 	a.show(route{page: pageRecent})
 	tt.Frame()
+	expandSourceSwitcher(t, tt, "本地音乐")
 	tapSource(t, tt, "本地音乐")
-	if a.route.page != pageLocal {
-		t.Fatalf("clicking the active local pill opened %v, want local", a.route.page)
+	tt.Advance(time.Second)
+	tt.Frame()
+	if a.route.page != pageLocal || a.sourceSwitch.busy() {
+		t.Fatal("active flag must return home without another reveal")
+	}
+}
+
+// A choice disabled while the home capture is pending must not take effect.
+func TestSourceFlagsCancelStaleChoice(t *testing.T) {
+	a, reg := sourceSwitchTestApp(t)
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	expandSourceSwitcher(t, tt, "网易云音乐")
+	tapSource(t, tt, "本地音乐")
+	tt.Advance(320 * time.Millisecond)
+	tt.Frame()
+	tr := a.sourceSwitch.pending
+	if tr == nil {
+		t.Fatal("missing pending choice")
+	}
+	if err := reg.SetSourceEnabled(context.Background(), source.SourceLocal, false); err != nil {
+		t.Fatal(err)
+	}
+	a.finishSourceCapture(tr, ui.NewBitmap(tt.Image()))
+	if a.sourceSwitch.busy() || reg.ActiveID() != source.SourceNetEase {
+		t.Fatal("stale choice changed catalog or blocked input")
 	}
 }
 
@@ -131,9 +151,7 @@ func TestSourcePillsOmitDisabledSource(t *testing.T) {
 	}
 }
 
-// Escape closes the opened row and keeps it closed even though focus returns
-// to the current source, as hovering that focused tile would otherwise reopen
-// it on the next frame.
+// Escape dismisses the picker without launching a transition.
 func TestSourceSwitcherEscapeCloses(t *testing.T) {
 	a, _ := sourceSwitchTestApp(t)
 	tt := ui.NewTester(a.view, 1200, 800)
@@ -143,7 +161,7 @@ func TestSourceSwitcherEscapeCloses(t *testing.T) {
 		t.Fatal("the active source is not in the top bar")
 	}
 	tt.ClickAt(node.Bounds.X+node.Bounds.W/2, node.Bounds.Y+node.Bounds.H/2)
-	tt.Advance(250 * time.Millisecond)
+	tt.Advance(time.Second)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleRadio, "本地音乐"); !ok {
 		t.Fatal("the switcher did not open")
@@ -183,11 +201,14 @@ func TestAccountRowFollowsSource(t *testing.T) {
 	}
 	expandSourceSwitcher(t, tt, "网易云音乐")
 	tapSource(t, tt, "本地音乐")
+	tt.Advance(time.Second)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "小明"); ok {
 		t.Fatal("NetEase's account row stayed after switching to local")
 	}
+	expandSourceSwitcher(t, tt, "本地音乐")
 	tapSource(t, tt, "网易云音乐")
+	tt.Advance(time.Second)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "小明"); !ok {
 		t.Fatal("NetEase's account row did not return with NetEase")
@@ -293,8 +314,6 @@ func TestPhoneSourceChooserWithoutLogin(t *testing.T) {
 	}
 }
 
-// expandSourceSwitcher hovers the active tile long enough for the others to
-// settle into view.
 // tapSource presses a source's tile where it was measured: the sidebar's own
 // local entry can show the same words, so the words alone are no target.
 func tapSource(t *testing.T, tt *ui.Tester, name string) {
@@ -313,8 +332,8 @@ func expandSourceSwitcher(t *testing.T, tt *ui.Tester, active string) {
 		t.Fatalf("the active source %q is not in the top bar", active)
 	}
 	r := node.Bounds
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
-	tt.Advance(250 * time.Millisecond)
+	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tt.Advance(time.Second)
 	tt.Frame()
 }
 

@@ -23,7 +23,9 @@ func (a *app) view(c *ui.Context) {
 	a.applyAbilitiesFont(c, &t)
 	c.SetTheme(&t)
 
-	a.shortcuts(c)
+	if phone || !a.sourceSwitch.busy() {
+		a.shortcuts(c)
+	}
 
 	if phone {
 		// One screen: the page between the bar along the top and what plays
@@ -74,8 +76,10 @@ func (a *app) view(c *ui.Context) {
 	} else {
 		c.Root().Background(p.BG)
 	}
-	root := ui.Box(c).Fill()
-	if !c.Focused(a.searchBox) {
+	a.advanceSourceSwitch(c)
+	blocked := a.sourceSwitch.busy()
+	root := ui.Box(c).Fill().IgnoreInput(blocked)
+	if !blocked && !c.Focused(a.searchBox) {
 		// Space plays and pauses wherever the focus is, as in Music. On
 		// the container around everything, it comes before a button the
 		// pointer focused, which would take Space as a click; on the
@@ -86,20 +90,23 @@ func (a *app) view(c *ui.Context) {
 		c.OnShortcut(0, ui.KeySpace, a.pl.TogglePlay)
 	}
 	npOpen, npSettled := a.npState(c)
-	root.Children(func() {
-		a.pages().Desktop(a.env(c), skin.DesktopPage{
-			// Covered by Now Playing: not built, which would cost each of
-			// its frames as much again as the stage itself. Where it is
-			// scrolled is the app's (pageScroll, navScroll, trackList), so
-			// it shows again as it was.
-			Covered:    npOpen && npSettled,
-			Sidebar:    a.sidebar,
-			Content:    a.content,
-			PageTop:    a.pageTop,
-			Player:     a.playerBar,
-			NowPlaying: func(c *ui.Context) { a.nowPlayingLayer(c, npOpen, npSettled) },
+	if !a.sourceSwitch.covered(c.Now()) {
+		root.Children(func() {
+			a.pages().Desktop(a.env(c), skin.DesktopPage{
+				// Covered by Now Playing: not built, which would cost each of
+				// its frames as much again as the stage itself. Where it is
+				// scrolled is the app's (pageScroll, navScroll, trackList), so
+				// it shows again as it was.
+				Covered:    npOpen && npSettled,
+				Sidebar:    a.sidebar,
+				Content:    a.content,
+				PageTop:    a.pageTop,
+				Player:     a.playerBar,
+				NowPlaying: func(c *ui.Context) { a.nowPlayingLayer(c, npOpen, npSettled) },
+			})
 		})
-	})
+	}
+	a.sourceOverlay(c)
 	a.loginDialog(c)
 	a.playlistNameDialog(c)
 	a.presetNameDialog(c)
