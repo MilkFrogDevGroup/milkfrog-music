@@ -89,7 +89,15 @@ func NewModel(now time.Time) *Model {
 // offsets, including whitespace and surrogate pairs, rather than rune indices.
 func (m *Model) SetLines(source []lyrics.Line, pos time.Duration, playing bool, now time.Time) {
 	m.wordWidths = nil // New lyrics must not reuse the preceding layout.
-	m.Lines = make([]Line, 0, len(source))
+	m.Lines = MapLines(source)
+	m.Playing = playing
+	m.Seek(pos, now)
+}
+
+// MapLines converts authoritative word times to the UTF-16 ranges shared by
+// the island and desktop lyrics, without starting either animation model.
+func MapLines(source []lyrics.Line) []Line {
+	lines := make([]Line, 0, len(source))
 	for _, l := range source {
 		line := Line{At: l.At, End: l.End, Text: l.Text, Translation: l.Translation}
 		if l.Timed {
@@ -104,10 +112,9 @@ func (m *Model) SetLines(source []lyrics.Line, pos time.Duration, playing bool, 
 				line.Words = nil
 			}
 		}
-		m.Lines = append(m.Lines, line)
+		lines = append(lines, line)
 	}
-	m.Playing = playing
-	m.Seek(pos, now)
+	return lines
 }
 
 func mapWords(text string, words []lyrics.Word) []Word {
