@@ -1,6 +1,8 @@
 package classic
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/scene"
@@ -17,25 +19,40 @@ func phoneCover(e *skin.Env, p skin.PhoneCover) ui.Element {
 	size := max(1, min(w-40-left-right, h*.43, max(120, h-425), 420))
 	return ui.Column(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
 		ui.Box(c).Height(24).Shrink(0)
-		ui.ButtonBase(c.Key("art")).Label("查看歌词").Size(size, size).AlignSelf(ui.Center).Radius(12).Shrink(0).
-			OnClick(func() { e.Do(p.ShowLyrics) }).Children(func() {
+		art := ui.ButtonBase(c.Key("art")).Label("歌曲封面").Size(size, size).AlignSelf(ui.Center).Radius(12).Shrink(0).Children(func() {
 			if p.Artwork != nil {
 				p.Artwork(c, size, 12)
 			}
 		})
+		if p.CoverTap != nil && art.Clicked() {
+			x, y, _ := art.PointerPosition()
+			now := c.Now()
+			art.OnClick(func() { p.CoverTap(now, x, y) })
+		}
+		if !p.Burst.IsZero() && c.Now().Sub(p.Burst) < time.Second {
+			start, icon, still := p.Burst, e.Icon(skin.IconHeartFill), c.Preferences().ReduceMotion
+			art.DrawOver(func(pt *ui.Painter, r ui.Rect) { drawCoverHearts(pt, r, icon, pt.Now().Sub(start), still) })
+		}
 		ui.Box(c).Grow(1).MinHeight(18)
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Shrink(0).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(7).Children(func() {
 				ui.Text(c, p.Title).FontSize(24).FontWeight(750).LineHeight(1.18).MaxLines(2)
 				coverArtists(e, p.Artists, p.Album, p.AlbumLink, white.Alpha(.67), white).FontSize(16).LineHeight(1.35).SingleLine()
 			})
-			if p.Add != nil {
-				if add := p.Add(c); add.Valid() {
-					if p.Menu != nil {
-						add.ContextMenu(p.Menu)
+			ui.Column(c.Key("actions")).Shrink(0).AlignItems(ui.Center).Children(func() {
+				if p.Comment != nil {
+					if comment := p.Comment(c); comment.Valid() && p.Menu != nil {
+						comment.ContextMenu(p.Menu)
 					}
 				}
-			}
+				if p.Add != nil {
+					if add := p.Add(c); add.Valid() {
+						if p.Menu != nil {
+							add.ContextMenu(p.Menu)
+						}
+					}
+				}
+			})
 		})
 		ui.Box(c).Height(14).Shrink(0)
 		ui.Column(c).FillWidth().Shrink(0).Children(func() {
@@ -108,4 +125,26 @@ func coverIcon(e *skin.Env, icon *ui.SVG, fallback skin.Icon) *ui.SVG {
 		return icon
 	}
 	return e.Icon(fallback)
+}
+
+// Draw in paint-only frames so the lyric list stays asleep during the burst.
+func drawCoverHearts(pt *ui.Painter, r ui.Rect, icon *ui.SVG, elapsed time.Duration, still bool) {
+	if elapsed < 0 || elapsed >= time.Second {
+		return
+	}
+	for i, dx := range []float32{0, -.17, .17} {
+		t := float32(elapsed-time.Duration(i)*80*time.Millisecond) / float32(820*time.Millisecond)
+		if t < 0 || t >= 1 {
+			continue
+		}
+		rise := 1 - (1-t)*(1-t)
+		if still {
+			rise = .55
+		}
+		size := r.W * []float32{.23, .15, .13}[i] * min(1, t*7)
+		x := r.X + r.W*(.5+dx*rise) - size/2
+		y := r.Y + r.H*(.68-.4*rise) - size/2
+		pt.Icon(icon, ui.Rect{X: x, Y: y, W: size, H: size}, ui.RGB(250, 60, 91).Alpha(min(1, (1-t)*3)))
+	}
+	pt.AnimationFrame()
 }

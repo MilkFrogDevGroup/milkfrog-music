@@ -224,7 +224,7 @@ func TestPhoneQueueCoveredFrameBudget(t *testing.T) {
 	tt := phoneFrame(a)
 	tt.Frame()
 	tt.Advance(time.Second)
-	tapLabel(t, tt, "查看歌词")
+	swipePlayerPage(tt, true)
 	tapLabel(t, tt, "打开播放队列")
 	tt.Advance(2 * time.Second)
 	tt.Frame()
@@ -252,10 +252,10 @@ func TestPhoneOffscreenPlayerFrameBudget(t *testing.T) {
 			tt.Frame()
 			tt.Advance(time.Second)
 			tt.Frame()
-			tapLabel(t, tt, "查看歌词")
+			swipePlayerPage(tt, true)
 			tt.Advance(time.Second)
 			if !a.phoneNow.lyrics {
-				t.Fatalf("lyrics tap did not switch: now=%v npOpen=%v", a.nowPlaying, a.npOpen)
+				t.Fatalf("lyrics swipe did not switch: now=%v npOpen=%v", a.nowPlaying, a.npOpen)
 			}
 			tapLabel(t, tt, "关闭歌词")
 			tt.Advance(2 * time.Second)
@@ -280,7 +280,7 @@ func TestPhoneOffscreenPlayerFrameBudget(t *testing.T) {
 			tt.Frame()
 			tt.Advance(time.Second)
 			tt.Frame()
-			tapLabel(t, tt, "切换到歌词")
+			swipePlayerPage(tt, true)
 			if !a.phoneNow.lyrics {
 				t.Fatal("reopened player no longer accepts input")
 			}
@@ -299,9 +299,7 @@ func TestPhoneTabSlideFrameBudget(t *testing.T) {
 		a.phoneNowStage(c, true, true)
 	}, 414, 896)
 	tt.Advance(time.Second)
-	if err := tt.Click("切换到歌词"); err != nil {
-		t.Fatal(err)
-	}
+	swipePlayerPage(tt, true)
 	builds = 0
 	tt.Advance(180 * time.Millisecond)
 	if builds > 2 {

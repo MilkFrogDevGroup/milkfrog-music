@@ -281,7 +281,7 @@ func TestPhonePlayerInterruptedTransitions(t *testing.T) {
 			if !a.nowPlaying {
 				t.Fatal("exit transition blocked reopening")
 			}
-			tapLabel(t, tt, "查看歌词")
+			swipePlayerPage(tt, true)
 			tt.Advance(time.Second)
 			tapLabel(t, tt, "关闭歌词")
 			tt.Advance(40 * time.Millisecond)
@@ -291,7 +291,7 @@ func TestPhonePlayerInterruptedTransitions(t *testing.T) {
 			if !a.nowPlaying || a.phoneNow.lyrics {
 				t.Fatal("reopening during lyrics exit did not restore the cover")
 			}
-			tapLabel(t, tt, "切换到歌词")
+			swipePlayerPage(tt, true)
 			tt.Advance(time.Second)
 			if !a.phoneNow.lyrics {
 				t.Fatal("reopened player no longer accepts tab input")

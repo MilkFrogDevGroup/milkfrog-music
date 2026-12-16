@@ -30,7 +30,7 @@ func phoneNowPlaying(e *skin.Env, p skin.PhoneNow) ui.Element {
 	return root
 }
 
-// phoneNowBar closes Now Playing and turns it between its cover and lyrics;
+// phoneNowBar closes Now Playing and indicates its selected page;
 // the queue waits at the right of the lyrics page.
 func phoneNowBar(e *skin.Env, lyrics bool) {
 	c := e.Context
@@ -49,21 +49,13 @@ func phoneNowBar(e *skin.Env, lyrics bool) {
 			do(scene.Action{Kind: scene.CloseNowPlaying})
 		})
 		ui.Box(c).Grow(1)
-		ui.Row(c).Height(34).Radius(18).Background(white.Alpha(.08)).PaddingX(3).AlignItems(ui.Center).Children(func() {
-			for _, tab := range []struct {
-				lyrics bool
-				text   string
-				kind   scene.Kind
-			}{{false, "封面", scene.ShowCover}, {true, "歌词", scene.ShowLyrics}} {
-				selected := lyrics == tab.lyrics
-				fg, bg := white.Alpha(.5), ui.Transparent
-				if selected {
-					fg, bg = white, white.Alpha(.13)
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			for _, page := range []bool{false, true} {
+				width, alpha := float32(5), float32(.35)
+				if lyrics == page {
+					width, alpha = 16, .88
 				}
-				ui.ButtonBase(c.Key(tab.lyrics)).Label("切换到" + tab.text).Checked(selected).
-					Height(28).PaddingX(15).Radius(14).Background(bg).TextColor(fg).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, tab.text).FontSize(12).FontWeight(600)
-				}).OnClick(func() { do(scene.Action{Kind: tab.kind}) })
+				ui.Box(c.Key(page)).Size(width, 5).Radius(3).Background(white.Alpha(alpha))
 			}
 		})
 		ui.Box(c).Grow(1)

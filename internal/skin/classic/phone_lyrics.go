@@ -6,7 +6,7 @@ import (
 	"milkfrog-music/internal/skin"
 )
 
-// phoneLikeHeart is the bare heart beside the song on a phone's lyrics page:
+// phoneLikeHeart is the bare heart above the seek bar on a phone's lyrics page:
 // no burst, since the page is mostly words.
 func phoneLikeHeart(e *skin.Env, l skin.Like) ui.Element {
 	color, icon := white.Alpha(.65), skin.IconHeart
@@ -33,14 +33,18 @@ func phoneLyricsPage(e *skin.Env, p skin.PhoneLyrics) ui.Element {
 				ui.Text(c, p.Title).FontSize(16).FontWeight(600).SingleLine()
 				coverArtists(e, p.Artists, "", skin.Link{}, white.Alpha(.60), white).FontSize(12).SingleLine()
 			})
-			if p.Like.Valid() {
-				phoneLikeHeart(e, heart(p.Like))
-			}
+
 		})
 		ui.Box(c).Height(18).Shrink(0)
 		if p.Lyrics != nil {
 			p.Lyrics(c)
 		}
+		ui.Row(c.Key("lyric-meta")).FillWidth().Height(44).Shrink(0).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, p.Source).Grow(1).MinWidth(0).SingleLine().FontSize(10).TextColor(white.Alpha(.55))
+			if p.Like.Valid() {
+				phoneLikeHeart(e, heart(p.Like))
+			}
+		})
 		ui.Column(c).FillWidth().Shrink(0).Gap(10).Children(func() {
 			if p.Progress != nil {
 				p.Progress(c, p.Moving)

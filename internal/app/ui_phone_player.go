@@ -28,11 +28,15 @@ type phoneNowState struct {
 	tabWidth                           float32
 	tabLyrics                          bool
 	tabSliding                         bool
+	lastTap, burst                     time.Time
+	tapID, burstID                     int64
+	tapPos                             ui.Point
 	coverScrub, lyricsScrub            scrubState
 }
 
 func (s *phoneNowState) open() {
 	s.lyrics, s.playlists = false, false
+	s.lastTap, s.burst = time.Time{}, time.Time{}
 	s.follow = -2
 }
 
@@ -114,8 +118,7 @@ func (a *app) phonePlayerPages(c *ui.Context, tr *catalogTrack, art *artwork, op
 		width = max(1, w-40-left-right)
 	}
 	if s.tabWidth != width || s.tabLyrics != s.lyrics {
-		// Resize/orientation changes retain the selected page; a tab click
-		// changes only the track's destination, never the pages' identities.
+		// Retain both pages across orientation changes and move only the track.
 		s.tabWidth, s.tabLyrics = width, s.lyrics
 		s.tabOffset = ui.Point{}
 		if s.lyrics {
@@ -128,7 +131,16 @@ func (a *app) phonePlayerPages(c *ui.Context, tr *catalogTrack, art *artwork, op
 			Axis: ui.Horizontal, Bounds: &ui.Rect{X: -width, W: width}, Rigid: true,
 			Animation: phoneTabMotion,
 			Snap: func(p ui.Point) ui.Point {
-				lyricsPage := p.X < -width/2
+				// MyGo projects release velocity. Require real travel as well,
+				// so a short, fast flick cannot turn a page.
+				distance := min(float32(72), width*.20)
+				lyricsPage := s.lyrics
+				if s.lyrics {
+					lyricsPage = s.tabOffset.X < -width+distance || p.X <= -width
+				} else {
+					lyricsPage = s.tabOffset.X <= -distance && p.X < 0
+				}
+				s.lastTap = time.Time{}
 				if s.lyrics != lyricsPage {
 					s.lyrics, s.tabLyrics = lyricsPage, lyricsPage
 					c.AnimationFrame()
@@ -169,8 +181,30 @@ func (a *app) phonePlayerPages(c *ui.Context, tr *catalogTrack, art *artwork, op
 	})
 }
 
-func (a *app) phoneShowLyrics(on bool) {
-	a.phoneNow.lyrics = on
+// A drag or a track change must never complete a pending double tap.
+func (a *app) tapPhoneCover(tr *catalogTrack, now time.Time, x, y float32) {
+	s := &a.phoneNow
+	dx, dy := x-s.tapPos.X, y-s.tapPos.Y
+	if s.lastTap.IsZero() || s.tapID != tr.ID || now.Sub(s.lastTap) > 320*time.Millisecond || dx*dx+dy*dy > 48*48 {
+		s.lastTap, s.tapID, s.tapPos = now, tr.ID, ui.Point{X: x, Y: y}
+		return
+	}
+	s.lastTap = time.Time{}
+	if tr.Ref.Source == source.SourceBilibili || tr.Ref.Source == source.SourceQQMusic {
+		a.toast = "当前音源暂不支持收藏"
+		return
+	}
+	liked := a.isLiked(tr)
+	a.toggleLike(tr)
+	if liked == a.isLiked(tr) {
+		return
+	}
+	if liked {
+		s.burst = time.Time{}
+		a.toast = "已取消收藏"
+	} else {
+		s.burst, s.burstID = now, tr.ID
+	}
 }
 
 func phonePlayerArt(c *ui.Context, art *artwork, size, radius float32) {
@@ -197,6 +231,10 @@ func (a *app) phoneCoverPage(c *ui.Context, tr *catalogTrack, art *artwork, movi
 // phoneCoverScene is the cover page of a phone's Now Playing: what the song
 // is, where it has got to, and the parts of the page only the app can draw.
 func (a *app) phoneCoverScene(tr *catalogTrack, art *artwork, moving bool) skin.PhoneCover {
+	burst := a.phoneNow.burst
+	if tr.ID != a.phoneNow.burstID || a.phoneNow.lyrics || !a.isLiked(tr) {
+		burst = time.Time{}
+	}
 	pos := a.pl.Position()
 	if a.phoneNow.coverScrub.held {
 		pos = secs(a.phoneNow.coverScrub.v)
@@ -211,9 +249,17 @@ func (a *app) phoneCoverScene(tr *catalogTrack, art *artwork, moving bool) skin.
 		Playing:   a.pl.Playing(),
 		Moving:    moving,
 		Artwork:   func(c *ui.Context, size, radius float32) ui.Element { return phonePlayerArtwork(c, art, size, radius) },
+		CoverTap:  func(now time.Time, x, y float32) { a.tapPhoneCover(tr, now, x, y) },
+		Burst:     burst,
+		Comment: func(c *ui.Context) ui.Element {
+			if tr.Ref.Source != source.SourceQQMusic && tr.CatalogID() == 0 {
+				return ui.Element{}
+			}
+			return phoneNPIcon(c.Key("comments"), iconComment, "查看评论", 25, white, func() { a.commentsSheet = true })
+		},
 		Add: func(c *ui.Context) ui.Element {
-			if tr.Ref.Source == source.SourceQQMusic {
-				return phoneNPIcon(c.Key("comments"), iconComment, "查看评论", 29, white, func() { a.commentsSheet = true })
+			if tr.Ref.Source == source.SourceQQMusic || tr.Ref.Source == source.SourceBilibili {
+				return ui.Element{}
 			}
 			return phoneNPIcon(c.Key("add"), phoneNPPlus, "添加到歌单", 29, white, func() {
 				if !tr.Ref.Source.Private() && tr.CatalogID() == 0 && !isEpisode(tr) {
@@ -229,16 +275,16 @@ func (a *app) phoneCoverScene(tr *catalogTrack, art *artwork, moving bool) skin.
 			})
 		},
 		Menu: func(m *ui.Menu) {
-			if !tr.Ref.Source.Private() && m.Item("查看评论").Chosen() {
+			if (tr.CatalogID() > 0 || tr.Ref.Source == source.SourceQQMusic) && m.Item("查看评论").Chosen() {
 				a.commentsSheet = true
 			}
 			m.Separator()
 			a.songItems(tr, 0)(m)
 		},
-		Progress:   func(c *ui.Context, moving bool) { a.phoneProgress(c.Key("progress"), &a.phoneNow.coverScrub, moving) },
-		Mode:       func(c *ui.Context) ui.Element { return a.phoneMode(c.Key("mode")) },
-		Icons:      skin.PhoneCoverIcons{Play: phoneNPPlay, Pause: phoneNPPause, Prev: phoneNPPrev, Next: phoneNPNext},
-		ShowLyrics: scene.Action{Kind: scene.ShowLyrics},
+		Progress: func(c *ui.Context, moving bool) { a.phoneProgress(c.Key("progress"), &a.phoneNow.coverScrub, moving) },
+		Mode:     func(c *ui.Context) ui.Element { return a.phoneMode(c.Key("mode")) },
+		Icons:    skin.PhoneCoverIcons{Play: phoneNPPlay, Pause: phoneNPPause, Prev: phoneNPPrev, Next: phoneNPNext},
+
 		TogglePlay: scene.Action{Kind: scene.TogglePlay},
 		Previous:   scene.Action{Kind: scene.Previous},
 		Next:       scene.Action{Kind: scene.Next},

@@ -26,9 +26,7 @@ func TestPhonePagesKeepLyrics(t *testing.T) {
 	if a.phoneNow.follow != 40 || a.phoneNow.scroll.Y <= 0 {
 		t.Fatalf("cover did not preload current verse: follow=%d, scroll=%g", a.phoneNow.follow, a.phoneNow.scroll.Y)
 	}
-	if err := tt.Click("切换到歌词"); err != nil {
-		t.Fatal(err)
-	}
+	swipePlayerPage(tt, true)
 	tt.Advance(time.Second)
 	// Browse with real input while automatic lyric following is suspended.
 	tt.Move(180, 400)
@@ -38,10 +36,8 @@ func TestPhonePagesKeepLyrics(t *testing.T) {
 	if a.phoneNow.browseUntil.IsZero() {
 		t.Fatal("scroll did not enter manual lyric browsing")
 	}
-	for _, label := range []string{"切换到封面", "切换到歌词"} {
-		if err := tt.Click(label); err != nil {
-			t.Fatal(err)
-		}
+	for _, show := range []bool{false, true} {
+		swipePlayerPage(tt, show)
 		tt.Advance(time.Second)
 	}
 	if a.phoneNow.scroll.Y != browsed {
@@ -147,9 +143,7 @@ func TestPhonePagesPreloadIncomingVerse(t *testing.T) {
 	tt.Advance(time.Second)
 	// The player can publish a new position in the same input frame as the tab switch.
 	a.pl.Hold(lines[60].At)
-	if err := tt.Click("切换到歌词"); err != nil {
-		t.Fatal(err)
-	}
+	swipePlayerPage(tt, true)
 	tt.Advance(80 * time.Millisecond)
 	if a.phoneNow.follow != 60 {
 		t.Fatalf("incoming lyrics are not prepared during the slide: follow=%d", a.phoneNow.follow)
@@ -170,9 +164,7 @@ func TestPhonePagesSeekAfterSlide(t *testing.T) {
 	a.pl.Hold(time.Second)
 	tt := phonePagesFrame(a)
 	tt.Advance(time.Second)
-	if err := tt.Click("切换到歌词"); err != nil {
-		t.Fatal(err)
-	}
+	swipePlayerPage(tt, true)
 	tt.Advance(time.Second)
 	if err := tt.Click("Next verse"); err != nil {
 		t.Fatal(err)
@@ -191,6 +183,20 @@ func phonePagesFrame(a *app) *ui.Tester {
 	}, 414, 896)
 }
 
+func swipePlayerPage(tt *ui.Tester, lyrics bool) {
+	from, to := float32(310), float32(60)
+	if !lyrics {
+		from, to = to, from
+	}
+	tt.FingerDown(from, 320)
+	for i := 1; i <= 5; i++ {
+		tt.Advance(20 * time.Millisecond)
+		tt.FingerMove(from+(to-from)*float32(i)/5, 320)
+	}
+	tt.FingerUp(to, 320)
+	tt.Frame()
+}
+
 // Opening a favorite uses the media ID, not the folder name or the active catalogue's numeric ID.
 func TestPhoneBiliFolder(t *testing.T) {
 	asPhone(t)
@@ -206,5 +212,74 @@ func TestPhoneBiliFolder(t *testing.T) {
 	}
 	if a.bili.list.cancel != nil {
 		a.bili.list.cancel()
+	}
+}
+
+// Short, fast drags and single taps stay on the cover, and each pair of taps toggles only the current track.
+func TestPhoneCoverDoubleTap(t *testing.T) {
+	asPhone(t)
+	a := phoneApp()
+	tt := phonePagesFrame(a)
+	tt.Advance(time.Second)
+	old := likeSong
+	defer func() { likeSong = old }()
+	calls := make(chan bool, 4)
+	likeSong = func(_ int64, on bool) error { calls <- on; return nil }
+	tt.FingerDown(245, 320)
+	tt.Advance(8 * time.Millisecond)
+	tt.FingerMove(225, 320)
+	tt.Advance(8 * time.Millisecond)
+	tt.FingerUp(215, 320)
+	tt.Advance(time.Second)
+	if a.phoneNow.lyrics {
+		t.Fatal("short flick turned page")
+	}
+	tap := func() {
+		tt.FingerDown(210, 310)
+		tt.Advance(30 * time.Millisecond)
+		tt.FingerUp(210, 310)
+		tt.Frame()
+		tt.Advance(100 * time.Millisecond)
+	}
+	tap()
+	if a.phoneNow.lyrics || a.isLiked(a.pl.Current()) {
+		t.Fatal("single tap turned page or liked")
+	}
+	tap()
+	if !a.isLiked(a.pl.Current()) || a.phoneNow.burst.IsZero() {
+		t.Fatal("double tap did not like and animate")
+	}
+	if !<-calls {
+		t.Fatal("did not send like")
+	}
+	tap()
+	tap()
+	if a.isLiked(a.pl.Current()) || a.toast == "" || !a.phoneNow.burst.IsZero() {
+		t.Fatal("second double tap did not undo like")
+	}
+	if <-calls {
+		t.Fatal("did not send unlike")
+	}
+}
+
+// The comment button and playlist button were mutually exclusive, leaving no visible way to open comments.
+func TestPhoneCoverActionStack(t *testing.T) {
+	asPhone(t)
+	a := phoneApp()
+	tt := phonePagesFrame(a)
+	tt.Advance(time.Second)
+	comments, ok := tt.Find("查看评论")
+	add, found := tt.Find("添加到歌单")
+	if !ok || !found || comments.X != add.X || comments.Y+comments.H > add.Y {
+		t.Fatal("cover actions overlap or are missing")
+	}
+	tapLabel(t, tt, "查看评论")
+	if !a.commentsSheet || a.phoneNow.playlists || a.phoneNow.lyrics {
+		t.Fatal("wrong cover action")
+	}
+	a.commentsSheet = false
+	tapLabel(t, tt, "添加到歌单")
+	if !a.phoneNow.playlists || a.commentsSheet {
+		t.Fatal("playlist action lost")
 	}
 }

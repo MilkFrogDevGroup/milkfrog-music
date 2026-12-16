@@ -135,9 +135,6 @@ const (
 	OpenMiniQueue
 	// OpenSourceSheet opens the phone's source chooser over the page.
 	OpenSourceSheet
-	// ShowCover and ShowLyrics turn a phone's Now Playing to that page.
-	ShowCover
-	ShowLyrics
 	// ToggleLike likes a song or an episode, or takes the like back.
 	ToggleLike
 	// ToggleFollow follows Target's artist, or unfollows them.

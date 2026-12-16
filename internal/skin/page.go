@@ -1,6 +1,8 @@
 package skin
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/scene"
@@ -124,7 +126,9 @@ type PhoneCover struct {
 	Progress   func(*ui.Context, bool)
 	Mode       func(*ui.Context) ui.Element
 	Icons      PhoneCoverIcons
-	ShowLyrics scene.Action
+	CoverTap   func(time.Time, float32, float32)
+	Burst      time.Time
+	Comment    func(*ui.Context) ui.Element
 	TogglePlay scene.Action
 	Previous   scene.Action
 	Next       scene.Action
@@ -147,6 +151,7 @@ type PhoneLyrics struct {
 	Moving      bool
 	Artwork     func(*ui.Context, float32, float32) ui.Element
 	Like        scene.Like
+	Source      string
 	Lyrics      func(*ui.Context)
 	Progress    func(*ui.Context, bool)
 	Mode        func(*ui.Context) ui.Element

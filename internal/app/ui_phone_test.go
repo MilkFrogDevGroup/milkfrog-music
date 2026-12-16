@@ -315,15 +315,14 @@ func TestPhoneNowLyricsSeek(t *testing.T) {
 			a.nowPlaying = true
 			tt := phoneFrame(a)
 			tt.Frame()
-			for _, label := range []string{"查看歌词", "Second line", "翻译"} {
+			tt.Advance(time.Second)
+			swipePlayerPage(tt, true)
+			tt.Advance(time.Second)
+			for _, label := range []string{"Second line", "翻译"} {
 				if err := tt.Click(label); err != nil {
 					t.Fatal(err)
 				}
 				tt.Frame()
-				if label == "查看歌词" {
-					tt.Advance(300 * time.Millisecond)
-					tt.Frame()
-				}
 			}
 			if !a.phoneNow.hideTranslation || a.pl.Position() != lines[1].At {
 				t.Fatalf("translation hidden=%v, position=%v", a.phoneNow.hideTranslation, a.pl.Position())
@@ -341,7 +340,7 @@ func TestPhoneNowQueueBack(t *testing.T) {
 	tt := phoneFrame(a)
 	tt.Frame()
 	tt.Advance(time.Second)
-	tapLabel(t, tt, "查看歌词")
+	swipePlayerPage(tt, true)
 	tapLabel(t, tt, "打开播放队列")
 	if !a.queueSheet || !a.nowPlaying || !a.phoneNow.lyrics {
 		t.Fatal("queue replaced the lyrics tab")
@@ -369,7 +368,7 @@ func TestPhoneLyricsFlickAndFollow(t *testing.T) {
 	tt := phoneFrame(a)
 	tt.Frame()
 	tt.Advance(time.Second)
-	tapLabel(t, tt, "查看歌词")
+	swipePlayerPage(tt, true)
 	tt.Advance(time.Second)
 	start := a.phoneNow.scroll.Y
 	tt.FingerDown(150, 470)
@@ -615,9 +614,7 @@ func TestPhoneNowFrames(t *testing.T) {
 		tt.SetInsets(59, 0, 34, 0)
 		for _, page := range []string{"cover", "lyrics"} {
 			if page == "lyrics" {
-				if err := tt.Click("查看歌词"); err != nil {
-					t.Fatal(err)
-				}
+				swipePlayerPage(tt, true)
 			}
 			tt.Frame()
 			tt.Advance(time.Second)
@@ -662,7 +659,7 @@ func TestPhonePlayerTransitionFrames(t *testing.T) {
 	tapLabel(t, tt, "打开正在播放")
 	save("opening", 100*time.Millisecond)
 	save("cover", time.Second)
-	tapLabel(t, tt, "查看歌词")
+	swipePlayerPage(tt, true)
 	save("tab", 100*time.Millisecond)
 	save("lyrics", time.Second)
 	tapLabel(t, tt, "关闭歌词")
@@ -677,7 +674,7 @@ func TestPhoneLyricsQueueStaysOpen(t *testing.T) {
 	a.nowPlaying = true
 	tt := phoneFrame(a)
 	tt.Advance(time.Second)
-	tapLabel(t, tt, "查看歌词")
+	swipePlayerPage(tt, true)
 	tapLabel(t, tt, "打开播放队列")
 	tt.Advance(60 * time.Millisecond)
 	panel, ok := tt.Find("待播清单")

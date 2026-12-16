@@ -389,10 +389,6 @@ func (a *app) do(act scene.Action) scene.Receipt {
 			return r
 		}
 		a.nowPlaying, a.npPane = true, paneQueue
-	case scene.ShowCover:
-		a.phoneShowLyrics(false)
-	case scene.ShowLyrics:
-		a.phoneShowLyrics(true)
 	case scene.ShowPane:
 		a.choosePane(act.Target.Index)
 	case scene.CloseNowPlaying:

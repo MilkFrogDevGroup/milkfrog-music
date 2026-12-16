@@ -32,6 +32,7 @@ func (a *app) phoneLyricsScene(tr *catalogTrack, art *artwork, moving, visible b
 			return phonePlayerArtwork(c, art, size, radius)
 		},
 		Like:        a.askLikeOf(tr),
+		Source:      a.lyricSourceLabel(),
 		Lyrics:      func(c *ui.Context) { a.phoneLyrics(c, moving, visible) },
 		Progress:    func(c *ui.Context, moving bool) { a.phoneProgress(c.Key("progress"), &a.phoneNow.lyricsScrub, moving) },
 		Mode:        func(c *ui.Context) ui.Element { return a.phoneMode(c.Key("mode")) },
@@ -144,9 +145,6 @@ func (a *app) phoneLyrics(c *ui.Context, moving, visible bool) {
 			}
 		})
 	})
-	if source := a.lyricSourceLabel(); source != "" {
-		ui.Text(c, source).FontSize(10).SingleLine().TextColor(white.Alpha(.55)).Shrink(0)
-	}
 	// Preposition lyrics whenever they are inactive, including while their
 	// page slides in. Waiting until the slide finishes would start a second
 	// scroll for a seek or newly loaded lyrics. Keep manual browsing intact.
