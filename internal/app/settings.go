@@ -120,7 +120,8 @@ type settings struct {
 	Unlock bool `json:"unlock"`
 	// YouTube searches YouTube when the other platforms have
 	// no song.
-	YouTube bool `json:"youtube"`
+	YouTube     bool `json:"youtube"`
+	BilibiliOff bool `json:"bilibiliOff,omitempty"`
 	// SourceOrder stores playback providers in fallback order. Older files name only the first fallback.
 	SourceOrder string `json:"sourceOrder,omitempty"`
 	// Appearance is light, dark, or system to follow the system.

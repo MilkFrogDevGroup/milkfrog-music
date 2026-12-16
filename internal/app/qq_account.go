@@ -50,13 +50,13 @@ func (a *app) openQQLogin() {
 		a.toast = "QQ 音乐暂不可用"
 		return
 	}
-	if a.qqLogin != nil {
-		a.qqLogin.generation++
-		a.qqLogin.cancel()
+	if a.providerLogin != nil {
+		a.providerLogin.generation++
+		a.providerLogin.cancel()
 	}
-	v := &qqValidation{ctx: context.Background(), auth: src.Auth(), win: a.win}
+	v := &qrLoginDialog{ctx: context.Background(), auth: src.Auth(), win: a.win}
 	a.login = loginState{open: true, gen: a.login.gen + 1}
-	a.qqLogin = v
+	a.providerLogin = v
 	v.confirmed = func(u *source.User) {
 		a.qqUser = u
 		a.login.open = false

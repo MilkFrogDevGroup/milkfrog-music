@@ -27,7 +27,7 @@ func TestQQValidationRefresh(t *testing.T) {
 	old, stop := context.WithCancel(ctx)
 	defer stop()
 	requests := make(chan source.AuthMethod, 1)
-	v := qqValidation{ctx: ctx, cancel: stop, retry: true, auth: waitingForQR{requested: requests}}
+	v := qrLoginDialog{ctx: ctx, cancel: stop, retry: true, auth: waitingForQR{requested: requests}}
 	tt := ui.NewTester(v.view, 420, 430)
 	tt.Frame()
 	if err := tt.Click("刷新二维码"); err != nil {

@@ -567,3 +567,18 @@ func TestSourceRotationInternalExhaustion(t *testing.T) {
 		})
 	}
 }
+
+// A signed-in listener can fall back to Bilibili without enabling YouTube or switching catalogues.
+func TestBiliFallbackWithoutYouTube(t *testing.T) {
+	track := netease.Track{ID: 31, Name: "火葬", Artists: []netease.Artist{{Name: "yorushika"}}}
+	lookup := sourceLookup{request: streamRequest(track, "exhigh"), credential: func(id sourcepkg.SourceID) bool { return id == sourcepkg.SourceBilibili }, order: func() string { return "bilibili,kuwo,youtube" }, names: unlock.SourceNames, fallback: func(_ context.Context, q unlock.Query, _ string, opts unlock.Options) (*unlock.Stream, error) {
+		if opts.Source != "bilibili" || q.Name != track.Name || len(q.Artists) != 1 || q.Artists[0] != "yorushika" {
+			t.Fatal("wrong provider or recording", q)
+		}
+		return &unlock.Stream{Path: "audio.m4a", Type: "m4a", Level: "higher"}, nil
+	}}
+	info, id, err := lookup.resolveWithSource(t.Context(), &Player{}, track.ID, queryFromLegacyTrack(track), "exhigh", true, false, 0, nil)
+	if err != nil || id != sourcepkg.SourceBilibili || info.Source != id || info.Format != sourcepkg.FormatM4A || info.LocalPath == "" {
+		t.Fatal(info, id, err)
+	}
+}

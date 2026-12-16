@@ -18,7 +18,7 @@ var privateRefs sync.Map // Stable UI handles only. Requests always carry the or
 // non-numeric ref is an error, never a silent zero. Local file refs are
 // lossless because the library's own id is the number after file:.
 func legacyID(ref source.Ref) (int64, error) {
-	if ref.Source.Private() && ref.ID != "" {
+	if (ref.Source.Private() || ref.Source == source.SourceBilibili) && ref.ID != "" {
 		sum := sha256.Sum256([]byte(string(ref.Source) + "\x00" + ref.ID))
 		key := int64(binary.LittleEndian.Uint64(sum[:])&((1<<61)-1)) | 1<<61
 		prev, _ := privateRefs.LoadOrStore(key, ref)
@@ -67,7 +67,7 @@ func routeHasRef(r route) bool {
 }
 
 func restorePrivateLinks(t catalogTrack) {
-	if t.Ref.Source.Private() {
+	if t.Ref.Source.Private() || t.Ref.Source == source.SourceBilibili {
 		_, _ = legacyID(t.Ref)
 		for _, r := range t.PrivateLinks {
 			if r.Source == t.Ref.Source {

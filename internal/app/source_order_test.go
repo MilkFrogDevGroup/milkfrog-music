@@ -27,7 +27,7 @@ func TestMovePlaybackSourcePersists(t *testing.T) {
 	a.settings.SourceOrder = "youtube"
 	a.movePlaybackSource(1, 0)
 	got := loadSettingsFile(a.settings.path)
-	if got.SourceOrder != "kuwo,youtube,netease,qqmusic,local" {
+	if got.SourceOrder != "kuwo,youtube,netease,qqmusic,local,bilibili" {
 		t.Fatalf("saved %q", got.SourceOrder)
 	}
 }

@@ -137,6 +137,8 @@ func playbackSourceName(id string) string {
 		return "QQ 音乐"
 	case "local":
 		return "本地音乐"
+	case "bilibili":
+		return "哔哩哔哩"
 	case "kuwo":
 		return "酷我音乐"
 	default:
@@ -210,7 +212,7 @@ func (a *app) settingsSections() []settingsSectionInfo {
 	all := []settingsSectionInfo{
 		{settingsAppearance, "外观", "皮肤与颜色模式，桌面和手机各存一份。", "通用"},
 		{settingsFont, "字体", "主界面、设置与歌词共用的字体。", "通用"},
-		{settingsAccount, "登录管理", "分别管理网易云音乐和 QQ 音乐账号。", "通用"},
+		{settingsAccount, "登录管理", "管理网易云音乐、QQ 音乐和哔哩哔哩账号。", "通用"},
 		{settingsStart, "启动", "打开应用时先看到哪个页面。", "通用"},
 		{settingsPlayback, "播放", "音质、热评与切歌方式。", "播放"},
 		{settingsSources, "音源", "选择浏览音源，调整播放源优先级。", "播放"},
@@ -460,7 +462,7 @@ func (a *app) settingsSummary(id int64) string {
 	case settingsNotch:
 		return overlayNames[s.overlayMode()]
 	case settingsAccount:
-		return "网易云音乐 · QQ 音乐"
+		return "网易云音乐 · QQ 音乐 · 哔哩哔哩"
 	case settingsAbout:
 		return mygo.App.Version()
 	}

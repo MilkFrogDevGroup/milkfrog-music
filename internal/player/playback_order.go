@@ -12,7 +12,7 @@ import (
 
 // PlaybackOrder expands older single-provider preferences and pins the song's own provider first.
 func PlaybackOrder(saved string, first sourcepkg.SourceID) []string {
-	defaults := []string{"netease", "qqmusic", "local", "kuwo", "youtube"}
+	defaults := []string{"netease", "qqmusic", "local", "kuwo", "bilibili", "youtube"}
 	for _, info := range sourcepkg.DefaultRegistry().EnabledSources() {
 		if info.ID.Private() && (!info.Isolated || info.ID == first) {
 			defaults = append(defaults, string(info.ID))
@@ -28,6 +28,11 @@ func PlaybackOrder(saved string, first sourcepkg.SourceID) []string {
 		}
 	}
 	add(string(first))
+
+	// Migrate complete orders without disturbing the relative order of existing providers.
+	if strings.Contains(saved, ",") && !slices.Contains(strings.Split(saved, ","), unlock.SourceBilibili) {
+		saved = strings.Replace(saved, "youtube", "bilibili,youtube", 1)
+	}
 	if saved == "youtube" {
 		saved = "youtube,kuwo"
 	}

@@ -82,7 +82,7 @@ func TestPhoneSourceDrawerLocalSwipe(t *testing.T) {
 	if got := reg.ActiveID(); got != source.SourceNetEase {
 		t.Fatalf("active source=%q, want NetEase", got)
 	}
-	if a.login.open || a.qqLogin != nil {
+	if a.login.open || a.providerLogin != nil {
 		t.Fatal("source switch opened a login dialog")
 	}
 	if a.route.page != pageHome {

@@ -8,6 +8,7 @@ import (
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
+	"milkfrog-music/internal/source"
 )
 
 // copyText puts text on the clipboard; tests replace it.
@@ -68,6 +69,9 @@ func (a *app) songSceneMenu(tr *netease.Track, pid int64) scene.Menu {
 		Action:   scene.Action{Kind: scene.PlayNext, Target: scene.Target{ID: tr.ID}},
 	})
 	items = append(items, scene.MenuItem{Separator: true})
+	if tr.Ref.Source == source.SourceBilibili {
+		return scene.Menu{Items: append(items, scene.MenuItem{Label: "复制视频名", Action: copyAction(tr.Name)})}
+	}
 	if isEpisode(tr) {
 		items = append(items,
 			scene.MenuItem{Label: "复制节目名", Action: copyAction(tr.Name)},

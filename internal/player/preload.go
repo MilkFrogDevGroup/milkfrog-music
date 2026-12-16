@@ -65,9 +65,13 @@ func (p *Player) RefreshPreparation() {
 func (p *Player) refreshPreparation(android bool) {
 	t, ok := p.following()
 	enabled := p.Normalize != nil && p.Normalize() || p.AutoMix != nil && p.AutoMix()
-	// The Android YouTube path needs a complete audio file before decoding.
+	// Android video providers need a complete audio file before decoding.
 	// Prefetch independently of loudness or mixing, using the same single slot.
-	enabled = enabled || android && t.ProgramID == 0 && p.Unlock != nil && p.Unlock() && p.YouTube != nil && p.YouTube()
+	if android && ok && t.ProgramID == 0 && !p.localOnly {
+		videoFallback := p.Unlock != nil && p.Unlock() &&
+			(p.YouTube != nil && p.YouTube() || p.PlaybackCredential != nil && p.PlaybackCredential(sourcepkg.SourceBilibili))
+		enabled = enabled || t.Ref.Source == sourcepkg.SourceBilibili || videoFallback
+	}
 	if !ok || !enabled || p.stream == nil {
 		p.dropPreparation()
 		return
@@ -139,6 +143,7 @@ func (p *Player) gainContext() context.Context {
 // PlaybackSettingsChanged invalidates only future playback, never changes the
 // fixed normalization already in effect on the audible song.
 func (p *Player) PlaybackSettingsChanged() {
+	p.dropPreparation()
 	p.disarmMix()
 	p.RefreshPreparation()
 	p.HearAhead()

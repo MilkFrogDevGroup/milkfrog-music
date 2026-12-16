@@ -1380,7 +1380,7 @@ func (p *Player) openSourceContextRetry(ctx context.Context, t netease.Track, le
 		preferred = ref.Source
 	}
 	// Private quality and authorization are instance-specific. Resolve them before selecting a cache entry.
-	if !ref.Source.Private() && len(lookup.failedPrivate) == 0 {
+	if !ref.Source.Private() && ref.Source != sourcepkg.SourceBilibili && len(lookup.failedPrivate) == 0 {
 		dl, info, ok = p.Cache.lookupProvider(ref, quality, unlockEnabled && youtube, preferred)
 	}
 	if ok {

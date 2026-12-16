@@ -68,7 +68,7 @@ type Track struct {
 
 // CatalogID is zero if an imported file has no verified online counterpart.
 func (t *Track) CatalogID() int64 {
-	if t.Ref.Source.Private() || t.Ref.Source == source.SourceQQMusic {
+	if t.Ref.Source.Private() || t.Ref.Source == source.SourceQQMusic || t.Ref.Source == source.SourceBilibili {
 		return 0
 	}
 	if t.ID < 0 {

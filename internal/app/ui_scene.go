@@ -537,7 +537,7 @@ func (a *app) do(act scene.Action) scene.Receipt {
 // playing, the queue, a search's results, a playlist's songs or the daily
 // list.
 func (a *app) trackByID(id int64) (catalogTrack, bool) {
-	for _, ts := range [][]catalogTrack{a.private.favorites.Songs, a.private.list.Songs} {
+	for _, ts := range [][]catalogTrack{a.bili.list.tracks, a.private.favorites.Songs, a.private.list.Songs} {
 		for _, t := range ts {
 			if t.ID == id {
 				return t, true
@@ -606,6 +606,8 @@ func pageOf(p scene.Page) (pageKind, bool) {
 		return pageHome, true
 	case scene.PageLocal:
 		return pageLocal, true
+	case scene.PageBili:
+		return pageBili, true
 	case scene.PageRecent:
 		return pageRecent, true
 	case scene.PageDaily:

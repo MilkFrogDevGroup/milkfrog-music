@@ -210,6 +210,9 @@ func (a *app) show(r route) {
 	a.downloadList = ui.ListState{}
 	a.collectionExpanded = false
 	a.phoneSearchDue = time.Time{}
+	if a.route.page == pageBili && a.bili.list.cancel != nil {
+		a.bili.list.cancel()
+	}
 	a.route = r
 	a.resetMusicWatch()
 	if r.page == pageSearch {
@@ -221,6 +224,8 @@ func (a *app) show(r route) {
 // load loads what the page of r shows, unless it has.
 func (a *app) load(r route) {
 	switch r.page {
+	case pageBili:
+		a.loadBiliPage(true)
 	case pageLocal:
 		// Rows stay only while their files do, and the folders are read
 		// again: the page was opened, so what it shows is asked for anew.
@@ -339,6 +344,9 @@ func (a *app) sidebar(c *ui.Context) {
 				a.navItem(c, iconSearch, "搜索结果", a.searched)
 			}
 			a.navItem(c, iconRecent, "最近播放", route{page: pageRecent})
+			if a.bili.user != nil {
+				a.navItem(c, iconPlay, "B 站收藏夹", route{page: pageBili})
+			}
 			if shows(pageLocal) && !source.DefaultRegistry().ActiveID().Private() {
 				// A folder page is the local page too, so the one that lists
 				// them all is chosen by its own route.
@@ -517,6 +525,8 @@ func (a *app) content(c *ui.Context) {
 		} else {
 			a.homePage(c)
 		}
+	case pageBili:
+		a.biliPage(c)
 	case pageLocal, pageRecent:
 		a.libraryPage(c)
 	case pageDaily:

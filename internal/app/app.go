@@ -18,6 +18,7 @@ import (
 	"milkfrog-music/internal/player"
 	"milkfrog-music/internal/skin"
 	"milkfrog-music/internal/source"
+	"milkfrog-music/internal/source/bilibili"
 	"milkfrog-music/internal/source/qqmusic"
 )
 
@@ -42,6 +43,7 @@ const (
 	pagePhoneRadio
 	pageRecent
 	pageLocal
+	pageBili
 )
 
 type route struct {
@@ -125,7 +127,9 @@ type app struct {
 	qqUser              *source.User
 	qqMine              []netease.Playlist
 	qqDailyErr          string
-	qqLogin             *qqValidation
+	providerLogin       *qrLoginDialog
+	bili                biliState
+	netExpired          bool
 	profile             *netease.Profile
 	mine, saved         []netease.Playlist // the listener's playlists: made, and saved
 	savingPl            map[int64]bool     // the playlists whose saving or its end is on its way
@@ -377,16 +381,7 @@ func Run() error {
 		a.pl.AutoMix = func() bool { return a.settings.AutoMix }
 		a.pl.Unlock = func() bool { return a.settings.Unlock }
 		a.pl.YouTube = func() bool { return a.settings.YouTube }
-		a.pl.PlaybackCredential = func(id source.SourceID) bool {
-			switch id {
-			case source.SourceNetEase:
-				return netease.SessionCookieHeader() != ""
-			case source.SourceQQMusic:
-				return qqmusic.HasPlaybackSession()
-			default:
-				return true
-			}
-		}
+		a.configurePlaybackCredentials()
 		a.pl.SourceOrder = func() string { return a.settings.SourceOrder }
 		a.pl.Cache = newSongCache(a.settings.CacheMB)
 		a.pl.Analyses = newAnalysisStore()
@@ -616,4 +611,22 @@ func (a *app) lyricSourcesChanged() {
 	a.settings.save()
 	a.redraw()
 	a.pl.RefreshLyrics()
+}
+
+// Each worker captures this policy when it starts. Session validity is checked
+// separately at lookup time, so logout immediately stops new requests.
+func (a *app) configurePlaybackCredentials() {
+	off := a.settings.BilibiliOff
+	a.pl.PlaybackCredential = func(id source.SourceID) bool {
+		switch id {
+		case source.SourceNetEase:
+			return netease.SessionCookieHeader() != ""
+		case source.SourceQQMusic:
+			return qqmusic.HasPlaybackSession()
+		case source.SourceBilibili:
+			return !off && bilibili.Default.HasSession()
+		default:
+			return true
+		}
+	}
 }

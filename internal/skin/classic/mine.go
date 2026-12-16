@@ -77,6 +77,8 @@ func mineIcon(a scene.Action) skin.Icon {
 	switch a.Target.Page {
 	case scene.PageLocal:
 		return skin.IconDownload
+	case scene.PageBili:
+		return skin.IconPlay
 	case scene.PageDaily:
 		return skin.IconDaily
 	case scene.PageFM:

@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"milkfrog-music/internal/scene"
+	"milkfrog-music/internal/source/bilibili"
 )
 
 // settingButton presses a settings action, for the rows built outside the
@@ -14,7 +15,7 @@ func settingButton(key, text string) scene.SettingsControl {
 		Action: scene.Action{Kind: scene.PressSetting, Target: scene.Target{Query: key}}}
 }
 
-// Both accounts are managed independently of the source being browsed.
+// Accounts are managed independently of the source being browsed.
 func (a *app) accountSettingRows() []scene.SettingsBodyRow {
 	signedIn := func(provider, name, avatar, logout string) scene.SettingsBodyRow {
 		return scene.SettingsBodyRow{Block: true, Control: scene.SettingsControl{Key: logout, Kind: scene.SettingsControlAccount, Account: &scene.SettingsAccount{
@@ -24,19 +25,30 @@ func (a *app) accountSettingRows() []scene.SettingsBodyRow {
 	net := scene.SettingsBodyRow{Label: "网易云音乐", Desc: "未登录", Control: settingButton("login", "扫码登录")}
 	if p := a.profile; p != nil {
 		net = signedIn("网易云音乐", p.Nickname, p.AvatarURL, "logout")
+	} else if a.netExpired {
+		net.Desc, net.Control = "登录已失效", settingButton("login", "重新登录")
 	} else if a.restoringNetAccount {
 		net.Desc, net.Control = "正在读取账号", scene.SettingsControl{}
 	}
 	qq := scene.SettingsBodyRow{Label: "QQ 音乐", Desc: "未登录", Control: settingButton("qq-login", "扫码登录")}
 	switch {
-	case a.qqAccountErr != "" && a.qqUser == nil:
-		qq.Desc, qq.Control = a.qqAccountErr, settingButton("qq-account-retry", "重试")
+	case a.qqAccountErr != "":
+		qq.Desc, qq.Control = a.qqAccountErr, settingButton("qq-login", "重新登录")
 	case a.qqUser != nil:
 		qq = signedIn("QQ 音乐", a.qqUser.Name, a.qqUser.AvatarURL, "qq-logout")
 	case a.qqAccountLoading:
 		qq.Desc, qq.Control = "正在读取账号", scene.SettingsControl{}
 	}
-	rows := []scene.SettingsBodyRow{net, qq}
+	b := scene.SettingsBodyRow{Label: "哔哩哔哩", Desc: "未登录", Control: settingButton("bili-login", "扫码登录")}
+	switch {
+	case a.bili.loading:
+		b.Desc, b.Control = "正在读取账号", scene.SettingsControl{}
+	case bilibili.Default.Expired() || a.bili.failed:
+		b.Desc, b.Control = "登录状态不可用", settingButton("bili-login", "重新登录")
+	case a.bili.user != nil:
+		b = signedIn("哔哩哔哩", a.bili.user.Name, a.bili.user.AvatarURL, "bili-logout")
+	}
+	rows := []scene.SettingsBodyRow{net, qq, b}
 	for _, cfg := range a.settings.Private {
 		desc := cfg.Server + " · " + cfg.Username
 		if status := a.privateStatus[cfg.ID]; status != "" {
@@ -45,7 +57,6 @@ func (a *app) accountSettingRows() []scene.SettingsBodyRow {
 		rows = append(rows, scene.SettingsBodyRow{Label: cfg.Name, Desc: desc, Control: settingButton("source-config:"+string(cfg.ID), "管理")})
 	}
 	return rows
-
 }
 
 // localSettingRows are the folders the local source scans, under its own

@@ -76,7 +76,7 @@ func queryFromLegacyTrack(t netease.Track) unlock.Query {
 // resolveWithSource tries the native provider first and applies the listener's fallback
 // order to permanent misses or unavailable credentials. Transient errors retain their retry policy.
 func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id int64, query unlock.Query, level string, enabled, youtube bool, op uint64, report func(string)) (*sourcepkg.StreamInfo, sourcepkg.SourceID, error) {
-	opts := unlock.Options{Dir: p.Cache.Dir(), YouTube: youtube}
+	opts := unlock.Options{Dir: p.Cache.Dir(), YouTube: youtube, Progress: report}
 	if lookup.order != nil {
 		opts.Order = lookup.order()
 	}
@@ -161,7 +161,7 @@ func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id 
 			err = unlock.ErrNotFound
 		} else if name == string(primaryID) {
 			info, err = resolveFromSource(ctx, lookup.request)
-		} else if name != "kuwo" && name != "youtube" {
+		} else if name != unlock.SourceKuwo && name != unlock.SourceYouTube && name != unlock.SourceBilibili {
 			info, err = matchedPlayback(ctx, op, name, query, lookup.request)
 		} else {
 			if name == unlock.SourceKuwo && report != nil {
@@ -265,6 +265,11 @@ func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id 
 		stop := false
 		for _, name := range fallbacks {
 			if !hasCredential(name) {
+				// The optional video provider must not turn an ordinary miss into
+				// a login error for listeners who never enabled or linked it.
+				if name == unlock.SourceBilibili {
+					continue
+				}
 				sourceLog("source op=%d track=%d provider=%s skipped=missing-credential", op, id, name)
 				skippedCredential = true
 				continue
@@ -294,7 +299,7 @@ func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id 
 				skippedCredential = true
 				continue
 			}
-			if provider.Private() {
+			if provider.Private() || provider == sourcepkg.SourceBilibili {
 				allFallbacksAnswered = allFallbacksAnswered && miss.Permanent
 				continue
 			}

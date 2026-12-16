@@ -88,10 +88,10 @@ func (a *app) activeSourceChanged(previous source.SourceID) {
 		return
 	}
 	a.catalogGen++
-	if a.qqLogin != nil {
-		a.qqLogin.generation++
-		a.qqLogin.cancel()
-		a.qqLogin = nil
+	if a.providerLogin != nil {
+		a.providerLogin.generation++
+		a.providerLogin.cancel()
+		a.providerLogin = nil
 		a.login.open = false
 	}
 	a.private = privateState{}
@@ -203,7 +203,7 @@ func sourceFeatures(id source.SourceID) source.CapabilitySet {
 func sourceSupportsPage(id source.SourceID, r route) bool {
 	features := sourceFeatures(id)
 	switch r.page {
-	case pageSettings, pageRecent, pageSearch:
+	case pageSettings, pageRecent, pageSearch, pageBili:
 		return true
 	case pageLocal:
 		return id.Private() || features&source.CapLocalFiles != 0

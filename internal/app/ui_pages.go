@@ -346,7 +346,7 @@ func (a *app) trackRows(c *ui.Context, tracks []catalogTrack, covers bool, heade
 	}
 	a.askProgramLikes(programIDs)
 	rows := len(tracks) + 1 + len(footer)
-	compact := phone && (a.route.page == pagePlaylist || a.route.page == pageArtist || a.route.page == pageAlbum || a.route.page == pageLocal || a.route.page == pageRecent)
+	compact := phone && (a.route.page == pagePlaylist || a.route.page == pageArtist || a.route.page == pageAlbum || a.route.page == pageLocal || a.route.page == pageRecent || a.route.page == pageBili)
 	inset, gap := a.pageInset(), a.shell().PageGap
 	if compact {
 		inset, gap = 0, 0

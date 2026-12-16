@@ -7,6 +7,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"milkfrog-music/internal/lyrics"
+	"milkfrog-music/internal/source"
+	"milkfrog-music/internal/source/bilibili"
 )
 
 // The cover preloads the current verse; switching tabs must not reset a manually browsed lyric position.
@@ -187,4 +189,22 @@ func phonePagesFrame(a *app) *ui.Tester {
 			a.phonePlayerPages(c, a.pl.Current(), nil, true, false)
 		})
 	}, 414, 896)
+}
+
+// Opening a favorite uses the media ID, not the folder name or the active catalogue's numeric ID.
+func TestPhoneBiliFolder(t *testing.T) {
+	asPhone(t)
+	a := phoneApp()
+	a.route = route{page: pageBili}
+	a.bili.user = &source.User{Name: "listener"}
+	a.bili.list.folders = []bilibili.Folder{{ID: 42, Title: "原声收藏", Count: 4}}
+	tt := phoneFrame(a)
+	tt.Advance(time.Second)
+	tapLabel(t, tt, "原声收藏")
+	if a.route.ref != (source.Ref{Source: source.SourceBilibili, ID: "42"}) {
+		t.Fatal(a.route)
+	}
+	if a.bili.list.cancel != nil {
+		a.bili.list.cancel()
+	}
 }

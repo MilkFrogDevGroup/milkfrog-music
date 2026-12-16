@@ -58,6 +58,11 @@ func (a *app) setSetting(key string, v float64) {
 		s.Unlock = v != 0
 		a.pl.PlaybackSettingsChanged()
 		a.changed()
+	case "bilibili":
+		s.BilibiliOff = v == 0
+		a.configurePlaybackCredentials()
+		a.pl.PlaybackSettingsChanged()
+		a.changed()
 	case "youtube":
 		s.YouTube = v != 0
 		a.pl.PlaybackSettingsChanged()
@@ -183,6 +188,12 @@ func (a *app) pressSetting(key string) {
 		a.setDownloadDirectory("")
 	case "clear-cache":
 		a.clearCache()
+	case "bili-login":
+		a.showMain()
+		a.openBiliLogin()
+		a.redraw()
+	case "bili-logout":
+		a.logoutBili()
 	case "login", "qq-login":
 		a.showMain()
 		if key == "qq-login" {
@@ -193,8 +204,6 @@ func (a *app) pressSetting(key string) {
 		a.redraw()
 	case "qq-logout":
 		a.logoutQQ()
-	case "qq-account-retry":
-		a.loadQQAccount()
 	case "logout":
 		a.signOut()
 	case "check-updates":
@@ -298,6 +307,9 @@ func (a *app) movePlaybackSource(from, to int) {
 
 func (a *app) playbackSettingsPrimary() source.SourceID {
 	if t := a.pl.Current(); t != nil {
+		if t.Ref.Source == source.SourceBilibili {
+			return catalogActiveSourceID()
+		}
 		if t.Ref.Source != "" {
 			return t.Ref.Source
 		}

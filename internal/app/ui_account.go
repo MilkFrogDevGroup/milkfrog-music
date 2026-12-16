@@ -30,6 +30,7 @@ func (a *app) boot() {
 	a.restoringNetAccount = true
 	a.homeLoading = true
 	a.loadQQAccount()
+	a.loadBiliAccount()
 	a.restoreSessionIf(true)
 	if a.restored {
 		a.settleFullscreen()
@@ -37,16 +38,19 @@ func (a *app) boot() {
 	}
 	go func() {
 		var prof *netease.Profile
+		expired := false
 		if netease.RestoreSession() {
 			p, err := netease.Account()
 			switch {
 			case err == nil && p == nil:
 				netease.ClearSession() // expired
+				expired = true
 			case err == nil:
 				prof = p
 			}
 		}
 		a.post(func() {
+			a.netExpired = expired
 			a.signedIn(prof)
 		})
 	}()
@@ -57,6 +61,9 @@ func (a *app) signedIn(prof *netease.Profile) {
 	a.selection = nil
 	a.restoringNetAccount = false
 	a.profile = prof
+	if prof != nil {
+		a.netExpired = false
+	}
 	a.invalidateSettings()
 	opening := !a.restored
 	// Playback picks up where it was left, once the session that lets
@@ -190,16 +197,16 @@ func (a *app) signOut() {
 	go netease.Logout()
 }
 
-// loginDialog shows the QR code to scan with the NetEase app on a phone.
+// loginDialog presents the selected provider without changing the active catalogue.
 func (a *app) loginDialog(c *ui.Context) {
-	if v := a.qqLogin; v != nil {
+	if v := a.providerLogin; v != nil {
 		if a.login.open {
-			a.styleOf().Dialog(a.env(c), skin.Dialog{Key: "qq-login", Open: &a.login.open, Label: "QQ 音乐登录", Width: 340, Content: v.view})
+			a.styleOf().Dialog(a.env(c), skin.Dialog{Key: "provider-login", Open: &a.login.open, Label: v.provider() + "登录", Width: 340, Content: v.view})
 		}
 		if !a.login.open {
 			v.generation++
 			v.cancel()
-			a.qqLogin = nil
+			a.providerLogin = nil
 		}
 		return
 	}

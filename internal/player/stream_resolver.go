@@ -3,6 +3,7 @@ package player
 import (
 	"context"
 	"errors"
+	"os"
 	"strconv"
 	"sync"
 	"time"
@@ -157,7 +158,10 @@ func (m *streamMemo) resolve(ctx context.Context, key streamMemoKey, lookup func
 		entry, err := lookup(callCtx)
 		m.mu.Lock()
 		call.entry, call.err = entry, err
-		if !call.abandoned && err == nil && !key.ref.Source.Private() && !entry.Info.Source.Private() {
+		// A transferred file is consumed (renamed or removed) when opened.
+		// Memoizing its path would make an immediate replay open a stale file.
+		discard := call.abandoned && entry.Info.Source == sourcepkg.SourceBilibili && entry.Info.LocalPath != ""
+		if !call.abandoned && err == nil && entry.Info.LocalPath == "" && !key.ref.Source.Private() && !entry.Info.Source.Private() {
 			expires := entry.Info.ExpiresAt
 			switch {
 			case expires.IsZero():
@@ -173,6 +177,9 @@ func (m *streamMemo) resolve(ctx context.Context, key streamMemoKey, lookup func
 			delete(m.calls, key)
 		}
 		m.mu.Unlock()
+		if discard {
+			os.Remove(entry.Info.LocalPath)
+		}
 		close(call.done)
 	}()
 

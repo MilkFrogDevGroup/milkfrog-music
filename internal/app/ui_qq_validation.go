@@ -18,7 +18,7 @@ import (
 func RunQQValidation() error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	v := &qqValidation{auth: &qqmusic.Auth{}, ctx: ctx}
+	v := &qrLoginDialog{auth: &qqmusic.Auth{}, ctx: ctx}
 	mygo.App.WhenReady(func() {
 		v.win = mygo.NewWindow(mygo.WindowOptions{Title: "奶蛙音乐 · QQ 音乐扫码验证", Width: 420, Height: 430, Content: ui.View(v.view)})
 		v.start()
@@ -27,7 +27,9 @@ func RunQQValidation() error {
 	return mygo.App.Run()
 }
 
-type qqValidation struct {
+type qrLoginDialog struct {
+	name       string
+	interval   time.Duration
 	ctx        context.Context
 	auth       source.AuthService
 	win        *mygo.Window
@@ -39,9 +41,15 @@ type qqValidation struct {
 	retry      bool
 }
 
-func (v *qqValidation) view(c *ui.Context) {
+func (v *qrLoginDialog) provider() string {
+	if v.name != "" {
+		return v.name
+	}
+	return "QQ 音乐"
+}
+func (v *qrLoginDialog) view(c *ui.Context) {
 	ui.Column(c).Fill().Center().Gap(14).Children(func() {
-		ui.Text(c, "QQ 音乐扫码登录").FontSize(22).Bold()
+		ui.Text(c, v.provider()+"扫码登录").FontSize(22).Bold()
 		if v.image != nil {
 			ui.Image(c, v.image).Size(220, 220).Fit(ui.Contain)
 		}
@@ -51,7 +59,7 @@ func (v *qqValidation) view(c *ui.Context) {
 		}
 	})
 }
-func (v *qqValidation) start() {
+func (v *qrLoginDialog) start() {
 	if v.cancel != nil {
 		v.cancel()
 	}
@@ -61,7 +69,7 @@ func (v *qqValidation) start() {
 	gen := v.generation
 	v.image = nil
 	v.retry = false
-	v.message = "正在连接 QQ 音乐…"
+	v.message = "正在连接 " + v.provider() + "…"
 	post := func(f func()) {
 		v.win.Update(func() {
 			if v.generation == gen {
@@ -86,9 +94,13 @@ func (v *qqValidation) start() {
 		}
 		post(func() {
 			v.image = ui.NewBitmap(img)
-			v.message = "请使用手机 QQ 音乐扫一扫，在手机上确认登录"
+			v.message = "请使用 " + v.provider() + " App 扫码并确认"
 		})
-		tick := time.NewTicker(350 * time.Millisecond)
+		interval := v.interval
+		if interval == 0 {
+			interval = 350 * time.Millisecond
+		}
+		tick := time.NewTicker(interval)
 		defer tick.Stop()
 		last := source.AuthPending
 		for {
@@ -96,6 +108,10 @@ func (v *qqValidation) start() {
 			case <-ctx.Done():
 				return
 			case <-tick.C:
+			}
+			if !ch.ExpiresAt.IsZero() && time.Now().After(ch.ExpiresAt) {
+				post(func() { v.image = nil; v.message = "二维码已过期"; v.retry = true })
+				return
 			}
 			state, err := v.auth.Poll(ctx, ch.ID)
 			if err != nil {

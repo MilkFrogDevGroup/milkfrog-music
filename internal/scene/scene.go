@@ -25,6 +25,7 @@ const (
 	PagePodcast  Page = "podcast"
 	PagePodcasts Page = "podcasts"
 	PageRecent   Page = "recent"
+	PageBili     Page = "bilibili-favorites"
 	PageLocal    Page = "local"
 	PageMine     Page = "mine"
 	PageSettings Page = "settings"

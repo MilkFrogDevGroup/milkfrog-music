@@ -93,6 +93,8 @@ func phoneScenePage(k pageKind) scene.Page {
 	switch k {
 	case pageHome:
 		return scene.PageHome
+	case pageBili:
+		return scene.PageBili
 	case pageRecent:
 		return scene.PageRecent
 	case pageLocal:

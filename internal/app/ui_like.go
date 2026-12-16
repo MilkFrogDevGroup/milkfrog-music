@@ -6,6 +6,7 @@ import (
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
+	"milkfrog-music/internal/source"
 )
 
 // likes are the songs and episodes the listener likes, which hearts show
@@ -254,6 +255,9 @@ func (a *app) programLikesAnswered(uid int64, asked []int64, liked map[int64]boo
 // likeOf is the heart of tr as a scene: whether it is filled, whether the
 // listener may change it, and the command a press sends.
 func (a *app) likeOf(tr *netease.Track) scene.Like {
+	if tr.Ref.Source == source.SourceBilibili || tr.Ref.Source == source.SourceQQMusic {
+		return scene.Like{}
+	}
 	program := isEpisode(tr)
 	id := tr.CatalogID()
 	if tr.Ref.Source.Private() {

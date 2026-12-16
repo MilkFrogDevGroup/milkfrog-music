@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"time"
 
 	"milkfrog-music/internal/netease"
 	sourcepkg "milkfrog-music/internal/source"
+	"milkfrog-music/internal/source/bilibili"
 	neteasesource "milkfrog-music/internal/source/netease"
 	"milkfrog-music/internal/unlock"
 )
@@ -28,6 +30,22 @@ type sourceStreamSource struct {
 }
 
 func (r *sourceStreamSource) GetStreamURL(ctx context.Context, req sourcepkg.StreamRequest) (*sourcepkg.StreamInfo, error) {
+	// Explicit favorites play their exact video, never a similarly named recording.
+	if req.Track.Source == sourcepkg.SourceBilibili {
+		var check func(string) error
+		if unlock.DesktopDirectAudio {
+			check = checkDesktopM4A
+		}
+		ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+		defer cancel()
+		path, size, br, err := bilibili.Default.FavoriteAudio(ctx, req.Track.ID, r.player.Cache.Dir(), check, r.report)
+		if err != nil {
+			return nil, streamResolveError(req.Track.Source, err)
+		}
+		info := streamInfoFromUnlock(&unlock.Stream{Path: path, Size: size, Bitrate: br, Level: "higher", Type: "m4a"}, r.level, unlock.SourceBilibili)
+		info.Track = req.Track
+		return info, nil
+	}
 	if r.lookup.credential == nil && req.Track.Source != "" && req.Track.Source != sourcepkg.SourceNetEase {
 		return resolveFromSource(ctx, req)
 	}
@@ -163,6 +181,8 @@ func streamResolveError(provider sourcepkg.SourceID, err error) error {
 	retryable := false
 	kind := sourcepkg.UnavailableKind("")
 	switch {
+	case errors.Is(err, bilibili.ErrLogin):
+		return &sourcepkg.SourceError{Source: provider, Op: "GetStreamURL", Code: sourcepkg.CodeUnauthorized, Err: err}
 	case errors.Is(err, context.Canceled):
 		code = sourcepkg.CodeCanceled
 	case errors.Is(err, context.DeadlineExceeded):

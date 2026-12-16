@@ -297,6 +297,8 @@ func (a *app) pageTitle() string {
 		return "发现"
 	case pageLocal:
 		return "本地音乐"
+	case pageBili:
+		return "B 站收藏夹"
 	case pageRecent:
 		return "最近播放"
 	case pageDaily:
@@ -393,6 +395,9 @@ func (a *app) mineScene() scene.Mine {
 			Label: en.label,
 			Open:  scene.Action{Kind: scene.Open, Target: scene.Target{Page: en.page}},
 		})
+	}
+	if a.bili.user != nil {
+		d.Entries = append(d.Entries, scene.MineEntry{Label: "B 站收藏夹", Open: scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PageBili}}})
 	}
 	if phone && len(source.DefaultRegistry().EnabledSources()) > 1 {
 		d.Entries = append(d.Entries, scene.MineEntry{
