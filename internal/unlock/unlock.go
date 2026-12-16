@@ -70,6 +70,7 @@ type Options struct {
 	// Trace receives only structured diagnostics, never URLs or raw tool errors.
 	Trace           func(string, ...any)
 	YouTubeProgress func(YouTubeStage)
+	Progress        func(string)
 	// CheckM4A lets the desktop player reject a download its decoder cannot
 	// read, before the player selects it.
 	CheckM4A func(path string) error
@@ -144,6 +145,8 @@ func FindContext(ctx context.Context, q Query, level string, opts Options) (*Str
 	}
 	var names []string
 	switch opts.Source {
+	case SourceBilibili:
+		return findBilibili(ctx, q, opts)
 	case "":
 		names = SourceNames(opts)
 	case SourceYouTube:

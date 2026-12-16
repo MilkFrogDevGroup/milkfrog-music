@@ -28,7 +28,8 @@ const (
 	// MusicSource，也不出现在可切换音源列表里。
 	SourceKuwo SourceID = "kuwo"
 	// SourceYouTube 是仅取流补源，边界与 SourceKuwo 相同。
-	SourceYouTube SourceID = "youtube"
+	SourceYouTube  SourceID = "youtube"
+	SourceBilibili SourceID = "bilibili"
 )
 
 // Ref 是跨音源引用一个对象所需的最小身份。

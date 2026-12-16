@@ -78,7 +78,13 @@ func newDesktopM4A(f io.ReaderAt, size int64) (*desktopM4AStream, error) {
 	// Duration is floored to nanoseconds. Round up to the presentation sample
 	// count (not to the decoded length, which includes AAC priming and padding).
 	frames := int64(info.Duration/time.Second)*rate + (int64(info.Duration%time.Second)*rate+int64(time.Second)-1)/int64(time.Second)
-	if frames <= 0 || frames > int64(info.FrameCount)*1024-int64(info.EncoderDelay) {
+	// Some DASH muxers round the presentation timeline to milliseconds.
+	// Never expose samples beyond the end of the encoded stream.
+	available := int64(info.FrameCount)*1024 - int64(info.EncoderDelay)
+	if frames > available && frames-available <= rate/1000 {
+		frames = available
+	}
+	if frames <= 0 || frames > available {
 		return nil, errors.New("player: invalid AAC presentation length")
 	}
 	s := &desktopM4AStream{decoder: dec, rate: info.SampleRate, input: info.Channels, frames: frames,
