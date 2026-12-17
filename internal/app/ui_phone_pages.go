@@ -131,6 +131,10 @@ func phoneScenePage(k pageKind) scene.Page {
 
 func (a *app) phoneHomePage(c *ui.Context) {
 	e := a.pageEnv(c)
+	if source.DefaultRegistry().ActiveID() == source.SourceBilibili {
+		a.pages().Home(e, a.biliHomeScene())
+		return
+	}
 	a.pages().PhoneHome(e, a.phoneHomeScene())
 }
 

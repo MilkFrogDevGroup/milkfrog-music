@@ -12,7 +12,6 @@ import (
 	"milkfrog-music/internal/lyrics"
 	"milkfrog-music/internal/lyricsource"
 	"milkfrog-music/internal/scene"
-	"milkfrog-music/internal/skin"
 	"milkfrog-music/internal/source"
 	"milkfrog-music/internal/source/subsonic"
 )
@@ -286,9 +285,6 @@ func (a *app) privatePage(c *ui.Context) {
 					iconButtonIn(c.Key("settings"), iconSettings, 19, 40, p.Text, "设置").OnClick(a.openSettings)
 				}
 			})
-			if mine && phone && a.bili.user != nil {
-				a.styleOf().MineRow(a.env(c.Key("bili-favorites")), skin.MineRow{Label: "B 站收藏夹", Icon: skin.IconPlay}).OnClick(func() { a.open(route{page: pageBili}) })
-			}
 			if st.err != "" {
 				ui.Text(c, st.err).TextColor(a.palette(c).Muted)
 				return

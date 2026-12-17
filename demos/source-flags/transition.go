@@ -13,10 +13,9 @@ type transition struct {
 	next int
 }
 
-// The mask and the light share x - y = t*(w+h) - h, including on window resize.
+// Reveal the incoming page on the swept side of the same beam as the desktop picker.
 func (tr *transition) reveal(c *ui.Context, d *demo, w, h, t float32) {
-	edge := 1 / (w + h)
-	mask := ui.LinearGradient{Angle: 45, From: paper, To: ui.Transparent, Start: t - edge, End: t + edge}
+	mask := sourceflags.BeamMask(w, h, t, true)
 	ui.Box(c.Key("incoming")).Absolute().Size(w, h).IgnoreInput(true).Cache().Background(bg).MaskLinearGradient(mask).Children(func() {
 		d.page(c, tr.at, w, h, true)
 	})

@@ -1,15 +1,16 @@
 # assets/sources —— 音源标识素材
 
 这里放的是「音源」在 UI 里用来标识自己的图像文件，按源 ID 命名（`internal/source/source.go`：
-`netease` / `qqmusic` / `local` / `subsonic` / `kuwo` / `youtube`）。它们只是**标识**，不参与播放逻辑；
+`netease` / `qqmusic` / `bilibili` / `local` / `subsonic` / `kuwo` / `youtube`）。它们只是**标识**，不参与播放逻辑；
 也不允许在代码里重画、描摹或让模型生成近似图形。
 
-取用记录（SVG 取自 2026-12-08，PNG 取自 2026-12-14）。
+取用记录（SVG 取自 2026-12-08，PNG 来源及日期见下表）。
 
 ## 1. 品牌 logo
 
 | 文件 | 对应音源 | 来源 URL | 许可 / 商标 |
 |---|---|---|---|
+| `bilibili.png` | 哔哩哔哩 | 用户提供，2026-12-17 | 原始 512×512 PNG，仅用作音源标识，品牌归原权利人所有 |
 | `navidrome.png` | Navidrome | <https://raw.githubusercontent.com/navidrome/navidrome/master/resources/logo-192x192.png> | Navidrome 官方项目图标，原始 PNG，品牌归原权利人所有 |
 | `subsonic.png` | 其他 Subsonic 音乐库 | <https://www.subsonic.org/pages/inc/img/favicon.png> | Subsonic 官网图标，原始 PNG，品牌归原权利人所有 |
 | `netease.svg` | 网易云音乐 | <https://cdn.worldvectorlogo.com/logos/netease-music.svg>（即 <https://worldvectorlogo.com/logo/netease-music> 的下载资源） | 商标，版权归网易（NetEase, Inc.）所有；Worldvectorlogo 只做收录，**不授予任何使用许可** |

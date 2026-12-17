@@ -26,6 +26,12 @@ var (
 	sourceDrawerExitEase  = ui.CubicBezier(.4, 0, 1, 1)
 )
 
+type phoneSourceWipeState struct {
+	source     source.SourceID
+	background ui.Color
+	start      time.Time
+}
+
 // sourceDrawerMotion is the phone's source strip as it slides in from the
 // left. offset is the strip's own x: zero is open, -width is off the edge.
 type sourceDrawerMotion struct {
@@ -244,7 +250,31 @@ func (a *app) sourceDrawerSettled(c *ui.Context) {
 	id := m.pending
 	m.pending = ""
 	if id != "" {
+		a.phoneSourceWipe = phoneSourceWipeState{source: id, background: a.palette(c).BG}
 		a.switchMusicSourceFromUI(id)
+	}
+	c.AnimationFrame()
+}
+
+func (a *app) phoneSourceWipeOverlay(c *ui.Context) {
+	w := &a.phoneSourceWipe
+	if w.source == "" {
+		return
+	}
+	now := c.Now()
+	if w.start.IsZero() {
+		w.start = now
+	}
+	const duration = 520 * time.Millisecond
+	t := float32(now.Sub(w.start)) / float32(duration)
+	if t >= 1 {
+		*w = phoneSourceWipeState{}
+		return
+	}
+	_, h := c.Size()
+	rem := max(float32(0), h*(1-t))
+	if rem > 0 {
+		ui.Box(c.Key("phone-source-wipe")).Absolute().Bottom(0).Left(0).Right(0).Height(rem).IgnoreInput(true).Background(w.background.Alpha(.94))
 	}
 	c.AnimationFrame()
 }

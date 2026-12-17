@@ -302,6 +302,11 @@ func (a *app) do(act scene.Action) scene.Receipt {
 			if d := a.albums[a.viewRef(act.Target.ID)]; d != nil && d.album != nil && act.Target.Index >= 0 && act.Target.Index < len(d.album.Songs) {
 				a.pl.PlayQueueTrack(d.album.Songs, act.Target.Index)
 			}
+		case scene.PageRecent:
+			rows := a.libraryTracks(false)
+			if act.Target.Index >= 0 && act.Target.Index < len(rows) {
+				a.pl.PlayQueueTrack(rows, act.Target.Index)
+			}
 		case scene.PagePlaylist:
 			if pl := a.playlists[a.viewRef(act.Target.ID)]; pl != nil && act.Target.Index >= 0 && act.Target.Index < len(pl.Tracks) {
 				a.pl.PlayQueueTrack(pl.Tracks, act.Target.Index)

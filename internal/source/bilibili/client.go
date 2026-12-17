@@ -119,6 +119,42 @@ func (c *client) get(ctx context.Context, endpoint string, q url.Values, signed 
 	}
 	return nil
 }
+func (c *client) post(ctx context.Context, endpoint string, form url.Values, out any) error {
+	req, err := http.NewRequestWithContext(ctx, "POST", endpoint, strings.NewReader(form.Encode()))
+	if err != nil {
+		return ErrUnavailable
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("User-Agent", agent)
+	req.Header.Set("Referer", home)
+	res, err := c.http.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return errors.New("哔哩哔哩连接失败")
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("哔哩哔哩 HTTP %d", res.StatusCode)
+	}
+	var data struct {
+		Code    *int
+		Message string
+		Data    json.RawMessage
+	}
+	if json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&data) != nil || data.Code == nil {
+		return ErrUnavailable
+	}
+	if *data.Code != 0 {
+		return fmt.Errorf("哔哩哔哩收藏失败 (%d): %s", *data.Code, data.Message)
+	}
+	if out != nil && json.Unmarshal(data.Data, out) != nil {
+		return ErrUnavailable
+	}
+	return nil
+}
+
 func (c *client) verify(ctx context.Context) error {
 	var nav struct {
 		IsLogin     bool

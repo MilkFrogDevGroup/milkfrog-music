@@ -60,12 +60,12 @@ func (a *app) sourceSwitcher(c *ui.Context) {
 	}
 	b.Children(func() { a.sourceMark(c, id, name, 25, p.Text, 1) })
 	if b.Clicked() && !a.sourceSwitch.busy() {
-		// Keep the two streaming services in the long central slots. Private libraries retain their relative order.
+		// Keep the built-ins on page one without reordering private libraries or changing user preferences.
 		rank := func(id source.SourceID) int {
 			switch id {
 			case source.SourceLocal:
 				return 0
-			case source.SourceNetEase:
+			case source.SourceBilibili:
 				return 1
 			case source.SourceQQMusic:
 				return 2
@@ -73,6 +73,11 @@ func (a *app) sourceSwitcher(c *ui.Context) {
 			return 3
 		}
 		slices.SortStableFunc(infos, func(l, r source.SourceInfo) int { return rank(l.ID) - rank(r.ID) })
+		if i := slices.IndexFunc(infos, func(info source.SourceInfo) bool { return info.ID == source.SourceNetEase }); i >= 0 {
+			center := (min(len(infos), sourceflags.Limit) - 1) / 2
+			netease := infos[i]
+			infos = slices.Insert(slices.Delete(infos, i, i+1), center, netease)
+		}
 		a.sourceSwitch = sourceSwitchState{choices: infos, previous: id}
 		for i, entry := range infos {
 			if entry.ID == id {
@@ -95,17 +100,16 @@ func (a *app) flagPage(now time.Time, page int) {
 		}
 		sub, ink := sourceflags.Theme(string(id))
 		var logo ui.ImageSource
-		switch {
-		case id.Private():
-			logo = a.privateLogo(id)
-		case id == source.SourceLocal:
-			logo = localRecordLogo()
-		default:
-			if art := sourceLogos[id].svg; art != nil {
-				logo = art
-			}
+		if bitmap := a.sourceBitmap(id); bitmap != nil {
+			logo = bitmap
+		} else if art := sourceLogos[id].svg; art != nil {
+			logo = art
 		}
-		items = append(items, sourceflags.Item{Name: sourceDisplayName(info), Sub: sub, Ink: ink, Logo: logo})
+		item := sourceflags.Item{Name: sourceDisplayName(info), Sub: sub, Ink: ink, Logo: logo}
+		if id == source.SourceBilibili {
+			item.RestTint = .58
+		}
+		items = append(items, item)
 	}
 	st.page = page
 	st.picker = sourceflags.New(items, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
@@ -142,11 +146,9 @@ func (a *app) advanceSourceSwitch(c *ui.Context) {
 		if tr.cleanAt.IsZero() {
 			tr.cleanAt = now
 			tr.background = a.palette(c).BG
-			c.After(80 * time.Millisecond)
-			return
 		}
-		if wait := 80*time.Millisecond - now.Sub(tr.cleanAt); wait > 0 {
-			c.After(wait)
+		if now.Equal(tr.cleanAt) {
+			c.AnimationFrame()
 			return
 		}
 		tr.capturing = true
@@ -173,7 +175,6 @@ func (a *app) advanceSourceSwitch(c *ui.Context) {
 		}()
 		return
 	}
-
 }
 
 func (a *app) sourceOverlay(c *ui.Context) {

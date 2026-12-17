@@ -30,7 +30,7 @@ func TestMusicSourceSettingsPersist(t *testing.T) {
 		t.Fatalf("active source after disabling NetEase=%q, want %q", got, source.SourceLocal)
 	}
 	restored := loadSettingsFile(path)
-	if len(restored.Sources) != 3 || restored.Sources[2] != (sourceSetting{ID: "qqmusic", Enabled: true}) || restored.Sources[0] != (sourceSetting{ID: "local", Enabled: true}) || restored.Sources[1] != (sourceSetting{ID: "netease", Enabled: false}) {
+	if len(restored.Sources) != 4 || restored.Sources[2] != (sourceSetting{ID: "qqmusic", Enabled: true}) || restored.Sources[3] != (sourceSetting{ID: "bilibili", Enabled: true}) || restored.Sources[0] != (sourceSetting{ID: "local", Enabled: true}) || restored.Sources[1] != (sourceSetting{ID: "netease", Enabled: false}) {
 		t.Fatalf("saved sources=%+v", restored.Sources)
 	}
 	again, err := newActiveSourceRegistry(&restored)
@@ -41,7 +41,7 @@ func TestMusicSourceSettingsPersist(t *testing.T) {
 		t.Fatalf("reloaded active source=%q, want %q", got, source.SourceLocal)
 	}
 	enabled := again.EnabledSources()
-	if len(enabled) != 2 || enabled[1].ID != source.SourceQQMusic || enabled[0].ID != source.SourceLocal {
+	if len(enabled) != 3 || enabled[1].ID != source.SourceQQMusic || enabled[0].ID != source.SourceLocal || enabled[2].ID != source.SourceBilibili {
 		t.Fatalf("reloaded enabled sources=%+v", enabled)
 	}
 }
@@ -62,11 +62,11 @@ func TestMusicSourceSettingsUpgradeFromActiveOnly(t *testing.T) {
 		t.Fatalf("active source=%q, want %q", got, source.SourceLocal)
 	}
 	ordered := reg.OrderedSources()
-	if len(ordered) != 3 || ordered[2].ID != source.SourceQQMusic || ordered[0].ID != source.SourceNetEase || ordered[1].ID != source.SourceLocal {
+	if len(ordered) != 4 || ordered[2].ID != source.SourceQQMusic || ordered[3].ID != source.SourceBilibili || ordered[0].ID != source.SourceNetEase || ordered[1].ID != source.SourceLocal {
 		t.Fatalf("ordered sources=%+v", ordered)
 	}
-	if got := len(reg.EnabledSources()); got != 3 {
-		t.Fatalf("enabled sources=%d, want 3", got)
+	if got := len(reg.EnabledSources()); got != 4 {
+		t.Fatalf("enabled sources=%d, want 4", got)
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -76,7 +76,7 @@ func TestMusicSourceSettingsUpgradeFromActiveOnly(t *testing.T) {
 	if err := json.Unmarshal(b, &saved); err != nil {
 		t.Fatal(err)
 	}
-	if len(saved.Sources) != 3 || saved.Sources[2].ID != "qqmusic" || saved.Sources[0].ID != "netease" || saved.Sources[1].ID != "local" {
+	if len(saved.Sources) != 4 || saved.Sources[2].ID != "qqmusic" || saved.Sources[3].ID != "bilibili" || saved.Sources[0].ID != "netease" || saved.Sources[1].ID != "local" {
 		t.Fatalf("upgraded sources=%+v", saved.Sources)
 	}
 }
@@ -95,7 +95,7 @@ func TestMusicSourceSettingsSaveFailureRollsBack(t *testing.T) {
 		t.Fatal("moving a source saved into a directory")
 	}
 	ordered := reg.OrderedSources()
-	if len(ordered) != 3 || ordered[2].ID != source.SourceQQMusic || ordered[0].ID != source.SourceNetEase || ordered[1].ID != source.SourceLocal {
+	if len(ordered) != 4 || ordered[2].ID != source.SourceQQMusic || ordered[3].ID != source.SourceBilibili || ordered[0].ID != source.SourceNetEase || ordered[1].ID != source.SourceLocal {
 		t.Fatalf("order after failed save=%+v", ordered)
 	}
 	if err := reg.SetSourceEnabled(ctx, source.SourceNetEase, false); err == nil {
@@ -104,7 +104,7 @@ func TestMusicSourceSettingsSaveFailureRollsBack(t *testing.T) {
 	if got := reg.ActiveID(); got != source.SourceNetEase {
 		t.Fatalf("active after failed save=%q, want %q", got, source.SourceNetEase)
 	}
-	if got := len(reg.EnabledSources()); got != 3 {
+	if got := len(reg.EnabledSources()); got != 4 {
 		t.Fatalf("enabled after failed save=%d, want 3", got)
 	}
 }

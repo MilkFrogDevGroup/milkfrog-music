@@ -7,6 +7,8 @@ import (
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
 	"milkfrog-music/internal/source"
+	"milkfrog-music/internal/source/bilibili"
+	"strings"
 )
 
 // likes are the songs and episodes the listener likes, which hearts show
@@ -41,6 +43,10 @@ func (a *app) loadLiked(uid int64) {
 // and then with NetEase, which may refuse: the heart goes back then. Signed
 // out, it asks the listener to sign in.
 func (a *app) toggleLike(tr *netease.Track) {
+	if tr.Ref.Source == source.SourceBilibili {
+		a.toggleBiliLike(tr.Ref, !a.isLiked(tr))
+		return
+	}
 	if tr.Ref.Source.Private() {
 		a.privateToggle(tr.Ref, "id", !a.isLiked(tr))
 		return
@@ -92,7 +98,9 @@ func (a *app) likePending(key likeKey) bool { return a.liking[key] > 0 }
 // toggleLikeID likes one song or episode, knowing which id it is.
 func (a *app) toggleLikeID(id int64, program bool) {
 	if id >= 1<<61 {
-		if ref := catalogRef(id); ref.Source.Private() {
+		if ref := catalogRef(id); ref.Source == source.SourceBilibili {
+			a.toggleBiliLike(ref, !a.bili.liked[strings.Split(ref.ID, ":")[0]])
+		} else if ref.Source.Private() {
 			a.privateToggle(ref, "id", !a.privateStarred(privateStarKey{ref, "id"}))
 		}
 		return
@@ -157,6 +165,11 @@ func (a *app) toggleProgramLike(id int64, key likeKey) {
 
 // isLiked reports whether the listener likes tr, a song or an episode.
 func (a *app) isLiked(tr *netease.Track) bool {
+	if tr.Ref.Source == source.SourceBilibili {
+		a.ensureBiliLike(tr.Ref)
+		bv, _, _ := strings.Cut(tr.Ref.ID, ":")
+		return a.bili.liked[bv]
+	}
 	if tr.Ref.Source.Private() {
 		return a.privateStarred(privateStarKey{tr.Ref, "id"})
 	}
@@ -255,8 +268,13 @@ func (a *app) programLikesAnswered(uid int64, asked []int64, liked map[int64]boo
 // likeOf is the heart of tr as a scene: whether it is filled, whether the
 // listener may change it, and the command a press sends.
 func (a *app) likeOf(tr *netease.Track) scene.Like {
-	if tr.Ref.Source == source.SourceBilibili || tr.Ref.Source == source.SourceQQMusic {
+	if tr.Ref.Source == source.SourceQQMusic {
 		return scene.Like{}
+	}
+	if tr.Ref.Source == source.SourceBilibili {
+		a.ensureBiliLike(tr.Ref)
+		id := tr.ID
+		return scene.Like{On: a.isLiked(tr), Enabled: bilibili.Default.HasSession(), Toggle: scene.Command{Action: scene.Action{Kind: scene.ToggleLike, Target: scene.Target{ID: id}}, Pending: a.bili.likedLoading[strings.Split(tr.Ref.ID, ":")[0]]}}
 	}
 	program := isEpisode(tr)
 	id := tr.CatalogID()

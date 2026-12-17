@@ -344,9 +344,6 @@ func (a *app) sidebar(c *ui.Context) {
 				a.navItem(c, iconSearch, "搜索结果", a.searched)
 			}
 			a.navItem(c, iconRecent, "最近播放", route{page: pageRecent})
-			if a.bili.user != nil {
-				a.navItem(c, iconPlay, "B 站收藏夹", route{page: pageBili})
-			}
 			if shows(pageLocal) && !source.DefaultRegistry().ActiveID().Private() {
 				// A folder page is the local page too, so the one that lists
 				// them all is chosen by its own route.
@@ -522,6 +519,8 @@ func (a *app) content(c *ui.Context) {
 	case pageHome:
 		if phone {
 			a.phoneHomePage(c)
+		} else if source.DefaultRegistry().ActiveID() == source.SourceBilibili {
+			a.pages().Home(a.pageEnv(c), a.biliHomeScene())
 		} else {
 			a.homePage(c)
 		}
@@ -579,6 +578,10 @@ func (a *app) centered(c *ui.Context, err string, retry func()) {
 // Loading what the pages show.
 
 func (a *app) loadHome() {
+	if source.DefaultRegistry().ActiveID() == source.SourceBilibili {
+		a.loadBiliHome()
+		return
+	}
 	if id := source.DefaultRegistry().ActiveID(); id.Private() {
 		a.loadPrivate(id)
 		return

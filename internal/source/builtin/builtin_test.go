@@ -21,7 +21,7 @@ func TestRegisterDefaults(t *testing.T) {
 		t.Fatalf("second registration: %v", err)
 	}
 	list := r.List()
-	if len(list) != 3 || list[2].ID != source.SourceQQMusic || list[0].ID != source.SourceNetEase || list[1].ID != source.SourceLocal ||
+	if len(list) != 4 || list[2].ID != source.SourceQQMusic || list[3].ID != source.SourceBilibili || list[0].ID != source.SourceNetEase || list[1].ID != source.SourceLocal ||
 		!list[0].BuiltIn || !list[1].BuiltIn {
 		t.Fatalf("list=%+v", list)
 	}

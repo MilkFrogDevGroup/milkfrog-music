@@ -45,6 +45,7 @@ var catalog = []source{
 	{Name: "QQ 音乐", Sub: "QQ MUSIC", Ink: ui.Hex("#16d986"), Logo: svg("qqmusic")},
 	{Name: "Navidrome", Sub: "PRIVATE SERVER", Ink: ui.Hex("#398dff"), Logo: pngLogo("navidrome")},
 	{Name: "本地音乐", Sub: "LOCAL LIBRARY", Ink: gold, Logo: pngLogo("local")},
+	{Name: "哔哩哔哩", Sub: "BILIBILI", Ink: ui.Hex("#fb7299"), RestTint: .58, Logo: pngLogo("bilibili")},
 }
 
 func (d *demo) selectSource(now time.Time, i int) {
@@ -93,7 +94,7 @@ func (d *demo) page(c *ui.Context, now time.Time, w, h float32, incoming bool) {
 		c.AnimationFrame()
 	}
 	if open && interactive {
-		c.OnShortcut(0, ui.KeyEscape, func() { d.Toggle(now) })
+		c.OnWindowShortcut(0, ui.KeyEscape, func() { d.Toggle(now) })
 	}
 	src := d.Sources[current]
 	ui.Box(c.Key("stage")).Absolute().Size(1120, 720).Left((w-1120)/2).Top((h-720)/2).Scale(s, s).Children(func() {
@@ -109,14 +110,14 @@ func (d *demo) page(c *ui.Context, now time.Time, w, h float32, incoming bool) {
 				sourceflags.Label(c, "点击旗帜切换     /     ESC 返回", 0, 661, 1120, 13, 400, muted)
 			})
 			for slot := range d.Sources {
-				// Keep the default source identities even when the fourth flag flanks the first three.
+				// Match the desktop slots while keeping the default source at index zero.
 				i := slot
-				if len(d.Sources) == 4 {
-					i = [4]int{3, 0, 1, 2}[slot]
+				if len(d.Sources) == 5 {
+					i = [5]int{3, 4, 0, 1, 2}[slot]
 				}
 				choose := func() { d.selectSource(now, i) }
 				if open && interactive {
-					c.OnShortcut(0, sourceflags.Keys[slot], choose)
+					c.OnWindowShortcut(0, sourceflags.Keys[slot], choose)
 				}
 				d.Banner(c, now, top, slot, i, choose)
 			}

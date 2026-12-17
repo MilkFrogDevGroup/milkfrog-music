@@ -177,7 +177,7 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 			group("私人库下载", row("本地副本", desc, settingButton("private-copy-reset", "恢复每次询问")))
 		}
 		rows := []scene.SettingsBodyRow{row("允许切换播放源", "优先播放歌曲所属音源；该源不可用时按下列顺序尝试。缺少凭证的音源自动跳过。", toggle("unlock", s.Unlock, false)),
-			row("哔哩哔哩音源", "在登录管理中扫码后可用于补源，不影响收藏夹点播。", toggle("bilibili", !s.BilibiliOff, false)),
+			row("哔哩哔哩音源", "登录后可独立搜索、播放并管理 B 站收藏夹。", toggle("bilibili", !s.BilibiliOff, false)),
 			row("YouTube 音源", "允许使用 YouTube 音轨", toggle("youtube", s.YouTube, false))}
 		if s.Unlock {
 			primary := a.playbackSettingsPrimary()

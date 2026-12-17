@@ -50,6 +50,7 @@ var phoneTabs = []phoneTab{
 func (a *app) phoneView(c *ui.Context) {
 	a.advanceSourceDrawer(c)
 	a.phonePages(c)
+	a.phoneSourceWipeOverlay(c)
 	a.phoneSourceDrawer(c)
 	a.phoneSourceChooser(c)
 }
@@ -298,7 +299,10 @@ func (a *app) pageTitle() string {
 	case pageLocal:
 		return "本地音乐"
 	case pageBili:
-		return "B 站收藏夹"
+		if a.route.query != "" {
+			return a.route.query
+		}
+		return "收藏夹"
 	case pageRecent:
 		return "最近播放"
 	case pageDaily:
@@ -395,9 +399,6 @@ func (a *app) mineScene() scene.Mine {
 			Label: en.label,
 			Open:  scene.Action{Kind: scene.Open, Target: scene.Target{Page: en.page}},
 		})
-	}
-	if a.bili.user != nil {
-		d.Entries = append(d.Entries, scene.MineEntry{Label: "B 站收藏夹", Open: scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PageBili}}})
 	}
 	if phone && len(source.DefaultRegistry().EnabledSources()) > 1 {
 		d.Entries = append(d.Entries, scene.MineEntry{

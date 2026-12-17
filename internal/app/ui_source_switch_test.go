@@ -12,7 +12,50 @@ import (
 
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/source"
+	"milkfrog-music/internal/source/subsonic"
 )
+
+// A private library used to push Bilibili onto a second page instead of keeping all five sources selectable together.
+func TestSourceFlagsWithPrivateLibrary(t *testing.T) {
+	a, reg := sourceSwitchTestApp(t)
+	cfg := subsonic.Config{ID: subsonic.NewID(), Name: "Navidrome", Server: "navidrome"}
+	a.settings.Private = []subsonic.Config{cfg}
+	if err := source.ReplacePrivate(reg, cfg.ID, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.MoveSource(context.Background(), 4, 1); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		key  ui.Key
+		want source.SourceID
+	}{{0, source.SourceBilibili}, {ui.Key3, source.SourceNetEase}, {ui.Key5, cfg.ID}} {
+		a.sourceSwitch = sourceSwitchState{}
+		tt := ui.NewTester(a.view, 1180, 780)
+		tt.Frame()
+		expandSourceSwitcher(t, tt, "网易云音乐")
+		if tc.key == 0 {
+			tt.Move(590, 690)
+			tt.Frame()
+			tt.Advance(time.Second)
+			tt.Frame()
+			if dir := os.Getenv("NM_FRAMES"); dir != "" {
+				savePrivateFrame(t, tt, dir, "five-flags")
+			}
+			tapSource(t, tt, "哔哩哔哩")
+		} else {
+			tt.Key(0, tc.key)
+			tt.Frame()
+		}
+		got := reg.ActiveID()
+		if tr := a.sourceSwitch.pending; tr != nil {
+			got = tr.target
+		}
+		if got != tc.want || a.sourceSwitch.picker.Open {
+			t.Fatalf("selected %q, open=%v, want %q with picker closing", got, a.sourceSwitch.picker.Open, tc.want)
+		}
+	}
+}
 
 // A choice from a detail page must reveal the new home over the old home, never over flags.
 func TestSourceFlagsHomeReveal(t *testing.T) {
@@ -35,15 +78,24 @@ func TestSourceFlagsHomeReveal(t *testing.T) {
 	expandSourceSwitcher(t, tt, "网易云音乐")
 	save("flags")
 	tapSource(t, tt, "本地音乐")
+	tr := a.sourceSwitch.pending
+	if tr == nil {
+		t.Fatal("missing pending choice")
+	}
+	// Hold the capture callback until the tester supplies the outgoing frame.
+	tr.capturing = true
 	tt.Advance(320 * time.Millisecond)
 	tt.Frame()
-	tr := a.sourceSwitch.pending
-	if tr == nil || a.sourceSwitch.picker != nil || a.route.page != pageHome || reg.ActiveID() != source.SourceNetEase {
+	if a.sourceSwitch.picker != nil || a.route.page != pageHome || reg.ActiveID() != source.SourceNetEase {
 		t.Fatalf("not showing clean original home: page=%v source=%v switch=%+v", a.route.page, reg.ActiveID(), a.sourceSwitch)
 	}
 	save("before")
 	a.finishSourceCapture(tr, ui.NewBitmap(tt.Image()))
+	a.homeLoading = true
 	tt.Frame()
+	if tr.start.IsZero() {
+		t.Fatal("the reveal waited for the destination to load")
+	}
 	tt.Advance(time.Second)
 	tt.Frame()
 	save("half")
@@ -76,12 +128,14 @@ func TestSourceFlagsCancelStaleChoice(t *testing.T) {
 	tt.Frame()
 	expandSourceSwitcher(t, tt, "网易云音乐")
 	tapSource(t, tt, "本地音乐")
-	tt.Advance(320 * time.Millisecond)
-	tt.Frame()
 	tr := a.sourceSwitch.pending
 	if tr == nil {
 		t.Fatal("missing pending choice")
 	}
+	// Hold the capture callback until the tester supplies the outgoing frame.
+	tr.capturing = true
+	tt.Advance(320 * time.Millisecond)
+	tt.Frame()
 	if err := reg.SetSourceEnabled(context.Background(), source.SourceLocal, false); err != nil {
 		t.Fatal(err)
 	}
@@ -236,6 +290,9 @@ func TestPhoneMineSourceChooserOnlyWithChoice(t *testing.T) {
 	asPhone(t)
 	a, reg := sourceSwitchTestApp(t)
 	if err := reg.SetSourceEnabled(context.Background(), source.SourceQQMusic, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.SetSourceEnabled(context.Background(), source.SourceBilibili, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := reg.SetSourceEnabled(context.Background(), source.SourceLocal, false); err != nil {

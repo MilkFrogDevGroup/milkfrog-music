@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -20,6 +21,9 @@ func TestMusicSourceSettingsInteractions(t *testing.T) {
 	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
 	reg, err := newActiveSourceRegistry(&a.settings)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.SetSourceEnabled(context.Background(), source.SourceBilibili, false); err != nil {
 		t.Fatal(err)
 	}
 	old := source.DefaultRegistry()
@@ -51,7 +55,7 @@ func TestMusicSourceSettingsInteractions(t *testing.T) {
 	}
 	tt.Frame()
 	ordered := reg.OrderedSources()
-	if len(ordered) != 3 || ordered[0].ID != source.SourceLocal || ordered[1].ID != source.SourceNetEase {
+	if len(ordered) != 4 || ordered[0].ID != source.SourceLocal || ordered[1].ID != source.SourceNetEase {
 		t.Fatalf("order after moving NetEase down=%+v", ordered)
 	}
 	b, err := os.ReadFile(a.settings.path)
@@ -62,7 +66,7 @@ func TestMusicSourceSettingsInteractions(t *testing.T) {
 	if err := json.Unmarshal(b, &saved); err != nil {
 		t.Fatal(err)
 	}
-	if len(saved.Sources) != 3 || saved.Sources[2] != (sourceSetting{ID: "qqmusic", Enabled: false}) || saved.Sources[0] != (sourceSetting{ID: "local", Enabled: false}) || saved.Sources[1] != (sourceSetting{ID: "netease", Enabled: true}) {
+	if len(saved.Sources) != 4 || saved.Sources[2] != (sourceSetting{ID: "qqmusic", Enabled: false}) || saved.Sources[3] != (sourceSetting{ID: "bilibili", Enabled: false}) || saved.Sources[0] != (sourceSetting{ID: "local", Enabled: false}) || saved.Sources[1] != (sourceSetting{ID: "netease", Enabled: true}) {
 		t.Fatalf("saved sources after interactions=%+v", saved.Sources)
 	}
 }

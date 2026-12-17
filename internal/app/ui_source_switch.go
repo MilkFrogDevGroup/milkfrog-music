@@ -98,6 +98,8 @@ func (a *app) activeSourceChanged(previous source.SourceID) {
 	a.qqDailyErr = ""
 	if id == source.SourceQQMusic {
 		a.loadQQAccount()
+	} else if id == source.SourceBilibili {
+		a.loadBiliAccount()
 	}
 	a.resetSourceCatalog()
 	a.selection = nil

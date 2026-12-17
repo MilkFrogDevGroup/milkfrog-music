@@ -48,11 +48,20 @@ func rasterLogo(name string) func() *ui.Bitmap {
 	})
 }
 
+var bilibiliLogo = rasterLogo("bilibili")
 var localRecordLogo = rasterLogo("local")
 var navidromeLogo = rasterLogo("navidrome")
 var subsonicLogo = rasterLogo("subsonic")
 
-func (a *app) privateLogo(id source.SourceID) *ui.Bitmap {
+func (a *app) sourceBitmap(id source.SourceID) *ui.Bitmap {
+	switch {
+	case id == source.SourceBilibili:
+		return bilibiliLogo()
+	case id == source.SourceLocal && !phone:
+		return localRecordLogo()
+	case !id.Private():
+		return nil
+	}
 	for _, cfg := range a.settings.Private {
 		if cfg.ID == id && strings.EqualFold(strings.TrimSpace(cfg.Server), "navidrome") {
 			return navidromeLogo()
@@ -65,11 +74,8 @@ func (a *app) privateLogo(id source.SourceID) *ui.Bitmap {
 // artwork is installed. color is used only by a monochrome logo and the
 // character fallback; opacity is the artwork's state weight.
 func (a *app) sourceMark(c *ui.Context, id source.SourceID, name string, size float32, color ui.Color, opacity float32) ui.Element {
-	if !phone && id == source.SourceLocal {
-		return ui.Image(c, localRecordLogo()).Size(size, size).Opacity(opacity)
-	}
-	if id.Private() {
-		return ui.Image(c, a.privateLogo(id)).Size(size, size).Opacity(opacity)
+	if bitmap := a.sourceBitmap(id); bitmap != nil {
+		return ui.Image(c, bitmap).Size(size, size).Opacity(opacity)
 	}
 	if logo, ok := sourceLogos[id]; ok && logo.svg != nil {
 		image := ui.Image(c, logo.svg).Size(size, size).Opacity(opacity)

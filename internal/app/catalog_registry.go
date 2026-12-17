@@ -661,10 +661,10 @@ func catalogTrackFromSource(ids *catalogIDs, track source.Track) catalogTrack {
 		Reason:      track.RecommendationReason,
 		Description: track.Description,
 	}
-	if track.Ref.Source.Private() || track.Ref.Source == source.SourceQQMusic || track.Ref.Source == source.SourceLocal {
+	if track.Ref.Source.Private() || track.Ref.Source == source.SourceQQMusic || track.Ref.Source == source.SourceLocal || track.Ref.Source == source.SourceBilibili {
 		out.Ref = track.Ref
 	}
-	if track.Ref.Source.Private() {
+	if track.Ref.Source.Private() || track.Ref.Source == source.SourceBilibili {
 		for _, ar := range track.Artists {
 			if ar.Ref.ID != "" {
 				out.PrivateLinks = append(out.PrivateLinks, ar.Ref)

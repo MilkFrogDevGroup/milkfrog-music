@@ -13,16 +13,21 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
 type Video struct {
-	BVID, Title, Author, Pic string
-	Duration                 string
-	Page                     json.Number // Search can send the part count as a number or a string.
+	BVID     string `json:"bvid"`
+	AID      int64  `json:"aid"`
+	Title    string `json:"title"`
+	Author   string `json:"author"`
+	Pic      string `json:"pic"`
+	Duration string
+	Page     json.Number // Search can send the part count as a number or a string.
 }
 type Part struct {
-	CID      int64
+	CID      int64 `json:"cid"`
 	Part     string
 	Duration int
 }
@@ -37,8 +42,25 @@ func (a *Account) Search(ctx context.Context, keyword string) ([]Video, error) {
 	}
 	return data.Result, err
 }
+func (a *Account) Video(ctx context.Context, bv string) (Video, error) {
+	var data struct {
+		BVID  string `json:"bvid"`
+		AID   int64  `json:"aid"`
+		Title string `json:"title"`
+		Owner struct {
+			Name string `json:"name"`
+		} `json:"owner"`
+		Pic      string `json:"pic"`
+		Duration int    `json:"duration"`
+		Pages    []Part `json:"pages"`
+	}
+	err := a.request(ctx, "web-interface/view", url.Values{"bvid": {bv}}, false, &data)
+	return Video{BVID: data.BVID, AID: data.AID, Title: html.UnescapeString(tags.ReplaceAllString(data.Title, "")), Author: data.Owner.Name, Pic: data.Pic, Duration: strconv.Itoa(data.Duration)}, err
+}
 func (a *Account) Parts(ctx context.Context, bv string) ([]Part, error) {
-	var data struct{ Pages []Part }
+	var data struct {
+		Pages []Part `json:"pages"`
+	}
 	err := a.request(ctx, "web-interface/view", url.Values{"bvid": {bv}}, false, &data)
 	return data.Pages, err
 }
@@ -139,14 +161,23 @@ func transfer(ctx context.Context, link, dir string) (string, int64, error) {
 }
 
 type Folder struct {
-	ID           int64
-	Title, Cover string
-	Count        int `json:"media_count"`
+	ID       int64  `json:"id"`
+	Title    string `json:"title"`
+	Cover    string `json:"cover"`
+	Count    int    `json:"media_count"`
+	FavState int    `json:"fav_state"`
 }
 type Favorite struct {
-	Type, Attr, Page, Duration int
-	BVID, Title, Cover         string
-	Upper                      struct{ Name string }
+	Type     int    `json:"type"`
+	Attr     int    `json:"attr"`
+	Page     int    `json:"page"`
+	Duration int    `json:"duration"`
+	BVID     string `json:"bvid"`
+	Title    string `json:"title"`
+	Cover    string `json:"cover"`
+	Upper    struct {
+		Name string `json:"name"`
+	} `json:"upper"`
 }
 
 func (a *Account) Folders(ctx context.Context, collected bool, page int) ([]Folder, bool, error) {
@@ -161,12 +192,29 @@ func (a *Account) Folders(ctx context.Context, collected bool, page int) ([]Fold
 		q = url.Values{"up_mid": {c.user.Ref.ID}, "pn": {strconv.Itoa(page)}, "ps": {"20"}, "platform": {"web"}}
 	}
 	var data struct {
-		List []Folder
-		More bool `json:"has_more"`
+		List    []Folder `json:"list"`
+		Info    []Folder `json:"info"`
+		HasMore bool     `json:"has_more"`
 	}
 	err := a.request(ctx, endpoint, q, false, &data)
-	return data.List, collected && data.More, err
+	list := data.List
+	if len(list) == 0 {
+		list = data.Info
+	}
+	return list, collected && data.HasMore, err
 }
+func (a *Account) FoldersContaining(ctx context.Context, aid int64) ([]Folder, error) {
+	c := a.session()
+	if c == nil {
+		return nil, ErrLogin
+	}
+	var data struct {
+		List []Folder `json:"list"`
+	}
+	err := a.request(ctx, "v3/fav/folder/created/list-all", url.Values{"up_mid": {c.user.Ref.ID}, "type": {"2"}, "rid": {strconv.FormatInt(aid, 10)}}, false, &data)
+	return data.List, err
+}
+
 func (a *Account) Favorites(ctx context.Context, id string, page int) ([]Favorite, bool, error) {
 	var data struct {
 		Medias []Favorite
@@ -187,4 +235,85 @@ func (a *Account) FavoriteAudio(ctx context.Context, id, dir string, check func(
 		}
 	}
 	return "", 0, 0, errors.New("收藏视频分 P 已失效")
+}
+
+var favoriteFolderMu sync.Mutex
+
+// LikeVideo maps the app's song-like action to a dedicated Bilibili folder.
+// It preserves the listener's other favorites and only creates the named folder when absent.
+func (a *Account) LikeVideo(ctx context.Context, bv string, liked bool) error {
+	favoriteFolderMu.Lock()
+	defer favoriteFolderMu.Unlock()
+	c := a.session()
+	if c == nil {
+		return ErrLogin
+	}
+	video, err := a.Video(ctx, bv)
+	if err != nil {
+		return err
+	}
+	if video.AID <= 0 {
+		return ErrUnavailable
+	}
+	folders, _, err := a.Folders(ctx, false, 1)
+	if err != nil {
+		return err
+	}
+	var folder int64
+	for _, f := range folders {
+		if f.Title == "我喜欢的音乐" {
+			folder = f.ID
+			break
+		}
+	}
+	if folder == 0 && !liked {
+		return nil
+	}
+	csrf := csrfToken(c)
+	if csrf == "" {
+		return errors.New("哔哩哔哩登录凭据缺少 CSRF，无法修改收藏")
+	}
+	if folder == 0 {
+		var created struct {
+			ID int64 `json:"id"`
+		}
+		form := url.Values{"title": {"我喜欢的音乐"}, "intro": {"由奶蛙音乐收藏的歌曲"}, "privacy": {"0"}, "csrf": {csrf}}
+		if err := c.post(ctx, api+"v3/fav/folder/add", form, &created); err != nil {
+			return err
+		}
+		folder = created.ID
+		if folder <= 0 {
+			return errors.New("哔哩哔哩未返回新收藏夹编号")
+		}
+	}
+	if liked {
+		return c.post(ctx, api+"v3/fav/resource/deal", url.Values{"rid": {strconv.FormatInt(video.AID, 10)}, "type": {"2"}, "add_media_ids": {strconv.FormatInt(folder, 10)}, "csrf": {csrf}}, nil)
+	}
+	return c.post(ctx, api+"v3/fav/resource/batch-del", url.Values{"resources": {strconv.FormatInt(video.AID, 10) + ":2"}, "media_id": {strconv.FormatInt(folder, 10)}, "platform": {"web"}, "csrf": {csrf}}, nil)
+}
+
+func csrfToken(c *client) string {
+	u, _ := url.Parse(home)
+	for _, cookie := range c.http.Jar.Cookies(u) {
+		if cookie.Name == "bili_jct" {
+			return cookie.Value
+		}
+	}
+	return ""
+}
+func (a *Account) IsVideoLiked(ctx context.Context, bv string) (bool, error) {
+	video, err := a.Video(ctx, bv)
+	if err != nil {
+		return false, err
+	}
+	folders, err := a.FoldersContaining(ctx, video.AID)
+	if err != nil {
+		return false, err
+	}
+	for _, f := range folders {
+		if f.Title == "我喜欢的音乐" && f.FavState == 1 {
+			return true, nil
+		}
+	}
+	return false, nil
 }

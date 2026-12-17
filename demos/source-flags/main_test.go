@@ -20,7 +20,7 @@ func picker() (*demo, *ui.Tester) {
 	return d, tt
 }
 
-// Opening should stagger at most four banners; hover only previews, clicking switches, and Escape cancels.
+// Opening should stagger at most five banners; hover only previews, clicking switches, and Escape cancels.
 func TestSourceFlagsInteraction(t *testing.T) {
 	d, tt := picker()
 	click := func(s string) {
@@ -31,7 +31,7 @@ func TestSourceFlagsInteraction(t *testing.T) {
 	}
 	advance := func(dt time.Duration) { tt.Advance(dt); tt.Frame() }
 	click("切换音源")
-	if !d.Open || len(d.Sources) != 4 {
+	if !d.Open || len(d.Sources) != 5 {
 		t.Fatal("picker was not opened or capped")
 	}
 	seen := map[time.Duration]bool{}
@@ -42,7 +42,7 @@ func TestSourceFlagsInteraction(t *testing.T) {
 		seen[f.Delay] = true
 	}
 	advance(time.Second)
-	tt.Move(678, 300)
+	tt.Move(780, 300)
 	advance(350 * time.Millisecond)
 	if !d.Flags[1].Focused || d.Current != 0 {
 		t.Fatal("hover did not preview only")
@@ -57,9 +57,9 @@ func TestSourceFlagsInteraction(t *testing.T) {
 	if d.wipe == nil || d.Current != 0 || d.wipe.next != 2 {
 		t.Fatal("the old source must stay visible until the wipe finishes")
 	}
-	tt.Key(0, ui.Key3)
+	tt.Key(0, ui.Key4)
 	tt.Key(0, ui.KeyEscape)
-	tt.ClickAt(442, 300)
+	tt.ClickAt(560, 300)
 	advance(999 * time.Millisecond)
 	if d.wipe == nil || d.wipe.next != 2 {
 		t.Fatal("input interrupted the wipe or changed the pending source")
@@ -77,7 +77,7 @@ func TestSourceFlagsInteraction(t *testing.T) {
 	}
 	click("切换音源")
 	advance(time.Second)
-	tt.ClickAt(26, 400)
+	tt.ClickAt(8, 400)
 	advance(time.Second)
 	if d.Open || d.Current != 2 {
 		t.Fatal("outside click did not dismiss")
@@ -101,9 +101,9 @@ func TestBannerExtension(t *testing.T) {
 		return r
 	}
 	bottom := func(r ui.Rect) float32 { return r.Y + r.H }
-	qq, net, nav, local := bounds(1), bounds(0), bounds(2), bounds(3)
-	if !(local.X < net.X && net.X < qq.X && qq.X < nav.X && bottom(net) > bottom(local) && bottom(qq) > bottom(nav)) {
-		t.Fatal("the two central Flags must hang lower")
+	qq, net, nav, local, bili := bounds(1), bounds(0), bounds(2), bounds(3), bounds(4)
+	if !(local.X < bili.X && bili.X < net.X && net.X < qq.X && qq.X < nav.X && bottom(net) > bottom(bili) && bottom(bili) > bottom(local) && bottom(net) > bottom(qq) && bottom(qq) > bottom(nav)) {
+		t.Fatal("the center flag must hang lowest with two stepped tails on each side")
 	}
 	x := qq.X + qq.W/4
 	tt.Move(x, 300)
@@ -122,11 +122,11 @@ func TestBannerExtension(t *testing.T) {
 	if bottom(bounds(1)) != bottom(qq) || d.Current != 0 {
 		t.Fatal("leaving should retract without switching")
 	}
-	tt.Key(0, ui.Key3)
+	tt.Key(0, ui.Key4)
 	tt.Advance(sourceflags.WipeDuration)
 	tt.Frame()
 	if d.Current != 1 || d.Open {
-		t.Fatal("the third shortcut should select the third visible flag")
+		t.Fatal("the fourth shortcut should select the fourth visible flag")
 	}
 }
 
@@ -156,20 +156,20 @@ func TestSourceFlagsFrames(t *testing.T) {
 	}
 	save("drop", 168*time.Millisecond)
 	save("Flags", time.Second)
-	tt.Move(678, 300)
+	tt.Move(780, 300)
 	save("arrival", 185*time.Millisecond)
 	save("focus", 60*time.Millisecond)
 	save("assembly", 90*time.Millisecond)
 	save("docking", 70*time.Millisecond)
 	save("qq", 430*time.Millisecond)
 	save("qq-turn", 3*time.Second)
-	tt.Move(914, 240)
+	tt.Move(1000, 240)
 	save("nav", 720*time.Millisecond)
-	tt.Move(442, 300)
+	tt.Move(560, 300)
 	save("netease", 720*time.Millisecond)
-	tt.Move(678, 300)
+	tt.Move(780, 300)
 	save("before", time.Second)
-	tt.ClickAt(678, 300)
+	tt.ClickAt(780, 300)
 	save("reveal-start", 400*time.Millisecond)
 	save("reveal", 600*time.Millisecond)
 	save("reveal-end", 600*time.Millisecond)

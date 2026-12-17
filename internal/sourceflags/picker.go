@@ -11,12 +11,13 @@ type Item struct {
 	Name, Sub string
 	Ink       ui.Color
 	Logo      ui.ImageSource
+	RestTint  float32
 }
 
-const Limit = 4
+const Limit = 5
 
-var Keys = [Limit]ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4}
-var numbers = [Limit]string{"01", "02", "03", "04"}
+var Keys = [Limit]ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5}
+var numbers = [Limit]string{"01", "02", "03", "04", "05"}
 
 type flag struct {
 	Delay, duration, spun      time.Duration
@@ -108,19 +109,29 @@ func (d *Picker) Banner(c *ui.Context, now time.Time, top float32, slot, i int, 
 	focus := f.blend(now, f.focusFrom, 310*time.Millisecond)
 	orbit := f.blend(now, f.orbitFrom, 560*time.Millisecond)
 	offset := float32(slot) - float32(len(d.Sources)-1)/2
-	x := 560 + 236*offset - bannerW/2
-	// Feed cloth from beyond the window. Keep all artwork anchored to the tail at its native size.
-	var rest float32 = 490
-	if offset >= -.5 && offset <= .5 {
-		rest = 558
+	depth, dx := float32(1), 236*offset
+	rest, lift := float32(558), float32(40)
+	distance := max(offset, -offset)
+	if len(d.Sources) == 5 {
+		// Recede by one tier per side. Sum adjacent half-widths so the
+		// gutters stay even as the flags, their artwork and hit areas shrink.
+		const gap, shrink = 26, .15
+		depth = 1 - shrink*distance
+		dx = offset * (gap + bannerW*(1+depth)/2)
+		rest, lift = 582-106*distance, 22
+	} else if distance > .5 {
+		rest = 490
 	}
-	bottom := top + (rest+40*focus-top)*progress
-	y := top - 20
-	// Slide a fixed piece of fabric. Resizing the path every frame used to
-	// rasterize and upload a new full-height mask for every hover step.
-	height := rest + 64 - y
+	x := 560 + dx - bannerW/2
+	bottom := top + (rest+lift*focus-top)*progress
+	// Size the cloth once in its own coordinates. Leave enough above the
+	// window for the drop overshoot, even on the smallest outer flags.
+	height := (rest + 84 - top) / depth
 	body := height - bannerH
-	b := ui.ButtonBase(c.Key(slot)).Label(src.Name).Role(ui.RoleRadio).Checked(i == d.Current).Absolute().Left(x).Top(y).Size(bannerW, height).Translate(0, bottom-y-height).Cursor(ui.CursorPointer).OnClick(choose)
+	b := ui.ButtonBase(c.Key(slot)).Label(src.Name).Role(ui.RoleRadio).Checked(i == d.Current).
+		Absolute().Left(x).Top(rest-height).Size(bannerW, height).
+		TransformOrigin(.5, 1).Translate(0, bottom-rest).Scale(depth, depth).
+		Cursor(ui.CursorPointer).OnClick(choose)
 	active := d.Open && (b.Hovered() || b.Focused())
 	if d.Frozen {
 		active = f.Focused
@@ -157,7 +168,7 @@ func (d *Picker) Banner(c *ui.Context, now time.Time, top float32, slot, i int, 
 				paintFabric(p, r, src.Ink, tint, current)
 			})
 		}
-		fabric("cloth", 0, 1)
+		fabric("cloth", src.RestTint, 1)
 		fabric("tint", 1, focus)
 		ui.Box(c.Key("detail")).Absolute().Size(bannerW, height).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) {
 			paintFlag(p, r, src.Ink, focus, orbit, float32(elapsed.Seconds()), current)
@@ -192,6 +203,8 @@ func Theme(id string) (string, ui.Color) {
 		return "QQ MUSIC", ui.Hex("#16d986")
 	case "local":
 		return "LOCAL LIBRARY", gold
+	case "bilibili":
+		return "BILIBILI", ui.Hex("#fb7299")
 	default:
 		return "PRIVATE SERVER", ui.Hex("#398dff")
 	}
@@ -223,7 +236,7 @@ func (d *Picker) Overlay(c *ui.Context, choose func(int), dismiss func(), page, 
 			for i := range d.Sources {
 				pick := func() { choose(i) }
 				if d.Open {
-					c.OnShortcut(0, Keys[i], pick)
+					c.OnWindowShortcut(0, Keys[i], pick)
 				}
 				d.Banner(c, now, top, i, i, pick)
 			}
@@ -237,7 +250,7 @@ func (d *Picker) Overlay(c *ui.Context, choose func(int), dismiss func(), page, 
 						txt, key = "下一页", ui.KeyRight
 					}
 					act := func() { turn(page + step) }
-					c.OnShortcut(0, key, act)
+					c.OnWindowShortcut(0, key, act)
 					ui.ButtonBase(c.Key(txt)).Label(txt).Absolute().Left(510+float32(step)*265).Top(621).Size(100, 40).Radius(14).Center().Background(paper.Alpha(.12)).Cursor(ui.CursorPointer).OnClick(act).Children(func() { ui.Text(c, txt).TextColor(paper) })
 				}
 			}

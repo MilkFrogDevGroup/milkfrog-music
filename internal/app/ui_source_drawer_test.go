@@ -124,6 +124,9 @@ func TestPhoneSourceDrawerOnlyWithChoice(t *testing.T) {
 	if err := reg.SetSourceEnabled(context.Background(), source.SourceLocal, false); err != nil {
 		t.Fatal(err)
 	}
+	if err := reg.SetSourceEnabled(context.Background(), source.SourceBilibili, false); err != nil {
+		t.Fatal(err)
+	}
 	tt := phoneFrame(a)
 	for _, page := range []pageKind{pageHome, pageLocal} {
 		a.route = route{page: page}
@@ -256,4 +259,25 @@ func sourceDrawerTestApp(t *testing.T) (*app, source.Registry) {
 		t.Fatal(err)
 	}
 	return a, reg
+}
+
+// A slow destination used to block the phone wipe until all home requests finished.
+func TestPhoneSourceWipeRunsWhileHomeLoads(t *testing.T) {
+	asPhone(t)
+	a, reg := sourceDrawerTestApp(t)
+	if err := reg.SetActive(context.Background(), source.SourceLocal); err != nil {
+		t.Fatal(err)
+	}
+	tt := phoneFrame(a)
+	a.homeLoading = true
+	a.phoneSourceWipe = phoneSourceWipeState{source: source.SourceLocal, background: ui.Hex("#111111")}
+	tt.Frame()
+	if a.phoneSourceWipe.start.IsZero() || !a.homeLoading {
+		t.Fatal("source wipe did not start while the destination was loading")
+	}
+	tt.Advance(600 * time.Millisecond)
+	tt.Frame()
+	if a.phoneSourceWipe.source != "" {
+		t.Fatal("source wipe did not settle")
+	}
 }

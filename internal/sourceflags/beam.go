@@ -10,9 +10,9 @@ import (
 
 const WipeDuration = 2 * time.Second
 
-// Map an emitter on the visible segment of the diagonal to the window, from top left to bottom right.
+// Map an emitter on the visible segment from the top-right to bottom-left diagonal.
 func onBeam(r ui.Rect, t, u float32) (float32, float32) {
-	d := t*(r.W+r.H) - r.H
+	d := r.W - t*(r.W+r.H)
 	lo, hi := max(0, d), min(r.W, r.H+d)
 	x := lo + (hi-lo)*u
 	return r.X + x, r.Y + x - d
@@ -67,14 +67,24 @@ var sparks = func() [168]spark {
 	return pool
 }()
 
+// BeamMask runs from top right to bottom left. Its projection (w-x+y)/(w+h)
+// reaches t exactly on the line x-y = w-t*(w+h) used by onBeam.
+func BeamMask(w, h, t float32, incoming bool) ui.LinearGradient {
+	from, to := ui.Transparent, paper
+	if incoming {
+		from, to = to, from
+	}
+	edge := 1 / (w + h)
+	return ui.LinearGradient{Angle: 225, From: from, To: to, Start: t - edge, End: t + edge}
+}
+
 // Draw the outgoing home only on the not-yet-revealed side of the beam.
 func Reveal(c *ui.Context, old *ui.Bitmap, background, ink ui.Color, t float32) {
 	w, h := c.Size()
 	if w <= 0 || h <= 0 {
 		return
 	}
-	edge := 1 / (w + h)
-	mask := ui.LinearGradient{Angle: 45, From: ui.Transparent, To: paper, Start: t - edge, End: t + edge}
+	mask := BeamMask(w, h, t, false)
 	ui.Box(c.Key("previous-home")).Absolute().Size(w, h).IgnoreInput(true).Background(background).MaskLinearGradient(mask).Children(func() { ui.Image(c, old).Fit(ui.FillBox).Size(w, h) })
 	ui.Box(c.Key("beam")).Absolute().Size(w, h).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) { DrawBeam(p, r, t, ink) })
 }
