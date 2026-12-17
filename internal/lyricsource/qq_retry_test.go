@@ -174,6 +174,8 @@ func TestQQCatalogueVersionAndDownloadRetry(t *testing.T) {
 		searches, downloads := 0, 0
 		client := &http.Client{Transport: fixtureTransport(func(r *http.Request) (*http.Response, error) {
 			switch r.URL.Path {
+			case "/splcloud/fcgi-bin/smartbox_new.fcg":
+				return fixtureResponse(200, `{"code":0,"data":{}}`), nil
 			case "/soso/fcgi-bin/search_for_qq_cp":
 				searches++
 				if r.Method != http.MethodGet || r.URL.Query().Get("w") != "Track (Acoustic) Singer" {
@@ -216,6 +218,8 @@ func TestQQSearchRetryStartsWithAnotherRoute(t *testing.T) {
 		catalogCalls, mobileCalls := 0, 0
 		client := &http.Client{Transport: fixtureTransport(func(r *http.Request) (*http.Response, error) {
 			switch r.URL.Path {
+			case "/splcloud/fcgi-bin/smartbox_new.fcg":
+				return fixtureResponse(200, `{"code":0,"data":{}}`), nil
 			case "/soso/fcgi-bin/search_for_qq_cp":
 				catalogCalls++
 				<-r.Context().Done()

@@ -49,6 +49,7 @@ type qqSong struct {
 	Title    string          `json:"title"`
 	Mid      string          `json:"mid"`
 	Interval int             `json:"interval"`
+	Version  *int            `json:"version"`
 	Album    struct {
 		Name string `json:"name"`
 	} `json:"album"`
@@ -72,7 +73,7 @@ func (q QQProvider) Lookup(ctx context.Context, m Metadata) (Result, error) {
 	// Reuse only this lookup's validated matches so a slow search does not
 	// consume the lyric request window again after a download timeout.
 	var candidates []qqCandidate
-	routes := []string{"catalog", "mobile", "desktop"}
+	routes := []string{"suggest", "album", "catalog", "mobile", "desktop"}
 	for attempt := 0; attempt <= qqRetries; attempt++ {
 		if err := ctx.Err(); err != nil {
 			if errors.Is(err, context.DeadlineExceeded) {
@@ -138,26 +139,28 @@ func searchQQCandidates(ctx context.Context, c *http.Client, m Metadata, routes 
 		started := time.Now()
 		var songs []qqSong
 		var err error
-		if route == "catalog" {
+		switch route {
+		case "suggest", "album":
+			songs, err = qqSuggestedSongs(ctx, c, m, route == "album")
+		case "catalog":
 			songs, err = qqCatalogSearch(ctx, c, query)
-		} else {
+		default:
 			songs, err = qqSearch(ctx, c, query, route == "mobile")
 		}
 		if err != nil {
 			// A later route returning no matches must not erase a temporary failure.
 			searchErr = errors.Join(searchErr, err)
-		} else {
-			cs = matchQQCandidates(songs, m)
 		}
+		cs = matchQQCandidates(songs, m)
 		if len(cs) > 0 {
 			logf("match source=qqmusic route=%s candidates=%d", route, len(cs))
 			break
 		}
-		logf("search fallback source=qqmusic route=%s reason=no-reliable-match-or-request-failed elapsed=%v", route, time.Since(started).Round(time.Millisecond))
-		if i == 0 && err != nil && time.Since(started) >= qqAttemptBudget/2 {
+		logf("search fallback source=qqmusic route=%s reason=%s elapsed=%v", route, qqSearchFailure(err), time.Since(started).Round(time.Millisecond))
+		if (route == "suggest" || route == "album" || route == "catalog") && err != nil && time.Since(started) >= qqAttemptBudget/2 {
 			// The remaining routes can still run in this round. On a retry,
 			// give them a fresh window before repeating the slow endpoint.
-			defer func() { copy(routes, routes[1:]); routes[len(routes)-1] = route }()
+			defer func() { copy(routes[i:], routes[i+1:]); routes[len(routes)-1] = route }()
 		}
 	}
 	if len(cs) == 0 {
@@ -284,21 +287,23 @@ func matchQQCandidates(songs []qqSong, m Metadata) []qqCandidate {
 		for _, a := range s.Singer {
 			names = append(names, a.Name)
 		}
-		// QQ's name can omit the version, e.g. Mukanjyo (Acoustic).
-		title := s.Title
-		if title == "" {
-			title = s.Name
-		}
 		if qqSongID(s.ID) == "" || s.Interval <= 0 || s.Interval > 86400 {
 			logf("match rejected source=qqmusic candidate=%d reason=duration", i)
 			continue
 		}
 		dur := time.Duration(s.Interval) * time.Second
-		if canonical(title) != canonical(m.Title) || !sameArtists(names, m.Artists) || dur <= 0 || absDuration(dur-m.Duration) > 2*time.Second || versionOf(title) != versionOf(m.Title) {
-			logf("match rejected source=qqmusic candidate=%d reason=identity-or-version-or-duration", i)
-			continue
+		album := canonical(s.Album.Name) == canonical(m.Album)
+		diff := absDuration(dur - m.Duration)
+		switch {
+		case diff > 2*time.Second:
+			logf("match rejected source=qqmusic candidate=%d reason=duration", i)
+		case !sameArtists(names, m.Artists):
+			logf("match rejected source=qqmusic candidate=%d reason=artist", i)
+		case !qqTitleMatches(s, m, album):
+			logf("match rejected source=qqmusic candidate=%d reason=title-or-version", i)
+		default:
+			cs = append(cs, qqCandidate{s, i, album, diff})
 		}
-		cs = append(cs, qqCandidate{s, i, canonical(s.Album.Name) == canonical(m.Album), absDuration(dur - m.Duration)})
 	}
 	// Stable insertion ranking: album, duration distance, original order.
 	for i := 1; i < len(cs); i++ {
@@ -384,7 +389,7 @@ func attachQQParallel(lines, translations []lyrics.Line, assign func(*lyrics.Lin
 
 const qqCatalogURL = "https://c.y.qq.com/soso/fcgi-bin/search_for_qq_cp"
 
-// Use the anonymous web catalogue first. The two musicu search methods share
+// Keep the anonymous web catalogue as a fallback. The two musicu search methods share
 // a host and can both reject anonymous searches with business code 2001.
 func qqCatalogSearch(ctx context.Context, c *http.Client, query string) ([]qqSong, error) {
 	endpoint := qqCatalogURL + "?w=" + url.QueryEscape(query) + "&p=1&n=30&format=json"
@@ -678,7 +683,7 @@ func sameArtists(a, b []string) bool {
 func versionOf(s string) string {
 	x := canonical(s)
 	var v []string
-	for _, w := range []string{"live", "concert", "cover", "伴奏", "翻唱", "现场", "remix", "mix", "伴奏版", "acoustic", "demo"} {
+	for _, w := range []string{"live", "concert", "cover", "伴奏", "翻唱", "现场", "remix", "mix", "伴奏版", "acoustic", "demo", "instrumental", "remaster", "rerecording", "karaoke", "version", "edit", "演唱会", "版", "重录", "不插电", "纯音乐"} {
 		if strings.Contains(x, canonical(w)) {
 			v = append(v, canonical(w))
 		}

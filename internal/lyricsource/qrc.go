@@ -148,7 +148,10 @@ func extractQRCText(s string) (string, error) {
 		if end := strings.Index(s[start:], close); end >= 0 {
 			end += start
 			if strings.HasPrefix(strings.TrimSpace(s[end+len(close):]), "</LyricInfo>") {
-				s = s[:start] + strings.ReplaceAll(s[start:end], `"`, "&quot;") + s[end:]
+				// A literal ampersand before a space cannot start an XML entity.
+				// Keep valid escapes and reject malformed entities everywhere else.
+				content := strings.NewReplacer(`"`, "&quot;", "& ", "&amp; ").Replace(s[start:end])
+				s = s[:start] + content + s[end:]
 			}
 		}
 	}

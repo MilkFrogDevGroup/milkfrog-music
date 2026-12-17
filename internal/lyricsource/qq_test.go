@@ -21,6 +21,9 @@ func (f fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) { r
 // no matches from the primary catalogue. Catalogue tests use fixtureTransport.
 func legacyQQTransport(next fixtureTransport) fixtureTransport {
 	return func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/splcloud/fcgi-bin/smartbox_new.fcg" {
+			return fixtureResponse(200, `{"code":0,"data":{}}`), nil
+		}
 		if r.URL.Path == "/soso/fcgi-bin/search_for_qq_cp" {
 			return fixtureResponse(200, `{"code":0,"data":{"song":{"list":[]}}}`), nil
 		}
