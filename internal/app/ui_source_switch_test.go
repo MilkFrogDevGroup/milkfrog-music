@@ -342,6 +342,9 @@ func TestPhoneMineSourceChooser(t *testing.T) {
 	if a.sourceChooser {
 		t.Fatal("the chooser stayed after a switch")
 	}
+	if a.phoneSourceWipe.source != source.SourceLocal {
+		t.Fatal("source list did not start the destination beam")
+	}
 	if !tt.HasText("已切换到「本地音乐」") {
 		t.Fatal("switching did not say which source is now playing")
 	}

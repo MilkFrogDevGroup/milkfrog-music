@@ -82,6 +82,9 @@ func TestPhoneSourceDrawerLocalSwipe(t *testing.T) {
 	if got := reg.ActiveID(); got != source.SourceNetEase {
 		t.Fatalf("active source=%q, want NetEase", got)
 	}
+	if a.phoneSourceWipe.source != source.SourceNetEase {
+		t.Fatal("drawer did not start the destination beam")
+	}
 	if a.login.open || a.providerLogin != nil {
 		t.Fatal("source switch opened a login dialog")
 	}
@@ -170,6 +173,14 @@ func TestPhoneSourceBookmarkFrames(t *testing.T) {
 	openPhoneSourceDrawer(t, a, tt)
 	tt.Advance(time.Second)
 	save("source-bookmark")
+	if err := tt.Click("哔哩哔哩"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	tt.Advance(160 * time.Millisecond)
+	tt.Frame()
+	save("source-beam")
 }
 
 // A settled bookmark stays open until the next gesture pushes it back, without changing source.

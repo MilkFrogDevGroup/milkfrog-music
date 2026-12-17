@@ -19,11 +19,22 @@ func onBeam(r ui.Rect, t, u float32) (float32, float32) {
 }
 
 func DrawBeam(p *ui.Painter, r ui.Rect, t float32, ink ui.Color) {
+	drawBeam(p, r, t, ink, false)
+}
+
+func drawBeam(p *ui.Painter, r ui.Rect, t float32, ink ui.Color, phone bool) {
 	x, y := onBeam(r, t, .5)
 	length := r.W + r.H
+	angle, tailAngle := float32(45), float32(-45)
+	particles := sparks[:]
+	if phone {
+		x, y, length = r.X+r.W/2, r.Y+t*r.H, r.W
+		angle, tailAngle = 0, 90
+		particles = particles[:56]
+	}
 	intensity := smooth(t/.045) * smooth((1-t)/.065)
 	light := ink.Mix(paper, .58)
-	p.Transform(ui.Rotation(45), x, y, func() {
+	p.Transform(ui.Rotation(angle), x, y, func() {
 		// The long soft edge trails the bright leading filament onto the revealed side.
 		p.FillGradient(ui.Rect{X: x - length/2, Y: y - 38, W: length, H: 100}, ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
 			{Color: ink.Alpha(0)}, {At: .30, Color: ink.Alpha(.20 * intensity)},
@@ -34,20 +45,27 @@ func DrawBeam(p *ui.Painter, r ui.Rect, t float32, ink ui.Color) {
 	})
 	// Reconstruct each spark from its birth time, not from frame deltas. Skipped frames
 	// and resizes never accumulate particles or change an existing spark's trajectory.
-	for _, s := range sparks {
+	for _, s := range particles {
 		born := t - s.life*float32(math.Mod(float64(t/s.life+s.phase), 1))
 		if born < 0 {
 			continue
 		}
 		age := (t - born) / s.life
-		px, py := onBeam(r, born, s.along)
-		px += age * (s.speed + s.drift)
-		py += age * (s.drift - s.speed)
+		var px, py float32
+		if phone {
+			// Fall more slowly than the horizontal edge so sparks stay in its wake.
+			px = r.X + s.along*r.W
+			py = r.Y + born*r.H + age*min(s.speed*.5, r.H*s.life*.75)
+		} else {
+			px, py = onBeam(r, born, s.along)
+			px += age * (s.speed + s.drift)
+			py += age * (s.drift - s.speed)
+		}
 		a := intensity * (1 - age*age)
 		size := s.size * (1 - .54*age)
 		if s.size > 1.7 {
 			glow(p, px, py, size*4, ink.Alpha(.43*a))
-			p.Transform(ui.Rotation(-45), px, py, func() {
+			p.Transform(ui.Rotation(tailAngle), px, py, func() {
 				tail := size * 7 * (1 - age)
 				p.FillGradient(ui.Rect{X: px - tail, Y: py - size*.32, W: tail, H: size * .64}, ui.LinearGradient{Angle: 90, From: light.Alpha(0), To: light.Alpha(.78 * a)}, size*.32)
 			})
@@ -87,4 +105,14 @@ func Reveal(c *ui.Context, old *ui.Bitmap, background, ink ui.Color, t float32) 
 	mask := BeamMask(w, h, t, false)
 	ui.Box(c.Key("previous-home")).Absolute().Size(w, h).IgnoreInput(true).Background(background).MaskLinearGradient(mask).Children(func() { ui.Image(c, old).Fit(ui.FillBox).Size(w, h) })
 	ui.Box(c.Key("beam")).Absolute().Size(w, h).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) { DrawBeam(p, r, t, ink) })
+}
+
+// RevealPhone uses a flat, shrinking cover rather than a masked desktop capture.
+func RevealPhone(c *ui.Context, background, ink ui.Color, t float32) {
+	w, h := c.Size()
+	if w <= 0 || h <= 0 {
+		return
+	}
+	ui.Box(c.Key("cover")).Absolute().Left(0).Bottom(0).Size(w, h*(1-t)).IgnoreInput(true).Background(background.Alpha(.94))
+	ui.Box(c.Key("beam")).Absolute().Left(0).Top(0).Size(w, h).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) { drawBeam(p, r, t, ink, true) })
 }

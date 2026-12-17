@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/source"
+	"milkfrog-music/internal/sourceflags"
 )
 
 const (
@@ -250,10 +251,21 @@ func (a *app) sourceDrawerSettled(c *ui.Context) {
 	id := m.pending
 	m.pending = ""
 	if id != "" {
-		a.phoneSourceWipe = phoneSourceWipeState{source: id, background: a.palette(c).BG}
-		a.switchMusicSourceFromUI(id)
+		a.switchPhoneSource(c, id)
 	}
 	c.AnimationFrame()
+}
+
+func (a *app) switchPhoneSource(c *ui.Context, id source.SourceID) bool {
+	before := source.DefaultRegistry().ActiveID()
+	background := a.palette(c).BG
+	a.switchMusicSourceFromUI(id)
+	if id == before || source.DefaultRegistry().ActiveID() != id {
+		return false
+	}
+	a.phoneSourceWipe = phoneSourceWipeState{source: id, background: background}
+	c.AnimationFrame()
+	return true
 }
 
 func (a *app) phoneSourceWipeOverlay(c *ui.Context) {
@@ -267,15 +279,12 @@ func (a *app) phoneSourceWipeOverlay(c *ui.Context) {
 	}
 	const duration = 520 * time.Millisecond
 	t := float32(now.Sub(w.start)) / float32(duration)
-	if t >= 1 {
+	if t >= 1 || source.DefaultRegistry().ActiveID() != w.source {
 		*w = phoneSourceWipeState{}
 		return
 	}
-	_, h := c.Size()
-	rem := max(float32(0), h*(1-t))
-	if rem > 0 {
-		ui.Box(c.Key("phone-source-wipe")).Absolute().Bottom(0).Left(0).Right(0).Height(rem).IgnoreInput(true).Background(w.background.Alpha(.94))
-	}
+	_, ink := sourceflags.Theme(string(w.source))
+	sourceflags.RevealPhone(c.Key("phone-source-wipe"), w.background, ink, t)
 	c.AnimationFrame()
 }
 

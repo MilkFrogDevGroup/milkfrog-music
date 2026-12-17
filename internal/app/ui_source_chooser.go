@@ -111,13 +111,8 @@ func (a *app) sourceChooserRow(c *ui.Context, info source.SourceInfo, active sou
 	if b.Clicked() {
 		if on {
 			a.closePhoneSourceChooser(c)
-		} else {
-			before := source.DefaultRegistry().ActiveID()
-			a.switchMusicSource(info.ID)
-			if source.DefaultRegistry().ActiveID() != before {
-				a.sourceSwitchToast(info.ID)
-				a.closePhoneSourceChooser(c)
-			}
+		} else if a.switchPhoneSource(c, info.ID) {
+			a.closePhoneSourceChooser(c)
 		}
 	}
 }
