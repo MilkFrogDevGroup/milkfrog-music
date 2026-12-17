@@ -30,6 +30,9 @@ type sourceStreamSource struct {
 }
 
 func (r *sourceStreamSource) GetStreamURL(ctx context.Context, req sourcepkg.StreamRequest) (*sourcepkg.StreamInfo, error) {
+	if (req.Track.Source == sourcepkg.SourceBilibili || r.lookup.credential == nil) && !r.lookup.allowed(req.Track.Source) {
+		return nil, &sourcepkg.SourceError{Source: req.Track.Source, Code: sourcepkg.CodeConfig, Err: errors.New("音源未启用")}
+	}
 	// Explicit favorites play their exact video, never a similarly named recording.
 	if req.Track.Source == sourcepkg.SourceBilibili {
 		var check func(string) error

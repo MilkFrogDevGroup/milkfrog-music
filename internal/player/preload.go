@@ -68,9 +68,10 @@ func (p *Player) refreshPreparation(android bool) {
 	// Android video providers need a complete audio file before decoding.
 	// Prefetch independently of loudness or mixing, using the same single slot.
 	if android && ok && t.ProgramID == 0 && !p.localOnly {
+		biliEnabled := p.PlaybackEnabled == nil || p.PlaybackEnabled(sourcepkg.SourceBilibili)
 		videoFallback := p.Unlock != nil && p.Unlock() &&
-			(p.YouTube != nil && p.YouTube() || p.PlaybackCredential != nil && p.PlaybackCredential(sourcepkg.SourceBilibili))
-		enabled = enabled || t.Ref.Source == sourcepkg.SourceBilibili || videoFallback
+			(p.YouTube != nil && p.YouTube() || biliEnabled && p.PlaybackCredential != nil && p.PlaybackCredential(sourcepkg.SourceBilibili))
+		enabled = enabled || biliEnabled && t.Ref.Source == sourcepkg.SourceBilibili || videoFallback
 	}
 	if !ok || !enabled || p.stream == nil {
 		p.dropPreparation()

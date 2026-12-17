@@ -28,12 +28,25 @@ func newActiveSourceRegistry(s *settings) (source.Registry, error) {
 		}
 	}
 	all := known.OrderedSources()
+	// A customized playback order predates the single list. Keep it, including
+	// the positions of the stream-only providers, when ordering catalogues.
+	ordered := musicSourceOrder(all, s.SourceOrder)
+	all = all[:0]
+	for _, info := range ordered {
+		if !streamOnly(info.ID) {
+			all = append(all, info)
+		}
+	}
 	if len(all) == 0 {
 		return nil, errors.New("source: no sources registered")
 	}
 	enabled := make(map[source.SourceID]bool, len(all))
 	for _, info := range known.EnabledSources() {
 		enabled[info.ID] = true
+	}
+	legacyOff := s.BilibiliOff
+	if legacyOff {
+		delete(enabled, source.SourceBilibili)
 	}
 	// A settings file that turned every source off would leave the app with no
 	// catalog, so keep the first one on.
@@ -44,11 +57,13 @@ func newActiveSourceRegistry(s *settings) (source.Registry, error) {
 	for _, info := range all {
 		normalized = append(normalized, sourceSetting{ID: string(info.ID), Enabled: enabled[info.ID]})
 	}
-	if !sameSourceSettings(s.Sources, normalized) {
+	if legacyOff || !sameSourceSettings(s.Sources, normalized) {
+		s.BilibiliOff = false
 		previous := s.Sources
 		s.Sources = normalized
 		if err := s.save(); err != nil {
 			s.Sources = previous
+			s.BilibiliOff = legacyOff
 			log.Printf("source: could not save source order: %v", err)
 		}
 	}

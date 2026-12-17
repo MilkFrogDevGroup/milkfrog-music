@@ -32,7 +32,7 @@ func (p *Player) LocalFilesChanged(id int64) {
 // A saved file is a non-owning lease. Neither the playback cache nor a
 // decoder is allowed to unlink or move its backing file.
 func (p *Player) openForPlayback(ctx context.Context, t netease.Track, key preparationKey, lookup sourceLookup, report func(string)) (*netease.Stream, stream, error) {
-	if p.LocalAudio != nil && t.ProgramID == 0 {
+	if p.LocalAudio != nil && t.ProgramID == 0 && (trackRef(t).Source != sourcepkg.SourceLocal || lookup.allowed(sourcepkg.SourceLocal)) {
 		f, frames, err := p.LocalAudio(ctx, t.ID)
 		if err == nil {
 			st, err := f.Stat()

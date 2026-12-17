@@ -2,6 +2,7 @@ package classic
 
 import (
 	"github.com/egoist/mygo/ui"
+	"time"
 
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
@@ -169,100 +170,119 @@ func skinsActiveFirst(active string) []skin.Skin {
 	return ordered
 }
 
-// lyricSourceDrag is a lyric source on its way to another place in the list.
-type lyricSourceDrag struct{ id string }
+type settingsDrag struct{ list, id string }
 
-// settingsListControl is an ordered list of settings: each row may be dragged,
-// switched off, or moved a place with the arrows.
+// Use fixed drop slots: moving the rows themselves must not move the drop
+// boundaries underneath the pointer and make the preview oscillate.
 func settingsListControl(e *skin.Env, d scene.SettingsControl) {
-	c := e.Context
-	list := d.Key
-	if list == "" {
-		list = "list"
-	}
+	c, list := e.Context, d.Key
 	if d.Text != "" {
-		ui.Box(c).Padding(12, 16, 8, 16).Children(func() {
-			ui.Text(c, d.Text).FontSize(12).TextColor(e.Tokens.Muted)
-		})
+		ui.Box(c).FillWidth().Padding(12, 16, 8, 16).Children(func() { ui.Text(c, d.Text).FontSize(12).TextColor(e.Tokens.Muted) })
+	}
+	hasOpen := false
+	for _, item := range d.Items {
+		if item.Open.Valid() {
+			hasOpen = true
+			break
+		}
+	}
+	const pitch = 64
+	slots := ui.Column(c.Key(list + "-slots")).FillWidth()
+	drag, over := ui.DragOver[settingsDrag](slots)
+	drop, didDrop := ui.Drop[settingsDrag](slots)
+	if didDrop {
+		drag = drop
+	}
+	from, to := -1, -1
+	if (over || didDrop) && drag.list == list {
+		for i, it := range d.Items {
+			if it.Key == drag.id {
+				from = i
+				break
+			}
+		}
+		_, y, _ := slots.PointerPosition()
+		to = min(len(d.Items), max(0, int(y/pitch+0.5)))
+		if to > from {
+			to--
+		}
 	}
 	var commit func()
-	indexOf := func(id string) int {
-		for i, item := range d.Items {
-			if item.Key == id {
-				return i
-			}
-		}
-		return -1
-	}
-	for i, item := range d.Items {
-		it := item
-		row := ui.Row(c.Key(list+"-row-"+it.Key)).Padding(12, 16).Gap(12).AlignItems(ui.Center).MinHeight(56).Label(d.Label + it.Label)
-		drag, over := ui.DragOver[lyricSourceDrag](row)
-		drop, didDrop := ui.Drop[lyricSourceDrag](row)
-		_, y, _ := row.PointerPosition()
-		after := y >= row.LayoutBounds().H/2
-		row.Children(func() {
-			handle := ui.ButtonBase(c.Key(list+"-drag-"+it.Key)).Size(30, 32).Radius(7).FocusRing(false).Label("拖动调整" + it.Label + "优先级").Drag(lyricSourceDrag{id: it.Key})
-			handle.Children(func() { ui.Text(c, "⠿").FontSize(16).TextColor(e.Tokens.Muted) })
-			ui.Column(c).Grow(1).Gap(3).Children(func() {
-				ui.Text(c, it.Label).FontSize(13.5).FontWeight(500)
-				ui.Text(c, it.Sub).FontSize(12).TextColor(e.Tokens.Muted)
-			})
-			enabled := it.On
-			if it.Toggle.Valid() && ui.Switch(c.Key(list+"-"+it.Key), &enabled).Label("启用"+it.Label).Disabled(it.ToggleDisabled).Changed() {
-				act := it.Toggle
-				act.Value = 0
-				if enabled {
-					act.Value = 1
+	slots.Children(func() {
+		for i, it := range d.Items {
+			dest := i
+			if from >= 0 && !didDrop {
+				switch {
+				case i == from:
+					dest = to
+				case i > from && i <= to:
+					dest--
+				case i >= to && i < from:
+					dest++
 				}
-				commit = func() { e.Do(act) }
 			}
-			up := ui.ButtonBase(c.Key(list+"-up-"+it.Key)).Size(32, 32).Radius(8).FocusRing(false).Label("提高" + it.Label + "优先级").Disabled(!it.Up.Valid() || i == 0)
-			up.Children(func() { ui.Text(c, "↑").FontSize(16) })
-			if up.Clicked() {
-				act := it.Up
-				commit = func() { e.Do(act) }
+			row := ui.Row(c.Key(list + "-row-" + it.Key)).FillWidth().Height(pitch).PaddingX(16).Gap(12).AlignItems(ui.Center).Radius(10).Label(d.Label + it.Label)
+			payload := settingsDrag{list, it.Key}
+			if it.Drag && e.Platform != skin.Phone {
+				row.Drag(payload)
 			}
-			down := ui.ButtonBase(c.Key(list+"-down-"+it.Key)).Size(32, 32).Radius(8).FocusRing(false).Label("降低" + it.Label + "优先级").Disabled(!it.Down.Valid() || i == len(d.Items)-1)
-			down.Children(func() { ui.Text(c, "↓").FontSize(16) })
-			if down.Clicked() {
-				act := it.Down
-				commit = func() { e.Do(act) }
+			if from >= 0 && !didDrop {
+				row.AnimatePose(ui.Pose{Y: float32((dest - i) * pitch)}, ui.Animation{Duration: 130 * time.Millisecond})
+				if i == from {
+					row.Background(e.Tokens.BG.Mix(e.Tokens.Accent, 0.16)).Border(1, e.Tokens.Accent).Opacity(0.34)
+				}
 			}
-			if it.Open.Valid() {
-				open := ui.ButtonBase(c.Key(list+"-open-"+it.Key)).Size(30, 32).Radius(7).FocusRing(false).Label("设置" + it.Label)
-				open.Children(func() { ui.Text(c, "›").FontSize(17).TextColor(e.Tokens.Muted) })
-				if open.Clicked() {
-					act := it.Open
+			row.Children(func() {
+				if it.Drag {
+					grip := ui.Box(c.Key(list+"-drag-"+it.Key)).Size(32, 44).Center().Label("拖动调整" + it.Label + "优先级")
+					if e.Platform == skin.Phone {
+						grip.Drag(payload)
+					}
+					grip.Children(func() { ui.Icon(c, e.Icon(skin.IconGrip)).Size(14, 20).TextColor(e.Tokens.Muted) })
+				}
+				ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
+					ui.Text(c, it.Label).FontSize(13.5).FontWeight(500).SingleLine()
+					ui.Text(c, it.Sub).FontSize(12).TextColor(e.Tokens.Muted).SingleLine()
+				})
+				enabled := it.On
+				if it.Toggle.Valid() && ui.Switch(c.Key(list+"-"+it.Key), &enabled).Label("启用"+it.Label).Disabled(it.ToggleDisabled).Changed() {
+					act := it.Toggle
+					act.Value = 0
+					if enabled {
+						act.Value = 1
+					}
 					commit = func() { e.Do(act) }
 				}
-			}
-			if over && drag.id != it.Key {
-				marker := ui.Box(c).Absolute().Left(12).Right(12).Height(2).Background(e.Tokens.Accent)
-				if after {
-					marker.Bottom(0)
-				} else {
-					marker.Top(0)
+				if it.Up.Valid() || it.Down.Valid() {
+					up := ui.ButtonBase(c.Key(list+"-up-"+it.Key)).Size(32, 32).Radius(8).FocusRing(false).Label("提高" + it.Label + "优先级").Disabled(!it.Up.Valid() || i == 0)
+					up.Children(func() { ui.Text(c, "↑").FontSize(16) })
+					if up.Clicked() {
+						act := it.Up
+						commit = func() { e.Do(act) }
+					}
+					down := ui.ButtonBase(c.Key(list+"-down-"+it.Key)).Size(32, 32).Radius(8).FocusRing(false).Label("降低" + it.Label + "优先级").Disabled(!it.Down.Valid() || i == len(d.Items)-1)
+					down.Children(func() { ui.Text(c, "↓").FontSize(16) })
+					if down.Clicked() {
+						act := it.Down
+						commit = func() { e.Do(act) }
+					}
 				}
-			}
-		})
-		if didDrop && drop.id != it.Key {
-			from := indexOf(drop.id)
-			to := i
-			if after {
-				to++
-			}
-			if from >= 0 && from < to {
-				to--
-			}
-			if from >= 0 && from != to {
-				commit = func() {
-					e.Do(scene.Action{Kind: scene.MoveSetting, Target: scene.Target{Query: list, ID: int64(from)}, Value: float64(to)})
+				if it.Open.Valid() {
+					open := ui.ButtonBase(c.Key(list+"-open-"+it.Key)).Size(30, 32).Radius(7).FocusRing(false).Label("设置" + it.Label)
+					open.Children(func() { ui.Text(c, "›").FontSize(17).TextColor(e.Tokens.Muted) })
+					if open.Clicked() {
+						act := it.Open
+						commit = func() { e.Do(act) }
+					}
+				} else if hasOpen {
+					ui.Box(c).Size(30, 32)
 				}
-			}
+			})
 		}
-	}
-	if commit != nil {
+	})
+	if didDrop && from >= 0 && from != to {
+		e.Do(scene.Action{Kind: scene.MoveSetting, Target: scene.Target{Query: list, ID: int64(from)}, Value: float64(to)})
+	} else if commit != nil {
 		commit()
 	}
 }

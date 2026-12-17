@@ -441,9 +441,7 @@ func (a *app) do(act scene.Action) scene.Receipt {
 		}
 		a.themeChanged()
 	case scene.MoveSetting:
-		if act.Target.Query == "playback-order" {
-			a.movePlaybackSource(int(act.Target.ID), int(act.Value))
-		} else if act.Target.Query == "music-source" {
+		if act.Target.Query == "music-source" {
 			a.reorderMusicSource(int(act.Target.ID), int(act.Value))
 		} else {
 			a.moveSetting(int(act.Target.ID), int(act.Value))

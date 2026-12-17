@@ -114,15 +114,11 @@ type settings struct {
 	// Quality is the level of the streams: standard, higher, exhigh,
 	// lossless or hires.
 	Quality string `json:"quality"`
-	// Unlock plays songs NetEase will not play in full, whether it locks
-	// them to VIP, a paid album, or has taken them down, from another
-	// platform, which may have them.
-	Unlock bool `json:"unlock"`
-	// YouTube searches YouTube when the other platforms have
-	// no song.
+	// Only the two stream-only providers lack registry preferences.
 	YouTube     bool `json:"youtube"`
-	BilibiliOff bool `json:"bilibiliOff,omitempty"`
-	// SourceOrder stores playback providers in fallback order. Older files name only the first fallback.
+	KuwoOff     bool `json:"kuwoOff,omitempty"`
+	BilibiliOff bool `json:"bilibiliOff,omitempty"` // migrated into Sources on startup
+	// SourceOrder includes stream-only providers as well as catalogues.
 	SourceOrder string `json:"sourceOrder,omitempty"`
 	// Appearance is light, dark, or system to follow the system.
 	Appearance string `json:"appearance"`
@@ -213,7 +209,7 @@ type settings struct {
 
 func defaultSettings() settings {
 	chain := effects.DefaultChain()
-	return settings{LyricSubtitles: lyrics.Subtitles{Translation: true}, Pair: desktoplyrics.Defaults(), LyricsSources: defaultLyricSources(), NotchActivity: true, Quality: "exhigh", Unlock: true, YouTube: true, Appearance: "system", DesktopTheme: defaultSkin, MobileTheme: defaultSkin, Volume: 1, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, Captions: true, CheckUpdates: true, EffectsOn: true, EffectsChain: &chain}
+	return settings{LyricSubtitles: lyrics.Subtitles{Translation: true}, Pair: desktoplyrics.Defaults(), LyricsSources: defaultLyricSources(), NotchActivity: true, Quality: "exhigh", YouTube: true, Appearance: "system", DesktopTheme: defaultSkin, MobileTheme: defaultSkin, Volume: 1, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, Captions: true, CheckUpdates: true, EffectsOn: true, EffectsChain: &chain}
 }
 
 func settingsPath() (string, error) {

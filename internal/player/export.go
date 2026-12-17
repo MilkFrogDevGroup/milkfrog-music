@@ -25,6 +25,7 @@ import (
 type ExportOptions struct {
 	Quality, Order  string
 	Unlock, YouTube bool
+	Enabled         func(sourcepkg.SourceID) bool
 }
 
 type Exported struct {
@@ -35,6 +36,9 @@ type Exported struct {
 // ExportMP3 never opens a playback-cache entry or updates the player's provider health.
 // dir is owned by one task, including any file delivered by the YouTube resolver.
 func ExportMP3(ctx context.Context, t netease.Track, opt ExportOptions, dir string, report func(string)) (Exported, error) {
+	if (t.Ref.Source.Private() || t.Ref.Source == sourcepkg.SourceQQMusic) && opt.Enabled != nil && !opt.Enabled(t.Ref.Source) {
+		return Exported{}, errors.New("音源未启用")
+	}
 	if t.Ref.Source.Private() {
 		return exportPrivate(ctx, t, dir, report)
 	}
@@ -55,23 +59,33 @@ func ExportMP3(ctx context.Context, t netease.Track, opt ExportOptions, dir stri
 			report("下载 · YouTube")
 		}
 	}}
-	names := []string{"网易云"}
+	var names []string
+	if opt.Enabled == nil || opt.Enabled(sourcepkg.SourceNetEase) {
+		names = append(names, "网易云")
+	}
 	if opt.Unlock && t.ProgramID == 0 {
-		names = append(names, unlock.SourceNames(opts)...)
+		for _, name := range unlock.SourceNames(opts) {
+			if opt.Enabled == nil || opt.Enabled(sourcepkg.SourceID(name)) {
+				names = append(names, name)
+			}
+		}
+	}
+	if len(names) == 0 {
+		return Exported{}, errors.New("没有可用的下载音源")
 	}
 	q := unlock.Query{Name: t.Name, Duration: t.Length()}
 	for _, a := range t.Artists {
 		q.Artists = append(q.Artists, a.Name)
 	}
 	var failures []error
-	for i, name := range names {
+	for _, name := range names {
 		if err := ctx.Err(); err != nil {
 			return Exported{}, err
 		}
 		report("找源 · " + name)
 		var info *netease.Stream
 		var err error
-		if i == 0 {
+		if name == "网易云" {
 			var resolved *sourcepkg.StreamInfo
 			resolved, err = songURL(ctx, t.ID, opt.Quality)
 			if resolved != nil {

@@ -278,12 +278,12 @@ type app struct {
 }
 
 // canPlay reports whether the listener may play t: as NetEase lets them,
-// or else as another platform has it, when unlocking is on.
+// or else as another enabled platform has it.
 func (a *app) canPlay(t *netease.Track) bool {
 	availability := availabilityOf(t)
 	return (a.music != nil && a.music.Has(t.ID)) || (a.downloads != nil && a.downloads.Has(t.ID)) ||
 		availability.Available() ||
-		(a.settings.Unlock && !isEpisode(t) && t.Name != "" && availability.Unlockable())
+		(!isEpisode(t) && t.Name != "" && availability.Unlockable())
 }
 
 // post runs fn on the main thread and redraws both windows. Without a
@@ -380,10 +380,7 @@ func Run() error {
 		a.pl.Quality = func() string { return a.settings.Quality }
 		a.pl.Normalize = func() bool { return a.settings.Normalize }
 		a.pl.AutoMix = func() bool { return a.settings.AutoMix }
-		a.pl.Unlock = func() bool { return a.settings.Unlock }
-		a.pl.YouTube = func() bool { return a.settings.YouTube }
 		a.configurePlaybackCredentials()
-		a.pl.SourceOrder = func() string { return a.settings.SourceOrder }
 		a.pl.Cache = newSongCache(a.settings.CacheMB)
 		a.pl.Analyses = newAnalysisStore()
 		a.pl.Loudness = newLoudnessStore()
@@ -617,7 +614,11 @@ func (a *app) lyricSourcesChanged() {
 // Each worker captures this policy when it starts. Session validity is checked
 // separately at lookup time, so logout immediately stops new requests.
 func (a *app) configurePlaybackCredentials() {
-	off := a.settings.BilibiliOff
+	policy := a.musicPolicy()
+	a.pl.Unlock = func() bool { return true }
+	a.pl.YouTube = func() bool { return policy.YouTube }
+	a.pl.SourceOrder = func() string { return policy.Order }
+	a.pl.PlaybackEnabled = policy.Enabled
 	a.pl.PlaybackCredential = func(id source.SourceID) bool {
 		switch id {
 		case source.SourceNetEase:
@@ -625,7 +626,7 @@ func (a *app) configurePlaybackCredentials() {
 		case source.SourceQQMusic:
 			return qqmusic.HasPlaybackSession()
 		case source.SourceBilibili:
-			return !off && bilibili.Default.HasSession()
+			return bilibili.Default.HasSession()
 		default:
 			return true
 		}

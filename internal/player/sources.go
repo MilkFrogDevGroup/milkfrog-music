@@ -30,6 +30,7 @@ type sourceLookup struct {
 	names         func(unlock.Options) []string
 	order         func() string
 	credential    func(sourcepkg.SourceID) bool
+	enabled       func(sourcepkg.SourceID) bool
 	request       sourcepkg.StreamRequest
 }
 
@@ -38,7 +39,11 @@ type sourceLookup struct {
 const youtubeDownLimit = 2
 
 func snapshotSourceLookup(p *Player) sourceLookup {
-	return sourceLookup{url: songURL, fallback: findStream, names: sourceNames, order: p.SourceOrder, credential: p.PlaybackCredential}
+	return sourceLookup{url: songURL, fallback: findStream, names: sourceNames, order: p.SourceOrder, credential: p.PlaybackCredential, enabled: p.PlaybackEnabled}
+}
+
+func (lookup sourceLookup) allowed(id sourcepkg.SourceID) bool {
+	return lookup.enabled == nil || lookup.enabled(id)
 }
 
 // resolveSource keeps the provider rotation available to diagnostics and
@@ -107,7 +112,7 @@ func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id 
 	if !sourcepkg.Linked(primaryID) {
 		enabled = false
 	}
-	primaryReady := hasCredential(string(primaryID))
+	primaryReady := lookup.allowed(primaryID) && hasCredential(string(primaryID))
 	skippedCredential := !primaryReady
 	if enabled {
 		names := lookup.names(opts)
@@ -115,7 +120,7 @@ func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id 
 			names = PlaybackOrder(opts.Order, primaryID)[1:]
 		}
 		for _, name := range names {
-			if name == unlock.SourceYouTube && !youtube {
+			if !lookup.allowed(sourcepkg.SourceID(name)) || name == unlock.SourceYouTube && !youtube {
 				continue
 			}
 			// A network that cannot reach YouTube is asked no further, and
@@ -134,6 +139,10 @@ func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id 
 			return nil, err
 		}
 		started := time.Now()
+		if !lookup.allowed(sourcepkg.SourceID(name)) {
+			sourceLog("source op=%d track=%d provider=%s skipped=disabled", op, id, name)
+			return nil, &sourcepkg.SourceError{Source: primaryID, Code: sourcepkg.CodeUnauthorized, Err: errors.New("音源未启用")}
+		}
 		sourceLog("source op=%d track=%d stage=provider-start provider=%s", op, id, name)
 		var info *sourcepkg.StreamInfo
 		var err error
@@ -353,7 +362,7 @@ func (lookup sourceLookup) resolveWithSource(ctx context.Context, p *Player, id 
 		}
 	}
 	if skippedCredential {
-		return nil, "", &sourcepkg.SourceError{Source: primaryID, Code: sourcepkg.CodeUnauthorized, Err: errors.New("没有可用的播放源，请检查账号登录及播放源设置")}
+		return nil, "", &sourcepkg.SourceError{Source: primaryID, Code: sourcepkg.CodeUnauthorized, Err: errors.New("没有可用的音源，请检查账号登录及音源设置")}
 	}
 	if primaryPermanent {
 		if len(fallbacks) == 0 || allFallbacksAnswered {

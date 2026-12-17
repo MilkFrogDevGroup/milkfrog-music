@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/source"
+	"milkfrog-music/internal/source/subsonic"
 )
 
 // The settings rows switch a source off, refuse the last one, and move it in
@@ -49,14 +50,48 @@ func TestMusicSourceSettingsInteractions(t *testing.T) {
 	if last, ok := tt.Access("启用网易云音乐"); !ok || !last.Disabled {
 		t.Fatal("the last enabled source's switch is not disabled")
 	}
-	// The order moves from the source list itself.
-	if err := tt.Click("降低网易云音乐优先级"); err != nil {
-		t.Fatal(err)
+	// Dragging previews a move without persisting it until release.
+	src, ok := tt.Find("拖动调整网易云音乐优先级")
+	if !ok {
+		t.Fatal("missing handle")
 	}
-	tt.Frame()
+	dst, ok := tt.Find("音乐源本地音乐")
+	if !ok {
+		t.Fatal("missing target")
+	}
+	x, y, end := src.X+src.W/2, src.Y+src.H/2, dst.Y+dst.H-3
+	for _, cancel := range []bool{true, false} {
+		tt.Press(x, y)
+		tt.Move(x+9, y)
+		tt.Move(x, end)
+		tt.Frame()
+		tt.Advance(160 * time.Millisecond)
+		tt.Frame()
+		if dir := os.Getenv("NM_FRAMES"); dir != "" && cancel {
+			savePrivateFrame(t, tt, dir, "music-drag")
+		}
+		if reg.OrderedSources()[0].ID != source.SourceNetEase || a.settings.SourceOrder != "" {
+			t.Fatal("persisted an uncommitted move")
+		}
+		if cancel {
+			tt.Key(0, ui.KeyEscape)
+		}
+		tt.Release(x, end)
+		tt.Frame()
+		if cancel && reg.OrderedSources()[0].ID != source.SourceNetEase {
+			t.Fatal("canceled move changed order")
+		}
+	}
 	ordered := reg.OrderedSources()
 	if len(ordered) != 4 || ordered[0].ID != source.SourceLocal || ordered[1].ID != source.SourceNetEase {
 		t.Fatalf("order after moving NetEase down=%+v", ordered)
+	}
+	if err := tt.Click("启用酷我音乐"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.pl.PlaybackEnabled(source.SourceKuwo) || a.pl.SourceOrder() != "netease,youtube" {
+		t.Fatalf("enabled providers=%q", a.pl.SourceOrder())
 	}
 	b, err := os.ReadFile(a.settings.path)
 	if err != nil {
@@ -156,5 +191,58 @@ func TestMusicDirectoryRename(t *testing.T) {
 	}
 	if got := a.musicDirName(musicRoot()); got != "本机音乐" {
 		t.Fatalf("the tree shows the system folder as %q", got)
+	}
+}
+
+// On a phone the grip moves a private library past a stream-only source and persists both orders.
+func TestPhoneMusicSourceDrag(t *testing.T) {
+	asPhone(t)
+	a := newTestApp()
+	a.settings = defaultSettings()
+	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+	lib := subsonic.Config{ID: subsonic.NewID(), Name: "NAS"}
+	a.settings.Private = []subsonic.Config{lib}
+	a.settings.SourceOrder = "netease,kuwo,local,qqmusic," + string(lib.ID) + ",bilibili,youtube"
+	reg, err := newActiveSourceRegistry(&a.settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := source.DefaultRegistry()
+	source.SetDefaultRegistry(reg)
+	defer source.SetDefaultRegistry(old)
+	a.route = route{page: pageSettings, section: settingsSources}
+	tt := ui.NewTester(a.settingsPage, 360, 780)
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	if dir := os.Getenv("NM_FRAMES"); dir != "" {
+		savePrivateFrame(t, tt, dir, "music-phone")
+	}
+	src, ok := tt.Find("拖动调整NAS优先级")
+	if !ok {
+		t.Fatal("missing private library grip")
+	}
+	dst, ok := tt.Find("音乐源酷我音乐")
+	if !ok {
+		t.Fatal("missing streaming provider")
+	}
+	x, y, end := src.X+src.W/2, src.Y+src.H/2, dst.Y+6
+	tt.FingerDown(x, y)
+	tt.FingerMove(x, y-12)
+	tt.FingerMove(x, end)
+	tt.Advance(180 * time.Millisecond)
+	tt.Frame()
+	if dir := os.Getenv("NM_FRAMES"); dir != "" {
+		savePrivateFrame(t, tt, dir, "music-phone-drag")
+	}
+	tt.FingerUp(x, end)
+	tt.Frame()
+	saved := loadSettingsFile(a.settings.path)
+	if saved.SourceOrder != "netease,"+string(lib.ID)+",kuwo,local,qqmusic,bilibili,youtube" || reg.OrderedSources()[1].ID != lib.ID {
+		t.Fatalf("bad private source move: %q", saved.SourceOrder)
+	}
+	a.setMusicSourceEnabled(lib.ID, false)
+	if a.pl.PlaybackEnabled(lib.ID) || a.pl.SourceOrder() != "netease,kuwo,local,qqmusic,bilibili,youtube" {
+		t.Fatal("disabled library still used")
 	}
 }

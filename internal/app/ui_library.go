@@ -186,7 +186,7 @@ func (a *app) queueDownload(t netease.Track) error {
 		return errors.New("下载目录不可用")
 	}
 	s := a.settings
-	return a.downloads.Enqueue(t, player.ExportOptions{Quality: s.Quality, Order: s.SourceOrder, Unlock: s.Unlock, YouTube: s.YouTube}, s.DownloadDir)
+	return a.downloads.Enqueue(t, a.musicPolicy(), s.DownloadDir)
 }
 
 func (a *app) setDownloadDirectory(dir string) {

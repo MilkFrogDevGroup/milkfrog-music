@@ -582,3 +582,27 @@ func TestBiliFallbackWithoutYouTube(t *testing.T) {
 		t.Fatal(info, id, err)
 	}
 }
+
+// Disabled providers must be skipped even for queued native tracks and when legacy defaults would append them again.
+func TestPlaybackOrderExcludesDisabledProviders(t *testing.T) {
+	track := netease.Track{ID: 88, Name: "Song"}
+	lookup := sourceLookup{request: streamRequest(track, "exhigh"), credential: func(sourcepkg.SourceID) bool { return true }, enabled: func(id sourcepkg.SourceID) bool { return id == sourcepkg.SourceYouTube }, order: func() string { return "kuwo,youtube" }, names: unlock.SourceNames,
+		url: func(context.Context, int64, string) (*sourcepkg.StreamInfo, error) {
+			t.Fatal("disabled native source contacted")
+			return nil, nil
+		},
+		fallback: func(_ context.Context, _ unlock.Query, _ string, opts unlock.Options) (*unlock.Stream, error) {
+			if opts.Source != "youtube" {
+				t.Fatalf("disabled fallback %s contacted", opts.Source)
+			}
+			return &unlock.Stream{URL: "audio"}, nil
+		}}
+	_, id, err := lookup.resolveWithSource(t.Context(), &Player{}, track.ID, queryFromLegacyTrack(track), "exhigh", true, true, 1, nil)
+	if err != nil || id != sourcepkg.SourceYouTube {
+		t.Fatalf("provider=%s err=%v", id, err)
+	}
+	r := sourceStreamSource{lookup: lookup}
+	if _, err := r.GetStreamURL(t.Context(), sourcepkg.StreamRequest{Track: sourcepkg.Ref{Source: sourcepkg.SourceBilibili, ID: "favorite"}}); err == nil {
+		t.Fatal("disabled favorite resolved")
+	}
+}

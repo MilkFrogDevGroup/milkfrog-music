@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"milkfrog-music/internal/player"
+
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/source"
 	"milkfrog-music/internal/speech"
@@ -140,34 +140,26 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 			Items: items}))
 
 	case settingsSources:
-		reg := source.DefaultRegistry()
-		all := reg.OrderedSources()
-		enabled := make(map[source.SourceID]bool, len(all))
-		enabledCount := 0
-		for _, info := range reg.EnabledSources() {
-			enabled[info.ID] = true
-			enabledCount++
-		}
+		all := a.musicSources()
+		count := len(source.DefaultRegistry().EnabledSources())
 		items := make([]scene.SettingsListItem, 0, len(all))
 		for i, info := range all {
 			id := string(info.ID)
 			item := scene.SettingsListItem{Key: id, Label: info.DisplayName, Sub: "优先级 " + strconv.Itoa(i+1),
-				On: enabled[info.ID], ToggleDisabled: enabled[info.ID] && enabledCount == 1,
-				Toggle: set("music-source:" + id), Drag: true,
-				Open: scene.Action{Kind: scene.PressSetting, Target: scene.Target{Query: "source-config:" + id}}}
-			if i > 0 {
-				item.Up = scene.Action{Kind: scene.MoveSetting, Target: scene.Target{Query: "music-source", ID: int64(i)}, Value: float64(i - 1)}
-			}
-			if i < len(all)-1 {
-				item.Down = scene.Action{Kind: scene.MoveSetting, Target: scene.Target{Query: "music-source", ID: int64(i)}, Value: float64(i + 1)}
+				On: info.on, Toggle: set("music-source:" + id), Drag: true}
+			if streamOnly(info.ID) {
+				item.Sub += " · 仅提供音轨"
+			} else {
+				item.ToggleDisabled = info.on && count == 1
+				item.Open = scene.Action{Kind: scene.PressSetting, Target: scene.Target{Query: "source-config:" + id}}
+				if info.Isolated {
+					item.Sub += " · 独立音乐库"
+				}
 			}
 			items = append(items, item)
 		}
-		if len(items) > 0 {
-			group("音乐源", block(scene.SettingsControl{Kind: scene.SettingsControlList, Key: "music-source",
-				Text: "选择主界面可浏览的音乐源及其显示顺序。", Label: "音乐源",
-				Items: items}))
-		}
+		group("音乐源", block(scene.SettingsControl{Kind: scene.SettingsControlList, Key: "music-source",
+			Text: "优先使用歌曲所属音源，不可用时按列表顺序尝试。拖动调整优先级，启用即同意提取音轨。", Label: "音乐源", Items: items}))
 		group("私人音乐库", row("添加私人音乐库", "Navidrome · Subsonic / OpenSubsonic", settingButton("private-add", "添加")))
 		if a.settings.PrivateCopy != "" {
 			desc := "上传后不保留新下载的歌曲"
@@ -176,26 +168,6 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 			}
 			group("私人库下载", row("本地副本", desc, settingButton("private-copy-reset", "恢复每次询问")))
 		}
-		rows := []scene.SettingsBodyRow{row("允许切换播放源", "优先播放歌曲所属音源；该源不可用时按下列顺序尝试。缺少凭证的音源自动跳过。", toggle("unlock", s.Unlock, false)),
-			row("哔哩哔哩音源", "登录后可独立搜索、播放并管理 B 站收藏夹。", toggle("bilibili", !s.BilibiliOff, false)),
-			row("YouTube 音源", "允许使用 YouTube 音轨", toggle("youtube", s.YouTube, false))}
-		if s.Unlock {
-			primary := a.playbackSettingsPrimary()
-			order := player.PlaybackOrder(s.SourceOrder, primary)[1:]
-			items := make([]scene.SettingsListItem, 0, len(order))
-			for i, id := range order {
-				item := scene.SettingsListItem{Key: id, Label: playbackSourceName(id), Sub: "顺位 " + strconv.Itoa(i+1), Drag: true}
-				if i > 0 {
-					item.Up = scene.Action{Kind: scene.MoveSetting, Target: scene.Target{Query: "playback-order", ID: int64(i)}, Value: float64(i - 1)}
-				}
-				if i+1 < len(order) {
-					item.Down = scene.Action{Kind: scene.MoveSetting, Target: scene.Target{Query: "playback-order", ID: int64(i)}, Value: float64(i + 1)}
-				}
-				items = append(items, item)
-			}
-			rows = append(rows, block(scene.SettingsControl{Kind: scene.SettingsControlList, Key: "playback-order", Text: "固定首选 · " + playbackSourceName(string(primary)), Label: "播放优先级", Items: items}))
-		}
-		group("播放源", rows...)
 
 	case settingsLocal:
 		group("扫描目录", a.localSettingRows()...)

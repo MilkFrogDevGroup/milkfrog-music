@@ -250,6 +250,7 @@ func (a *app) savePrivate(d *privateEditor, cfg subsonic.Config) {
 		a.resetSourceCatalog()
 		a.loadHome()
 	}
+	a.configurePlaybackCredentials()
 	a.pl.PlaybackSettingsChanged()
 	a.invalidateSettings()
 	a.redraw()

@@ -23,7 +23,7 @@ func (a *app) openSourceSettings(id string) {
 	switch source.SourceID(id) {
 	case source.SourceLocal:
 		target = settingsLocal
-	case source.SourceNetEase, source.SourceQQMusic:
+	case source.SourceNetEase, source.SourceQQMusic, source.SourceBilibili:
 		target = settingsAccount
 	default:
 		return
@@ -126,28 +126,6 @@ func (a *app) syncShellBackgrounds() {
 	}
 }
 
-func playbackSourceName(id string) string {
-	if source.SourceID(id).Private() {
-		return channelName(id)
-	}
-	switch id {
-	case "netease":
-		return "网易云音乐"
-	case "qqmusic":
-		return "QQ 音乐"
-	case "local":
-		return "本地音乐"
-	case "bilibili":
-		return "哔哩哔哩"
-	case "kuwo":
-		return "酷我音乐"
-	default:
-		return "YouTube"
-	}
-}
-
-type lyricSourceDrag struct{ id string }
-
 func moveLyricSource(s []lyricSourceSetting, from, to int) {
 	if from < 0 || to < 0 || from >= len(s) || to >= len(s) || from == to {
 		return
@@ -215,7 +193,7 @@ func (a *app) settingsSections() []settingsSectionInfo {
 		{settingsAccount, "登录管理", "管理网易云音乐、QQ 音乐和哔哩哔哩账号。", "通用"},
 		{settingsStart, "启动", "打开应用时先看到哪个页面。", "通用"},
 		{settingsPlayback, "播放", "音质、热评与切歌方式。", "播放"},
-		{settingsSources, "音源", "选择浏览音源，调整播放源优先级。", "播放"},
+		{settingsSources, "音源", "启用音乐源，拖动调整优先级。", "播放"},
 		{settingsLyrics, "歌词来源", "按顺序使用第一个可用的词源。", "播放"},
 		{settingsCache, "缓存与下载", "管理播放缓存和下载歌曲的保存位置。", "播放"},
 		{settingsNotch, "桌面歌词", "选择一种桌面显示方式，切换时不会打断播放。", "设备"},
@@ -446,7 +424,7 @@ func (a *app) settingsSummary(id int64) string {
 	case settingsLyrics:
 		return strconv.Itoa(len(s.LyricsSources)) + " 个"
 	case settingsSources:
-		return strconv.Itoa(enabledSourceCount()) + " 个"
+		return strconv.Itoa(a.enabledSourceCount()) + " 个"
 	case settingsLocal:
 		n := len(s.MusicDirs) - len(s.MusicOff)
 		if !s.MusicDefaultOff && musicRoot() != "" {

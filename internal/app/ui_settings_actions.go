@@ -4,7 +4,6 @@ import (
 	"strconv"
 	"strings"
 
-	"milkfrog-music/internal/player"
 	"milkfrog-music/internal/source"
 )
 
@@ -52,19 +51,6 @@ func (a *app) setSetting(key string, v float64) {
 		a.changed()
 	case "automix":
 		s.AutoMix = v != 0
-		a.pl.PlaybackSettingsChanged()
-		a.changed()
-	case "unlock":
-		s.Unlock = v != 0
-		a.pl.PlaybackSettingsChanged()
-		a.changed()
-	case "bilibili":
-		s.BilibiliOff = v == 0
-		a.configurePlaybackCredentials()
-		a.pl.PlaybackSettingsChanged()
-		a.changed()
-	case "youtube":
-		s.YouTube = v != 0
 		a.pl.PlaybackSettingsChanged()
 		a.changed()
 	case "music-default":
@@ -249,13 +235,6 @@ func (a *app) pressSetting(key string) {
 			return
 		}
 
-		if id, ok := strings.CutPrefix(key, "music-source-up:"); ok {
-			a.moveMusicSource(source.SourceID(id), -1)
-			return
-		}
-		if id, ok := strings.CutPrefix(key, "music-source-down:"); ok {
-			a.moveMusicSource(source.SourceID(id), 1)
-		}
 	}
 }
 
@@ -277,46 +256,4 @@ func clampIndex(i, n int) int {
 		return n - 1
 	}
 	return i
-}
-
-func (a *app) movePlaybackSource(from, to int) {
-	primary := a.playbackSettingsPrimary()
-	order := player.PlaybackOrder(a.settings.SourceOrder, primary)[1:]
-	if from < 0 || from >= len(order) || to < 0 || to >= len(order) || from == to {
-		return
-	}
-	v := order[from]
-	order = append(order[:from], order[from+1:]...)
-	order = append(order, "")
-	copy(order[to+1:], order[to:])
-	order[to] = v
-	full := player.PlaybackOrder(a.settings.SourceOrder, "")
-	i := 0
-	for j, id := range full {
-		if id != string(primary) {
-			full[j] = order[i]
-			i++
-		}
-	}
-	a.settings.SourceOrder = strings.Join(full, ",")
-	a.settings.save()
-	a.pl.PlaybackSettingsChanged()
-	a.invalidateSettings()
-	a.redraw()
-}
-
-func (a *app) playbackSettingsPrimary() source.SourceID {
-	if t := a.pl.Current(); t != nil {
-		if t.Ref.Source == source.SourceBilibili {
-			return catalogActiveSourceID()
-		}
-		if t.Ref.Source != "" {
-			return t.Ref.Source
-		}
-		if t.ID < 0 {
-			return source.SourceLocal
-		}
-		return source.SourceNetEase
-	}
-	return catalogActiveSourceID()
 }

@@ -7,8 +7,8 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
+
 	"milkfrog-music/internal/library"
-	"milkfrog-music/internal/player"
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
 	"milkfrog-music/internal/source"
@@ -149,9 +149,10 @@ func (a *app) queuePrivate(tracks []catalogTrack, u *library.Upload) {
 		return
 	}
 	s := a.settings
+	policy := a.musicPolicy()
 	n := 0
 	for _, tr := range tracks {
-		err := a.downloads.EnqueueUpload(tr, player.ExportOptions{Quality: s.Quality, Order: s.SourceOrder, Unlock: s.Unlock, YouTube: s.YouTube}, s.DownloadDir, u)
+		err := a.downloads.EnqueueUpload(tr, policy, s.DownloadDir, u)
 		if err == nil {
 			n++
 		} else if len(tracks) == 1 {

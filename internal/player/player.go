@@ -84,6 +84,7 @@ type Player struct {
 	// SourceOrder stores the fallback priority independently of the browsing source.
 	SourceOrder        func() string
 	PlaybackCredential func(sourcepkg.SourceID) bool
+	PlaybackEnabled    func(sourcepkg.SourceID) bool
 	// youtubeDown counts the songs in a row whose YouTube lookup never
 	// reached the network, so an unreachable YouTube stops being asked.
 	youtubeDown atomic.Int32
@@ -1380,7 +1381,7 @@ func (p *Player) openSourceContextRetry(ctx context.Context, t netease.Track, le
 		preferred = ref.Source
 	}
 	// Private quality and authorization are instance-specific. Resolve them before selecting a cache entry.
-	if !ref.Source.Private() && ref.Source != sourcepkg.SourceBilibili && len(lookup.failedPrivate) == 0 {
+	if lookup.allowed(ref.Source) && !ref.Source.Private() && ref.Source != sourcepkg.SourceBilibili && len(lookup.failedPrivate) == 0 {
 		dl, info, ok = p.Cache.lookupProvider(ref, quality, unlockEnabled && youtube, preferred)
 	}
 	if ok {
