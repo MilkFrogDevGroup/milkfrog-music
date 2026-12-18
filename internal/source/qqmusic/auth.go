@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"runtime"
@@ -61,7 +62,7 @@ func (a *Auth) Begin(ctx context.Context, method source.AuthMethod) (source.Logi
 		cancel()
 		return source.LoginChallenge{}, err
 	}
-	sub, err := subscribe(ctx, id)
+	sub, err := initialSubscription(ctx, id)
 	if err != nil {
 		cancel()
 		return source.LoginChallenge{}, err
@@ -69,44 +70,107 @@ func (a *Auth) Begin(ctx context.Context, method source.AuthMethod) (source.Logi
 	a.mu.Lock()
 	p.id = id
 	a.mu.Unlock()
-	go a.listen(ctx, p, sub)
+	go a.listen(ctx, p, sub, subscribe)
 	return source.LoginChallenge{ID: id, Payload: payload, Method: method, ExpiresAt: deadline}, nil
 }
 
-func (a *Auth) listen(ctx context.Context, p *attempt, s *subscription) {
+// A dropped socket is not a rejected login. Keep the same challenge, deadline
+// and scan state across a bounded number of short network interruptions.
+func (a *Auth) listen(ctx context.Context, p *attempt, s *subscription, dial func(context.Context, string) (*subscription, error)) {
 	defer p.cancel()
-	defer s.conn.Close()
-	stop := context.AfterFunc(ctx, func() { s.conn.Close() })
+	started := time.Now()
+	delays := [...]time.Duration{0, 350 * time.Millisecond, time.Second}
+	err := a.receive(ctx, p, s)
+	for retry, delay := range delays {
+		if err == nil || ctx.Err() != nil {
+			break
+		}
+		state, _ := a.Poll(ctx, p.id)
+		if state.State != source.AuthPending && state.State != source.AuthScanned {
+			return
+		}
+		// Never log errors verbatim: a broker URL or packet may contain private data.
+		log.Printf("qq-qr: interrupted state=%s elapsed=%v reason=%s", state.State, time.Since(started).Round(time.Millisecond), qrErrorKind(err))
+		if !qrTransportError(err) {
+			a.update(p, source.LoginPoll{State: source.AuthFailed, Message: "扫码通知异常，请刷新二维码"})
+			return
+		}
+		state.Message = "扫码通知正在重连…"
+		a.update(p, state)
+		select {
+		case <-ctx.Done():
+		case <-time.After(delay):
+		}
+		if ctx.Err() != nil {
+			break
+		}
+		dialCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		s, err = dial(dialCtx, p.id)
+		cancel()
+		if err != nil {
+			continue
+		}
+		log.Printf("qq-qr: reconnected attempt=%d state=%s", retry+1, state.State)
+		state.Message = ""
+		if state.State == source.AuthScanned {
+			// A confirmation sent during the gap may not be replayed.
+			state.Message = "已重连，若已确认仍无响应，请刷新重扫"
+		}
+		a.update(p, state)
+		err = a.receive(ctx, p, s)
+	}
+	if err == nil {
+		return
+	}
+	switch ctx.Err() {
+	case context.DeadlineExceeded:
+		a.update(p, source.LoginPoll{State: source.AuthExpired})
+	case nil:
+		log.Printf("qq-qr: reconnect failed reason=%s", qrErrorKind(err))
+		a.update(p, source.LoginPoll{State: source.AuthFailed, Message: "扫码通知重连失败，请刷新二维码"})
+	}
+}
+
+// receive owns one socket. Its heartbeat must stop before another socket takes over.
+func (a *Auth) receive(ctx context.Context, p *attempt, s *subscription) error {
+	closeConn := sync.OnceFunc(func() {
+		s.conn.SetDeadline(time.Now())
+		s.conn.Close()
+	})
+	defer closeConn()
+	stop := context.AfterFunc(ctx, closeConn)
 	defer stop()
-	// The service expects MQTT keepalives even while the phone is waiting for confirmation.
+	done := make(chan struct{})
+	defer close(done)
 	go func() {
-		tick := time.NewTicker(20 * time.Second)
+		tick := time.NewTicker(12 * time.Second)
 		defer tick.Stop()
 		for {
 			select {
-			case <-ctx.Done():
+			case <-done:
 				return
 			case <-tick.C:
-				if s.send(packets.PINGREQ, &packets.Pingreq{}) != nil {
-					s.conn.Close()
+				s.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+				if err := s.send(packets.PINGREQ, &packets.Pingreq{}); err != nil {
+					log.Printf("qq-qr: heartbeat error=%T", err)
+					closeConn()
 					return
 				}
 			}
 		}
 	}()
 	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		s.conn.SetReadDeadline(time.Now().Add(30 * time.Second))
 		cp, err := s.read()
 		if err != nil {
-			result := source.LoginPoll{State: source.AuthFailed, Message: "扫码通知连接已断开"}
-			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				result = source.LoginPoll{State: source.AuthExpired}
-			}
-			a.update(p, result)
-			return
+			return err
 		}
 		if cp.Type == packets.DISCONNECT {
 			a.update(p, source.LoginPoll{State: source.AuthFailed, Message: "服务端已结束本次连接"})
-			return
+			return nil
 		}
 		msg, ok := cp.Content.(*packets.Publish)
 		if !ok || msg.Topic != s.topic || msg.Properties == nil {
@@ -119,6 +183,10 @@ func (a *Auth) listen(ctx context.Context, p *attempt, s *subscription) {
 			state := source.LoginPoll{}
 			switch prop.Value {
 			case "scanned":
+				if previous, _ := a.Poll(ctx, p.id); previous.State == source.AuthScanned {
+					continue
+				}
+				log.Print("qq-qr: scanned")
 				state.State = source.AuthScanned
 			case "timeout":
 				state.State = source.AuthExpired
@@ -127,14 +195,15 @@ func (a *Auth) listen(ctx context.Context, p *attempt, s *subscription) {
 			case "loginFailed":
 				state = source.LoginPoll{State: source.AuthFailed, Message: "QQ 音乐未确认登录"}
 			case "cookies":
+				log.Print("qq-qr: confirmation received")
 				a.finish(ctx, p, msg.Payload)
-				return
+				return nil
 			default:
 				continue
 			}
 			a.update(p, state)
 			if state.State != source.AuthScanned {
-				return
+				return nil
 			}
 		}
 	}

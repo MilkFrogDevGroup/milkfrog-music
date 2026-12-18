@@ -94,7 +94,7 @@ func (v *qrLoginDialog) start() {
 		}
 		post(func() {
 			v.image = ui.NewBitmap(img)
-			v.message = "请使用 " + v.provider() + " App 扫码并确认"
+			v.showPoll(source.LoginPoll{State: source.AuthPending})
 		})
 		interval := v.interval
 		if interval == 0 {
@@ -102,7 +102,7 @@ func (v *qrLoginDialog) start() {
 		}
 		tick := time.NewTicker(interval)
 		defer tick.Stop()
-		last := source.AuthPending
+		last := source.LoginPoll{State: source.AuthPending}
 		for {
 			select {
 			case <-ctx.Done():
@@ -120,31 +120,44 @@ func (v *qrLoginDialog) start() {
 				}
 				return
 			}
-			if state.State == last {
+			if state.State == last.State && state.Message == last.Message {
 				continue
 			}
-			last = state.State
-			post(func() {
-				v.image = nil
-				switch state.State {
-				case source.AuthScanned:
-					v.message = "已扫码，请在手机上确认"
-				case source.AuthConfirmed:
-					v.message = "已验证账号：" + state.User.Name
-					if v.confirmed != nil {
-						v.confirmed(state.User)
-					}
-				case source.AuthExpired:
-					v.message = "二维码已过期"
-					v.retry = true
-				default:
-					v.message = state.Message
-					v.retry = true
-				}
-			})
-			if state.State != source.AuthScanned {
+			last = state
+			post(func() { v.showPoll(state) })
+			if state.State != source.AuthScanned && state.State != source.AuthPending {
 				return
 			}
 		}
 	}()
+}
+
+func (v *qrLoginDialog) showPoll(state source.LoginPoll) {
+	v.retry = false
+	if state.State != source.AuthPending {
+		v.image = nil
+	}
+	switch state.State {
+	case source.AuthPending:
+		v.message = state.Message
+		if v.message == "" {
+			v.message = "请使用 " + v.provider() + " App 扫码并确认"
+		}
+	case source.AuthScanned:
+		v.message = "已扫码，请在手机上确认"
+		if state.Message != "" {
+			v.message, v.retry = state.Message, true
+		}
+	case source.AuthConfirmed:
+		v.message = "已验证账号：" + state.User.Name
+		if v.confirmed != nil {
+			v.confirmed(state.User)
+		}
+	case source.AuthExpired:
+		v.message = "二维码已过期"
+		v.retry = true
+	default:
+		v.message = state.Message
+		v.retry = true
+	}
 }

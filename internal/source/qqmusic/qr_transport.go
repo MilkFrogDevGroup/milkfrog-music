@@ -15,6 +15,7 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"io"
+	"log"
 	"math/big"
 	"net"
 	"net/http"
@@ -160,6 +161,53 @@ func (s *subscription) send(kind byte, content packets.Packet) error {
 	}
 	return websocket.Message.Send(s.conn, buf.Bytes())
 }
+
+// The broker can change nodes during setup. Retry a transient connection
+// failure once, before showing any QR, without creating a second challenge.
+func initialSubscription(ctx context.Context, id string) (*subscription, error) {
+	for n := 0; n < 2; n++ {
+		dialCtx, cancel := context.WithTimeout(ctx, 7*time.Second)
+		s, err := subscribe(dialCtx, id)
+		cancel()
+		if err == nil {
+			return s, nil
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		log.Printf("qq-qr: subscribe attempt=%d reason=%s", n+1, qrErrorKind(err))
+		if !qrTransportError(err) {
+			return nil, errors.New("QQ 音乐扫码通知订阅失败，请刷新二维码")
+		}
+	}
+	return nil, errors.New("无法连接 QQ 音乐扫码通知，请检查网络后重试")
+}
+
+// x/net/websocket.DialError doesn't implement Unwrap, even for TCP timeouts.
+func qrErrorKind(err error) string {
+	var dial *websocket.DialError
+	if errors.As(err, &dial) {
+		err = dial.Err
+	}
+	var network net.Error
+	switch {
+	case errors.Is(err, io.EOF):
+		return "eof"
+	case errors.Is(err, io.ErrUnexpectedEOF):
+		return "truncated"
+	case errors.Is(err, net.ErrClosed):
+		return "closed"
+	case errors.As(err, &network):
+		if network.Timeout() {
+			return "timeout"
+		}
+		return "network"
+	default:
+		return "protocol"
+	}
+}
+
+func qrTransportError(err error) bool { return qrErrorKind(err) != "protocol" }
 
 func subscribe(ctx context.Context, id string) (*subscription, error) {
 	suffix, err := rand.Int(rand.Reader, big.NewInt(9000))

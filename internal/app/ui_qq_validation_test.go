@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"image"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -39,5 +40,31 @@ func TestQQValidationRefresh(t *testing.T) {
 	}
 	if m := <-requests; m != source.AuthQRCode {
 		t.Fatalf("requested %v", m)
+	}
+}
+
+// A reconnect must keep an unscanned QR visible and still deliver a later confirmation after a scan.
+func TestQQValidationReconnect(t *testing.T) {
+	img := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 10, 10)))
+	var confirmed *source.User
+	v := qrLoginDialog{image: img, confirmed: func(u *source.User) { confirmed = u }}
+	tt := ui.NewTester(v.view, 420, 430)
+	for _, message := range []string{"offline", ""} {
+		v.showPoll(source.LoginPoll{State: source.AuthPending, Message: message})
+		tt.Frame()
+		if v.image != img || v.retry {
+			t.Fatal("pending reconnect discarded the active QR")
+		}
+	}
+	v.showPoll(source.LoginPoll{State: source.AuthScanned, Message: "reconnected"})
+	tt.Frame()
+	if !v.retry || v.image != nil || confirmed != nil {
+		t.Fatal("scan is not a confirmation and must allow a fresh challenge")
+	}
+	user := &source.User{Name: "test"}
+	v.showPoll(source.LoginPoll{State: source.AuthConfirmed, User: user})
+	tt.Frame()
+	if confirmed != user || v.retry {
+		t.Fatal("confirmation after reconnection was not delivered")
 	}
 }
