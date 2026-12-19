@@ -18,6 +18,7 @@ func (a *app) view(c *ui.Context) {
 		defer a.art.finishFrame()
 	}
 	a.applyAppFont(c)
+	a.applyAppFontScale(c)
 	t := *c.Theme()
 	p := a.paintTheme(&t)
 	a.applyAbilitiesFont(c, &t)

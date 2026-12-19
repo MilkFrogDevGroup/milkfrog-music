@@ -141,6 +141,7 @@ func moveLyricSource(s []lyricSourceSetting, from, to int) {
 
 func (a *app) settingsView(c *ui.Context) {
 	a.applyAppFont(c)
+	a.applyAppFontScale(c)
 	t := *c.Theme()
 	p := a.paintTheme(&t)
 	a.applyAbilitiesFont(c, &t)
@@ -189,7 +190,7 @@ type settingsSectionInfo struct {
 func (a *app) settingsSections() []settingsSectionInfo {
 	all := []settingsSectionInfo{
 		{settingsAppearance, "外观", "皮肤与颜色模式，桌面和手机各存一份。", "通用"},
-		{settingsFont, "字体", "主界面、设置与歌词共用的字体。", "通用"},
+		{settingsFont, "字体", "主界面、设置与歌词共用的字体与大小。", "通用"},
 		{settingsAccount, "登录管理", "管理网易云音乐、QQ 音乐和哔哩哔哩账号。", "通用"},
 		{settingsStart, "启动", "打开应用时先看到哪个页面。", "通用"},
 		{settingsPlayback, "播放", "音质、热评与切歌方式。", "播放"},
@@ -261,8 +262,12 @@ func (a *app) settingsSectionKey() int64 {
 // settingsLayout is the window: the sections along the left, the one chosen
 // filling the rest.
 func (a *app) settingsLayout(c *ui.Context, p skin.Tokens) {
+	navWidth := float32(180)
+	if w, _ := c.Size(); w > 0 && w < 640 {
+		navWidth = 148
+	}
 	ui.Row(c).FillWidth().FillHeight().Children(func() {
-		nav := ui.Scroll(c.Key("settings-nav")).Width(180).FillHeight().Background(p.Sidebar).Padding(10, 10, 12, 10)
+		nav := ui.Scroll(c.Key("settings-nav")).Width(navWidth).FillHeight().Background(p.Sidebar).Padding(10, 10, 12, 10)
 		nav.Scrollbars(false)
 		nav.Children(func() {
 			a.settingsNav(c, p)
@@ -335,7 +340,11 @@ func (a *app) settingsNav(c *ui.Context, p skin.Tokens) {
 func (a *app) settingsPane(c *ui.Context, p skin.Tokens) {
 	id := a.settingsSectionKey()
 	info := a.settingsSectionFor(id)
-	ui.Scroll(c.Key("pane-"+strconv.FormatInt(id, 10))).Fill().Padding(26, 26, 44, 26).Children(func() {
+	padX := float32(26)
+	if w, _ := c.Size(); w > 0 && w < 640 {
+		padX = 18
+	}
+	ui.Scroll(c.Key("pane-"+strconv.FormatInt(id, 10))).Fill().Padding(26, padX, 44, padX).Children(func() {
 		if isSourceSection(id) {
 			ui.Row(c.Key("settings-back-row")).FillWidth().Margin(0, 0, 10, 0).Children(func() {
 				b := ui.ButtonBase(c.Key("settings-back")).Shrink(0).Height(22).PaddingX(2).Gap(4).Radius(5).AlignItems(ui.Center).Label("返回音源")
@@ -402,10 +411,14 @@ func (a *app) settingsSummary(id int64) string {
 	case settingsAppearance:
 		return a.skinOf().Name
 	case settingsFont:
-		if s.FontFamily != "" {
-			return s.FontFamily
+		name := s.FontFamily
+		if name == "" {
+			name = "系统默认"
 		}
-		return "系统默认"
+		if s.FontScale > 0 {
+			return name + " · " + fontScaleLabel(s.FontScale)
+		}
+		return name
 	case settingsStart:
 		if s.startPage() == startPagePlayer {
 			return "播放页"
