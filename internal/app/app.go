@@ -194,7 +194,7 @@ type app struct {
 	pendingFullScreen bool
 	npOpen            bool      // Now Playing as it last showed: open or not
 	npChangedAt       time.Time // when it last opened or closed
-	npPane            int       // paneLyrics, paneQueue, paneStage, paneAnalysis, paneComments, paneProgram or paneCaptions
+	npPane            int       // paneLyrics, paneQueue, paneStage, paneAnalysis, paneStems, paneComments, paneProgram or paneCaptions
 	npPaneTop         float32   // how far the cover beside the pane starts below its top
 	lyricScroll       ui.ScrollState
 	lyricGlide        lyricGlide
@@ -257,6 +257,7 @@ type app struct {
 	commentsSheet       bool // the comments, up over it too
 
 	settings    settings
+	stems       stemsState
 	settingsWin *mygo.Window
 	// settingsSection is the section the settings window shows.
 	settingsSection int64
@@ -332,6 +333,7 @@ func Run() error {
 	if !phone && !mygo.App.RequestSingleInstanceLock() {
 		return nil
 	}
+	clearStaleStemsTemps()
 	a := &app{
 		playlists:  map[source.Ref]*netease.Playlist{},
 		loadingPl:  map[source.Ref]bool{},
@@ -385,6 +387,7 @@ func Run() error {
 		a.pl.Analyses = newAnalysisStore()
 		a.pl.Loudness = newLoudnessStore()
 		a.pl.Changed = func() {
+			a.stemsSync()
 			if a.desktop != nil {
 				a.desktop.Invalidate()
 			}
@@ -537,6 +540,8 @@ func Run() error {
 		}
 		a.settings.Volume = a.volume
 		a.settings.save()
+		a.cancelStems()
+		a.dropStems()
 		a.saveSession()
 		if write := a.transcriptWrite(); write != nil {
 			write()
