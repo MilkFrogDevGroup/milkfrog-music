@@ -160,13 +160,30 @@ func transfer(ctx context.Context, link, dir string) (string, int64, error) {
 	return f.Name(), n, nil
 }
 
+// FolderTypeSeason marks a UGC season (合集) a listener collected. Unlike a
+// favourite folder it has no media id to page through; its videos are listed
+// from the creator's season instead.
+const FolderTypeSeason = 21
+
 type Folder struct {
 	ID       int64  `json:"id"`
+	FID      int64  `json:"fid"`
+	Mid      int64  `json:"mid"`
+	Type     int    `json:"type"`
+	State    int    `json:"state"`
+	Attr     int    `json:"attr"`
 	Title    string `json:"title"`
 	Cover    string `json:"cover"`
 	Count    int    `json:"media_count"`
 	FavState int    `json:"fav_state"`
+	Upper    struct {
+		Mid  int64  `json:"mid"`
+		Name string `json:"name"`
+	} `json:"upper"`
 }
+
+func (f Folder) Season() bool { return f.Type == FolderTypeSeason }
+
 type Favorite struct {
 	Type     int    `json:"type"`
 	Attr     int    `json:"attr"`
@@ -201,7 +218,51 @@ func (a *Account) Folders(ctx context.Context, collected bool, page int) ([]Fold
 	if len(list) == 0 {
 		list = data.Info
 	}
+	if collected {
+		// Collected lists include withdrawn folders and seasons; they have
+		// nothing left to play.
+		list = slices.DeleteFunc(list, func(f Folder) bool { return f.State != 0 || f.Attr&1 != 0 })
+	}
 	return list, collected && data.HasMore, err
+}
+
+// SeasonArchives pages through the videos of a creator's UGC season, which
+// is how a collected 合集 is read: fav/resource/list rejects a season id.
+func (a *Account) SeasonArchives(ctx context.Context, mid, season int64, page int) ([]Favorite, bool, error) {
+	if page < 1 {
+		page = 1
+	}
+	const size = 20
+	var data struct {
+		Archives []struct {
+			BVID     string `json:"bvid"`
+			Title    string `json:"title"`
+			Pic      string `json:"pic"`
+			Duration int    `json:"duration"`
+		} `json:"archives"`
+		Page struct {
+			Total int `json:"total"`
+		} `json:"page"`
+	}
+	err := a.request(ctx, "polymer/web-space/seasons_archives_list", url.Values{
+		"mid":          {strconv.FormatInt(mid, 10)},
+		"season_id":    {strconv.FormatInt(season, 10)},
+		"sort_reverse": {"false"},
+		"page_num":     {strconv.Itoa(page)},
+		"page_size":    {strconv.Itoa(size)},
+	}, false, &data)
+	if err != nil {
+		return nil, false, err
+	}
+	out := make([]Favorite, 0, len(data.Archives))
+	for _, v := range data.Archives {
+		title := strings.TrimSpace(html.UnescapeString(tags.ReplaceAllString(v.Title, "")))
+		if v.BVID == "" || title == "" {
+			continue
+		}
+		out = append(out, Favorite{Type: 2, BVID: v.BVID, Title: title, Cover: v.Pic, Duration: v.Duration, Page: 1})
+	}
+	return out, page*size < data.Page.Total, nil
 }
 func (a *Account) FoldersContaining(ctx context.Context, aid int64) ([]Folder, error) {
 	c := a.session()

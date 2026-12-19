@@ -161,6 +161,15 @@ func (a *app) loadBiliPage(reset bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	list.cancel = cancel
 	r, page := a.route, list.page+1
+	seasonArtist := ""
+	if mid, season, ok := parseBiliSeasonRef(r.ref.ID); ok {
+		for _, f := range a.bili.savedFolders {
+			if f.Mid == mid && f.ID == season {
+				seasonArtist = f.Upper.Name
+				break
+			}
+		}
+	}
 	go func() {
 		var folders []bilibili.Folder
 		var tracks []catalogTrack
@@ -170,10 +179,21 @@ func (a *app) loadBiliPage(reset bool) {
 			folders, more, err = bilibili.Default.Folders(ctx, r.query == "saved", page)
 		} else {
 			var videos []bilibili.Favorite
-			videos, more, err = bilibili.Default.Favorites(ctx, r.ref.ID, page)
+			if mid, season, ok := parseBiliSeasonRef(r.ref.ID); ok {
+				videos, more, err = bilibili.Default.SeasonArchives(ctx, mid, season, page)
+			} else {
+				videos, more, err = bilibili.Default.Favorites(ctx, r.ref.ID, page)
+			}
 			for _, v := range videos {
 				if v.Type != 2 || v.Attr != 0 || v.BVID == "" {
 					continue
+				}
+				artist := v.Upper.Name
+				if artist == "" {
+					artist = seasonArtist
+				}
+				if artist == "" {
+					artist = "哔哩哔哩"
 				}
 				parts := []bilibili.Part{{Duration: v.Duration}}
 				if v.Page > 1 {
@@ -197,7 +217,7 @@ func (a *app) loadBiliPage(reset bool) {
 					if e != nil {
 						continue
 					}
-					tracks = append(tracks, catalogTrack{Ref: ref, ID: id, Name: name, Duration: int64(p.Duration) * 1000, Artists: []netease.Artist{{Name: v.Upper.Name}}, Album: netease.Album{PicURL: v.Cover}})
+					tracks = append(tracks, catalogTrack{Ref: ref, ID: id, Name: name, Duration: int64(p.Duration) * 1000, Artists: []netease.Artist{{Name: artist}}, Album: netease.Album{PicURL: v.Cover}})
 				}
 			}
 		}
@@ -261,8 +281,9 @@ func (a *app) biliPage(c *ui.Context) {
 				}
 			})
 			for _, f := range list.folders {
-				a.styleOf().PlaylistRow(a.env(c.Key(f.ID)), skin.PlaylistRow{Name: f.Title, Cover: skin.Cover{URL: f.Cover, PX: 120}, Sub: strconv.Itoa(f.Count) + " 个视频"}).OnClick(func() {
-					a.open(route{page: pageBili, query: f.Title, ref: source.Ref{Source: source.SourceBilibili, ID: strconv.FormatInt(f.ID, 10)}})
+				ref := biliFolderRef(f)
+				a.styleOf().PlaylistRow(a.env(c.Key(f.ID)), skin.PlaylistRow{Name: f.Title, Cover: skin.Cover{URL: f.Cover, PX: 120}, Sub: biliFolderSub(f)}).OnClick(func() {
+					a.open(route{page: pageBili, query: f.Title, ref: ref})
 				})
 			}
 		})
@@ -349,7 +370,7 @@ func (a *app) biliHomeScene() scene.Home {
 		if f.Title == "我喜欢的音乐" {
 			continue
 		}
-		block.Cards = append(block.Cards, scene.Card{Key: f.ID, Title: f.Title, Sub: strconv.Itoa(f.Count) + " 个视频", Picture: scene.Picture{URL: f.Cover, PX: 400}, Open: scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PageBili, ID: f.ID, Query: f.Title}}})
+		block.Cards = append(block.Cards, biliFolderCard(f))
 	}
 	if len(block.Cards) > 0 {
 		h.Blocks = append(h.Blocks, block)
@@ -357,7 +378,7 @@ func (a *app) biliHomeScene() scene.Home {
 	likes := scene.Block{Title: "我喜欢的音乐"}
 	for _, f := range a.bili.homeFolders {
 		if f.Title == "我喜欢的音乐" {
-			likes.Cards = append(likes.Cards, scene.Card{Key: f.ID, Title: f.Title, Sub: strconv.Itoa(f.Count) + " 个视频", Picture: scene.Picture{URL: f.Cover, PX: 400}, Open: scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PageBili, ID: f.ID, Query: f.Title}}})
+			likes.Cards = append(likes.Cards, biliFolderCard(f))
 		}
 	}
 	if len(likes.Cards) > 0 {
@@ -365,7 +386,7 @@ func (a *app) biliHomeScene() scene.Home {
 	}
 	others := scene.Block{Title: "我收藏的收藏夹"}
 	for _, f := range a.bili.savedFolders {
-		others.Cards = append(others.Cards, scene.Card{Key: f.ID, Title: f.Title, Sub: strconv.Itoa(f.Count) + " 个视频", Picture: scene.Picture{URL: f.Cover, PX: 400}, Open: scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PageBili, ID: f.ID, Query: f.Title}}})
+		others.Cards = append(others.Cards, biliFolderCard(f))
 	}
 	if len(others.Cards) > 0 {
 		h.Blocks = append(h.Blocks, others)
@@ -375,4 +396,67 @@ func (a *app) biliHomeScene() scene.Home {
 		h.Error = "哔哩哔哩登录失效，请在设置的登录管理中重新扫码"
 	}
 	return h
+}
+
+// biliFolderRef names a folder page. A collected UGC season (合集) has no
+// media id, so its route carries the creator and season id instead.
+func biliFolderRef(f bilibili.Folder) source.Ref {
+	if f.Season() {
+		return source.Ref{Source: source.SourceBilibili, ID: "season:" + strconv.FormatInt(f.Mid, 10) + ":" + strconv.FormatInt(f.ID, 10)}
+	}
+	return source.Ref{Source: source.SourceBilibili, ID: strconv.FormatInt(f.ID, 10)}
+}
+
+func parseBiliSeasonRef(id string) (mid, season int64, ok bool) {
+	rest, ok := strings.CutPrefix(id, "season:")
+	if !ok {
+		return 0, 0, false
+	}
+	m, s, ok := strings.Cut(rest, ":")
+	if !ok {
+		return 0, 0, false
+	}
+	mid, err := strconv.ParseInt(m, 10, 64)
+	if err != nil || mid <= 0 {
+		return 0, 0, false
+	}
+	season, err = strconv.ParseInt(s, 10, 64)
+	if err != nil || season <= 0 {
+		return 0, 0, false
+	}
+	return mid, season, true
+}
+
+func biliFolderSub(f bilibili.Folder) string {
+	if f.Season() {
+		return "合集 · " + strconv.Itoa(f.Count) + " 个视频"
+	}
+	return strconv.Itoa(f.Count) + " 个视频"
+}
+
+func biliFolderCard(f bilibili.Folder) scene.Card {
+	id, _ := legacyID(biliFolderRef(f))
+	return scene.Card{Key: id, Title: f.Title, Sub: biliFolderSub(f), Picture: scene.Picture{URL: f.Cover, PX: 400}, Open: scene.Action{Kind: scene.Open, Target: scene.Target{Page: scene.PageBili, ID: id, Query: f.Title}}}
+}
+
+// biliAccountRow sits where the NetEase account row sits: the signed-in
+// Bilibili listener's avatar and name at the foot of the sidebar.
+func (a *app) biliAccountRow(c *ui.Context) {
+	p := a.palette(c)
+	name, avatar := "登录哔哩哔哩", ""
+	if a.bili.user != nil {
+		name, avatar = a.bili.user.Name, a.bili.user.AvatarURL
+	}
+	b := ui.ButtonBase(c.Key("bili-account")).Label(name).Height(40).PaddingX(8).Gap(10).Radius(10).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false)
+	if b.Hovered() || b.Pressed() {
+		b.Background(p.Hover)
+	}
+	b.Children(func() {
+		a.avatar(c, avatar, 26, p.Press)
+		ui.Text(c, name).FontSize(13).FontWeight(600).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+		ui.Icon(c, iconUpDown).Size(13, 13).TextColor(p.Faint)
+	})
+	if b.Clicked() {
+		a.openSettingsAt(settingsAccount)
+	}
 }

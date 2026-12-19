@@ -317,6 +317,11 @@ func (a *app) accountRow(c *ui.Context) {
 		a.localSourceRow(c)
 		return
 	}
+	if source.DefaultRegistry().ActiveID() == source.SourceBilibili {
+		a.accountOpen = false
+		a.biliAccountRow(c)
+		return
+	}
 	if !neteaseAccountShown() {
 		a.accountOpen = false
 		return
