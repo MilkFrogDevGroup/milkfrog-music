@@ -212,17 +212,20 @@ func TestEffectsPageShortPullSpringsBack(t *testing.T) {
 	}
 }
 
-// The effects entrance follows the analysis in the row, but choosing it
-// opens the page without changing the pane.
+// The effects entrance closes the pro block, after the analysis panes and
+// before the queue, but choosing it opens the page without changing the
+// pane.
 func TestEffectsEntryIsNotAPaneTab(t *testing.T) {
 	a := proTestApp()
 	a.pl.Cue([]netease.Track{{ID: 1, Name: "宝船", Duration: 200000}})
 	entries := a.npTabs()
-	analysis, effects := -1, -1
+	analysis, effects, queue := -1, -1, -1
 	for i, tab := range entries {
 		switch {
 		case tab.label == "分析":
 			analysis = i
+		case tab.label == "待播清单":
+			queue = i
 		case tab.label == "效果器":
 			effects = i
 			if !tab.effects || tab.pane != -1 {
@@ -230,8 +233,9 @@ func TestEffectsEntryIsNotAPaneTab(t *testing.T) {
 			}
 		}
 	}
-	if analysis < 0 || effects != analysis+1 {
-		t.Fatalf("analysis at %d, effects entry at %d: want them adjacent", analysis, effects)
+	if analysis < 0 || queue < 0 || effects != queue-1 || effects < analysis {
+		t.Fatalf("analysis at %d, effects entry at %d, queue at %d: want the entry last of the pro block",
+			analysis, effects, queue)
 	}
 
 	a.pl.SetLyrics(nil)

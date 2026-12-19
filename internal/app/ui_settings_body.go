@@ -262,10 +262,25 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 		// The smoke and the fog show on a desktop only: the phone's player
 		// draws neither, so its settings offer no switches for them.
 		group("特效",
-			row("专业模式", "显示歌曲分析与效果器链", toggle("pro-mode", s.ProMode, false)),
+			row("专业模式", "显示歌曲分析、分轨与效果器链", toggle("pro-mode", s.ProMode, false)),
 			row("进度条烟雾特效", "播放时进度条化作拖着烟雾的光点，随音乐起伏；会多用一些电量", toggle("smoke", s.Smoke, false)),
 			row("烟雾背景", "播放页的背景化作封面色调的烟雾，缓缓升起，随低音起伏；仍在打磨，会多用一些电量", toggle("fog", s.Fog, false)),
 		)
+		// The stems live in professional mode, so their settings appear only
+		// while it is on.
+		if s.ProMode && a.stemsAvailable() {
+			rows := []scene.SettingsBodyRow{
+				row("分轨", "把歌曲拆成几条轨，播放时单独调音量；分轨页在专业模式的播放页里", toggle("stems", !s.StemsOff, false)),
+			}
+			// Without an NVIDIA driver there is no GPU path to choose, so
+			// leave the switch out rather than showing a dead control.
+			if a.stemsGPUReady() {
+				rows = append(rows, row("GPU 加速（NVIDIA）",
+					"用显卡分离，比 CPU 快，首次要另下 CUDA 运行时（约 2 GB）；需要 NVIDIA 显卡驱动，跑不起来会自动退回 CPU",
+					toggle("stems-gpu", s.StemsGPU, false)))
+			}
+			group("分轨", rows...)
+		}
 
 	case settingsUpdates:
 		desc := "每天检查一次是否有新版本"

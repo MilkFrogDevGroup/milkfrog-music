@@ -159,9 +159,18 @@ type settings struct {
 	// rising and swelling with the bass: an experiment the listener turns
 	// on.
 	Fog bool `json:"fog"`
-	// ProMode shows the song analysis and the effects chain in Now Playing:
-	// an experiment the listener turns on.
+	// ProMode shows the song analysis, the stems and the effects chain in Now
+	// Playing: an experiment the listener turns on.
 	ProMode bool `json:"pro_mode"`
+	// StemsMode separates a song into four tracks, or six: 0 and six are
+	// the six htdemucs makes, and four its four.
+	StemsMode int `json:"stemsMode,omitempty"`
+	// StemsOff takes the stems out of Pro mode, for a listener who has no
+	// room for the separation or does not want it; absent means on.
+	StemsOff bool `json:"stemsOff,omitempty"`
+	// StemsGPU runs a separation on the GPU, through the CUDA runtime: a
+	// bigger download, and only where the platform has one.
+	StemsGPU bool `json:"stemsGpu,omitempty"`
 	// EffectsOn is the whole effect chain's power switch. Off hands the
 	// player an empty chain, while the pane keeps every node's parameters.
 	EffectsOn bool `json:"effectsOn"`
