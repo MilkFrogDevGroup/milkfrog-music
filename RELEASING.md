@@ -22,7 +22,8 @@
    gh release delete v0.1.8 --yes
    ```
 
-   Never put `[skip ci]` on the commit being tagged: GitHub skips
+   Never put `[skip ci]` on the commit being tagged, in the subject or the
+   body: GitHub matches the marker anywhere in the commit message and skips
    tag-triggered workflows for it as well, so `release.yml` and `pages.yml`
    never start. Keep `[skip ci]` on code pushes to main that should not build
    an alpha, then tag a later commit without it (a release commit touching
