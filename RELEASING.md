@@ -22,6 +22,12 @@
    gh release delete v0.1.8 --yes
    ```
 
+   Never put `[skip ci]` on the commit being tagged: GitHub skips
+   tag-triggered workflows for it as well, so `release.yml` and `pages.yml`
+   never start. Keep `[skip ci]` on code pushes to main that should not build
+   an alpha, then tag a later commit without it (a release commit touching
+   only the paths `alpha.yml` ignores, such as `CHANGELOG.md` or `mygo.json`).
+
 4. Pushing the tag also starts `.github/workflows/pages.yml`, which prerenders the website and publishes it to GitHub Pages at <https://music.naiwagroup.bond/>. Its download page links the release of the tag the run was started for, so a run that beats `release.yml` to the draft release keeps the previous version's files, and the deploy that publishing the draft triggers points the page at the new one:
 
    ```bash
