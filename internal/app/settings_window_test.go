@@ -66,6 +66,45 @@ func TestSettingsSwitchSaves(t *testing.T) {
 	}
 }
 
+// Both settings layouts must let a listener opt into normalization and persist the next change.
+func TestExperimentalNormalizationSwitch(t *testing.T) {
+	oldSource := setThemeSource
+	setThemeSource = func(mygo.ThemeSource) {}
+	defer func() { setThemeSource = oldSource }()
+	for _, platform := range []string{"desktop", "phone"} {
+		t.Run(platform, func(t *testing.T) {
+			if platform == "phone" {
+				asPhone(t)
+			}
+			a := newTestApp()
+			a.settings = loadSettingsFile(filepath.Join(t.TempDir(), "settings.json"))
+			var tt *ui.Tester
+			if phone {
+				a.open(route{page: pageSettings})
+				tt = ui.NewTester(a.view, 414, 1000)
+			} else {
+				tt = ui.NewTester(a.settingsView, 760, 800)
+			}
+			tt.Frame()
+			tt.Advance(time.Second)
+			if err := tt.Click("实验性功能"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			tt.Advance(time.Second)
+			for _, want := range []bool{true, false} {
+				if err := tt.Click("切换：音量均衡"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+				if a.settings.Normalize != want || loadSettingsFile(a.settings.path).Normalize != want {
+					t.Fatalf("normalization did not switch and persist to %v", want)
+				}
+			}
+		})
+	}
+}
+
 // The app icon row is a macOS setting, and was dropped once when the
 // settings were split into sections.
 func TestSettingsShowAppIconOnMacOS(t *testing.T) {

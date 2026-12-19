@@ -115,7 +115,6 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 		group("播放",
 			row("音质", "无损与 Hi-Res 需要黑胶 VIP，没有时播放所能播放的最高音质，下一首生效；补源的多为 320k，无损音质下优先 FLAC", selectOf("quality", "音质", labels, choice, 150)),
 			row("间奏时显示热评", "前奏、间奏与尾奏时，歌词处换成这首歌的热门评论", toggle("hot-comments", s.HotComments, false)),
-			row("音量均衡", "预载下一首并按整首响度均衡音量，保留歌曲内部强弱；修改从下一首生效", toggle("normalize", s.Normalize, false)),
 			row("智能过渡", "在小节线上把下一首混进来，按速度与调性对齐，像 DJ 换碟；开启后先在后台听出这一首与下一首的速度、小节与调性，调性相差太远时缩短交叉", toggle("automix", s.AutoMix, false)),
 		)
 
@@ -259,8 +258,12 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 		)
 
 	case settingsExperimental:
-		// The smoke and the fog show on a desktop only: the phone's player
-		// draws neither, so its settings offer no switches for them.
+		group("播放",
+			row("音量均衡", "预载下一首并按整首响度均衡音量，保留歌曲内部强弱；修改从下一首生效", toggle("normalize", s.Normalize, false)),
+		)
+		if mobile {
+			break // The phone player has no analysis pane or smoke effects.
+		}
 		group("特效",
 			row("专业模式", "显示歌曲分析、分轨与效果器链", toggle("pro-mode", s.ProMode, false)),
 			row("进度条烟雾特效", "播放时进度条化作拖着烟雾的光点，随音乐起伏；会多用一些电量", toggle("smoke", s.Smoke, false)),

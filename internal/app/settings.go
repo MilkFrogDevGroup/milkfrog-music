@@ -146,8 +146,7 @@ type settings struct {
 	StageSparks bool `json:"stageSparks,omitempty"`
 	// Volume is where the volume was left, from 0 to 1.
 	Volume float64 `json:"volume"`
-	// Normalize evens out the loudness of tracks, by what NetEase
-	// measured of each.
+	// Normalize opts in to a fixed loudness adjustment at track start.
 	Normalize bool `json:"normalize"`
 	// AutoMix mixes one song into the next at a bar line, as a DJ would:
 	// the listener turns it on.
@@ -218,7 +217,7 @@ type settings struct {
 
 func defaultSettings() settings {
 	chain := effects.DefaultChain()
-	return settings{LyricSubtitles: lyrics.Subtitles{Translation: true}, Pair: desktoplyrics.Defaults(), LyricsSources: defaultLyricSources(), NotchActivity: true, Quality: "exhigh", YouTube: true, Appearance: "system", DesktopTheme: defaultSkin, MobileTheme: defaultSkin, Volume: 1, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, Captions: true, CheckUpdates: true, EffectsOn: true, EffectsChain: &chain}
+	return settings{LyricSubtitles: lyrics.Subtitles{Translation: true}, Pair: desktoplyrics.Defaults(), LyricsSources: defaultLyricSources(), NotchActivity: true, Quality: "exhigh", YouTube: true, Appearance: "system", DesktopTheme: defaultSkin, MobileTheme: defaultSkin, Volume: 1, AppIcon: "dock-and-menubar", CacheMB: 2048, Captions: true, CheckUpdates: true, EffectsOn: true, EffectsChain: &chain}
 }
 
 func settingsPath() (string, error) {

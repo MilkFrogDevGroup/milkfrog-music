@@ -198,7 +198,7 @@ func (a *app) settingsSections() []settingsSectionInfo {
 		{settingsCache, "缓存与下载", "管理播放缓存和下载歌曲的保存位置。", "播放"},
 		{settingsNotch, "桌面歌词", "选择一种桌面显示方式，切换时不会打断播放。", "设备"},
 		{settingsPodcast, "播客", "播客的转写与字幕。", "设备"},
-		{settingsExperimental, "实验性功能", "还在打磨的效果，会多用一些电量。", "其他"},
+		{settingsExperimental, "实验性功能", "试用还在打磨的功能。", "其他"},
 		{settingsUpdates, "更新", "检查并安装新版本。", "其他"},
 		{settingsAbout, "关于", "版本与项目信息。", "其他"},
 	}
@@ -211,10 +211,6 @@ func (a *app) settingsSections() []settingsSectionInfo {
 			}
 		case settingsPodcast:
 			if !a.captionsShown() {
-				continue
-			}
-		case settingsExperimental:
-			if phone {
 				continue
 			}
 		case settingsUpdates:
