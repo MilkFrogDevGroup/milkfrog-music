@@ -64,8 +64,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            title="$GITHUB_REF_NAME"
+            # Use an explicit announcement heading for this version, not a section label.
+            first=$(head -n 1 "$RUNNER_TEMP/notes.md")
+            if [[ "$first" == "### 【"*"】v"* ]]; then
+              title=${first#'### '}
+            fi
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-              --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+              --draft --verify-tag --title "$title" --notes-file "$RUNNER_TEMP/notes.md"
           fi
 
   build:
