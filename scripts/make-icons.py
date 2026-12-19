@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
-"""Render resources/milkfrog.svg into every raster icon the app and website ship.
+"""Resize the current app artwork for the tray and render the website from SVG.
 
-The SVG is the artwork; the PNGs and the WebP below are built from it, at the
-size each one is drawn at, with the rounded corners macOS gives an app icon.
-Run it from the repository root after changing the SVG.
-
-Needs resvg (in PATH, or through `nix run nixpkgs#resvg`) and Pillow.
+The 0.4 holiday app icon is independent of the website's year-round logo.
+Run from the repository root with Pillow and resvg (or nix).
 """
 
 import shutil
@@ -19,11 +16,9 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "resources/milkfrog.svg"
 
-# Where each size goes: the app icon, the tray's copy for the notification
-# area on Windows and Linux, and the website's.
+APP_ICON = ROOT / "resources/milkfrog.png"
+TRAY = ROOT / "internal/app/tray/tray.png"
 OUTPUTS = [
-    (ROOT / "resources/milkfrog.png", 1024),
-    (ROOT / "internal/app/tray/tray.png", 64),
     (ROOT / "website/public/icon.png", 1024),
     (ROOT / "website/public/apple-touch-icon.png", 512),
 ]
@@ -73,6 +68,10 @@ def rounded(image, corner=CORNER):
 def main():
     if not SOURCE.exists():
         sys.exit(f"{SOURCE} is missing")
+
+    with Image.open(APP_ICON) as app:
+        app.resize((64, 64), Image.LANCZOS).save(TRAY, optimize=True)
+    print(f"{TRAY.relative_to(ROOT)}: 64×64")
 
     square = render(1024)
     for path, size in OUTPUTS:
