@@ -154,12 +154,13 @@ func (a *app) phoneHomeScene() scene.PhoneStart {
 	if len(a.daily) > 0 {
 		h.Daily.Picture.URL = a.daily[0].Album.PicURL
 	}
-	mine := slices.Clone(a.mine)
-	saved := a.saved
-	if source.DefaultRegistry().ActiveID() == source.SourceQQMusic {
-		mine = a.qqMine
-		saved = nil
+	active := source.DefaultRegistry().ActiveID()
+	mine, saved := a.sourcePlaylists(active)
+	mine = slices.Clone(mine)
+	if active == source.SourceQQMusic {
 		h.Account = a.qqUser == nil
+	} else if !neteaseAccountShown() {
+		h.Account = false
 	}
 	if at := slices.IndexFunc(mine, func(pl catalogPlaylist) bool { return pl.SpecialType == 5 }); at > 0 {
 		liked := mine[at]

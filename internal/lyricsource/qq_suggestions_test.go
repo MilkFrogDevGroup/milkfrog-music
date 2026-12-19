@@ -83,3 +83,64 @@ func TestQRCBareAmpersand(t *testing.T) {
 		t.Error("accepted malformed entity")
 	}
 }
+
+// Playlist lookup needs a unique recording with both identifiers and must never depend on lyrics.
+func TestQQMatchRecording(t *testing.T) {
+	for _, tied := range []bool{false, true} {
+		client := &http.Client{Transport: fixtureTransport(func(r *http.Request) (*http.Response, error) {
+			switch r.URL.Path {
+			case "/splcloud/fcgi-bin/smartbox_new.fcg":
+				return fixtureResponse(200, `{"code":0,"data":{"song":{"itemlist":[{"mid":"a"},{"mid":"b"}]}}}`), nil
+			case "/cgi-bin/musicu.fcg":
+				album := "Other"
+				if tied {
+					album = "Album"
+				}
+				return fixtureResponse(200, `{"code":0,"req_0":{"code":0,"data":{"track_info":{"id":11,"mid":"a","title":"Song","interval":200,"album":{"name":"`+album+`"},"singer":[{"name":"Singer"}]}}},"req_1":{"code":0,"data":{"track_info":{"id":"12","mid":"b","title":"Song","interval":200,"album":{"name":"Album"},"singer":[{"name":"Singer"}]}}}}`), nil
+			}
+			t.Fatalf("unexpected request: %v", r.URL.Path)
+			return nil, nil
+		})}
+		mid, id, err := (QQProvider{Client: client}).MatchRecording(t.Context(), Metadata{Title: "Song", Artists: []string{"Singer"}, Duration: 200 * time.Second, Album: "Album"})
+		if tied && (err == nil || mid != "" || id != 0) || !tied && (err != nil || mid != "b" || id != 12) {
+			t.Fatalf("tied=%t got %q %d %v", tied, mid, id, err)
+		}
+	}
+}
+
+// Title-only suggestions rescued a collaboration, but a nearly identical instrumental must not win.
+func TestQQCollaborativeRecording(t *testing.T) {
+	m := Metadata{Title: "ピッカーン！", Album: "ピッカーン！", Artists: []string{"Giga", "TeddyLoid"}, Duration: 166208 * time.Millisecond}
+	const song = `{"id":12,"mid":"b","title":"ピッカーン！ (皮卡！)","name":"ピッカーン！","version":0,"interval":166,"album":{"name":"ピッカーン！"},"singer":[{"name":"ギガP","title":"ギガP (Giga-P)"},{"name":"TeddyLoid"}]}`
+	var orig qqSong
+	if err := json.Unmarshal([]byte(song), &orig); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []Metadata{{Title: m.Title, Album: "Other", Artists: m.Artists, Duration: m.Duration}, {Title: m.Title, Album: m.Album, Artists: []string{"Giga", "Other"}, Duration: m.Duration}} {
+		if len(matchQQCandidates([]qqSong{orig}, bad)) != 0 {
+			t.Fatal("unsafe alias")
+		}
+	}
+	instrumental := strings.NewReplacer(`"b"`, `"a"`, `"id":12`, `"id":11`, " (皮卡！)", " (Instrumental)", `"interval":166`, `"interval":167`).Replace(song)
+	client := &http.Client{Transport: fixtureTransport(func(r *http.Request) (*http.Response, error) {
+		switch r.URL.Path {
+		case "/splcloud/fcgi-bin/smartbox_new.fcg":
+			if r.URL.Query().Get("key") != m.Title {
+				return fixtureResponse(200, `{"code":0,"data":{}}`), nil
+			}
+			return fixtureResponse(200, `{"code":0,"data":{"song":{"itemlist":[{"mid":"a"},{"mid":"b"}]}}}`), nil
+		case "/cgi-bin/musicu.fcg":
+			return fixtureResponse(200, `{"code":0,"req_0":{"code":0,"data":{"track_info":`+instrumental+`}},"req_1":{"code":0,"data":{"track_info":`+song+`}}}`), nil
+		}
+		t.Fatal(r.URL.Path)
+		return nil, nil
+	})}
+	mid, id, err := (QQProvider{Client: client}).MatchRecording(t.Context(), m)
+	if err != nil || mid != "b" || id != 12 {
+		t.Fatalf("%s %d %v", mid, id, err)
+	}
+	var other qqSong
+	if err := json.Unmarshal([]byte(instrumental), &other); err != nil || len(matchQQCandidates([]qqSong{other}, m)) != 0 {
+		t.Fatal("instrumental not rejected", err)
+	}
+}

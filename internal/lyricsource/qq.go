@@ -40,7 +40,8 @@ func newQQHTTPClient() *http.Client {
 }
 
 type qqSinger struct {
-	Name string `json:"name"`
+	Title string `json:"title"`
+	Name  string `json:"name"`
 }
 
 type qqSong struct {
@@ -73,7 +74,7 @@ func (q QQProvider) Lookup(ctx context.Context, m Metadata) (Result, error) {
 	// Reuse only this lookup's validated matches so a slow search does not
 	// consume the lyric request window again after a download timeout.
 	var candidates []qqCandidate
-	routes := []string{"suggest", "album", "catalog", "mobile", "desktop"}
+	routes := qqSearchRoutes()
 	for attempt := 0; attempt <= qqRetries; attempt++ {
 		if err := ctx.Err(); err != nil {
 			if errors.Is(err, context.DeadlineExceeded) {
@@ -140,6 +141,12 @@ func searchQQCandidates(ctx context.Context, c *http.Client, m Metadata, routes 
 		var songs []qqSong
 		var err error
 		switch route {
+		case "title":
+			// Multi-artist queries often return nothing. Broaden discovery only;
+			// matchQQCandidates still receives the original recording.
+			locator := m
+			locator.Artists = nil
+			songs, err = qqSuggestedSongs(ctx, c, locator, false)
 		case "suggest", "album":
 			songs, err = qqSuggestedSongs(ctx, c, m, route == "album")
 		case "catalog":
@@ -172,8 +179,48 @@ func searchQQCandidates(ctx context.Context, c *http.Client, m Metadata, routes 
 	return cs, nil
 }
 
+func qqSearchRoutes() []string {
+	// Each search may reorder slow routes for its own retries.
+	return []string{"suggest", "album", "catalog", "mobile", "desktop"}
+}
+
+func validRecordingMetadata(m Metadata) bool {
+	return canonical(m.Title) != "" && sameArtists(m.Artists, m.Artists) && m.Duration > 0 && m.Duration <= 24*time.Hour
+}
+
+// MatchRecording looks up the catalogue identifiers without requesting lyrics.
+// Unlike lyric fallback, a playlist write must not pick between tied recordings.
+func (q QQProvider) MatchRecording(ctx context.Context, m Metadata) (string, int64, error) {
+	if !validRecordingMetadata(m) {
+		return "", 0, errors.New("insufficient metadata for qq matching")
+	}
+	c := q.Client
+	if c == nil {
+		c = qqHTTP
+	}
+	cs, err := searchQQCandidates(ctx, c, m, []string{"suggest", "title", "album", "catalog", "mobile", "desktop"})
+	if err != nil {
+		return "", 0, err
+	}
+	best := cs[0]
+	id := qqSongID(best.s.ID)
+	if strings.TrimSpace(best.s.Mid) == "" || id == "" {
+		return "", 0, errors.New("incomplete qq recording")
+	}
+	for _, other := range cs[1:] {
+		if other.album != best.album || other.diff != best.diff {
+			break
+		}
+		if other.s.Mid != best.s.Mid || qqSongID(other.s.ID) != id {
+			return "", 0, errors.New("ambiguous qq recording")
+		}
+	}
+	n, err := strconv.ParseInt(id, 10, 64)
+	return best.s.Mid, n, err
+}
+
 func (q QQProvider) lookup(ctx context.Context, m Metadata, routes []string, candidates *[]qqCandidate) (Result, error) {
-	if canonical(m.Title) == "" || !sameArtists(m.Artists, m.Artists) || m.Duration <= 0 || m.Duration > 24*time.Hour {
+	if !validRecordingMetadata(m) {
 		logf("match rejected source=qqmusic reason=missing-metadata")
 		return Result{}, errors.New("insufficient metadata for qq matching")
 	}
@@ -280,6 +327,32 @@ type qqCandidate struct {
 	diff  time.Duration
 }
 
+// QQ sometimes credits a producer by their Japanese name with a Latin
+// alias ending in -P. Only substitute one explicit alias on a collaboration;
+// the other artists must still match exactly, as must the album.
+func qqProducerAlias(singers []qqSinger, names, want []string) bool {
+	if len(want) < 2 || len(singers) != len(want) {
+		return false
+	}
+	for i, artist := range singers {
+		base, gloss, ok := strings.Cut(artist.Title, " (")
+		if !ok || base != artist.Name || qqTitleScript(base) != "kana" || !strings.HasSuffix(gloss, "-P)") {
+			continue
+		}
+		alias := strings.TrimSuffix(gloss, "-P)")
+		if strings.ContainsAny(alias, "()") || qqTitleScript(alias) != "other" {
+			continue
+		}
+		names[i] = alias
+		match := sameArtists(names, want)
+		names[i] = artist.Name
+		if match {
+			return true
+		}
+	}
+	return false
+}
+
 func matchQQCandidates(songs []qqSong, m Metadata) []qqCandidate {
 	var cs []qqCandidate
 	for i, s := range songs {
@@ -297,7 +370,7 @@ func matchQQCandidates(songs []qqSong, m Metadata) []qqCandidate {
 		switch {
 		case diff > 2*time.Second:
 			logf("match rejected source=qqmusic candidate=%d reason=duration", i)
-		case !sameArtists(names, m.Artists):
+		case !sameArtists(names, m.Artists) && !(album && canonical(m.Album) != "" && qqProducerAlias(s.Singer, names, m.Artists)):
 			logf("match rejected source=qqmusic candidate=%d reason=artist", i)
 		case !qqTitleMatches(s, m, album):
 			logf("match rejected source=qqmusic candidate=%d reason=title-or-version", i)

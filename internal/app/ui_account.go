@@ -460,8 +460,9 @@ func (a *app) myPlaylists(c *ui.Context, title string, lists []netease.Playlist,
 	}
 	for i := range lists {
 		pl := &lists[i]
-		selected := a.route.page == pagePlaylist && routeLegacyID(a.route) == pl.ID && !a.nowPlaying
-		b := ui.ButtonBase(c.Key(pl.ID)).Height(34).PaddingX(8).Gap(10).Radius(8).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(pl.Name)
+		ref := catalogRef(pl.ID)
+		selected := a.route.page == pagePlaylist && a.route.ref == ref && !a.nowPlaying
+		b := ui.ButtonBase(c.Key(ref)).Height(34).PaddingX(8).Gap(10).Radius(8).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(pl.Name)
 		switch {
 		case selected:
 			b.Background(p.Press)
@@ -491,7 +492,7 @@ func (a *app) myPlaylists(c *ui.Context, title string, lists []netease.Playlist,
 			})
 		}
 		if b.Clicked() {
-			a.open(route{page: pagePlaylist, ref: catalogRef(pl.ID)})
+			a.open(route{page: pagePlaylist, ref: ref})
 		}
 	}
 }

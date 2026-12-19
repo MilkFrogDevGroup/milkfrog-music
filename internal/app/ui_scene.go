@@ -472,6 +472,13 @@ func (a *app) do(act scene.Action) scene.Receipt {
 	case scene.ToggleFollow:
 		a.toggleFollow(act.Target.ID)
 	case scene.ToggleLike:
+		if act.Target.Song != 0 {
+			if tr, ok := a.trackByID(act.Target.Song); ok && playlistDestination(&tr) == source.SourceID(act.Target.Query) {
+				a.toggleLike(&tr)
+				r.Pending = a.likePending(likeKey{id: tr.ID})
+			}
+			break
+		}
 		a.toggleLikeID(act.Target.ID, act.Target.Program)
 		r.Pending = a.likePending(likeKey{act.Target.ID, act.Target.Program})
 		r.Undo = &act
@@ -500,7 +507,7 @@ func (a *app) do(act scene.Action) scene.Receipt {
 		}
 	case scene.AddToPlaylist:
 		if tr, ok := a.trackByID(act.Target.Song); ok {
-			a.addTo(act.Target.ID, &tr)
+			a.addTo(act.Target.ID, &tr, act.Target.Query)
 		}
 	case scene.RemoveFromPlaylist:
 		if ref := catalogRef(act.Target.ID); ref.Source.Private() {

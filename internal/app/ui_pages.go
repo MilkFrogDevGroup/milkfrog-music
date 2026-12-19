@@ -10,6 +10,7 @@ import (
 	"milkfrog-music/internal/player"
 	"milkfrog-music/internal/scene"
 	"milkfrog-music/internal/skin"
+	"milkfrog-music/internal/source"
 )
 
 const pagePad = 40
@@ -176,7 +177,7 @@ func (a *app) playlistScene(id int64, pl *catalogPlaylist) scene.Playlist {
 		Shuffle: scene.Action{Kind: scene.ShuffleList, Target: scene.Target{Page: scene.PagePlaylist, ID: id}},
 		Savable: a.savable(pl), Saved: a.isSaved(pl),
 		Save:  scene.Action{Kind: scene.SavePlaylist, Target: scene.Target{Page: scene.PagePlaylist, ID: id}},
-		Heart: pl.SpecialType == 5, HeartOn: a.pl.Radio() == heartRadio, HeartStarting: a.radioStarting == heartRadio,
+		Heart: pl.SpecialType == 5 && a.route.ref.Source == source.SourceNetEase, HeartOn: a.pl.Radio() == heartRadio, HeartStarting: a.radioStarting == heartRadio,
 		HeartAction: scene.Action{Kind: scene.HeartRadio, Target: scene.Target{Page: scene.PagePlaylist, ID: id}},
 		Editable:    a.editable(pl.ID) != nil,
 		Rename:      scene.Action{Kind: scene.RenamePlaylist, Target: scene.Target{Page: scene.PagePlaylist, ID: id}},
@@ -248,7 +249,7 @@ func (a *app) playlistHeaderPhone(c *ui.Context, pl *catalogPlaylist) {
 				a.toggleSaved(*pl)
 			}
 		}
-		if pl.SpecialType == 5 {
+		if pl.SpecialType == 5 && a.route.ref.Source == source.SourceNetEase {
 			if a.pl.Radio() == heartRadio {
 				if m.Item("退出心动模式").Chosen() {
 					a.exitRadio()
@@ -325,6 +326,11 @@ func (a *app) playlistActions(c *ui.Context, pl *catalogPlaylist) {
 // trackRows lists tracks under a header, which scrolls with them; a click
 // plays the list from the track clicked.
 func (a *app) trackRows(c *ui.Context, tracks []catalogTrack, covers bool, header func(c *ui.Context), footer ...func(c *ui.Context)) {
+	a.trackRowsPreview(c, tracks, len(tracks), covers, header, footer...)
+}
+
+// A collapsed list limits rendering only. Selecting a row still queues the full collection.
+func (a *app) trackRowsPreview(c *ui.Context, tracks []catalogTrack, visible int, covers bool, header func(*ui.Context), footer ...func(*ui.Context)) {
 	cur := a.pl.Current()
 	// A song's menu can take it out of the playlist it is listed in.
 	var pid int64
@@ -345,7 +351,7 @@ func (a *app) trackRows(c *ui.Context, tracks []catalogTrack, covers bool, heade
 		}
 	}
 	a.askProgramLikes(programIDs)
-	rows := len(tracks) + 1 + len(footer)
+	rows := visible + 1 + len(footer)
 	compact := phone && (a.route.page == pagePlaylist || a.route.page == pageArtist || a.route.page == pageAlbum || a.route.page == pageLocal || a.route.page == pageRecent || a.route.page == pageBili)
 	inset, gap := a.pageInset(), a.shell().PageGap
 	if compact {
@@ -365,8 +371,8 @@ func (a *app) trackRows(c *ui.Context, tracks []catalogTrack, covers bool, heade
 		if i == rows-1 {
 			defer a.endMark(c)
 		}
-		if i > len(tracks) {
-			footer[i-len(tracks)-1](c)
+		if i > visible {
+			footer[i-visible-1](c)
 			return
 		}
 		i--

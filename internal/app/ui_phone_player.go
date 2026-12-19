@@ -30,6 +30,7 @@ type phoneNowState struct {
 	tabSliding                         bool
 	lastTap, burst                     time.Time
 	tapID, burstID                     int64
+	tapSource                          source.SourceID
 	tapPos                             ui.Point
 	coverScrub, lyricsScrub            scrubState
 }
@@ -184,13 +185,15 @@ func (a *app) phonePlayerPages(c *ui.Context, tr *catalogTrack, art *artwork, op
 // A drag or a track change must never complete a pending double tap.
 func (a *app) tapPhoneCover(tr *catalogTrack, now time.Time, x, y float32) {
 	s := &a.phoneNow
+	dest := a.heartDestination(tr)
 	dx, dy := x-s.tapPos.X, y-s.tapPos.Y
-	if s.lastTap.IsZero() || s.tapID != tr.ID || now.Sub(s.lastTap) > 320*time.Millisecond || dx*dx+dy*dy > 48*48 {
+	if s.lastTap.IsZero() || s.tapSource != dest || s.tapID != tr.ID || now.Sub(s.lastTap) > 320*time.Millisecond || dx*dx+dy*dy > 48*48 {
+		s.tapSource = dest
 		s.lastTap, s.tapID, s.tapPos = now, tr.ID, ui.Point{X: x, Y: y}
 		return
 	}
 	s.lastTap = time.Time{}
-	if tr.Ref.Source == source.SourceBilibili || tr.Ref.Source == source.SourceQQMusic {
+	if dest == source.SourceBilibili || dest == "" {
 		a.toast = "当前音源暂不支持收藏"
 		return
 	}
@@ -258,15 +261,20 @@ func (a *app) phoneCoverScene(tr *catalogTrack, art *artwork, moving bool) skin.
 			return phoneNPIcon(c.Key("comments"), iconComment, "查看评论", 25, white, func() { a.commentsSheet = true })
 		},
 		Add: func(c *ui.Context) ui.Element {
-			if tr.Ref.Source == source.SourceQQMusic || tr.Ref.Source == source.SourceBilibili {
+			id := playlistDestination(tr)
+			if id != source.SourceQQMusic && !id.Private() && (id != source.SourceNetEase || !neteaseAccountShown()) {
 				return ui.Element{}
 			}
 			return phoneNPIcon(c.Key("add"), phoneNPPlus, "添加到歌单", 29, white, func() {
-				if !tr.Ref.Source.Private() && tr.CatalogID() == 0 && !isEpisode(tr) {
+				if id == source.SourceQQMusic && !a.qqAccountLoading && a.qqUser == nil && a.qqAccountErr == "" {
+					a.openQQLogin()
+					return
+				}
+				if id == source.SourceNetEase && tr.CatalogID() == 0 && !needsNetRecording(tr) && !isEpisode(tr) {
 					a.toast = "未匹配到网易云歌曲"
 					return
 				}
-				if !tr.Ref.Source.Private() && a.profile == nil {
+				if id == source.SourceNetEase && a.profile == nil {
 					a.openLogin()
 					return
 				}
@@ -363,21 +371,33 @@ func (a *app) phonePlaylistSheet(c *ui.Context, bottom float32) {
 		Content: func(c *ui.Context) {
 			a.onDarkSheet(c, func() {
 				ui.Column(c).Fill().Padding(12, 20, 10, 20).TextColor(dark.Text).Children(func() {
-					ui.Text(c, "添加到歌单").FontSize(20).Bold().Margin(8, 0, 12, 0)
+					qq := playlistDestination(&tr) == source.SourceQQMusic
+					var owner string
+					if qq && a.qqUser != nil {
+						owner = a.qqUser.Ref.ID
+					}
+					title := "添加到歌单"
+					if qq {
+						title = "添加到 QQ 音乐歌单"
+					}
+					ui.Text(c, title).FontSize(20).Bold().Margin(8, 0, 12, 0)
 					ui.Scroll(c).Grow(1).Children(func() {
-						ui.Button(c.Key("new"), "新建歌单…").OnClick(func() { a.phoneNow.playlists = false; a.newPlaylist(&tr) })
-						lists := a.mine
-						if tr.Ref.Source.Private() {
-							lists = a.private.made
-							if a.private.id != tr.Ref.Source {
-								lists = nil
-							}
+						lists := a.playlistTargets(&tr, 0)
+						switch {
+						case !qq:
+							ui.Button(c.Key("new"), "新建歌单…").OnClick(func() { a.phoneNow.playlists = false; a.newPlaylist(&tr) })
+						case a.qqAccountLoading && len(lists) == 0:
+							ui.Text(c, "正在加载歌单…")
+						case a.qqAccountErr != "":
+							ui.Button(c.Key("retry"), "重新加载歌单").OnClick(a.loadQQAccount)
+						case a.qqUser == nil:
+							ui.Button(c.Key("login"), "登录 QQ 音乐").OnClick(func() { a.phoneNow.playlists = false; a.openQQLogin() })
+						case len(lists) == 0:
+							ui.Text(c, "暂无可添加的歌单，请先在 QQ 音乐中创建歌单。")
 						}
 						for i := range lists {
 							p := &lists[i]
-							if p.SpecialType != 5 {
-								a.playlistRow(c.Key(p.ID), p).OnClick(func() { a.phoneNow.playlists = false; a.addTo(p.ID, &tr) })
-							}
+							a.playlistRow(c.Key(p.ID), p).OnClick(func() { a.phoneNow.playlists = false; a.addTo(p.ID, &tr, owner) })
 						}
 					})
 				})

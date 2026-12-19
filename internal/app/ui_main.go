@@ -350,16 +350,17 @@ func (a *app) sidebar(c *ui.Context) {
 				a.navItem(c, iconNote, "全部歌曲", route{page: pageLocal})
 				a.foldersSection(c)
 			}
-			if source.DefaultRegistry().ActiveID().Private() {
+			made, saved := a.sourcePlaylists(active)
+			if active.Private() {
 				a.navItem(c, iconUser, "我的音乐", route{page: pageMine})
 				a.navItem(c, iconNote, "本地歌曲", route{page: pageLocal})
-				a.myPlaylists(c, "我的歌单", a.private.made, false, &a.mineCollapsed)
-				a.myPlaylists(c, "其他歌单", a.private.saved, false, &a.savedCollapsed)
-			} else if source.DefaultRegistry().ActiveID() == source.SourceQQMusic {
-				a.myPlaylists(c, "我的 QQ 歌单", a.qqMine, false, &a.mineCollapsed)
-			} else if shows(pageMine) {
-				a.myPlaylists(c, "我的歌单", a.mine, true, &a.mineCollapsed)
-				a.myPlaylists(c, "收藏的歌单", a.saved, false, &a.savedCollapsed)
+				a.myPlaylists(c, "我的歌单", made, false, &a.mineCollapsed)
+				a.myPlaylists(c, "其他歌单", saved, false, &a.savedCollapsed)
+			} else if active == source.SourceQQMusic {
+				a.myPlaylists(c, "我的 QQ 歌单", made, false, &a.mineCollapsed)
+			} else if neteaseAccountShown() && shows(pageMine) {
+				a.myPlaylists(c, "我的歌单", made, true, &a.mineCollapsed)
+				a.myPlaylists(c, "收藏的歌单", saved, false, &a.savedCollapsed)
 			}
 		})
 
@@ -587,20 +588,22 @@ func (a *app) loadHome() {
 		return
 	}
 	a.homeLoading, a.homeErr = true, ""
-	qq := source.DefaultRegistry().ActiveID() == source.SourceQQMusic
-	signedIn := a.profile != nil && !qq
+	active := source.DefaultRegistry().ActiveID()
+	svc := catalogFor(active)
+	qq := active == source.SourceQQMusic
+	signedIn := a.profile != nil && active == source.SourceNetEase
 	at := time.Now()
 	gen := a.catalogGen
 	go func() {
-		featured, err1 := catalogService.FeaturedPlaylists(context.Background(), 30)
-		charts, err2 := catalogService.Charts(context.Background())
-		daily, dailyErr := catalogService.DailySongs(context.Background())
+		featured, err1 := svc.FeaturedPlaylists(context.Background(), 30)
+		charts, err2 := svc.Charts(context.Background())
+		daily, dailyErr := svc.DailySongs(context.Background())
 		var rec []catalogPlaylist
 		if signedIn {
-			rec, _ = catalogService.RecommendedPlaylists(context.Background())
+			rec, _ = svc.RecommendedPlaylists(context.Background())
 		}
 		a.post(func() {
-			if gen != a.catalogGen {
+			if gen != a.catalogGen || active != source.DefaultRegistry().ActiveID() {
 				return
 			}
 			a.homeLoading = false

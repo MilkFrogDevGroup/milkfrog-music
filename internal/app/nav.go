@@ -89,6 +89,9 @@ func (historyNav) forget(a *app, gone func(route) bool) {
 type stackNav struct{}
 
 func (stackNav) open(a *app, r route) {
+	if r.page == pageArtist {
+		a.artistTab, a.artistHotExpanded = artistHot, false
+	}
 	// Both phone themes share one navigation stack, rooted at Home.
 	s := a.stack()
 	*s = append(*s, a.route)

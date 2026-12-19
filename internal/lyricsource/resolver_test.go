@@ -104,3 +104,29 @@ func TestNetEaseMatchForLocalFile(t *testing.T) {
 		t.Fatal("two recordings of one name are no answer")
 	}
 }
+
+// Cross-source writes reject covers, tied recordings and duration mismatches rather than picking the first search hit.
+func TestUniqueNetEaseRecording(t *testing.T) {
+	m := Metadata{Title: "Song", Artists: []string{"A", "B"}, Duration: time.Minute, Album: "Album"}
+	tr := netease.Track{ID: 42, Name: "Song", Artists: []netease.Artist{{Name: "b"}, {Name: "A"}}, Duration: 62000, Album: netease.Album{Name: "album"}}
+	other := tr
+	other.ID = 43
+	other.Duration = 60000
+	other.Album.Name = "Compilation"
+	if id, err := uniqueNetEaseRecording(m, []netease.Track{other, tr}); err != nil || id != 42 {
+		t.Fatalf("wrong recording %d %v", id, err)
+	}
+	tied := tr
+	tied.ID = 44
+	live := tr
+	live.Name = "Song (live)"
+	cover := tr
+	cover.Artists = []netease.Artist{{Name: "A"}}
+	long := tr
+	long.Duration++
+	for _, c := range [][]netease.Track{{tr, tied}, {live, cover, long}} {
+		if id, err := uniqueNetEaseRecording(m, c); err == nil || id != 0 {
+			t.Fatal("unsafe recording selected")
+		}
+	}
+}

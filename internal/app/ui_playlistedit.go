@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"milkfrog-music/internal/source/subsonic"
 	"slices"
 	"strings"
 
@@ -12,6 +11,7 @@ import (
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/skin"
 	"milkfrog-music/internal/source"
+	"milkfrog-music/internal/source/subsonic"
 )
 
 // The listener's own playlists: making them, renaming them, deleting them,
@@ -77,6 +77,9 @@ func (a *app) editable(id int64) *netease.Playlist {
 // isSaved reports whether the listener saved playlist pl, as its page or
 // the sidebar says.
 func (a *app) isSaved(pl *netease.Playlist) bool {
+	if a.viewRef(pl.ID).Source != source.SourceNetEase {
+		return false
+	}
 	return pl.Subscribed || slices.ContainsFunc(a.saved, func(s netease.Playlist) bool { return s.ID == pl.ID })
 }
 
@@ -132,7 +135,7 @@ func (a *app) toggleSaved(pl netease.Playlist) {
 // where a saved one goes at index at, and returns where it was there, or
 // -1.
 func (a *app) setSaved(pl netease.Playlist, save bool, at int) int {
-	if loaded := a.playlists[catalogRef(pl.ID)]; loaded != nil {
+	if loaded := a.playlists[netPlaylistRef(pl.ID)]; loaded != nil {
 		loaded.Subscribed = save
 	}
 	// A new slice, not shifting the one the sidebar may be listing.
@@ -165,10 +168,7 @@ func (a *app) loadMine(uid int64) {
 // playlistChanged forgets what was loaded of playlist id, which NetEase
 // changed: loaded anew if shown, and the sidebar's covers with it.
 func (a *app) playlistChanged(id int64) {
-	delete(a.playlists, catalogRef(id))
-	if a.route.page == pagePlaylist && a.route.ref == catalogRef(id) {
-		a.loadPlaylist(catalogRef(id), false)
-	}
+	a.invalidatePlaylist(netPlaylistRef(id))
 	if a.profile != nil {
 		a.loadMine(a.profile.UserID)
 	}
@@ -179,10 +179,16 @@ func (a *app) playlistChanged(id int64) {
 func (a *app) newPlaylist(tr *netease.Track) {
 	id := source.DefaultRegistry().ActiveID()
 	if tr != nil {
-		id = tr.Ref.Source
+		id = playlistDestination(tr)
+		if id == "" {
+			return
+		}
 	}
 	if id.Private() {
 		a.naming = nameDialog{open: true, add: tr, privateID: id}
+		return
+	}
+	if id != source.SourceNetEase && id != "" {
 		return
 	}
 	if a.profile == nil {
@@ -254,10 +260,14 @@ func (a *app) submitName() {
 		return
 	}
 	d.busy = true
+	gen, profile := a.catalogGen, a.profile
 	add := d.add
 	go func() {
 		pl, err := createPlaylist(name)
 		a.post(func() {
+			if gen != a.catalogGen || profile != a.profile {
+				return
+			}
 			a.naming.busy = false
 			if err != nil {
 				a.toast = "创建歌单失败，请稍后再试"
@@ -271,10 +281,10 @@ func (a *app) submitName() {
 			}
 			a.mine = slices.Insert(a.mine, at, *pl)
 			pl.Tracks = nil
-			a.playlists[catalogRef(pl.ID)] = pl
-			a.open(route{page: pagePlaylist, ref: catalogRef(pl.ID)})
+			a.playlists[netPlaylistRef(pl.ID)] = pl
+			a.open(route{page: pagePlaylist, ref: netPlaylistRef(pl.ID)})
 			if add != nil {
-				a.addTo(pl.ID, add)
+				a.addTo(pl.ID, add, "")
 			}
 		})
 	}()
@@ -307,6 +317,9 @@ func (a *app) deleteChosen() {
 		})
 		return
 	}
+	if !neteaseAccountShown() {
+		return
+	}
 	i := slices.IndexFunc(a.mine, func(pl netease.Playlist) bool { return pl.ID == id })
 	if i < 0 || a.mine[i].SpecialType == 5 {
 		return
@@ -314,7 +327,7 @@ func (a *app) deleteChosen() {
 	pl := a.mine[i]
 	a.mine = slices.Delete(slices.Clone(a.mine), i, i+1)
 	// Leave no way back to its page, and leave it for the page before.
-	gone := func(r route) bool { return r.page == pagePlaylist && r.ref == catalogRef(id) }
+	gone := func(r route) bool { return r.page == pagePlaylist && r.ref == netPlaylistRef(id) }
 	a.nav().forget(a, gone)
 	go func() {
 		err := deletePlaylist(id)
@@ -324,7 +337,7 @@ func (a *app) deleteChosen() {
 				a.toast = "删除失败，请稍后再试"
 				return
 			}
-			delete(a.playlists, catalogRef(id))
+			delete(a.playlists, netPlaylistRef(id))
 			a.toast = "已删除歌单"
 		})
 	}()
@@ -334,14 +347,25 @@ func (a *app) setPlaylistName(id int64, name string) {
 	if pl := a.editable(id); pl != nil {
 		pl.Name = name
 	}
-	if pl := a.playlists[catalogRef(id)]; pl != nil {
+	if pl := a.playlists[netPlaylistRef(id)]; pl != nil {
 		pl.Name = name
 	}
 }
 
 // addTo adds tr to the listener's playlist pid; a toast says how it went.
-func (a *app) addTo(pid int64, tr *netease.Track) {
-	if pid >= 1<<61 || tr.Ref.Source.Private() {
+func (a *app) addTo(pid int64, tr *netease.Track, qqOwner string) {
+	// Never reinterpret a stale menu's playlist ID under another account.
+	dest := playlistDestination(tr)
+	if dest == source.SourceQQMusic {
+		if qqOwner != "" && a.qqUser != nil && a.qqUser.Ref.ID == qqOwner {
+			a.addToQQ(pid, tr, false)
+		}
+		return
+	}
+	if qqOwner != "" || !dest.Private() && dest != source.SourceNetEase {
+		return
+	}
+	if dest.Private() {
 		ref := catalogRef(pid)
 		if !ref.Source.Private() || ref.Source != tr.Ref.Source {
 			return
@@ -350,7 +374,21 @@ func (a *app) addTo(pid int64, tr *netease.Track) {
 		a.privateWrite(ref.Source, ref, func(ctx context.Context, c *subsonic.Client) error { return c.AddTracks(ctx, ref, []source.Ref{track}) })
 		return
 	}
-	id := tr.CatalogID()
+	if pid >= 1<<61 {
+		return
+	}
+	if needsNetRecording(tr) {
+		a.withNetRecording(tr, false, func(id int64) {
+			if slices.ContainsFunc(a.mine, func(p catalogPlaylist) bool { return p.ID == pid && p.SpecialType != 5 }) {
+				a.addNetRecording(pid, id)
+			}
+		})
+		return
+	}
+	a.addNetRecording(pid, tr.CatalogID())
+}
+
+func (a *app) addNetRecording(pid, id int64) {
 	if id <= 0 {
 		a.toast = "未匹配到网易云歌曲"
 		return
@@ -374,8 +412,11 @@ func (a *app) addTo(pid int64, tr *netease.Track) {
 // removeFrom takes tr out of the listener's playlist pid, at once in the
 // app and then with NetEase, which may refuse: the song comes back then.
 func (a *app) removeFrom(pid int64, tr *netease.Track) {
+	if playlistSource(tr) != source.SourceNetEase || a.editable(pid) == nil {
+		return
+	}
 	id := tr.ID
-	pl := a.playlists[catalogRef(pid)]
+	pl := a.playlists[netPlaylistRef(pid)]
 	var before []netease.Track
 	if pl != nil {
 		// A new list: the player may be playing the old one.
@@ -386,7 +427,7 @@ func (a *app) removeFrom(pid int64, tr *netease.Track) {
 		err := removeFromPlaylist(pid, id)
 		a.post(func() {
 			if err != nil {
-				if pl != nil && a.playlists[catalogRef(pid)] == pl {
+				if pl != nil && a.playlists[netPlaylistRef(pid)] == pl {
 					pl.Tracks = before
 				}
 				a.toast = "移除失败，请稍后再试"

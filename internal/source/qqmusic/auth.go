@@ -393,7 +393,7 @@ func (s session) verifiedProfile(ctx context.Context) (profileCreator, error) {
 	return self, nil
 }
 
-func (s session) readProfile(ctx context.Context, userID string) (profileCreator, error) {
+func (s session) webAuth() (string, uint32) {
 	var hash uint32 = 5381
 	key := s.WebCookies["qm_keyst"]
 	if key == "" {
@@ -402,7 +402,12 @@ func (s session) readProfile(ctx context.Context, userID string) (profileCreator
 	for _, b := range []byte(key) {
 		hash = hash*33 + uint32(b)
 	}
-	query := url.Values{"g_tk": {strconv.FormatUint(uint64(hash&0x7fffffff), 10)}, "format": {"json"}, "cid": {"205360838"}, "ct": {"24"}, "reqtype": {"0"}, "userid": {userID}, "hostUin": {"0"}, "needNewCode": {"0"}, "reqfrom": {"1"}}
+	return key, hash & 0x7fffffff
+}
+
+func (s session) readProfile(ctx context.Context, userID string) (profileCreator, error) {
+	_, token := s.webAuth()
+	query := url.Values{"g_tk": {strconv.FormatUint(uint64(token), 10)}, "format": {"json"}, "cid": {"205360838"}, "ct": {"24"}, "reqtype": {"0"}, "userid": {userID}, "hostUin": {"0"}, "needNewCode": {"0"}, "reqfrom": {"1"}}
 	req, err := http.NewRequestWithContext(ctx, "GET", "https://c6.y.qq.com/rsc/fcgi-bin/fcg_get_profile_homepage.fcg?"+query.Encode(), nil)
 	if err != nil {
 		return profileCreator{}, err
@@ -453,6 +458,12 @@ func (*Source) AccountOverview(ctx context.Context) (source.AuthStatus, []source
 		return source.AuthStatus{}, nil, err
 	}
 	var out []source.Playlist
+	if dirs, err := sess.directories(ctx); err == nil {
+		for _, d := range dirs {
+			out = append(out, d.playlist())
+		}
+		return sess.profileStatus(p), out, nil
+	}
 	for _, v := range p.Playlists {
 		if v.DissID <= 0 {
 			continue

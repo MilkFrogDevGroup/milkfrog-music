@@ -126,6 +126,8 @@ type app struct {
 	qqAccountErr        string
 	qqUser              *source.User
 	qqMine              []netease.Playlist
+	qqHearts            map[int64]qqHeart
+	netRecordings       map[int64]int64
 	qqDailyErr          string
 	providerLogin       *qrLoginDialog
 	bili                biliState
@@ -238,6 +240,7 @@ type app struct {
 	sig                   playerSig
 	quitting              bool
 
+	artistHotExpanded   bool
 	collectionExpanded  bool               // the current collection description; reset on navigation
 	tab                 int                // the tab of the phone chosen
 	phoneSearch         bool               // the bar along the top of the phone searches
@@ -579,10 +582,7 @@ func (a *app) configureLyricSources() {
 				return lyricsource.Result{Source: lyricsource.Local, Lines: lines}, nil
 			}
 		}
-		meta := lyricsource.Metadata{ID: t.CatalogID(), Title: t.Name, Album: t.Album.Name, Duration: t.Length()}
-		for _, ar := range t.Artists {
-			meta.Artists = append(meta.Artists, ar.Name)
-		}
+		meta := trackMetadata(&t)
 		if t.Ref.Source.Private() {
 			native := privateLyrics(ctx, t.Ref)
 			if !source.Linked(t.Ref.Source) {

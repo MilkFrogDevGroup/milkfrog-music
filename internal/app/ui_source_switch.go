@@ -88,6 +88,8 @@ func (a *app) activeSourceChanged(previous source.SourceID) {
 		return
 	}
 	a.catalogGen++
+	a.phoneNow.playlists = false
+	a.naming, a.deleting = nameDialog{}, deleteDialog{}
 	if a.providerLogin != nil {
 		a.providerLogin.generation++
 		a.providerLogin.cancel()

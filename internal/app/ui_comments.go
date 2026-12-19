@@ -22,18 +22,19 @@ var (
 // commentState is the comments of the song or episode Now Playing shows:
 // the hot ones, and the latest, loaded a page at a time as they scroll.
 type commentState struct {
-	ref     source.Ref
-	cursor  string
-	track   int64
-	thread  string // whose comments they are, as NetEase names it
-	hot     []netease.Comment
-	latest  []netease.Comment
-	total   int
-	more    bool
-	loaded  bool
-	loading bool
-	err     string
-	scroll  ui.ScrollState
+	ref                  source.Ref
+	generation, qqOffset int
+	cursor               string
+	track                int64
+	thread               string // whose comments they are, as NetEase names it
+	hot                  []netease.Comment
+	latest               []netease.Comment
+	total                int
+	more                 bool
+	loaded               bool
+	loading              bool
+	err                  string
+	scroll               ui.ScrollState
 }
 
 // commentPage is how many comments a page loads.
@@ -44,8 +45,8 @@ const commentPage = 30
 // pane's tab.
 func (a *app) commentsFor(tr *netease.Track) *commentState {
 	cs := &a.comments
-	if cs.track != tr.ID || (tr.ID < 0 && cs.thread != tr.Thread()) {
-		*cs = commentState{track: tr.ID, thread: tr.Thread(), ref: tr.Ref}
+	if cs.track != tr.ID || cs.ref != tr.Ref || (tr.ID < 0 && cs.thread != tr.Thread()) {
+		*cs = commentState{generation: cs.generation + 1, track: tr.ID, thread: tr.Thread(), ref: tr.Ref}
 		if tr.Ref.Source == source.SourceQQMusic {
 			cs.thread = "qqmusic:" + tr.Ref.ID
 		}
@@ -66,18 +67,22 @@ func (a *app) loadComments() {
 	}
 	r, cursor := cs.ref, cs.cursor
 	thread, offset := cs.thread, len(cs.latest)
+	gen, id := cs.generation, cs.track
+	if r.Source == source.SourceQQMusic {
+		offset = cs.qqOffset
+	}
 	cs.loading, cs.err = true, ""
 	go func() {
 		var page *netease.Comments
 		var err error
 		var next string
 		if r.Source == source.SourceQQMusic {
-			page, next, err = qqCommentPage(r, offset, cursor)
+			page, next, err = qqCommentPage(r, id, offset, cursor)
 		} else {
 			page, err = threadComments(thread, offset, commentPage)
 		}
 		a.post(func() {
-			if cs.thread != thread {
+			if cs.generation != gen || cs.thread != thread {
 				return
 			}
 			cs.loading = false
@@ -87,6 +92,9 @@ func (a *app) loadComments() {
 			}
 			cs.loaded = true
 			cs.cursor = next
+			if r.Source == source.SourceQQMusic {
+				cs.qqOffset += qqCommentLimit
+			}
 			if offset == 0 {
 				cs.hot = page.Hot
 			}
@@ -97,6 +105,7 @@ func (a *app) loadComments() {
 			}
 			for _, cm := range page.Latest {
 				if !seen[cm.ID] {
+					seen[cm.ID] = true
 					cs.latest = append(cs.latest, cm)
 				}
 			}
@@ -261,13 +270,27 @@ func (a *app) commentsPane(c *ui.Context, tr *netease.Track) {
 	}
 }
 
-func qqCommentPage(r source.Ref, offset int, cursor string) (*netease.Comments, string, error) {
+const qqCommentLimit = 20
+
+func qqCommentPage(r source.Ref, id int64, offset int, cursor string) (*netease.Comments, string, error) {
 	ctx := context.Background()
 	src, err := source.DefaultRegistry().Lookup(ctx, r.Source)
 	if err != nil {
 		return nil, "", err
 	}
-	p, err := src.Comments().List(ctx, r, source.PageRequest{Offset: offset, Limit: commentPage, Cursor: cursor})
+	req := source.PageRequest{Offset: offset, Limit: qqCommentLimit, Cursor: cursor}
+	var p source.CommentPage
+	service := src.Comments()
+	if service == nil {
+		return nil, "", fmt.Errorf("该音源不支持评论")
+	}
+	if reader, ok := service.(interface {
+		ListSongComments(context.Context, int64, source.PageRequest) (source.CommentPage, error)
+	}); ok && id > netease.QQTrackOffset && id < 2*netease.QQTrackOffset {
+		p, err = reader.ListSongComments(ctx, id-netease.QQTrackOffset, req)
+	} else {
+		p, err = service.List(ctx, r, req)
+	}
 	if err != nil {
 		return nil, "", err
 	}
@@ -354,6 +377,9 @@ func (a *app) commentLike(c *ui.Context, cm *netease.Comment) {
 // then with NetEase, which may refuse: it goes back then. Signed out, it
 // asks the listener to sign in.
 func (a *app) toggleCommentLike(id int64) {
+	if a.comments.ref.Source == source.SourceQQMusic {
+		return
+	}
 	if a.profile == nil {
 		a.openLogin()
 		return

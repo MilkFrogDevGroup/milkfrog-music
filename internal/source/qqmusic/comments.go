@@ -29,11 +29,18 @@ func (s *Source) List(ctx context.Context, subject source.Ref, p source.PageRequ
 	if err != nil {
 		return page, err
 	}
+	return s.ListSongComments(ctx, t.NumericID, p)
+}
+
+// ListSongComments uses the numeric song ID already present in the playback queue.
+func (*Source) ListSongComments(ctx context.Context, id int64, p source.PageRequest) (source.CommentPage, error) {
+	var page source.CommentPage
 	hot := 0
 	if p.Offset == 0 {
 		hot = 1
 	}
-	n := pageLimit(p.Limit)
+	// The comment service rejects the catalogue default of 30 (code 10000).
+	n := min(pageLimit(p.Limit), 20)
 	var d struct {
 		CommentList struct {
 			Comments       []comment
@@ -41,7 +48,7 @@ func (s *Source) List(ctx context.Context, subject source.Ref, p source.PageRequ
 		}
 		CommentList2 struct{ Comments []comment }
 	}
-	err = (*session)(nil).rpc(ctx, "music.globalComment.CommentReadServer", "GetNewCommentList", map[string]any{"BizType": 1, "BizId": strconv.FormatInt(t.NumericID, 10), "PageSize": n, "PageNum": p.Offset / n, "LastCommentSeqNo": p.Cursor, "FromCommentId": "", "WithHot": hot}, &d)
+	err := (*session)(nil).rpc(ctx, "music.globalComment.CommentReadServer", "GetNewCommentList", map[string]any{"BizType": 1, "BizId": strconv.FormatInt(id, 10), "PageSize": n, "PageNum": p.Offset / n, "LastCommentSeqNo": p.Cursor, "FromCommentId": "", "WithHot": hot}, &d)
 	if err != nil {
 		return page, err
 	}

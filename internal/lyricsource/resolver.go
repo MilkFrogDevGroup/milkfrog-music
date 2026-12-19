@@ -214,6 +214,68 @@ func (NetEaseProvider) Lookup(ctx context.Context, m Metadata) (Result, error) {
 	return Result{Source: NetEase, SourceID: fmt.Sprint(m.ID), Lines: lines, Verbatim: verbatim}, nil
 }
 
+// MatchRecording is stricter than the local lyric fallback: a write must
+// identify one recording by the full artist set, title and running time.
+func (NetEaseProvider) MatchRecording(ctx context.Context, m Metadata) (int64, error) {
+	if !validRecordingMetadata(m) {
+		return 0, errors.New("incomplete recording metadata")
+	}
+	tracks, err := netease.MatchCandidates(ctx, strings.TrimSpace(m.Title+" "+strings.Join(m.Artists, " ")))
+	if err != nil {
+		return 0, err
+	}
+	id, matchErr := uniqueNetEaseRecording(m, tracks)
+	if !errors.Is(matchErr, errNoNetRecording) || ctx.Err() != nil {
+		return id, matchErr
+	}
+	// Long lists of credits can defeat full-text search. A tie is final:
+	// never break one by searching a second, potentially smaller result set.
+	tracks, err = netease.MatchCandidates(ctx, strings.TrimSpace(m.Title))
+	if err != nil {
+		return 0, err
+	}
+	return uniqueNetEaseRecording(m, tracks)
+}
+
+var errNoNetRecording = errors.New("no matching netease recording")
+
+func uniqueNetEaseRecording(m Metadata, tracks []netease.Track) (int64, error) {
+	title, album := canonical(m.Title), canonical(m.Album)
+	var best int64
+	var bestDiff time.Duration
+	var sameAlbum, tied bool
+	for _, tr := range tracks {
+		if tr.ID <= 0 || tr.ID >= netease.QQTrackOffset || tr.Duration <= 0 || tr.Duration > 86400000 || canonical(tr.Name) != title {
+			continue
+		}
+		diff := absDuration(tr.Length() - m.Duration)
+		if diff > 2*time.Second {
+			continue
+		}
+		var artists []string
+		for _, ar := range tr.Artists {
+			artists = append(artists, ar.Name)
+		}
+		if !sameArtists(m.Artists, artists) {
+			continue
+		}
+		same := album != "" && canonical(tr.Album.Name) == album
+		switch {
+		case best == 0 || same && !sameAlbum || same == sameAlbum && diff < bestDiff:
+			best, bestDiff, sameAlbum, tied = tr.ID, diff, same, false
+		case same == sameAlbum && diff == bestDiff && tr.ID != best:
+			tied = true
+		}
+	}
+	if best == 0 {
+		return 0, errNoNetRecording
+	}
+	if tied {
+		return 0, errors.New("no unique netease recording")
+	}
+	return best, nil
+}
+
 // matchNetEase names the recording a local file plays, for the lyrics of a
 // file the scan never matched.
 func matchNetEase(ctx context.Context, m Metadata) (int64, error) {

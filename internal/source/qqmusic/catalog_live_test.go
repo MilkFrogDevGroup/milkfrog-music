@@ -87,3 +87,21 @@ func TestLiveQQCatalog(t *testing.T) {
 		t.Fatal("empty download accepted")
 	}
 }
+
+// The public comments endpoint must accept the player's page size and advance to another page without a login.
+func TestLiveQQCommentPages(t *testing.T) {
+	if os.Getenv("LIVE") != "1" {
+		t.Skip("set LIVE=1 for public QQ comments")
+	}
+	s := &Source{}
+	req := source.PageRequest{Limit: 30}
+	for i := 0; i < 2; i++ {
+		p, err := s.ListSongComments(t.Context(), 97773, req)
+		if err != nil || len(p.Latest) == 0 || !p.Page.HasMore || (i == 0 && len(p.Hot) == 0) {
+			t.Fatalf("page %d: latest=%d hot=%d more=%t err=%v", i, len(p.Latest), len(p.Hot), p.Page.HasMore, err)
+		}
+		t.Logf("page %d: latest=%d hot=%d", i, len(p.Latest), len(p.Hot))
+		req.Offset += p.Page.Limit
+		req.Cursor = p.Page.NextCursor
+	}
+}

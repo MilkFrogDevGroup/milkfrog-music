@@ -210,6 +210,8 @@ func (a *app) pressSetting(key string) {
 			a.openLogin()
 		}
 		a.redraw()
+	case "qq-reload":
+		a.loadQQAccount()
 	case "qq-logout":
 		a.logoutQQ()
 	case "logout":

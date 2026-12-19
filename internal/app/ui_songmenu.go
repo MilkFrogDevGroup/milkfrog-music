@@ -70,7 +70,8 @@ func (a *app) songSceneMenu(tr *netease.Track, pid int64) scene.Menu {
 	})
 	items = append(items, scene.MenuItem{Separator: true})
 	if tr.Ref.Source == source.SourceBilibili {
-		return scene.Menu{Items: append(items, scene.MenuItem{Label: "复制视频名", Action: copyAction(tr.Name)})}
+		items = append(items, scene.MenuItem{Label: "复制视频名", Action: copyAction(tr.Name)})
+		return scene.Menu{Items: append(items, a.playlistItems(tr, pid)...)}
 	}
 	if isEpisode(tr) {
 		items = append(items,
@@ -134,38 +135,41 @@ func copyAction(text string) scene.Action {
 // playlistItems are the items of a song's menu that put it in the listener's
 // playlists, or take it out of pid, the one it is listed in, if set.
 func (a *app) playlistItems(tr *netease.Track, pid int64) []scene.MenuItem {
-	if !tr.Ref.Source.Private() && (a.profile == nil || tr.CatalogID() == 0) {
+	id := playlistDestination(tr)
+	var sub []scene.MenuItem
+	var owner string
+	switch {
+	case id == source.SourceQQMusic:
+		switch {
+		case a.qqAccountLoading && len(a.qqMine) == 0:
+			sub = append(sub, scene.MenuItem{Label: "正在加载 QQ 音乐歌单…", Disabled: true})
+		case a.qqAccountErr != "":
+			sub = append(sub, scene.MenuItem{Label: "重新加载 QQ 音乐歌单", Action: scene.Action{Kind: scene.PressSetting, Target: scene.Target{Query: "qq-reload"}}})
+		case a.qqUser == nil:
+			sub = append(sub, scene.MenuItem{Label: "登录 QQ 音乐", Action: scene.Action{Kind: scene.PressSetting, Target: scene.Target{Query: "qq-login"}}})
+		default:
+			owner = a.qqUser.Ref.ID
+		}
+	case id.Private() && id == a.private.id, id == source.SourceNetEase && a.profile != nil && (tr.CatalogID() > 0 || needsNetRecording(tr)) && neteaseAccountShown():
+		sub = append(sub, scene.MenuItem{Label: "新建歌单…", Action: scene.Action{Kind: scene.NewPlaylist, Target: scene.Target{Song: tr.ID}}})
+	default:
 		return nil
 	}
-	sub := []scene.MenuItem{{Label: "新建歌单…", Action: scene.Action{
-		Kind: scene.NewPlaylist, Target: scene.Target{Song: tr.ID},
-	}}}
-	var to []*netease.Playlist
-	lists := a.mine
-	if tr.Ref.Source.Private() {
-		lists = a.private.made
-		if a.private.id != tr.Ref.Source {
-			lists = nil
-		}
-	}
-	for i := range lists {
-		if pl := &lists[i]; pl.SpecialType != 5 && pl.ID != pid {
-			to = append(to, pl)
-		}
-	}
-	if len(to) > 0 {
+	to := a.playlistTargets(tr, pid)
+	if len(to) > 0 && len(sub) > 0 {
 		sub = append(sub, scene.MenuItem{Separator: true})
 	}
 	for _, pl := range to {
-		sub = append(sub, scene.MenuItem{Label: pl.Name, Action: scene.Action{
-			Kind: scene.AddToPlaylist, Target: scene.Target{ID: pl.ID, Song: tr.ID},
-		}})
+		sub = append(sub, scene.MenuItem{Label: pl.Name, Action: scene.Action{Kind: scene.AddToPlaylist, Target: scene.Target{ID: pl.ID, Song: tr.ID, Query: owner}}})
+	}
+	if len(sub) == 0 {
+		sub = append(sub, scene.MenuItem{Label: "暂无可添加的 QQ 音乐歌单", Disabled: true})
 	}
 	items := []scene.MenuItem{
 		{Separator: true},
 		{Label: "添加到歌单", Submenu: sub},
 	}
-	if !tr.Ref.Source.Private() && a.editable(pid) != nil {
+	if id == source.SourceNetEase && playlistSource(tr) == id && a.editable(pid) != nil {
 		items = append(items, scene.MenuItem{Label: "从歌单中移除", Action: scene.Action{
 			Kind: scene.RemoveFromPlaylist, Target: scene.Target{ID: pid, Song: tr.ID},
 		}})

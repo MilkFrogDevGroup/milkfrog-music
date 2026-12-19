@@ -58,6 +58,7 @@ func (s *session) rpc(ctx context.Context, module, method string, params map[str
 func ref(id string) source.Ref { return source.Ref{Source: source.SourceQQMusic, ID: id} }
 
 type song struct {
+	Type             *int `json:"type"`
 	ID               int64
 	MID, Title, Name string
 	Interval         int

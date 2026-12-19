@@ -114,9 +114,11 @@ const (
 // latestCount is how many of an artist's newest songs their page lists;
 // albumsPage and eventsPage how many albums and events load at a time.
 const (
-	latestCount = 100
-	albumsPage  = 30
-	eventsPage  = 20
+	phoneHotSongs  = 10
+	phoneHotAlbums = 4
+	latestCount    = 100
+	albumsPage     = 30
+	eventsPage     = 20
 )
 
 func (a *app) artist(ref source.Ref) *artistData {
@@ -139,7 +141,7 @@ func (a *app) fetchArtist(ref source.Ref, refresh bool) {
 	case artistLatest:
 		a.loadLatest(ref)
 	case artistAlbums:
-		if !d.albumsPage.loaded {
+		if !d.albumsPage.loaded && !(phone && ref.Source == source.SourceQQMusic) {
 			a.loadAlbums(ref)
 		}
 	}
@@ -159,6 +161,13 @@ func (a *app) fetchArtist(ref source.Ref, refresh bool) {
 				return
 			}
 			d.profile = ar
+			// Most artists already have four distinct albums in the hot songs. Only
+			// supplement sparse previews when the catalogue has more to offer.
+			if phone && a.route == (route{page: pageArtist, ref: ref}) && a.artistTab == artistHot &&
+				ref.Source != source.SourceQQMusic && !d.albumsPage.loaded && ar != nil && ar.AlbumSize > 0 &&
+				len(d.hotAlbums(phoneHotAlbums)) < min(phoneHotAlbums, ar.AlbumSize) {
+				a.loadAlbums(ref)
+			}
 			// Their events are their account's, which their profile names.
 			if a.artistTab == artistEvents && a.route == (route{page: pageArtist, ref: ref}) {
 				a.loadEvents(ref)
@@ -296,6 +305,10 @@ func (a *app) artistPage(c *ui.Context) {
 		}
 		a.scrollPage(c, func() {
 			header(c)
+			if phone && ref.Source == source.SourceQQMusic {
+				a.albumGrid(c, d.hotAlbums(len(d.profile.Songs)))
+				return
+			}
 			a.albumGrid(c, d.albums)
 			a.pageFoot(c, &d.albumsPage, func() { a.loadAlbums(ref) })
 			if d.albumsPage.loaded && len(d.albums) == 0 {
@@ -340,7 +353,21 @@ func (a *app) artistPage(c *ui.Context) {
 		return
 	}
 	if a.artistTab == artistHot {
-		a.trackRows(c, songs, true, header, func(c *ui.Context) { a.phoneArtistAlbums(c, d) })
+		visible := len(songs)
+		if !a.artistHotExpanded {
+			visible = min(visible, phoneHotSongs)
+		}
+		a.trackRowsPreview(c, songs, visible, true, header, func(c *ui.Context) {
+			ui.Column(c.Key("artist-footer")).FillWidth().Children(func() {
+				if visible < len(songs) {
+					p := a.palette(c)
+					ui.ButtonBase(c.Key("more-hot")).Label("查看更多热门歌曲").FillWidth().Height(44).Justify(ui.Center).AlignItems(ui.Center).OnClick(func() {
+						a.artistHotExpanded = true
+					}).Children(func() { ui.Text(c, "查看更多  ›").FontSize(13).TextColor(p.Muted) })
+				}
+				a.phoneArtistAlbums(c, d)
+			})
+		})
 		return
 	}
 	a.trackRows(c, songs, true, header)
@@ -504,7 +531,7 @@ func (a *app) artistTabs(c *ui.Context) {
 	ui.Row(c).AlignItems(ui.Center).Margin(34, 0, 14, 0).Children(func() {
 		ui.Text(c, artistTabTitles[a.artistTab]).FontSize(19).FontWeight(700).LetterSpacing(-0.3)
 		ui.Spacer(c)
-		if a.route.ref.Source.Private() {
+		if a.route.ref.Source.Private() || (phone && a.route.ref.Source == source.SourceQQMusic) {
 			tab := 0
 			if a.artistTab == artistAlbums {
 				tab = 1
@@ -550,11 +577,19 @@ func (a *app) artistHeaderPhone(c *ui.Context, ar *catalogArtistProfile, songs [
 				}
 				ui.ButtonBase(c.Key("follow")).Label("关注歌手").Checked(ar.Followed).Padding(5, 10).Radius(12).Background(p.Text.Alpha(.08)).OnClick(func() { a.toggleFollow(ar.ID) }).Children(func() { ui.Text(c, label).FontSize(11) })
 			})
-			meta := fmt.Sprintf("%d 张专辑", ar.AlbumSize)
-			if aka := distinct(append([]string{ar.Trans}, ar.Alias...)); len(aka) > 0 {
-				meta = strings.Join(aka, " / ") + " · " + meta
+			meta := ""
+			if ar.AlbumSize > 0 {
+				meta = fmt.Sprintf("%d 张专辑", ar.AlbumSize)
 			}
-			ui.Text(c, meta).FontSize(11).TextColor(p.Muted)
+			if aka := distinct(append([]string{ar.Trans}, ar.Alias...)); len(aka) > 0 {
+				if meta != "" {
+					meta = " · " + meta
+				}
+				meta = strings.Join(aka, " / ") + meta
+			}
+			if meta != "" {
+				ui.Text(c, meta).FontSize(11).TextColor(p.Muted)
+			}
 		},
 	})
 	if a.artistTab == artistAlbums || a.artistTab == artistEvents {
@@ -570,6 +605,12 @@ func (a *app) artistHeaderPhone(c *ui.Context, ar *catalogArtistProfile, songs [
 			a.playCollection(songs, true)
 		}
 		for tab, label := range []string{"热门歌曲", "最新歌曲", "全部专辑", "动态"} {
+			if a.route.ref.Source == source.SourceQQMusic {
+				if tab != artistAlbums || len(dedupHotAlbums(ar.Songs, nil, 1)) == 0 {
+					continue
+				}
+				label = "热门专辑"
+			}
 			if a.route.ref.Source.Private() && (tab == artistLatest || tab == artistEvents) {
 				continue
 			}
@@ -582,40 +623,69 @@ func (a *app) artistHeaderPhone(c *ui.Context, ar *catalogArtistProfile, songs [
 	})
 }
 
-// Show a real album from the artist's catalog without another request on every artist visit.
+// Rank distinct albums by their first hot song, not by the most recent release.
+func (d *artistData) hotAlbums(limit int) []catalogAlbumProfile {
+	return dedupHotAlbums(d.profile.Songs, d.albums, limit)
+}
+
+func dedupHotAlbums(songs []catalogTrack, albums []catalogAlbumProfile, limit int) []catalogAlbumProfile {
+	seen := make(map[int64]bool)
+	var out []catalogAlbumProfile
+	add := func(al catalogAlbumProfile) {
+		if al.ID != 0 && al.Name != "" && !seen[al.ID] {
+			seen[al.ID] = true
+			out = append(out, al)
+		}
+	}
+	for i := range songs {
+		if len(out) == limit {
+			break
+		}
+		add(catalogAlbumProfile{Album: songs[i].Album})
+	}
+	for i := range albums {
+		if len(out) == limit {
+			break
+		}
+		add(albums[i])
+	}
+	return out
+}
+
 func (a *app) phoneArtistAlbums(c *ui.Context, d *artistData) {
 	p := a.palette(c)
-	var album catalogAlbum
-	if len(d.albums) > 0 {
-		album = d.albums[0].Album
-	}
-	if album.ID == 0 {
-		for _, song := range d.profile.Songs {
-			if song.Album.ID != 0 {
-				album = song.Album
-				break
-			}
-		}
-	}
-	if album.ID == 0 && d.profile.AlbumSize == 0 {
+	albums := d.hotAlbums(phoneHotAlbums + 1)
+	qq := a.route.ref.Source == source.SourceQQMusic
+	if len(albums) == 0 && (qq || d.profile.AlbumSize == 0) {
 		return
 	}
-	ui.Column(c).FillWidth().Padding(22, 16, 8, 16).Gap(14).Children(func() {
+	ui.Column(c).FillWidth().Padding(16, 16, 8, 16).Gap(14).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-			a.phoneSectionTitle(c, "专辑精选")
+			a.phoneSectionTitle(c, "热门专辑")
 			ui.Spacer(c)
-			ui.ButtonBase(c.Key("all-albums")).Label("全部专辑").Padding(8, 0).OnClick(func() { a.artistTab = artistAlbums; a.trackList = ui.ListState{}; a.loadArtist(a.route.ref) }).Children(func() { ui.Text(c, "查看全部  ›").FontSize(11).TextColor(p.Muted) })
+			label, text := "全部专辑", "查看全部  ›"
+			if qq {
+				if len(albums) <= phoneHotAlbums {
+					return
+				}
+				label, text = "更多热门专辑", "查看更多  ›"
+			}
+			ui.ButtonBase(c.Key("all-albums")).Label(label).Padding(8, 0).OnClick(func() {
+				a.artistTab = artistAlbums
+				a.trackList = ui.ListState{}
+				a.loadArtist(a.route.ref)
+			}).Children(func() { ui.Text(c, text).FontSize(11).TextColor(p.Muted) })
 		})
-		if album.ID == 0 {
-			return
-		}
-		ui.ButtonBase(c.Key(album.ID)).Label("打开专辑 " + album.Name).FillWidth().Gap(13).AlignItems(ui.Center).OnClick(func() { a.open(route{page: pageAlbum, ref: a.viewRef(album.ID)}) }).Children(func() {
-			a.cover(c, album.PicURL, 200, 72, 7).Shrink(0)
-			ui.Column(c).Grow(1).MinWidth(0).Gap(7).Children(func() {
-				ui.Text(c, album.Name).FontSize(15).FontWeight(650).SingleLine()
-				ui.Text(c, d.profile.Name+" · 专辑").FontSize(11).TextColor(p.Muted).SingleLine()
+		for _, album := range albums[:min(len(albums), phoneHotAlbums)] {
+			ref := a.viewRef(album.ID)
+			ui.ButtonBase(c.Key(album.ID)).Label("打开专辑 " + album.Name).FillWidth().Gap(13).AlignItems(ui.Center).OnClick(func() { a.open(route{page: pageAlbum, ref: ref}) }).Children(func() {
+				a.cover(c, album.PicURL, 200, 72, 7).Shrink(0)
+				ui.Column(c).Grow(1).MinWidth(0).Gap(7).Children(func() {
+					ui.Text(c, album.Name).FontSize(15).FontWeight(650).SingleLine()
+					ui.Text(c, d.profile.Name+" · 专辑").FontSize(11).TextColor(p.Muted).SingleLine()
+				})
 			})
-		})
+		}
 	})
 }
 

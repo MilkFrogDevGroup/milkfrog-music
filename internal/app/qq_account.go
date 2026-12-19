@@ -35,7 +35,11 @@ func (a *app) loadQQAccount() {
 			a.qqAccountLoading = false
 			if err != nil {
 				a.qqAccountErr = "账号资料加载失败"
+				a.qqMine = nil
 			} else {
+				if a.qqUser == nil || status.User == nil || a.qqUser.Ref != status.User.Ref {
+					a.qqHearts = nil
+				}
 				a.qqUser = status.User
 				a.qqMine = catalogPlaylistsFromSource(&catalogIDs{}, lists)
 			}
@@ -58,6 +62,9 @@ func (a *app) openQQLogin() {
 	a.login = loginState{open: true, gen: a.login.gen + 1}
 	a.providerLogin = v
 	v.confirmed = func(u *source.User) {
+		a.phoneNow.playlists = false
+		a.qqMine = nil
+		a.qqHearts = nil
 		a.qqUser = u
 		a.login.open = false
 		a.loadQQAccount()
@@ -112,6 +119,8 @@ func (a *app) logoutQQ() {
 			if err != nil {
 				a.toast = "退出 QQ 音乐失败"
 			} else {
+				a.phoneNow.playlists = false
+				a.qqHearts = nil
 				a.qqMine, a.qqUser, a.qqAccountErr = nil, nil, ""
 				a.reloadQQCatalog()
 			}

@@ -1,6 +1,8 @@
 package app
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 
 	"milkfrog-music/internal/netease"
@@ -8,7 +10,6 @@ import (
 	"milkfrog-music/internal/skin"
 	"milkfrog-music/internal/source"
 	"milkfrog-music/internal/source/bilibili"
-	"strings"
 )
 
 // likes are the songs and episodes the listener likes, which hearts show
@@ -39,10 +40,69 @@ func (a *app) loadLiked(uid int64) {
 	}()
 }
 
-// toggleLike likes a song or an episode, or unlikes it, at once in the app
-// and then with NetEase, which may refuse: the heart goes back then. Signed
-// out, it asks the listener to sign in.
+// Never fall back to a write on the original account when a target is
+// signed in but the recording lacks usable tags. Without a public account,
+// retain the native private-library and video hearts.
+func (a *app) heartDestination(tr *netease.Track) source.SourceID {
+	dest := playlistDestination(tr)
+	if dest == "" && a.profile == nil && neteaseAccountShown() && (tr.Ref.Source.Private() || tr.Ref.Source == source.SourceBilibili) {
+		return tr.Ref.Source
+	}
+	if dest == source.SourceLocal {
+		if !needsNetRecording(tr) {
+			return source.SourceNetEase
+		}
+		return ""
+	}
+	return dest
+}
+
+// A restored recording follows the active account without changing playback.
 func (a *app) toggleLike(tr *netease.Track) {
+	dest := a.heartDestination(tr)
+	if dest == source.SourceQQMusic {
+		if a.qqUser == nil && !a.qqAccountLoading && a.qqAccountErr == "" {
+			a.openQQLogin()
+			return
+		}
+		for _, pl := range a.qqMine {
+			if pl.SpecialType == 5 {
+				a.addToQQ(pl.ID, tr, true)
+				return
+			}
+		}
+		if !a.qqAccountLoading {
+			a.loadQQAccount()
+		}
+		a.toast = "正在加载 QQ 音乐「我喜欢」，请稍后再试"
+		return
+	}
+	if dest == source.SourceNetEase && needsNetRecording(tr) {
+		if !neteaseAccountShown() {
+			return
+		}
+		on := !a.isLiked(tr)
+		a.withNetRecording(tr, true, func(id int64) {
+			// An unlit, unmatched heart is an add request, never an implicit removal.
+			if a.likePending(likeKey{id: id}) {
+				return
+			}
+			if a.liked[id] != on {
+				a.toggleLikeID(id, false)
+				a.toast = "已添加到网易云音乐「我喜欢」"
+				if !on {
+					a.toast = "已取消网易云音乐收藏"
+				}
+			} else if on {
+				a.toast = "歌曲已在我喜欢的音乐中"
+			}
+		})
+		return
+	}
+	if dest == "" {
+		a.toast = "当前歌曲缺少匹配信息，未收藏"
+		return
+	}
 	if tr.Ref.Source == source.SourceBilibili {
 		a.toggleBiliLike(tr.Ref, !a.isLiked(tr))
 		return
@@ -105,6 +165,9 @@ func (a *app) toggleLikeID(id int64, program bool) {
 		}
 		return
 	}
+	if id >= netease.QQTrackOffset || source.DefaultRegistry().ActiveID() == source.SourceQQMusic {
+		return
+	}
 	if id <= 0 {
 		a.toast = "未匹配到网易云歌曲"
 		return
@@ -137,7 +200,7 @@ func (a *app) toggleLikeID(id int64, program bool) {
 			// The liked songs' playlist changed: load it anew when shown.
 			for _, pl := range a.mine {
 				if pl.SpecialType == 5 {
-					ref := catalogRef(pl.ID)
+					ref := netPlaylistRef(pl.ID)
 					delete(a.playlists, ref)
 					if a.route.page == pagePlaylist && a.route.ref == ref {
 						a.loadPlaylist(ref, false)
@@ -165,6 +228,18 @@ func (a *app) toggleProgramLike(id int64, key likeKey) {
 
 // isLiked reports whether the listener likes tr, a song or an episode.
 func (a *app) isLiked(tr *netease.Track) bool {
+	dest := a.heartDestination(tr)
+	if dest == source.SourceQQMusic {
+		h, ok := a.qqHearts[tr.ID]
+		return ok && a.qqUser != nil && a.qqUser.Ref == h.owner
+	}
+	if dest == source.SourceNetEase && needsNetRecording(tr) {
+		id := a.netRecordings[tr.ID]
+		return id > 0 && neteaseAccountShown() && a.liked[id]
+	}
+	if dest == "" {
+		return false
+	}
 	if tr.Ref.Source == source.SourceBilibili {
 		a.ensureBiliLike(tr.Ref)
 		bv, _, _ := strings.Cut(tr.Ref.ID, ":")
@@ -187,6 +262,9 @@ func (a *app) likeCurrent() {
 		return
 	}
 	a.toggleLike(tr)
+	if a.heartDestination(tr) != source.SourceNetEase || needsNetRecording(tr) {
+		return
+	}
 	if tr.ID < 0 && tr.CatalogID() == 0 {
 		return
 	}
@@ -268,8 +346,24 @@ func (a *app) programLikesAnswered(uid int64, asked []int64, liked map[int64]boo
 // likeOf is the heart of tr as a scene: whether it is filled, whether the
 // listener may change it, and the command a press sends.
 func (a *app) likeOf(tr *netease.Track) scene.Like {
-	if tr.Ref.Source == source.SourceQQMusic {
+	dest := a.heartDestination(tr)
+	if dest == "" {
 		return scene.Like{}
+	}
+	if dest == source.SourceQQMusic || dest == source.SourceNetEase && needsNetRecording(tr) {
+		key := likeKey{id: tr.ID}
+		if dest == source.SourceNetEase && a.netRecordings[tr.ID] > 0 {
+			key.id = a.netRecordings[tr.ID]
+		}
+		return scene.Like{
+			On:      a.isLiked(tr),
+			Enabled: dest == source.SourceQQMusic && a.qqUser != nil || dest == source.SourceNetEase && a.profile != nil,
+			Toggle: scene.Command{
+				Action:  scene.Action{Kind: scene.ToggleLike, Target: scene.Target{Song: tr.ID, Query: string(dest)}},
+				Pending: a.likePending(key),
+				Error:   a.likeErrs[key],
+			},
+		}
 	}
 	if tr.Ref.Source == source.SourceBilibili {
 		a.ensureBiliLike(tr.Ref)

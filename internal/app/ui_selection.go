@@ -28,7 +28,7 @@ func (a *app) canSelectSongs() bool {
 		if a.route.ref.Source.Private() {
 			return a.editable(pid) != nil
 		}
-		return a.profile != nil && pid > 0 && (a.editable(pid) != nil || a.likedPlaylist() == pid)
+		return a.route.ref.Source == source.SourceNetEase && a.profile != nil && pid > 0 && (a.editable(pid) != nil || a.likedPlaylist() == pid)
 	case pageLocal:
 		return a.downloads != nil
 	case pageRecent:

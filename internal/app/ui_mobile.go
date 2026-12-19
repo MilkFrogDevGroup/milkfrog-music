@@ -416,11 +416,10 @@ func (a *app) mineScene() scene.Mine {
 			d.SignedIn, d.Avatar.URL = true, a.qqUser.AvatarURL
 			d.Hello = a.qqUser.Name
 		}
-		d.Created = playlistRows(a.qqMine)
-		return d
 	}
-	d.Created = playlistRows(a.mine)
-	d.Saved = playlistRows(a.saved)
+	made, saved := a.sourcePlaylists(active)
+	d.Created = playlistRows(made)
+	d.Saved = playlistRows(saved)
 	return d
 }
 
