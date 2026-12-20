@@ -259,4 +259,23 @@ func TestAppFontScaleOptionsAndClamp(t *testing.T) {
 	if got := clampFontScale(9); got != maxFontScale {
 		t.Fatalf("high clamp = %v, want %v", got, maxFontScale)
 	}
+	// A saved value that rounds to a preset's label is that preset, not a duplicate option.
+	options, values, choice = fontScaleOptions(1.2015)
+	if len(options) != len(appFontScales) || options[choice] != "120%" || math.Abs(values[choice]-1.20) > 1e-6 {
+		t.Fatalf("near-preset option = %d options, picked (%q, %v) at %d", len(options), options[choice], values[choice], choice)
+	}
+	options, values, choice = fontScaleOptions(1.205)
+	if len(options) != len(appFontScales)+1 || choice != len(options)-1 || options[choice] != "121%" || math.Abs(values[choice]-1.205) > 1e-6 {
+		t.Fatalf("custom option = %d options, picked (%q, %v) at %d", len(options), options[choice], values[choice], choice)
+	}
+	a := newTestApp()
+	// The section summary shows the clamped scale the window actually uses.
+	a.settings.FontScale = 3.0
+	if got := a.settingsSummary(settingsFont); got != "系统默认 · 200%" {
+		t.Fatalf("high summary = %q, want clamped 200%%", got)
+	}
+	a.settings.FontScale = 0.1
+	if got := a.settingsSummary(settingsFont); got != "系统默认 · 75%" {
+		t.Fatalf("low summary = %q, want clamped 75%%", got)
+	}
 }

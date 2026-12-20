@@ -34,8 +34,7 @@ func (a *app) useUpdater() {
 		SetNativePresentation(func(*ui.Context), func(*ui.Context, string))
 	}); ok {
 		v.SetNativePresentation(func(c *ui.Context) {
-			a.applyAppFont(c)
-			a.applyAppFontScale(c)
+			a.applyAppTypography(c)
 			t := *c.Theme()
 			p := a.paintTheme(&t)
 			a.applyAbilitiesFont(c, &t)

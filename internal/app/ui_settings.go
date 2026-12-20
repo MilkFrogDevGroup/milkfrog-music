@@ -140,8 +140,7 @@ func moveLyricSource(s []lyricSourceSetting, from, to int) {
 }
 
 func (a *app) settingsView(c *ui.Context) {
-	a.applyAppFont(c)
-	a.applyAppFontScale(c)
+	a.applyAppTypography(c)
 	t := *c.Theme()
 	p := a.paintTheme(&t)
 	a.applyAbilitiesFont(c, &t)
@@ -259,11 +258,23 @@ func (a *app) settingsSectionKey() int64 {
 	return a.settingsSectionFor(a.settingsSection).id
 }
 
+// settingsFrame is the page frame of the settings window: the window itself
+// is fixed, but a large zoom leaves its content less logical room.
+func settingsFrame(c *ui.Context) skin.Page {
+	page := skin.Page{Pad: 26}
+	if w, _ := c.Size(); w > 0 && w < 640 {
+		page.Pad = 18
+		page.Narrow = true
+	}
+	return page
+}
+
 // settingsLayout is the window: the sections along the left, the one chosen
 // filling the rest.
 func (a *app) settingsLayout(c *ui.Context, p skin.Tokens) {
+	frame := settingsFrame(c)
 	navWidth := float32(180)
-	if w, _ := c.Size(); w > 0 && w < 640 {
+	if frame.Narrow {
 		navWidth = 148
 	}
 	ui.Row(c).FillWidth().FillHeight().Children(func() {
@@ -340,11 +351,8 @@ func (a *app) settingsNav(c *ui.Context, p skin.Tokens) {
 func (a *app) settingsPane(c *ui.Context, p skin.Tokens) {
 	id := a.settingsSectionKey()
 	info := a.settingsSectionFor(id)
-	padX := float32(26)
-	if w, _ := c.Size(); w > 0 && w < 640 {
-		padX = 18
-	}
-	ui.Scroll(c.Key("pane-"+strconv.FormatInt(id, 10))).Fill().Padding(26, padX, 44, padX).Children(func() {
+	frame := settingsFrame(c)
+	ui.Scroll(c.Key("pane-"+strconv.FormatInt(id, 10))).Fill().Padding(26, frame.Pad, 44, frame.Pad).Children(func() {
 		if isSourceSection(id) {
 			ui.Row(c.Key("settings-back-row")).FillWidth().Margin(0, 0, 10, 0).Children(func() {
 				b := ui.ButtonBase(c.Key("settings-back")).Shrink(0).Height(22).PaddingX(2).Gap(4).Radius(5).AlignItems(ui.Center).Label("返回音源")
@@ -369,6 +377,7 @@ func (a *app) settingsPane(c *ui.Context, p skin.Tokens) {
 		ui.Text(c, info.title).FontSize(19).FontWeight(600)
 		ui.Text(c, info.lead).FontSize(12.5).TextColor(p.Muted).Margin(5, 0, 0, 0)
 		e := a.env(c)
+		e.Page = frame
 		e.Do = a.do
 		e.Style.SettingsBody(e, a.settingsBody(id, false))
 	})
@@ -416,7 +425,7 @@ func (a *app) settingsSummary(id int64) string {
 			name = "系统默认"
 		}
 		if s.FontScale > 0 {
-			return name + " · " + fontScaleLabel(s.FontScale)
+			return name + " · " + fontScaleLabel(float64(clampFontScale(float32(s.FontScale))))
 		}
 		return name
 	case settingsStart:

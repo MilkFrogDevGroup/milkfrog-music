@@ -59,7 +59,7 @@ func settingsControl(e *skin.Env, label string, d scene.SettingsControl) {
 		sel := ui.Select(c.Key(d.Key), &chosen, d.Options).Label(label)
 		if d.Width > 0 {
 			width := d.Width
-			if w, _ := c.Size(); w > 0 && w < 560 && width > 160 {
+			if e.Page.Narrow && width > 160 {
 				width = 160
 			}
 			sel.Width(width)

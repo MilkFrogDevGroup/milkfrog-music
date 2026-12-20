@@ -83,7 +83,9 @@ func fontScaleOptions(saved float64) (options []string, values []float64, choice
 	for i, p := range appFontScales {
 		options = append(options, p.label)
 		values = append(values, p.scale)
-		if !matched && ((saved <= 0 && p.scale == 0) || (saved > 0 && p.scale > 0 && math.Abs(saved-p.scale) < 1e-3)) {
+		// Match by the displayed percentage so a custom value never adds a
+		// second option with the same label as a preset.
+		if !matched && ((saved <= 0 && p.scale == 0) || (saved > 0 && p.scale > 0 && math.Round(saved*100) == math.Round(p.scale*100))) {
 			choice = i
 			matched = true
 		}
@@ -121,6 +123,12 @@ func (a *app) applyAppFontScale(c *ui.Context) {
 	}
 	c.SetTheme(&t)
 	c.SetZoom(scale)
+}
+
+// applyAppTypography applies the app's global font family and text scale.
+func (a *app) applyAppTypography(c *ui.Context) {
+	a.applyAppFont(c)
+	a.applyAppFontScale(c)
 }
 
 // appFontPicker uses installed (and app-registered) families; unavailable glyphs
