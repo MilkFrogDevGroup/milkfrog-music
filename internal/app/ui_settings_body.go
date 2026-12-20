@@ -94,7 +94,15 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 			options = append(options, chosen)
 			choice = len(options) - 1
 		}
-		group("字体", row("全局字体", "主界面、设置与歌词统一使用；桌面歌词可单独覆盖，缺少的字形自动回退", selectOf("app-font", "全局字体", options, choice, 200)))
+		sizeOptions, _, sizeChoice := fontScaleOptions(s.FontScale)
+		sizeDesc := "默认与系统默认字体大小一致，也可单独修改；桌面歌词可单独覆盖"
+		if s.FontScale <= 0 && a.systemFontScale > 0 {
+			sizeDesc = "默认与系统默认字体大小一致（当前 " + fontScaleLabel(float64(a.systemFontScale)) + "），也可单独修改；桌面歌词可单独覆盖"
+		}
+		group("字体",
+			row("全局字体", "主界面、设置与歌词统一使用；桌面歌词可单独覆盖，缺少的字形自动回退", selectOf("app-font", "全局字体", options, choice, 200)),
+			row("字体大小", sizeDesc, selectOf("app-font-size", "字体大小", sizeOptions, sizeChoice, 200)),
+		)
 
 	case settingsStart:
 		choice := 0

@@ -131,6 +131,8 @@ type settings struct {
 	DesktopTheme string `json:"desktopTheme,omitempty"`
 	// FontFamily replaces the font in every app window; empty follows the system.
 	FontFamily string `json:"fontFamily,omitempty"`
+	// FontScale scales UI typography across app windows; 0 follows the system text size.
+	FontScale float64 `json:"fontScale,omitempty"`
 	// Smoke makes the progress bars comets trailing smoke as music plays,
 	// for a few percent of a core: the listener turns it on.
 	Smoke bool `json:"smoke"`

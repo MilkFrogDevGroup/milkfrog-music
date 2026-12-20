@@ -259,9 +259,10 @@ type app struct {
 	queueSheet          bool // the queue, up over Now Playing on a phone
 	commentsSheet       bool // the comments, up over it too
 
-	settings    settings
-	stems       stemsState
-	settingsWin *mygo.Window
+	settings        settings
+	systemFontScale float32 // last observed system TextScale, for settings display
+	stems           stemsState
+	settingsWin     *mygo.Window
 	// settingsSection is the section the settings window shows.
 	settingsSection int64
 	// settingsBack says the phone is leaving a section for the list, so

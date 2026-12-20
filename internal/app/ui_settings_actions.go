@@ -34,6 +34,12 @@ func (a *app) setSetting(key string, v float64) {
 		s.save()
 		a.redraw()
 		a.invalidateSettings()
+	case "app-font-size":
+		_, values, _ := fontScaleOptions(s.FontScale)
+		s.FontScale = values[clampIndex(int(v), len(values))]
+		s.save()
+		a.redraw()
+		a.invalidateSettings()
 	case "start-page":
 		s.StartPage = []string{startPageHome, startPagePlayer}[clampIndex(int(v), 2)]
 		a.changed()
