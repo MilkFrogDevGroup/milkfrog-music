@@ -22,6 +22,20 @@ func PickDirectory(*mygo.Window, string) (string, error) {
 	return s, err
 }
 
+// SkinFile is a skin the listener picked from the system file browser.
+type SkinFile struct {
+	Name    string `json:"name"`
+	Content string `json:"content"`
+}
+
+// PickSkinFile opens the system file browser and reads the chosen file. An
+// empty Name means the listener went back without choosing anything.
+func PickSkinFile() (SkinFile, error) {
+	var f SkinFile
+	err := storageCall("pickSkin", nil, &f)
+	return f, err
+}
+
 func (PlatformStorage) Create(dir, name string) (string, error) {
 	var s string
 	err := storageCall("create", map[string]string{"dir": dir, "name": name}, &s)

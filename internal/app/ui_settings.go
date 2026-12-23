@@ -77,6 +77,8 @@ func (a *app) openSettings() {
 		// The app's menu has nothing for this window: on Linux and
 		// Windows it stays out of sight until Alt shows it.
 		AutoHideMenuBar: true,
+		Vibrancy:        a.windowBlur(),
+		Transparent:     a.windowAlpha,
 		BackgroundColor: a.shell().SettingsWindow,
 		Content:         ui.View(a.settingsView),
 	})
@@ -115,8 +117,28 @@ func (a *app) themeChanged() {
 }
 
 // syncShellBackgrounds paints the native windows' own colour from the
-// chosen skin, which shows at their edges and while a page loads.
+// chosen skin, which shows at their edges and while a page loads, and swaps
+// the material behind them when the skin's blur changes.
 func (a *app) syncShellBackgrounds() {
+	blur := a.windowBlur()
+	if a.win != nil {
+		a.win.SetVibrancy(blur)
+	}
+	if a.settingsWin != nil {
+		a.settingsWin.SetVibrancy(blur)
+	}
+	if a.windowAlpha {
+		// A window made with an alpha channel leaves its background to the
+		// page: any native colour under it would show through the skin's
+		// translucent surfaces instead of the desktop.
+		if a.win != nil {
+			a.win.SetBackgroundColor("transparent")
+		}
+		if a.settingsWin != nil {
+			a.settingsWin.SetBackgroundColor("transparent")
+		}
+		return
+	}
 	sh := a.shell()
 	if a.win != nil {
 		a.win.SetBackgroundColor(sh.Window)
@@ -142,7 +164,7 @@ func moveLyricSource(s []lyricSourceSetting, from, to int) {
 func (a *app) settingsView(c *ui.Context) {
 	a.applyAppTypography(c)
 	t := *c.Theme()
-	p := a.paintTheme(&t)
+	p := a.paintTheme(c, &t)
 	a.applyAbilitiesFont(c, &t)
 	c.SetTheme(&t)
 	c.Root().Background(p.BG)

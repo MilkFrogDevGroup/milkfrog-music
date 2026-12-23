@@ -11,8 +11,10 @@ require (
 	github.com/ebitengine/purego v0.11.1
 	github.com/eclipse/paho.golang v0.23.0
 	github.com/egoist/mygo v0.11.1
+	github.com/fsnotify/fsnotify v1.10.1
 	github.com/hajimehoshi/go-mp3 v0.3.4
 	github.com/mewkiz/flac v1.0.14
+	github.com/pelletier/go-toml/v2 v2.4.3
 	github.com/tphakala/go-m4a v0.9.0
 	github.com/tphakala/go-mp3 v0.5.0
 	golang.org/x/image v0.46.0

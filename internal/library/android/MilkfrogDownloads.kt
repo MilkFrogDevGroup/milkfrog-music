@@ -7,18 +7,22 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.OpenableColumns
 import android.provider.DocumentsContract as Docs
 import android.provider.MediaStore
 import android.provider.MediaStore.MediaColumns as Col
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 
 class MilkfrogDownloadsPlugin : MyGoPlugin {
     private var askedToReadMusic = false
     private val resolver get() = PluginHost.context.contentResolver
     private val relative = Environment.DIRECTORY_MUSIC + "/"
     private val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+    private val maxSkinBytes = 256 * 1024
 
     private fun work(reply: PluginReply, action: () -> Any?) {
         Thread {
@@ -73,6 +77,28 @@ class MilkfrogDownloadsPlugin : MyGoPlugin {
             } }
             return
         }
+        if (method == "pickSkin") {
+            // TOML has no reliable MIME type across Android file providers,
+            // so show every file and let the extension and parser check it.
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+            PluginHost.startForResult(intent) { code, data ->
+                val chosen = data?.data
+                if (code != Activity.RESULT_OK || chosen == null) {
+                    reply.success(JSONObject())
+                    return@startForResult
+                }
+                work(reply) {
+                    val name = resolver.query(chosen, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) c.getString(0) else null
+                    } ?: chosen.lastPathSegment ?: ""
+                    val stream = resolver.openInputStream(chosen) ?: throw PluginFailure("Import", "无法读取所选文件")
+                    val bytes = stream.use { readLimited(it, maxSkinBytes + 1) }
+                    if (bytes.size > maxSkinBytes) throw PluginFailure("Import", "皮肤文件太大（最多 256 KB）")
+                    JSONObject().put("name", name).put("content", String(bytes, Charsets.UTF_8))
+                }
+            }
+            return
+        }
         if (method == "create" && dir.isEmpty() && Build.VERSION.SDK_INT < 29) {
             PluginHost.requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)) { ok ->
                 if (ok) work(reply) { createFile(dir,name) }
@@ -94,6 +120,17 @@ class MilkfrogDownloadsPlugin : MyGoPlugin {
             "recover" -> { recover(dir,name,path); null }
             else -> error("Unknown storage operation")
         } }
+    }
+
+    private fun readLimited(input: InputStream, limit: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        while (out.size() < limit) {
+            val n = input.read(buf, 0, minOf(buf.size, limit - out.size()))
+            if (n < 0) break
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
     }
 
     private fun openFolder(activity: Activity, folder: Uri, hasTreeGrant: Boolean) {

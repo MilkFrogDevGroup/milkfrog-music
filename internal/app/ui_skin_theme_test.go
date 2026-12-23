@@ -20,7 +20,7 @@ func TestPhoneNativeKeepsPlatformAccent(t *testing.T) {
 	a.settings.MobileTheme = skin.Native
 	th := ui.LightTheme()
 	got := *th
-	a.paintTheme(&got)
+	a.paintTheme(nil, &got)
 	if got.Accent != th.Accent || got.AccentText != th.AccentText {
 		t.Fatalf("accent = %v/%v, want %v/%v", got.Accent, got.AccentText, th.Accent, th.AccentText)
 	}

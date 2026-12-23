@@ -39,8 +39,18 @@
 - 逐字歌词与翻译；网易云取不到时按 QQ 音乐补，两家的缓存各记各的
 - 正在播放页的律动视图与歌曲评论；间奏时热评浮上来
 - 刘海播放器与词岛歌词（macOS / Windows）
-- 浅色 / 深色 / 跟随系统；「奶蛙」与「原生」两套主题可切换，默认奶蛙
+- 浅色 / 深色 / 跟随系统；内置「奶蛙」与「原生」主题，也支持外部 TOML 皮肤与热重载
 - 手机版按手机重排：发现 / 播客 / 我的三个标签，各自保留页面栈，返回键逐层退
+
+## 自定义皮肤
+
+除了内置的「奶蛙」和「原生」，还可以用一份 TOML 文件设计自己的皮肤：写一套浅色、一套深色，或者只写单套；颜色之外还能调整窗口与侧栏的透明度、模糊材质。桌面端把文件放进皮肤目录后会自动出现在「设置 → 外观」并立即生效，修改文件也会自动重载；Android 可以在同一处导入 `.toml` 或删除已导入的皮肤。完整字段与模板见 [docs/skins.md](docs/skins.md)。
+
+想让 AI Agent 帮忙设计，可以直接把下面的话发给它，不需要先克隆仓库：
+
+> 阅读 https://raw.githubusercontent.com/MilkFrogDevGroup/milkfrog-music/main/skills/skin-design/SKILL.md ，我想要一个「雨夜墨绿玻璃」风格的奶蛙音乐皮肤。
+
+[skills/skin-design/SKILL.md](skills/skin-design/SKILL.md) 可以单独阅读：它会让 Agent 自己探测当前系统、把用户目录解析成真实路径、创建对应皮肤目录并写入配色文件，同时检查对比度，不覆盖已有同名皮肤。桌面端由 Agent 直接落盘；Android 正式版的皮肤目录属于应用私有存储，需要在应用内「设置 → 外观」导入或删除。
 
 ## 补源
 
@@ -191,6 +201,7 @@ Nix 只复制 git 跟踪的文件；第一次加完 flake 后先 `git add flake.
 | `internal/speech`                            | 播客转写（sherpa-onnx、Qwen3-ASR、Silero VAD） |
 | `internal/artcolor`、`internal/androidmedia` | 封面色提取、Android 媒体会话                   |
 | `website/`                                   | 官网（TanStack Start + Solid）                 |
+| `skills/`                                    | 可独立阅读的 Agent 技能（奶蛙皮肤设计等）      |
 | `nix/`、`scripts/`、`patches/`               | Nix 打包、构建脚本、MyGo 触摸补丁              |
 | `resources/`、`icon/`                        | 图标（含矢量源）、粒子图集与图标生成器         |
 | `docs/`                                      | 设计记录                                       |
@@ -199,6 +210,7 @@ Nix 只复制 git 跟踪的文件；第一次加完 flake 后先 `git add flake.
 
 - [docs/loudness.md](docs/loudness.md)：预载式响度均衡的规则与取消行为
 - [docs/lyrics-island.md](docs/lyrics-island.md)：词岛歌词在各平台的行为与字体
+- [docs/skins.md](docs/skins.md)：外部皮肤的键表、配色规则与目录优先级
 - [docs/android-media-session.md](docs/android-media-session.md)：Android 系统媒体卡片的调研与接入
 - [website/README.md](website/README.md)：官网结构与下载页的更新方式
 - [CHANGELOG.md](CHANGELOG.md)、[RELEASING.md](RELEASING.md)：每个版本改了什么、怎么发版

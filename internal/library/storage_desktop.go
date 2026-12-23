@@ -64,3 +64,15 @@ func PickDirectory(parent *mygo.Window, title string) (string, error) {
 	}
 	return paths[0], nil
 }
+
+// SkinFile is a skin the listener picked from the system file browser.
+type SkinFile struct {
+	Name    string `json:"name"`
+	Content string `json:"content"`
+}
+
+// PickSkinFile is the phone's file browser; the desktop adds skin folders
+// in the settings instead.
+func PickSkinFile() (SkinFile, error) {
+	return SkinFile{}, errors.New("当前平台不支持从文件导入皮肤")
+}

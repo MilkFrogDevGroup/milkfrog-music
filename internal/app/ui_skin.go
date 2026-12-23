@@ -1,17 +1,25 @@
 package app
 
 import (
+	"log"
+	"os"
+	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"milkfrog-music/internal/library"
 	"milkfrog-music/internal/skin"
 	"milkfrog-music/internal/skin/classic"
 	// The MilkFrog skin registers itself as its package loads, and its id is
 	// the default both layouts start with.
 	"milkfrog-music/internal/skin/milk"
+	"milkfrog-music/internal/skin/skinfile"
 )
 
 // defaultSkin is the look both layouts show until the listener picks another:
@@ -30,6 +38,39 @@ func (a *app) skinOf() skin.Skin {
 		id = defaultSkin
 	}
 	return skin.Lookup(id)
+}
+
+// windowBlur is the system material behind the app's windows for the chosen
+// skin. The built-in native skin keeps its sidebar material; an external
+// skin names its own, or leaves it off; auto picks the platform's blur.
+func (a *app) windowBlur() mygo.Vibrancy {
+	if phone {
+		return mygo.VibrancyNone
+	}
+	return windowBlurFor(a.skinOf().WindowBlur, runtime.GOOS)
+}
+
+// windowBlurFor resolves a skin's WindowBlur value for a platform. macOS
+// blurs with the under-window material and Windows 11 with Acrylic; Linux
+// and the phones have no window material to draw.
+func windowBlurFor(blur, goos string) mygo.Vibrancy {
+	switch blur {
+	case "", "none":
+		return mygo.VibrancyNone
+	case skin.WindowBlurAuto:
+		switch goos {
+		case "darwin":
+			return mygo.VibrancyUnderWindow
+		case "windows":
+			return mygo.VibrancyAcrylic
+		}
+		return mygo.VibrancyNone
+	}
+	switch goos {
+	case "darwin", "windows":
+		return mygo.Vibrancy(blur)
+	}
+	return mygo.VibrancyNone
 }
 
 // shell is the frame the chosen skin draws the pages in, merged over the
@@ -91,7 +132,7 @@ func (a *app) env(c *ui.Context) *skin.Env {
 	s := a.skinOf()
 	e := &skin.Env{
 		Context:        c,
-		Tokens:         a.tokens(c.Theme()),
+		Tokens:         a.palette(c),
 		Type:           s.Type,
 		Shape:          s.Shape,
 		Motion:         s.Motion,
@@ -239,13 +280,28 @@ func (a *app) tokens(t *ui.Theme) skin.Tokens {
 
 // palette is the chosen skin's tokens in c's appearance: what a view reads
 // instead of holding colors between frames.
-func (a *app) palette(c *ui.Context) skin.Tokens { return a.tokens(c.Theme()) }
+func (a *app) palette(c *ui.Context) skin.Tokens { return a.tokensFor(c, c.Theme()) }
+
+// tokensFor is the chosen skin's tokens as c can show them. A skin's
+// translucent surfaces reach the screen only when the windows have an alpha
+// channel and the listener has not asked the system to reduce transparency;
+// otherwise they are drawn opaque.
+func (a *app) tokensFor(c *ui.Context, t *ui.Theme) skin.Tokens {
+	tok := a.tokens(t)
+	if !a.windowAlpha || (c != nil && c.Preferences().ReduceTransparency) {
+		return tok.OpaqueSurfaces()
+	}
+	return tok
+}
 
 // paintTheme puts the chosen skin on t, every surface or only the accent,
 // and returns the tokens the views read.
-func (a *app) paintTheme(t *ui.Theme) skin.Tokens {
+func (a *app) paintTheme(c *ui.Context, t *ui.Theme) skin.Tokens {
 	s := a.skinOf()
-	tok := a.tokens(t)
+	tok := a.tokensFor(c, t)
+	// A skin made of colour sets comes without the platform's light or dark
+	// flag; its colours are legible on the one it was built for.
+	t.Dark = tok.Dark
 	if phone || !s.KeepsMaterial {
 		tok.Apply(t)
 	} else {
@@ -253,6 +309,182 @@ func (a *app) paintTheme(t *ui.Theme) skin.Tokens {
 	}
 	s.Type.ApplyTheme(t)
 	return tok
+}
+
+// skinsDir is where listeners drop external skins:
+// ~/.config/milkfrog-music/skin/*.toml, on a Mac as on Linux.
+func skinsDir() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".config", "milkfrog-music", "skin"), nil
+}
+
+// cleanSkinDir expands a leading ~ and returns a cleaned absolute path, or
+// empty when the value names no folder.
+func cleanSkinDir(dir string) string {
+	dir = strings.TrimSpace(dir)
+	if dir == "" {
+		return ""
+	}
+	if dir == "~" || strings.HasPrefix(dir, "~/") || strings.HasPrefix(dir, `~\`) {
+		if home, err := os.UserHomeDir(); err == nil {
+			dir = filepath.Join(home, dir[1:])
+		}
+	}
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
+	return filepath.Clean(dir)
+}
+
+// normalizeSkinDirs trims, cleans and dedupes configured extra folders and
+// drops the default folder when it was listed too.
+func normalizeSkinDirs(in []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	def, _ := skinsDir()
+	for _, raw := range in {
+		dir := cleanSkinDir(raw)
+		if dir == "" || dir == def || seen[dir] {
+			continue
+		}
+		seen[dir] = true
+		out = append(out, dir)
+	}
+	return out
+}
+
+// externalSkinDirs lists the folders read for external skins: the default
+// one first, then the listener's extra folders. Earlier folders win when two
+// offer the same skin id.
+func (a *app) externalSkinDirs() []string {
+	var dirs []string
+	if dir, err := skinsDir(); err == nil {
+		dirs = append(dirs, dir)
+	} else {
+		log.Printf("skins: %v", err)
+	}
+	return append(dirs, a.settings.SkinDirs...)
+}
+
+// loadExternalSkins reads dirs and swaps in what they offer, in place of what
+// an earlier read found. A file that cannot be used is logged and skipped;
+// the built-in skins and the other files stay.
+func (a *app) loadExternalSkins(dirs ...string) []error {
+	list, problems := skinfile.LoadDirs(dirs)
+	skin.ReplaceExternal(list)
+	for _, err := range problems {
+		log.Printf("skins: %v", err)
+	}
+	return problems
+}
+
+// stopExternalSkins ends the current watch and makes any reload it already
+// queued a no-op, so a callback from old folders cannot overwrite newer state.
+func (a *app) stopExternalSkins() {
+	a.skinWatchGen++
+	if a.stopSkinWatch != nil {
+		a.stopSkinWatch()
+		a.stopSkinWatch = nil
+	}
+}
+
+// watchExternalSkins reloads the external skins and repaints the windows on
+// the UI thread whenever a file in dirs is added, rewritten, removed or
+// renamed. The file reads happen on the watcher's goroutine.
+func (a *app) watchExternalSkins(dirs ...string) {
+	a.stopExternalSkins()
+	a.skinWatchGen++
+	gen := a.skinWatchGen
+	dirs = slices.Clone(dirs)
+	stop, err := skinfile.WatchDirs(dirs, func() {
+		list, problems := skinfile.LoadDirs(dirs)
+		if a.win == nil {
+			return
+		}
+		a.win.Update(func() {
+			if gen != a.skinWatchGen {
+				return
+			}
+			skin.ReplaceExternal(list)
+			for _, err := range problems {
+				log.Printf("skins: %v", err)
+			}
+			a.skinReloaded()
+		})
+	})
+	if err != nil {
+		log.Printf("skins: watching %s: %v", strings.Join(dirs, ", "), err)
+		return
+	}
+	a.stopSkinWatch = stop
+}
+
+// addSkinDirectory adds an extra skin folder and makes it take effect now.
+func (a *app) addSkinDirectory(dir string) {
+	dir = cleanSkinDir(dir)
+	if dir == "" {
+		return
+	}
+	if def, err := skinsDir(); err == nil && dir == def {
+		return
+	}
+	if slices.Contains(a.settings.SkinDirs, dir) {
+		return
+	}
+	a.settings.SkinDirs = append(a.settings.SkinDirs, dir)
+	a.skinDirsChanged()
+}
+
+// removeSkinDirectory forgets an extra skin folder; a skin it alone offered
+// falls back when it was selected.
+func (a *app) removeSkinDirectory(i int) {
+	if i < 0 || i >= len(a.settings.SkinDirs) {
+		return
+	}
+	a.settings.SkinDirs = slices.Delete(a.settings.SkinDirs, i, i+1)
+	a.skinDirsChanged()
+}
+
+// skinDirsChanged saves the extra folders, reloads the offered skins and
+// restarts the watch on the new set.
+func (a *app) skinDirsChanged() {
+	a.settings.save()
+	dirs := a.externalSkinDirs()
+	a.loadExternalSkins(dirs...)
+	if a.win != nil {
+		a.watchExternalSkins(dirs...)
+	}
+	a.skinReloaded()
+}
+
+// pickSkinDirectory lets the listener choose an extra skin folder.
+func (a *app) pickSkinDirectory() {
+	win := a.settingsWin
+	if win == nil {
+		win = a.win
+	}
+	go func() {
+		dir, err := library.PickDirectory(win, "选择皮肤文件夹")
+		a.post(func() {
+			switch {
+			case err != nil:
+				a.toast = "目录选择失败：" + err.Error()
+			case dir != "":
+				a.addSkinDirectory(dir)
+			}
+		})
+	}()
+}
+
+// skinReloaded brings the open windows in line with the skins now offered:
+// the shell's background follows the selected one, and every window repaints.
+func (a *app) skinReloaded() {
+	a.syncShellBackgrounds()
+	a.redraw()
+	a.invalidateSettings()
 }
 
 // applyAbilitiesFont uses the family the skin's capabilities negotiated when
@@ -275,7 +507,7 @@ func (a *app) selectedText(c *ui.Context) ui.Color { return a.palette(c).Selecte
 func (a *app) themePicker(c *ui.Context) {
 	// The settings window draws itself before the main one in tests, and it
 	// must not inherit a stale palette: derive the tokens from its own theme.
-	p := a.tokens(c.Theme())
+	p := a.palette(c)
 	ui.Row(c).FillWidth().Padding(6, 12, 12, 12).Gap(10).Children(func() {
 		for _, s := range skin.All() {
 			on := s.ID == a.skinOf().ID

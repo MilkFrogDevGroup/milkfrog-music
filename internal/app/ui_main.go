@@ -19,7 +19,7 @@ func (a *app) view(c *ui.Context) {
 	}
 	a.applyAppTypography(c)
 	t := *c.Theme()
-	p := a.paintTheme(&t)
+	p := a.paintTheme(c, &t)
 	a.applyAbilitiesFont(c, &t)
 	c.SetTheme(&t)
 
@@ -63,6 +63,7 @@ func (a *app) view(c *ui.Context) {
 		a.presetNameDialog(c)
 		a.privateDialog(c)
 		a.deletePlaylistDialog(c)
+		a.skinDeleteDialog(c)
 		a.libraryDialog(c)
 		a.transferDialog(c)
 		a.releasePrompt(c)
@@ -71,7 +72,10 @@ func (a *app) view(c *ui.Context) {
 		return
 	}
 
-	if c.Vibrancy() && !a.skinOf().PaintsSurfaces() {
+	translucent := a.windowAlpha && (p.BG.A < 255 || p.Sidebar.A < 255)
+	if (c.Vibrancy() && !a.skinOf().PaintsSurfaces()) || translucent {
+		// The page paints its own surfaces over the window's background, so
+		// the root leaves it unpainted for them, or for the system's material.
 		c.Root().Background(ui.Transparent)
 	} else {
 		c.Root().Background(p.BG)
@@ -111,6 +115,7 @@ func (a *app) view(c *ui.Context) {
 	a.playlistNameDialog(c)
 	a.presetNameDialog(c)
 	a.deletePlaylistDialog(c)
+	a.skinDeleteDialog(c)
 	a.libraryDialog(c)
 	a.transferDialog(c)
 	a.toastLayer(c)

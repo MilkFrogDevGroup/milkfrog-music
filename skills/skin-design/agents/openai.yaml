@@ -1,0 +1,3 @@
+interface:
+  display_name: "Skin Design"
+  short_description: "Design milkfrog-music TOML skins and save them to the current OS's user folder"
