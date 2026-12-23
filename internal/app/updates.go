@@ -36,7 +36,7 @@ func (a *app) useUpdater() {
 		v.SetNativePresentation(func(c *ui.Context) {
 			a.applyAppTypography(c)
 			t := *c.Theme()
-			p := a.paintTheme(&t)
+			p := a.paintTheme(c, &t)
 			a.applyAbilitiesFont(c, &t)
 			c.SetTheme(&t)
 			c.Root().Background(p.BG)

@@ -31,7 +31,8 @@ func likeHeart(e *skin.Env, l skin.Like) ui.Element {
 		icon, label = skin.IconHeartFill, "取消喜欢"
 		color = l.OnColor
 		if color == (ui.Color{}) {
-			color = e.Tokens.Accent
+			// A liked heart stays red whatever the skin's accent is.
+			color = heartRed
 		}
 	}
 	if l.Toggle.Error != "" {
@@ -73,7 +74,7 @@ func likeHeart(e *skin.Env, l skin.Like) ui.Element {
 		e.Do(l.Toggle.Action)
 	}
 	if !burst.IsZero() {
-		start, accent := *burst, e.Tokens.Accent
+		start, accent := *burst, heartRed
 		wrap.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			if drawBurst(p, r, size, p.Now().Sub(start), accent) {
 				p.AnimationFrame()
@@ -82,6 +83,10 @@ func likeHeart(e *skin.Env, l skin.Like) ui.Element {
 	}
 	return wrap
 }
+
+// heartRed is the filled heart's colour under every skin; the confetti and
+// ring burst around it in burstColors.
+var heartRed = ui.Hex("#ff4d6d")
 
 // burstColors are the confetti's colors, around the heart's red.
 var burstColors = []ui.Color{

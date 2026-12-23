@@ -9,6 +9,7 @@ var native = Skin{
 	Name:          "原生",
 	Hint:          "简洁 · 中性色",
 	KeepsMaterial: true,
+	WindowBlur:    "sidebar",
 	Light: Tokens{
 		BG:        ui.Hex("#ffffff"),
 		Sidebar:   ui.Hex("#f4f4f6"),

@@ -129,6 +129,9 @@ type settings struct {
 	MobileTheme string `json:"mobileTheme,omitempty"`
 	// DesktopTheme selects the desktop skin independently of the phone and appearance.
 	DesktopTheme string `json:"desktopTheme,omitempty"`
+	// SkinDirs are extra folders scanned for external skin files beside the
+	// default one. Paths are stored as cleaned absolute paths.
+	SkinDirs []string `json:"skinDirs,omitempty"`
 	// FontFamily replaces the font in every app window; empty follows the system.
 	FontFamily string `json:"fontFamily,omitempty"`
 	// FontScale scales UI typography across app windows; 0 follows the system text size.
@@ -314,6 +317,7 @@ func loadSettingsFile(path string) settings {
 		s.Private[i].Rate = 0
 	}
 	s.LyricsSources = normalizeLyricSources(s.LyricsSources)
+	s.SkinDirs = normalizeSkinDirs(s.SkinDirs)
 	// A file that still holds the old default never chose it, so it plays at
 	// full from now on. The mark is saved with it, on this launch: the next
 	// one must not move a volume the listener sets, even back to 0.8.

@@ -198,6 +198,10 @@ func (a *app) pressSetting(key string) {
 		a.pickDownloadDirectory()
 	case "music-dir-add":
 		a.pickMusicDirectory()
+	case "skin-dir-add":
+		a.pickSkinDirectory()
+	case "skin-import":
+		a.importSkin()
 	case "download-default":
 		a.setDownloadDirectory("")
 	case "clear-cache":
@@ -262,6 +266,16 @@ func (a *app) pressSetting(key string) {
 			if i, err := strconv.Atoi(rest); err == nil {
 				a.removeMusicDirectory(i)
 			}
+			return
+		}
+		if rest, ok := strings.CutPrefix(key, "skin-dir-remove:"); ok {
+			if i, err := strconv.Atoi(rest); err == nil {
+				a.removeSkinDirectory(i)
+			}
+			return
+		}
+		if id, ok := strings.CutPrefix(key, "skin-delete:"); ok {
+			a.askDeleteSkin(id)
 			return
 		}
 

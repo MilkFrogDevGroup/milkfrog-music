@@ -118,7 +118,7 @@ func settingsControl(e *skin.Env, label string, d scene.SettingsControl) {
 func settingsSkinPicker(e *skin.Env, d scene.SettingsControl) {
 	c := e.Context
 	p := e.Tokens
-	ui.Row(c).FillWidth().Padding(6, 12, 12, 12).Gap(10).Children(func() {
+	ui.Row(c).FillWidth().Wrap().Padding(6, 12, 12, 12).GapX(10).GapY(10).Children(func() {
 		for _, s := range skinsActiveFirst(d.Skin) {
 			on := s.ID == d.Skin
 			bg, border := p.BG, p.Hairline
@@ -126,7 +126,7 @@ func settingsSkinPicker(e *skin.Env, d scene.SettingsControl) {
 				border = p.Accent
 			}
 			preview := s.Tokens(c.Theme())
-			ui.ButtonBase(c.Key(s.ID)).Label(s.Name+"主题").Checked(on).Column().Grow(1).Basis(0).MinWidth(0).Padding(12).Gap(10).Radius(17).Background(bg).Border(1, border).OnClick(func() {
+			ui.ButtonBase(c.Key(s.ID)).Label(s.Name+"主题").Checked(on).Column().Grow(1).Basis(132).MinWidth(0).MaxWidth(200).Padding(12).Gap(10).Radius(17).Background(bg).Border(1, border).OnClick(func() {
 				e.Do(scene.Action{Kind: scene.SetSkin, Target: scene.Target{Query: s.ID}})
 			}).Children(func() {
 				ui.Row(c).FillWidth().Height(52).Radius(12).Background(preview.BG).PaddingX(10).AlignItems(ui.Center).Gap(5).Children(func() {

@@ -6,6 +6,7 @@ package skin
 import (
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -362,9 +363,20 @@ type Skin struct {
 	Shell Shell
 	// Capabilities is what the skin can use and the fallbacks it declares.
 	Capabilities Capabilities
-	Light        Tokens
-	Dark         Tokens
+	// WindowBlur is the system material behind the window: empty for none,
+	// WindowBlurAuto for the platform's own pick, or a MyGo vibrancy name
+	// such as "sidebar", "window", "under-window", "glass", "acrylic" or
+	// "mica". A translucent skin needs it to blur the desktop it reveals;
+	// the native skin keeps its sidebar material through it.
+	WindowBlur string
+	Light      Tokens
+	Dark       Tokens
 }
+
+// WindowBlurAuto asks the platform for its own window material: the system's
+// window blur on macOS, Acrylic on Windows 11, and none where there is no
+// material to draw.
+const WindowBlurAuto = "auto"
 
 // PaintsSurfaces reports whether the skin paints its own surfaces rather
 // than keeping the platform's material. A skin that does keeps its own
@@ -412,8 +424,10 @@ func (s Skin) Tokens(t *ui.Theme) Tokens {
 }
 
 var (
-	skins []Skin
-	byID  = map[string]Skin{}
+	skinsMu   sync.RWMutex
+	builtins  []Skin
+	externals []Skin
+	byID      = map[string]Skin{}
 )
 
 // Register adds s to the skins the settings page offers. Skins register as
@@ -422,17 +436,21 @@ func Register(s Skin) {
 	if s.ID == "" {
 		panic("skin: empty id")
 	}
+	skinsMu.Lock()
+	defer skinsMu.Unlock()
 	if _, taken := byID[s.ID]; taken {
 		panic(fmt.Sprintf("skin: %q registered twice", s.ID))
 	}
+	builtins = append(builtins, s)
 	byID[s.ID] = s
-	skins = append(skins, s)
 }
 
 // Lookup returns the skin with id, and Native for "system" and for an id no
 // skin registered, which is what a skin since removed reads as. An empty id
 // reads as Native too; the app picks its own default before asking.
 func Lookup(id string) Skin {
+	skinsMu.RLock()
+	defer skinsMu.RUnlock()
 	if s, ok := byID[id]; ok {
 		return s
 	}
@@ -441,5 +459,59 @@ func Lookup(id string) Skin {
 
 // All returns every skin registered, native first.
 func All() []Skin {
-	return append([]Skin(nil), skins...)
+	skinsMu.RLock()
+	defer skinsMu.RUnlock()
+	all := make([]Skin, 0, len(builtins)+len(externals))
+	all = append(all, builtins...)
+	all = append(all, externals...)
+	return all
+}
+
+// ReplaceExternal swaps the skins read from the user's skin files. Built-in
+// skins keep their place and win an id clash; a file skin with an id or name
+// already taken is left out. It is safe to call while a view is being built:
+// each reader sees either the old set or the new one.
+func ReplaceExternal(list []Skin) {
+	skinsMu.Lock()
+	defer skinsMu.Unlock()
+	for _, s := range externals {
+		delete(byID, s.ID)
+	}
+	externals = nil
+	for _, s := range list {
+		if s.ID == "" {
+			continue
+		}
+		if _, taken := byID[s.ID]; taken {
+			continue
+		}
+		externals = append(externals, s)
+		byID[s.ID] = s
+	}
+}
+
+// IsExternal reports whether id belongs to a skin read from a file rather
+// than one built into the app.
+func IsExternal(id string) bool {
+	skinsMu.RLock()
+	defer skinsMu.RUnlock()
+	for _, s := range externals {
+		if s.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// IsBuiltin reports whether id names a skin built into the app, which a file
+// cannot replace.
+func IsBuiltin(id string) bool {
+	skinsMu.RLock()
+	defer skinsMu.RUnlock()
+	for _, s := range builtins {
+		if s.ID == id {
+			return true
+		}
+	}
+	return false
 }

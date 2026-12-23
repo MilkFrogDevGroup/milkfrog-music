@@ -91,6 +91,7 @@ type app struct {
 		title, body string
 		apply       func()
 	}
+	skinConfirm skinDeletePrompt
 	// The sidebar's tree of local folders: what it was built from, and the
 	// folders the listener unfolded.
 	folders     folderCache
@@ -263,6 +264,15 @@ type app struct {
 	systemFontScale float32 // last observed system TextScale, for settings display
 	stems           stemsState
 	settingsWin     *mygo.Window
+	// stopSkinWatch ends the watch on the external skins directory, when
+	// one was started.
+	stopSkinWatch func()
+	// skinWatchGen invalidates queued reloads from a replaced watch.
+	skinWatchGen uint64
+	// windowAlpha records that the windows were made with an alpha channel.
+	// Desktop windows always are, so a transparent skin can be added or
+	// selected at runtime without a relaunch; the phone keeps opaque ones.
+	windowAlpha bool
 	// settingsSection is the section the settings window shows.
 	settingsSection int64
 	// settingsBack says the phone is leaving a section for the list, so
@@ -330,6 +340,11 @@ func (a *app) showMain() {
 	}
 }
 
+// desktopWindowsCarryAlpha reports whether the app's windows are made with an
+// alpha channel. Desktop windows always are, so a translucent skin added or
+// selected at runtime needs no relaunch; the phone paints opaque.
+func desktopWindowsCarryAlpha() bool { return !phone }
+
 // Run runs the app until it quits.
 func Run() error {
 	// Later launches activate the first window without starting another
@@ -361,6 +376,11 @@ func Run() error {
 	}
 	source.SetDefaultRegistry(registry)
 	a.keepSupportedPage()
+	// External skins are read before any window is made: the picker offers
+	// them on its first frame. Desktop windows always get an alpha channel,
+	// even when no skin on offer asks for translucency yet.
+	a.windowAlpha = desktopWindowsCarryAlpha()
+	a.loadExternalSkins(a.externalSkinDirs()...)
 	mygo.App.OnSecondInstance(func([]string, string) { a.showMain() })
 	// A phone's app is not quit: the system ends it as it leaves the screen.
 	// Keep where playback is then, or a song played and left within the
@@ -420,10 +440,12 @@ func Run() error {
 			// Inset from the corner, within the sidebar, as macOS 26's
 			// apps with a sidebar place them.
 			TrafficLightPosition: &mygo.Point{X: 20, Y: 20},
-			Vibrancy:             mygo.VibrancySidebar,
+			Vibrancy:             a.windowBlur(),
+			Transparent:          a.windowAlpha,
 			BackgroundColor:      a.shell().Window,
 			Content:              ui.View(a.view),
 		})
+		a.watchExternalSkins(a.externalSkinDirs()...)
 		if !phone {
 			a.setMenu()
 		}
@@ -535,6 +557,7 @@ func Run() error {
 		if a.androidMedia != nil {
 			a.androidMedia.Close()
 		}
+		a.stopExternalSkins()
 		if a.notch != nil && a.notch.unwatch != nil {
 			a.notch.unwatch()
 			a.notch.unwatch = nil

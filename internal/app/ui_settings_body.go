@@ -52,6 +52,21 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 	switch id {
 	case settingsAppearance:
 		group("皮肤", block(scene.SettingsControl{Kind: scene.SettingsControlSkinPicker, Skin: a.skinOf().ID}))
+		if mobile {
+			rows := []scene.SettingsBodyRow{row("导入皮肤", "从文件选择一份 .toml 皮肤，保存到应用后立即生效。", button("skin-import", "导入", false, false))}
+			for _, s := range a.importedSkins() {
+				rows = append(rows, row(s.Name, "已导入的皮肤 · "+s.ID+".toml", button("skin-delete:"+s.ID, "删除", false, false)))
+			}
+			group("导入的皮肤", rows...)
+		} else {
+			def, _ := skinsDir()
+			rows := []scene.SettingsBodyRow{row("默认目录", def+"（始终读取）", scene.SettingsControl{Kind: scene.SettingsControlText})}
+			for i, dir := range s.SkinDirs {
+				rows = append(rows, row("额外目录", dir, button("skin-dir-remove:"+strconv.Itoa(i), "移除", false, false)))
+			}
+			rows = append(rows, row("添加目录", "额外读取这些文件夹里的 .toml 皮肤；同名皮肤以靠前的目录为准。", button("skin-dir-add", "添加目录", false, false)))
+			group("皮肤目录", rows...)
+		}
 		modes := []string{"system", "light", "dark"}
 		mode := 0
 		for i, m := range modes {
