@@ -32,6 +32,39 @@ func TestSettingsSidebarScrollsAtMinimumHeight(t *testing.T) {
 	}
 }
 
+// Under a hidden title bar the settings rows start below the traffic lights,
+// instead of sliding beneath the buttons.
+func TestSettingsRowsClearHiddenTitleBar(t *testing.T) {
+	a := newTestApp()
+	a.settings = defaultSettings()
+	a.notch = &notch{a: a}
+	tt := ui.NewTester(a.settingsView, 760, 720)
+	tt.SetTitleBar(ui.TitleBar{Height: 52, Left: 76})
+	tt.Frame()
+	tt.Advance(250 * time.Millisecond)
+	tt.Frame()
+	row, ok := tt.Find("外观")
+	if !ok {
+		t.Fatal("the appearance row is missing")
+	}
+	if row.Y < 56 {
+		t.Fatalf("appearance row starts at y=%.1f, under the title bar strip", row.Y)
+	}
+	lead, ok := tt.Find("皮肤与颜色模式，桌面和手机各存一份。")
+	if !ok {
+		t.Fatal("the appearance pane is missing")
+	}
+	if lead.Y < 56 {
+		t.Fatalf("appearance pane starts at y=%.1f, under the title bar strip", lead.Y)
+	}
+	if err := tt.Click("登录管理"); err != nil {
+		t.Fatal(err)
+	}
+	if a.settingsSection != settingsAccount {
+		t.Fatalf("section = %d, want %d", a.settingsSection, settingsAccount)
+	}
+}
+
 // A settings switch changes the setting and saves it, not only its picture.
 func TestSettingsSwitchSaves(t *testing.T) {
 	oldSource := setThemeSource

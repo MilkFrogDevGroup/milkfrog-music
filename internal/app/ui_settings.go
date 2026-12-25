@@ -1,6 +1,7 @@
 package app
 
 import (
+	"runtime"
 	"strconv"
 	"time"
 
@@ -65,7 +66,7 @@ func (a *app) openSettings() {
 		return
 	}
 	a.measureCache()
-	a.settingsWin = mygo.NewWindow(mygo.WindowOptions{
+	opts := mygo.WindowOptions{
 		Title:           "设置",
 		Width:           760,
 		Height:          720,
@@ -81,7 +82,16 @@ func (a *app) openSettings() {
 		Transparent:     a.windowAlpha,
 		BackgroundColor: a.shell().SettingsWindow,
 		Content:         ui.View(a.settingsView),
-	})
+	}
+	if runtime.GOOS == "darwin" {
+		// A transparent window clears its standard title bar on macOS, so
+		// the traffic lights would sit over the desktop with no skin
+		// surface behind them. Give the page the whole window, as the main
+		// window does, and let the layout keep its rows below the buttons.
+		opts.TitleBarStyle = mygo.TitleBarHidden
+		opts.TrafficLightPosition = &mygo.Point{X: 20, Y: 20}
+	}
+	a.settingsWin = mygo.NewWindow(opts)
 	a.settingsWin.OnClosed(func() {
 		a.privateEdit = nil
 		a.shortcutRec = nil
@@ -307,17 +317,23 @@ func (a *app) settingsLayout(c *ui.Context, p skin.Tokens) {
 	if frame.Narrow {
 		navWidth = 148
 	}
+	// Under a hidden title bar the page paints behind the traffic lights,
+	// so both columns start below the strip the buttons fill.
+	top := float32(0)
+	if c.TitleBar().Left > 0 {
+		top = a.topBar(c) + 4
+	}
 	ui.Row(c).FillWidth().FillHeight().Children(func() {
-		nav := ui.Scroll(c.Key("settings-nav")).Width(navWidth).FillHeight().Background(p.Sidebar).Padding(10, 10, 12, 10)
+		nav := ui.Scroll(c.Key("settings-nav")).Width(navWidth).FillHeight().Background(p.Sidebar).Padding(top+10, 10, 12, 10)
 		nav.Scrollbars(false)
 		nav.Children(func() {
 			a.settingsNav(c, p)
 		})
-		ui.Column(c).Grow(1).FillHeight().MinWidth(0).Children(func() {
+		ui.Column(c).Grow(1).FillHeight().MinWidth(0).Padding(top, 0, 0, 0).Children(func() {
 			id := a.settingsSectionKey()
 			// A section fades in a touch higher than where it lands, so
 			// picking one does not cut to a new page.
-			ui.Box(c.Key("settings-pane-" + strconv.FormatInt(id, 10))).Fill().
+			ui.Box(c.Key("settings-pane-" + strconv.FormatInt(id, 10))).Grow(1).FillWidth().
 				Transition(ui.ElementTransition{
 					Duration: 180 * time.Millisecond,
 					Enter:    &ui.Motion{Y: 6, Opacity: 0},
@@ -328,6 +344,11 @@ func (a *app) settingsLayout(c *ui.Context, p skin.Tokens) {
 				})
 		})
 	})
+	if top > 0 {
+		// The strip behind the buttons moves the window, as a title bar
+		// would; the rows themselves start below it.
+		ui.Box(c.Key("settings-titlebar")).Absolute().Top(0).Left(0).Right(0).Height(top).DragWindow()
+	}
 }
 
 // settingsNav lists the sections in the window's sidebar, grouped as the
