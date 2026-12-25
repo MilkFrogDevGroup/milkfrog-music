@@ -204,8 +204,8 @@ func (a *app) pressSetting(key string) {
 		a.pickMusicDirectory()
 	case "skin-dir-add":
 		a.pickSkinDirectory()
-	case "skin-import":
-		a.importSkin()
+	case "skin-paste":
+		a.openSkinPaste()
 	case "download-default":
 		a.setDownloadDirectory("")
 	case "clear-cache":

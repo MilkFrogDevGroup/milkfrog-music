@@ -92,6 +92,7 @@ type app struct {
 		apply       func()
 	}
 	skinConfirm skinDeletePrompt
+	skinPaste   skinPastePrompt
 	// The sidebar's tree of local folders: what it was built from, and the
 	// folders the listener unfolded.
 	folders     folderCache
