@@ -156,6 +156,10 @@ func (a *app) setSetting(key string, v float64) {
 		// Answer the choice now rather than at the next start.
 		a.startReleaseCheck(false)
 	default:
+		if id, ok := strings.CutPrefix(key, "shortcut-on:"); ok {
+			a.setShortcutEnabled(id, v != 0)
+			return
+		}
 		if id, ok := strings.CutPrefix(key, "lyric-source:"); ok {
 			for i := range s.LyricsSources {
 				if s.LyricsSources[i].ID == id {
@@ -248,6 +252,14 @@ func (a *app) pressSetting(key string) {
 	case "phone-check-update":
 		a.startReleaseCheck(false)
 	default:
+		if id, ok := strings.CutPrefix(key, "shortcut-record:"); ok {
+			a.openShortcutRecorder(id)
+			return
+		}
+		if id, ok := strings.CutPrefix(key, "shortcut-reset:"); ok {
+			a.resetShortcut(id)
+			return
+		}
 		if id, ok := strings.CutPrefix(key, "source-config:"); ok {
 			a.openSourceSettings(id)
 			return

@@ -126,6 +126,31 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 		}
 		group("启动", row("打开应用时", "选播放页时，从上次播放的歌继续。", segment("start-page", []string{"首页", "播放页"}, choice)))
 
+	case settingsShortcuts:
+		rows := make([]scene.SettingsBodyRow, 0, len(s.Shortcuts))
+		for _, item := range s.Shortcuts {
+			act, ok := shortcutActionByID(item.Action)
+			if !ok {
+				continue
+			}
+			keys := item.Action
+			desc := act.Desc
+			if msg := a.shortcutErrorText(item.Action); msg != "" {
+				desc += "（" + msg + "）"
+			}
+			rows = append(rows, row(act.Label, desc, scene.SettingsControl{
+				Kind: scene.SettingsControlCluster,
+				Children: []scene.SettingsControl{
+					{Kind: scene.SettingsControlText, Text: shortcutDisplay(item.Keys)},
+					{Kind: scene.SettingsControlButton, Key: "shortcut-record:" + keys, Text: "录制", Label: "录制" + act.Label + "快捷键", Action: press("shortcut-record:" + keys)},
+					{Kind: scene.SettingsControlButton, Key: "shortcut-reset:" + keys, Text: "恢复默认", Label: "恢复" + act.Label + "默认快捷键", Action: press("shortcut-reset:" + keys)},
+					toggle("shortcut-on:"+keys, item.Enabled, false),
+				},
+			}))
+		}
+		group("", row("使用方式", "按下录制，再按新的组合键；至少带 Ctrl、Alt 或 ⌘ 之一。", scene.SettingsControl{Kind: scene.SettingsControlNone}))
+		group("快捷键", rows...)
+
 	case settingsPlayback:
 		labels := make([]string, len(qualityLevels))
 		choice := 0

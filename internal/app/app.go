@@ -261,6 +261,11 @@ type app struct {
 	commentsSheet       bool // the comments, up over it too
 
 	settings        settings
+	// The system-wide shortcuts registered now, by action, and why the
+	// others could not be: see shortcuts.go.
+	shortcutRegs map[string]string
+	shortcutErrs map[string]string
+	shortcutRec  *shortcutRecorder
 	systemFontScale float32 // last observed system TextScale, for settings display
 	stems           stemsState
 	settingsWin     *mygo.Window
@@ -513,6 +518,7 @@ func Run() error {
 		a.restoredWindowScreen(a.win.IsFullScreen())
 		if !phone {
 			a.applyTray()
+			a.applyShortcuts()
 		}
 		// The taskbar's preview carries the player's buttons from the
 		// moment the window shows, and follows it from there.
@@ -567,6 +573,7 @@ func Run() error {
 		}
 		a.settings.Volume = a.volume
 		a.settings.save()
+		a.clearShortcuts()
 		a.cancelStems()
 		a.dropStems()
 		a.saveSession()

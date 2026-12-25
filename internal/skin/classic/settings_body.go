@@ -92,6 +92,9 @@ func settingsControl(e *skin.Env, label string, d scene.SettingsControl) {
 		} else {
 			b = ui.Button(c.Key(d.Key), d.Text)
 		}
+		if d.Label != "" {
+			b.Label(d.Label)
+		}
 		b.Disabled(d.Disabled)
 		if b.Clicked() {
 			e.Do(d.Action)
