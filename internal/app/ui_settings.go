@@ -84,6 +84,7 @@ func (a *app) openSettings() {
 	})
 	a.settingsWin.OnClosed(func() {
 		a.privateEdit = nil
+		a.shortcutRec = nil
 		a.settingsWin = nil
 		a.syncDock()
 	})
@@ -176,6 +177,7 @@ func (a *app) settingsView(c *ui.Context) {
 	a.settingsLayout(c, p)
 	a.askDirName(c)
 	a.privateDialog(c)
+	a.shortcutDialog(c)
 }
 
 // The settings sections, as the window's sidebar and the phone's list show
@@ -184,6 +186,7 @@ const (
 	settingsAppearance = iota + 1
 	settingsFont
 	settingsStart
+	settingsShortcuts
 	settingsPlayback
 	settingsLyrics
 	settingsSources
@@ -214,6 +217,7 @@ func (a *app) settingsSections() []settingsSectionInfo {
 		{settingsFont, "字体", "主界面、设置与歌词共用的字体与大小。", "通用"},
 		{settingsAccount, "登录管理", "管理网易云音乐、QQ 音乐和哔哩哔哩账号。", "通用"},
 		{settingsStart, "启动", "打开应用时先看到哪个页面。", "通用"},
+		{settingsShortcuts, "全局快捷键", "应用在后台时也能用的系统级快捷键。", "通用"},
 		{settingsPlayback, "播放", "音质、热评与切歌方式。", "播放"},
 		{settingsSources, "音源", "启用音乐源，拖动调整优先级。", "播放"},
 		{settingsLyrics, "歌词来源", "按顺序使用第一个可用的词源。", "播放"},
@@ -237,6 +241,10 @@ func (a *app) settingsSections() []settingsSectionInfo {
 			}
 		case settingsUpdates:
 			if phone || a.updates == false {
+				continue
+			}
+		case settingsShortcuts:
+			if phone {
 				continue
 			}
 		}
@@ -455,6 +463,17 @@ func (a *app) settingsSummary(id int64) string {
 			return "播放页"
 		}
 		return "首页"
+	case settingsShortcuts:
+		n := 0
+		for _, sc := range s.Shortcuts {
+			if sc.Enabled {
+				n++
+			}
+		}
+		if n == 0 {
+			return "未开启"
+		}
+		return strconv.Itoa(n) + " 个"
 	case settingsPlayback:
 		for _, q := range qualityLevels {
 			if q.level == s.Quality {

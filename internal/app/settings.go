@@ -216,13 +216,16 @@ type settings struct {
 	// EffectsChain is the whole channel-strip chain, in processing order. A
 	// missing or broken value falls back to the bypassed defaults.
 	EffectsChain *effects.Chain `json:"effectsChain,omitempty"`
+	// Shortcuts are the system-wide shortcuts and which of them are on; a
+	// missing action starts off on its default keys.
+	Shortcuts []shortcutSetting `json:"shortcuts,omitempty"`
 
 	path string // where they were loaded from, and are saved to
 }
 
 func defaultSettings() settings {
 	chain := effects.DefaultChain()
-	return settings{LyricSubtitles: lyrics.Subtitles{Translation: true}, Pair: desktoplyrics.Defaults(), LyricsSources: defaultLyricSources(), NotchActivity: true, Quality: "exhigh", YouTube: true, Appearance: "system", DesktopTheme: defaultSkin, MobileTheme: defaultSkin, Volume: 1, AppIcon: "dock-and-menubar", CacheMB: 2048, Captions: true, CheckUpdates: true, EffectsOn: true, EffectsChain: &chain}
+	return settings{LyricSubtitles: lyrics.Subtitles{Translation: true}, Pair: desktoplyrics.Defaults(), LyricsSources: defaultLyricSources(), Shortcuts: defaultShortcuts(), NotchActivity: true, Quality: "exhigh", YouTube: true, Appearance: "system", DesktopTheme: defaultSkin, MobileTheme: defaultSkin, Volume: 1, AppIcon: "dock-and-menubar", CacheMB: 2048, Captions: true, CheckUpdates: true, EffectsOn: true, EffectsChain: &chain}
 }
 
 func settingsPath() (string, error) {
@@ -318,6 +321,7 @@ func loadSettingsFile(path string) settings {
 	}
 	s.LyricsSources = normalizeLyricSources(s.LyricsSources)
 	s.SkinDirs = normalizeSkinDirs(s.SkinDirs)
+	s.Shortcuts = normalizeShortcuts(s.Shortcuts)
 	// A file that still holds the old default never chose it, so it plays at
 	// full from now on. The mark is saved with it, on this launch: the next
 	// one must not move a volume the listener sets, even back to 0.8.
