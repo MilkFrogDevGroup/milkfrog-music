@@ -31,6 +31,10 @@ func dialog(e *skin.Env, d skin.Dialog) {
 	ui.DialogBase(e.Context.Key(d.Key), d.Open, func(backdrop, panel ui.Element) {
 		anim := e.Motion.OverlayOr(ui.Snappy)
 		backdrop.Background(e.Tokens.Scrim)
+		// The overlay covers the whole window, so center the panel inside the
+		// safe area to keep it clear of system bars and the open keyboard.
+		top, right, bottom, left := e.Context.SafeArea()
+		backdrop.Padding(top, right, bottom, left)
 		panel.Width(width).Radius(radius).Gap(gap).
 			Background(e.Tokens.BG).Border(1, e.Tokens.Hairline).
 			Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).

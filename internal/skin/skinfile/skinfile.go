@@ -195,17 +195,35 @@ func LoadFile(path string) (skin.Skin, error) {
 // Parse reads skin data without touching the disk. The caller names the skin
 // with id, the file name without its extension.
 func Parse(id string, data []byte) (skin.Skin, error) {
-	var f File
-	dec := toml.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&f); err != nil {
-		return skin.Skin{}, errors.New(tomlMessage(err))
+	f, err := decode(data)
+	if err != nil {
+		return skin.Skin{}, err
 	}
 	s, err := Build(id, f)
 	if err != nil {
 		return skin.Skin{}, err
 	}
 	return s, nil
+}
+
+// Name returns the display name written in skin data. An app that receives
+// skin code without a file name uses it to choose an id before Parse.
+func Name(data []byte) (string, error) {
+	f, err := decode(data)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(f.Name), nil
+}
+
+func decode(data []byte) (File, error) {
+	var f File
+	dec := toml.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&f); err != nil {
+		return File{}, errors.New(tomlMessage(err))
+	}
+	return f, nil
 }
 
 // tomlMessage words the decoder's errors in the file's own keys: a key the

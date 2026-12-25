@@ -53,11 +53,11 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 	case settingsAppearance:
 		group("皮肤", block(scene.SettingsControl{Kind: scene.SettingsControlSkinPicker, Skin: a.skinOf().ID}))
 		if mobile {
-			rows := []scene.SettingsBodyRow{row("导入皮肤", "从文件选择一份 .toml 皮肤，保存到应用后立即生效。", button("skin-import", "导入", false, false))}
-			for _, s := range a.importedSkins() {
-				rows = append(rows, row(s.Name, "已导入的皮肤 · "+s.ID+".toml", button("skin-delete:"+s.ID, "删除", false, false)))
+			rows := []scene.SettingsBodyRow{row("粘贴皮肤代码", "粘贴一份 .toml 皮肤代码，保存到应用后立即生效。", button("skin-paste", "粘贴", false, false))}
+			for _, s := range a.savedSkins() {
+				rows = append(rows, row(s.Name, "已保存的皮肤 · "+s.ID+".toml", button("skin-delete:"+s.ID, "删除", false, false)))
 			}
-			group("导入的皮肤", rows...)
+			group("已保存的皮肤", rows...)
 		} else {
 			def, _ := skinsDir()
 			rows := []scene.SettingsBodyRow{row("默认目录", def+"（始终读取）", scene.SettingsControl{Kind: scene.SettingsControlText})}

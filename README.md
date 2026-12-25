@@ -44,13 +44,13 @@
 
 ## 自定义皮肤
 
-除了内置的「奶蛙」和「原生」，还可以用一份 TOML 文件设计自己的皮肤：写一套浅色、一套深色，或者只写单套；颜色之外还能调整窗口与侧栏的透明度、模糊材质。桌面端把文件放进皮肤目录后会自动出现在「设置 → 外观」并立即生效，修改文件也会自动重载；Android 可以在同一处导入 `.toml` 或删除已导入的皮肤。完整字段与模板见 [docs/skins.md](docs/skins.md)。
+除了内置的「奶蛙」和「原生」，还可以用一份 TOML 文件设计自己的皮肤：写一套浅色、一套深色，或者只写单套；颜色之外还能调整窗口与侧栏的透明度、模糊材质。桌面端把文件放进皮肤目录后会自动出现在「设置 → 外观」并立即生效，修改文件也会自动重载；Android 可以在同一处粘贴 `.toml` 皮肤代码保存，或删除已保存的皮肤。完整字段与模板见 [docs/skins.md](docs/skins.md)。
 
 想让 AI Agent 帮忙设计，可以直接把下面的话发给它，不需要先克隆仓库：
 
 > 阅读 https://raw.githubusercontent.com/MilkFrogDevGroup/milkfrog-music/main/skills/skin-design/SKILL.md ，我想要一个「雨夜墨绿玻璃」风格的奶蛙音乐皮肤。
 
-[skills/skin-design/SKILL.md](skills/skin-design/SKILL.md) 可以单独阅读：它会让 Agent 自己探测当前系统、把用户目录解析成真实路径、创建对应皮肤目录并写入配色文件，同时检查对比度，不覆盖已有同名皮肤。桌面端由 Agent 直接落盘；Android 正式版的皮肤目录属于应用私有存储，需要在应用内「设置 → 外观」导入或删除。
+[skills/skin-design/SKILL.md](skills/skin-design/SKILL.md) 可以单独阅读：它会让 Agent 自己探测当前系统、把用户目录解析成真实路径、创建对应皮肤目录并写入配色文件，同时检查对比度，不覆盖已有同名皮肤。桌面端由 Agent 直接落盘；Android 正式版的皮肤目录属于应用私有存储，需要在应用内「设置 → 外观」粘贴皮肤代码保存或删除。
 
 ## 补源
 

@@ -84,8 +84,27 @@ func TestSkinPickerWrapsCardsOnPhone(t *testing.T) {
 	}
 }
 
-// A picked skin file is validated, installed without replacing another file, and deleting it brings back the fallback.
-func TestImportedSkinIsValidatedSavedAndDeleted(t *testing.T) {
+// A pasted skin's id is derived from its display name and never shadows a built-in.
+func TestPastedSkinIDIsSafe(t *testing.T) {
+	cases := map[string]string{
+		"Moss":                  "moss",
+		"  Rainy   Glass  ":     "rainy-glass",
+		"青苔":                    "青苔",
+		"Native":                "native-skin",
+		"Milk!":                 "milk-skin",
+		"!!!":                   "pasted",
+		strings.Repeat("a", 60): strings.Repeat("a", 48),
+		"../escape.toml":        "escape-toml",
+	}
+	for name, want := range cases {
+		if got := pastedSkinID(name); got != want {
+			t.Errorf("pastedSkinID(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
+// Pasted TOML is validated, saved without replacing another skin, and deleting it brings back the fallback.
+func TestPastedSkinIsValidatedSavedAndDeleted(t *testing.T) {
 	asPhone(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -96,21 +115,21 @@ func TestImportedSkinIsValidatedSavedAndDeleted(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := strings.Replace(glassSkin, `name = "Glass"`, `name = "Moss"`, 1)
-	bad := []struct{ name, body string }{
-		{"broken.toml", "name = \"Broken\"\n"},
-		{"notes.txt", body},
-		{"../escape.toml", body},
-		{"milk.toml", body},
+	bad := []string{
+		"",
+		"   \n",
+		"name = \"Broken\"\n",
+		strings.Repeat("a", maxSkinFile+1),
 	}
-	for _, c := range bad {
-		if err := a.saveImportedSkin(c.name, []byte(c.body)); err == nil {
-			t.Fatalf("saveImportedSkin(%q) succeeded", c.name)
+	for i, code := range bad {
+		if err := a.savePastedSkin(code); err == nil {
+			t.Fatalf("savePastedSkin(bad[%d]) succeeded", i)
 		}
 	}
 	if _, err := os.Stat(filepath.Join(dir, "..", "escape.toml")); !os.IsNotExist(err) {
 		t.Fatalf("a rejected skin escaped the default folder: %v", err)
 	}
-	if err := a.saveImportedSkin("moss.toml", []byte(body)); err != nil {
+	if err := a.savePastedSkin(body); err != nil {
 		t.Fatal(err)
 	}
 	installed := filepath.Join(dir, "moss.toml")
@@ -121,12 +140,12 @@ func TestImportedSkinIsValidatedSavedAndDeleted(t *testing.T) {
 		t.Fatalf("Lookup(moss) = %q external=%v", got.Name, skin.IsExternal("moss"))
 	}
 
-	other := strings.Replace(glassSkin, `name = "Glass"`, `name = "Other"`, 1)
-	if err := a.saveImportedSkin("moss.toml", []byte(other)); err == nil {
-		t.Fatal("importing over an existing skin succeeded")
+	other := strings.Replace(glassSkin, `name = "Glass"`, `name = "Moss!"`, 1)
+	if err := a.savePastedSkin(other); err == nil {
+		t.Fatal("saving over an existing skin succeeded")
 	}
 	if data, _ := os.ReadFile(installed); string(data) != body {
-		t.Fatalf("a failed import replaced the existing skin with %q", data)
+		t.Fatalf("a failed save replaced the existing skin with %q", data)
 	}
 
 	a.settings.MobileTheme = "moss"
@@ -134,7 +153,7 @@ func TestImportedSkinIsValidatedSavedAndDeleted(t *testing.T) {
 	if got := a.skinOf().ID; got != "moss" {
 		t.Fatalf("selected skin = %q, want moss", got)
 	}
-	if err := a.deleteImportedSkin("moss"); err != nil {
+	if err := a.deleteSavedSkin("moss"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(installed); !os.IsNotExist(err) {
@@ -143,13 +162,75 @@ func TestImportedSkinIsValidatedSavedAndDeleted(t *testing.T) {
 	if skin.IsExternal("moss") || a.skinOf().ID != skin.Native {
 		t.Fatalf("after delete: external=%v selected=%q", skin.IsExternal("moss"), a.skinOf().ID)
 	}
-	if err := a.deleteImportedSkin("milk"); err == nil {
+	if err := a.deleteSavedSkin("milk"); err == nil {
 		t.Fatal("a built-in skin could be deleted")
 	}
 }
 
+// The phone settings save pasted skin code, show the new skin, and report bad code inside the dialog.
+func TestPhoneSettingsPastesSkinCode(t *testing.T) {
+	asPhone(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Cleanup(func() { skin.ReplaceExternal(nil) })
+	a := phoneApp()
+	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+	a.open(route{page: pageSettings, section: settingsAppearance})
+	tt := ui.NewTester(func(c *ui.Context) { a.view(c) }, 414, 896)
+	tt.SetInsets(59, 0, 34, 0)
+	tt.Advance(time.Second)
+	tt.Frame()
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatalf("click %q: %v", label, err)
+		}
+		tt.Frame()
+	}
+
+	click("粘贴")
+	if !a.skinPaste.open || !tt.HasText("粘贴皮肤代码") {
+		t.Fatal("paste button did not open the code dialog")
+	}
+	if dir := os.Getenv("NM_FRAMES"); dir != "" {
+		savePrivateFrame(t, tt, dir, "skin-paste")
+	}
+	tt.Type("name = \"Broken\"\n")
+	tt.Frame()
+	click("保存")
+	if !a.skinPaste.open || a.skinPaste.err == "" || !tt.HasText(a.skinPaste.err) {
+		t.Fatalf("invalid code: open=%v err=%q", a.skinPaste.open, a.skinPaste.err)
+	}
+	if dir := os.Getenv("NM_FRAMES"); dir != "" {
+		savePrivateFrame(t, tt, dir, "skin-paste-error")
+	}
+	click("取消")
+	if a.skinPaste.open {
+		t.Fatal("cancel left the code dialog open")
+	}
+
+	click("粘贴")
+	body := strings.Replace(glassSkin, `name = "Glass"`, `name = "Moss"`, 1)
+	tt.Type(body)
+	tt.Frame()
+	click("保存")
+	if a.skinPaste.open {
+		t.Fatalf("dialog stayed open after save: %q", a.skinPaste.err)
+	}
+	path, ok := a.savedSkinPath("moss")
+	if !ok {
+		t.Fatal("saved skin file is missing")
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != body {
+		t.Fatalf("saved file = %q, %v", data, err)
+	}
+	if !tt.HasText("Moss主题") || !tt.HasText("已保存的皮肤 · moss.toml") {
+		t.Fatal("saved skin is not listed in the settings")
+	}
+}
+
 // Deleting from the phone asks first; cancel keeps the file and confirm removes it and its card.
-func TestPhoneSettingsDeletesImportedSkinAfterConfirmation(t *testing.T) {
+func TestPhoneSettingsDeletesSavedSkinAfterConfirmation(t *testing.T) {
 	asPhone(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -157,7 +238,7 @@ func TestPhoneSettingsDeletesImportedSkinAfterConfirmation(t *testing.T) {
 	a := phoneApp()
 	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
 	body := strings.Replace(glassSkin, `name = "Glass"`, `name = "Moss"`, 1)
-	if err := a.saveImportedSkin("moss.toml", []byte(body)); err != nil {
+	if err := a.savePastedSkin(body); err != nil {
 		t.Fatal(err)
 	}
 	a.settings.MobileTheme = "moss"
@@ -165,9 +246,9 @@ func TestPhoneSettingsDeletesImportedSkinAfterConfirmation(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) { a.view(c) }, 414, 896)
 	tt.SetInsets(59, 0, 34, 0)
 	tt.Advance(time.Second)
-	path, _ := a.importedSkinPath("moss")
+	path, _ := a.savedSkinPath("moss")
 	if _, ok := tt.Find("Moss主题"); !ok {
-		t.Fatal("imported skin is not shown in the picker")
+		t.Fatal("saved skin is not shown in the picker")
 	}
 	click := func(label string) {
 		t.Helper()

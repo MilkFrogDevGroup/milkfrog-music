@@ -40,7 +40,7 @@ description: "Design, write and validate a custom TOML skin for milkfrog-music (
 | Windows（PowerShell / 原生 Agent） | `$env:OS` 为 `Windows_NT` | `Join-Path $env:USERPROFILE '.config\milkfrog-music\skin'` |
 | Windows（Git Bash 等 POSIX shell） | `uname -s` 含 `MINGW` / `MSYS` / `CYGWIN` | `$HOME/.config/milkfrog-music/skin/`，通常与 `%USERPROFILE%` 同一个目录 |
 | WSL | `uname -s` 为 `Linux` 且 `/proc/version` 含 Microsoft | 先确认应用装在 WSL/Linux 还是 Windows：Linux 版用 `$HOME/.config/...`；Windows 版写到 `/mnt/c/Users/<Windows 用户名>/.config/milkfrog-music/skin/` |
-| Android | 用户通过手机操作，或连接了 `adb` | 应用私有目录 `/data/user/0/bond.naiwagroup.music/files/.config/milkfrog-music/skin/`；普通用户用应用内「设置 → 外观 → 导入皮肤」，见下 |
+| Android | 用户通过手机操作，或连接了 `adb` | 应用私有目录 `/data/user/0/bond.naiwagroup.music/files/.config/milkfrog-music/skin/`；普通用户用应用内「设置 → 外观 → 粘贴皮肤代码」，见下 |
 
 可以这样解析并创建目录：
 
@@ -67,7 +67,7 @@ $dir
 - **不要用 `%APPDATA%`、`~/Library/Application Support`、`$XDG_CONFIG_HOME` 或显示名 `MilkFrog Music` 来推皮肤目录**；代码固定从用户主目录拼 `.config/milkfrog-music/skin`。
 - 文件名就是皮肤 id，例如 `moss.toml`。只用小写字母、数字和连字符最稳；不能叫 `native.toml` 或 `milk.toml`。
 - 写之前检查目标文件是否已存在：内容相同就复用；内容不同且用户没有明确允许覆盖时，**不要覆盖**，换一个未占用的 id（例如 `moss-2.toml`）或问用户。
-- **Android 的路径在应用私有存储里**，正式版不能靠普通 shell 直接写。引导用户打开应用「设置 → 外观 → 导入皮肤」用系统文件选择器选 `.toml`；只有可调试构建连接 `adb` 时才可以用 `adb shell run-as bond.naiwagroup.music` 写入上面的私有目录。写进 Android 的 `Download` 文件夹不会自动生效。
+- **Android 的路径在应用私有存储里**，正式版不能靠普通 shell 直接写。引导用户打开应用「设置 → 外观 → 粘贴皮肤代码」，把 `.toml` 的内容粘贴进去保存；只有可调试构建连接 `adb` 时才可以用 `adb shell run-as bond.naiwagroup.music` 写入上面的私有目录。写进 Android 的 `Download` 文件夹不会自动生效。
 
 桌面端写入后应用会在约一秒内自动重载并出现在「设置 → 外观」的皮肤选择里，不需要重启。
 
