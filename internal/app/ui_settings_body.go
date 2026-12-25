@@ -205,8 +205,12 @@ func (a *app) settingsBody(id int64, mobile bool) scene.SettingsBody {
 			}
 			items = append(items, item)
 		}
+		sourceText := "优先使用歌曲所属音源，不可用时按列表顺序尝试。拖动调整优先级，启用即同意提取音轨。"
+		if runtime.GOOS == "android" {
+			sourceText += "在主页右滑可以切换音源。"
+		}
 		group("音乐源", block(scene.SettingsControl{Kind: scene.SettingsControlList, Key: "music-source",
-			Text: "优先使用歌曲所属音源，不可用时按列表顺序尝试。拖动调整优先级，启用即同意提取音轨。", Label: "音乐源", Items: items}))
+			Text: sourceText, Label: "音乐源", Items: items}))
 		group("私人音乐库", row("添加私人音乐库", "Navidrome · Subsonic / OpenSubsonic", settingButton("private-add", "添加")))
 		if a.settings.PrivateCopy != "" {
 			desc := "上传后不保留新下载的歌曲"
