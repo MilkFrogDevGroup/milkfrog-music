@@ -67,7 +67,13 @@ func phoneSheet(e *skin.Env, p skin.PhoneSheet) {
 			panel.Draggable(&s.offset, ui.DraggableOptions{Axis: ui.Vertical, Bounds: &ui.Rect{H: height}, Snap: snap})
 			panel.Children(func() {
 				ui.Box(c).Width(36).Height(5).Radius(2.5).Background(e.Tokens.Muted.Alpha(.35)).AlignSelf(ui.Center).Margin(8, 0, 4, 0)
-				ui.Column(c).Fill().Padding(0, 0, bottom, 0).Children(func() { p.Content(c) })
+				// Only the part of the panel above the window's foot shows at
+				// this detent or drag offset. Lay the content out in that room:
+				// a scroll sized to the whole panel stops with its lower rows
+				// still under the foot of the window (#82). 17 is the grabber
+				// with its margins above this column.
+				shown := max(0, height-panel.DragOffset().Y-17)
+				ui.Column(c).Fill().Height(shown).Padding(0, 0, bottom, 0).Children(func() { p.Content(c) })
 			})
 		})
 		y := panel.DragOffset().Y
