@@ -804,3 +804,59 @@ func TestPhonePlaylistStaysOpen(t *testing.T) {
 		})
 	}
 }
+
+// The playlist drawer at its resting detent scrolls to its last playlist, and
+// a tap there adds the playing song to it (#82).
+func TestPhonePlaylistSheetReachesLastPlaylist(t *testing.T) {
+	asPhone(t)
+	a := phoneApp()
+	for i := range 20 {
+		a.mine = append(a.mine, netease.Playlist{ID: int64(200 + i), Name: fmt.Sprintf("歌单%02d", i), TrackCount: 3})
+	}
+	type add struct{ pid, song int64 }
+	added := make(chan add, 1)
+	old := addToPlaylist
+	addToPlaylist = func(pid int64, ids ...int64) error {
+		added <- add{pid, ids[0]}
+		return nil
+	}
+	t.Cleanup(func() { addToPlaylist = old })
+	a.nowPlaying = true
+	tt := phoneFrame(a)
+	tt.Advance(time.Second)
+	tt.Frame()
+	tapLabel(t, tt, "添加到歌单")
+	tt.Advance(time.Second)
+	tt.Frame()
+	visible := func() bool {
+		r, ok := tt.Find("歌单19")
+		return ok && r.W > 0 && r.Y >= 0 && r.Y+r.H <= 896
+	}
+	for range 10 {
+		if visible() {
+			break
+		}
+		tt.FingerDown(207, 700)
+		tt.Advance(16 * time.Millisecond)
+		for i := 1; i <= 6; i++ {
+			tt.FingerMove(207, 700-float32(i*40))
+			tt.Advance(16 * time.Millisecond)
+		}
+		tt.FingerUp(207, 700-240)
+		tt.Advance(500 * time.Millisecond)
+		tt.Frame()
+	}
+	if !visible() {
+		r, _ := tt.Find("歌单19")
+		t.Fatalf("last playlist never scrolled into view: %+v", r)
+	}
+	tapLabel(t, tt, "歌单19")
+	select {
+	case got := <-added:
+		if got != (add{219, 1}) {
+			t.Fatalf("added %+v, want song 1 to playlist 219", got)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("no NetEase write after tapping the last playlist")
+	}
+}
